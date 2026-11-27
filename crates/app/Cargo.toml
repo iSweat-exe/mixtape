@@ -33,3 +33,7 @@ mixtape-spotify = { workspace = true, optional = true }
 mixtape-ytmusic = { workspace = true, optional = true }
 mixtape-soundcloud = { workspace = true, optional = true }
 dirs.workspace = true
+keyring.workspace = true
+serde.workspace = true
+toml.workspace = true
+ureq.workspace = true

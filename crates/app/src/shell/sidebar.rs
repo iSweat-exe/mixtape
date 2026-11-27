@@ -215,8 +215,12 @@ impl AppShell {
                     )
                     .child(
                         div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
+                            .child(div().size(px(6.0)).rounded_full().bg(c.success.hsla()))
                             .child(t!("presence-online-direct")),
                     ),
             )

@@ -1,16 +1,20 @@
+use std::path::PathBuf;
+
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use mixtape_theme::Color;
 
 use crate::{ActiveTheme, ToHsla};
 
-/// Pochette de remplacement : monogramme sur une couleur, avec un léger reflet.
-/// Servira tant que les vraies pochettes ne sont pas chargées.
+/// Pochette : l'image si elle est en cache, sinon un monogramme sur une couleur,
+/// avec un léger reflet.
 #[derive(Debug, IntoElement)]
 pub struct Cover {
     monogram: SharedString,
     color: Color,
     size: Pixels,
     radius: Pixels,
+    image: Option<PathBuf>,
 }
 
 impl Cover {
@@ -20,6 +24,7 @@ impl Cover {
             color,
             size: px(40.0),
             radius: px(6.0),
+            image: None,
         }
     }
 
@@ -30,6 +35,12 @@ impl Cover {
 
     pub fn radius(mut self, radius: Pixels) -> Self {
         self.radius = radius;
+        self
+    }
+
+    /// Image locale (pochette en cache) affichée par-dessus le monogramme.
+    pub fn image(mut self, image: Option<PathBuf>) -> Self {
+        self.image = image;
         self
     }
 }
@@ -66,5 +77,15 @@ impl RenderOnce for Cover {
                     )),
             )
             .child(self.monogram)
+            .when_some(self.image, |d, path| {
+                d.child(
+                    img(path)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                )
+            })
     }
 }

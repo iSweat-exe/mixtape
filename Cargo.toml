@@ -59,6 +59,8 @@ cpal = "0.18"
 rtrb = "0.4"
 rubato = "5"
 ureq = "3"
+serde_json = "1"
+keyring = "4"
 gpui-kit = { version = "=0.11.0", default-features = false, features = ["x11"] }
 
 [workspace.lints.rust]

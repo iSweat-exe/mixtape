@@ -32,6 +32,7 @@ use std::path::PathBuf;
 
 pub use assets::{Assets, IconName};
 pub use color::ToHsla;
+pub use gpui_kit::base::input::{InputEvent, InputState};
 pub use mixtape_theme::ThemeChoice;
 pub use theme::ActiveTheme;
 

@@ -408,13 +408,16 @@ fn decoder_loop(
             }
             Some(Command::Seek(position)) => {
                 if let Some(d) = &mut decoder {
-                    let actual = d.seek(position).unwrap_or(position);
-                    pending.clear();
-                    eof = false;
-                    reset_output(&shared, actual);
-                    let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
-                    if st.state == PlaybackState::Ended {
-                        st.state = PlaybackState::Paused;
+                    // Une source non repositionnable (flux sans longueur) refuse le
+                    // déplacement : on continue alors là où on en était.
+                    if let Ok(actual) = d.seek(position) {
+                        pending.clear();
+                        eof = false;
+                        reset_output(&shared, actual);
+                        let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                        if st.state == PlaybackState::Ended {
+                            st.state = PlaybackState::Paused;
+                        }
                     }
                 }
                 continue;

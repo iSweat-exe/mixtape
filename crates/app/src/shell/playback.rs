@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mixtape_audio::{PlaybackState, PlayerEvent, SourceSpec};
 use mixtape_core::{ProviderId, TrackRef};
+use mixtape_provider::AudioSource;
 use mixtape_ui::components::{Banner, Button, Tone};
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
@@ -21,9 +22,39 @@ pub(super) struct NowPlaying {
     pub provider: ProviderId,
     pub monogram: String,
     pub color: mixtape_theme::Color,
+    pub image: Option<PathBuf>,
     pub duration_ms: u64,
     pub position_ms: u64,
     pub playing: bool,
+}
+
+/// Ce qu'il faut pour afficher une piste de la file, locale ou d'un service.
+#[derive(Debug, Clone)]
+pub(super) struct TrackDisplay {
+    pub title: String,
+    pub artist: String,
+    pub provider: ProviderId,
+    pub monogram: String,
+    pub color: mixtape_theme::Color,
+    pub image: Option<PathBuf>,
+    pub duration_ms: u64,
+}
+
+/// Source décodable par le moteur, à partir de ce que renvoie un provider.
+fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
+    match source {
+        AudioSource::Http { url, headers } => Ok(SourceSpec::Http { url, headers }),
+        AudioSource::Hls {
+            url,
+            headers,
+            container,
+        } => Ok(SourceSpec::Hls {
+            url,
+            headers,
+            container,
+        }),
+        AudioSource::Reader(_) => Err("source non prise en charge".into()),
+    }
 }
 
 impl AppShell {
@@ -34,16 +65,45 @@ impl AppShell {
             .and_then(|i| self.library.get(i))
     }
 
+    pub(super) fn display(&self, track: &TrackRef) -> Option<TrackDisplay> {
+        if let Some(local) = self.local_track(track) {
+            return Some(TrackDisplay {
+                title: local.title.clone(),
+                artist: local.artist.clone(),
+                provider: ProviderId::Local,
+                monogram: local.monogram.clone(),
+                color: local.color,
+                image: None,
+                duration_ms: local.duration_ms,
+            });
+        }
+        let remote = self
+            .catalog
+            .get(&track.id)
+            .filter(|r| r.provider == track.provider)?;
+        Some(TrackDisplay {
+            title: remote.title.clone(),
+            artist: remote.artist.clone(),
+            provider: remote.provider,
+            monogram: remote.monogram.clone(),
+            color: remote.color,
+            image: self.artwork_for(remote),
+            duration_ms: remote.duration_ms,
+        })
+    }
+
     pub(super) fn is_playing(&self) -> bool {
-        matches!(
-            self.status.as_ref().map(|s| &s.state),
-            Some(PlaybackState::Playing | PlaybackState::Loading)
-        )
+        self.resolving.is_some()
+            || matches!(
+                self.status.as_ref().map(|s| &s.state),
+                Some(PlaybackState::Playing | PlaybackState::Loading)
+            )
     }
 
     pub(super) fn now_playing(&self) -> Option<NowPlaying> {
-        let track = self.local_track(self.queue.current()?)?;
-        let status = self.status.as_ref();
+        let track = self.display(self.queue.current()?)?;
+        // Flux en cours de résolution : pas encore d'état moteur pour cette piste.
+        let status = self.status.as_ref().filter(|_| self.resolving.is_none());
         let duration_ms = status
             .and_then(|s| s.duration)
             .map(|d| d.as_millis() as u64)
@@ -52,9 +112,10 @@ impl AppShell {
         Some(NowPlaying {
             title: track.title.clone(),
             artist: track.artist.clone(),
-            provider: ProviderId::Local,
+            provider: track.provider,
             monogram: track.monogram.clone(),
             color: track.color,
+            image: track.image.clone(),
             duration_ms,
             position_ms: status.map_or(0, |s| s.position.as_millis() as u64),
             playing: self.is_playing(),
@@ -87,18 +148,58 @@ impl AppShell {
     }
 
     /// Envoie la piste en cours de la file au moteur.
-    fn load_current(&mut self, autoplay: bool, cx: &mut Context<Self>) {
+    pub(super) fn load_current(&mut self, autoplay: bool, cx: &mut Context<Self>) {
         let (Some(player), Some(track)) = (self.player.clone(), self.queue.current().cloned())
         else {
             return;
         };
-        let Some(local) = self.local_track(&track) else {
-            return;
-        };
-        self.current_load = player.load(SourceSpec::File(local.path.clone()), !autoplay);
         self.liked = false;
         self.playback_error = None;
-        cx.notify();
+        self.resolve_generation += 1;
+        let generation = self.resolve_generation;
+
+        if let Some(path) = self.local_track(&track).map(|l| l.path.clone()) {
+            self.resolving = None;
+            self.current_load = player.load(SourceSpec::File(path), !autoplay);
+            cx.notify();
+            return;
+        }
+        match track.provider {
+            mixtape_core::ProviderId::SoundCloud => {
+                // L'adresse du flux se demande au service : en arrière-plan.
+                player.stop();
+                self.resolving = Some(generation);
+                cx.notify();
+                let soundcloud = self.soundcloud.clone();
+                let id = track.id.parse::<u64>().unwrap_or_default();
+                let task = cx.background_executor().spawn(async move {
+                    soundcloud
+                        .stream(id)
+                        .map_err(|e| e.to_string())
+                        .and_then(to_spec)
+                });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    let _ = this.update(cx, |shell, cx| {
+                        // Une autre piste a été demandée entre-temps.
+                        if shell.resolve_generation != generation {
+                            return;
+                        }
+                        shell.resolving = None;
+                        match result {
+                            Ok(spec) => shell.current_load = player.load(spec, !autoplay),
+                            Err(e) => shell.playback_error = Some(e),
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            _ => {
+                self.playback_error = Some(t!("search-soon"));
+                cx.notify();
+            }
+        }
     }
 
     pub(super) fn play_queue_index(&mut self, index: usize, cx: &mut Context<Self>) {

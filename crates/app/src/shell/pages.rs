@@ -1,8 +1,7 @@
 //! Contenu de la zone centrale : accueil, file d'attente, et écrans à venir.
 
-use mixtape_core::ProviderId;
 use mixtape_ui::components::{
-    Badge, Button, ButtonSize, ButtonVariant, EmptyState, IconButton, TrackRow, TrackState,
+    Button, ButtonSize, ButtonVariant, EmptyState, IconButton, TrackRow, TrackState,
     format_duration,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
@@ -37,6 +36,9 @@ impl AppShell {
         match self.screen {
             Screen::Home => self.home(cx).into_any_element(),
             Screen::Queue => self.queue_page(cx).into_any_element(),
+            Screen::Library => self.library_page(cx).into_any_element(),
+            Screen::Search => self.search_page(cx).into_any_element(),
+            Screen::Settings => self.settings_page(cx).into_any_element(),
             _ => {
                 let theme = cx.theme();
                 let (title, icon) = self.screen_title();
@@ -63,116 +65,6 @@ impl AppShell {
             .on_click(cx.listener(|this, _, _, cx| this.open_files(cx)))
     }
 
-    fn home(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        let online = self.online_friends().len();
-        let current_path = self
-            .queue
-            .current()
-            .and_then(|t| self.local_track(t))
-            .map(|t| t.path.clone());
-        let playing = self.is_playing();
-
-        let files: AnyElement = if self.library.is_empty() {
-            div()
-                .flex()
-                .justify_center()
-                .py(px(12.0))
-                .child(
-                    EmptyState::new(IconName::Import, t!("home-files-empty-title"))
-                        .body(t!("home-files-empty-body"))
-                        .action(self.add_files_button("add-files-home", cx)),
-                )
-                .into_any_element()
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .children(self.library.iter().enumerate().take(12).map(|(i, track)| {
-                    let state = if current_path.as_ref() == Some(&track.path) {
-                        if playing {
-                            TrackState::Playing
-                        } else {
-                            TrackState::Selected
-                        }
-                    } else {
-                        TrackState::Rest
-                    };
-                    div().min_w_0().child(
-                        TrackRow::new(("file", i), i, track.title.clone(), track.artist.clone())
-                            .provider(ProviderId::Local)
-                            .duration_ms(track.duration_ms)
-                            .cover(track.monogram.clone(), track.color)
-                            .state(state)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.play_library_index(i, cx)),
-                            ),
-                    )
-                }))
-                .into_any_element()
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(28.0))
-            .child(
-                div()
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .child(page_title(
-                        t!("greeting-evening", name = "Sacha"),
-                        theme.typography.size_xl,
-                    ))
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(t!("friends-online", count = online)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(
-                        section_header(t!("home-your-files"), theme.typography.size_lg)
-                            .when(!self.library.is_empty(), |d| {
-                                d.child(self.add_files_button("add-files-home-2", cx))
-                            }),
-                    )
-                    .child(files),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.0))
-                    .child(
-                        section_header(t!("home-added-by-friends"), theme.typography.size_lg)
-                            .child(Badge::new(t!("home-preview"))),
-                    )
-                    .children(self.demo_tracks.iter().enumerate().map(|(i, track)| {
-                        let adder = self
-                            .friends
-                            .iter()
-                            .find(|p| p.name.as_ref() == track.added_by)
-                            .cloned();
-                        div().min_w_0().child(
-                            TrackRow::new(("demo-track", i), i, track.title, track.artist)
-                                .provider(track.provider)
-                                .duration_ms(track.duration_ms)
-                                .cover(track.monogram, track.color)
-                                .peers(adder.into_iter().collect()),
-                        )
-                    })),
-            )
-    }
-
     fn queue_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
@@ -181,7 +73,7 @@ impl AppShell {
             .queue
             .tracks()
             .iter()
-            .filter_map(|t| self.local_track(t))
+            .filter_map(|t| self.display(t))
             .map(|t| t.duration_ms)
             .sum();
         let current = self.queue.current_index();
@@ -229,7 +121,7 @@ impl AppShell {
             .iter()
             .enumerate()
             .filter_map(|(i, track)| {
-                let local = self.local_track(track)?;
+                let local = self.display(track)?;
                 let state = match current {
                     Some(c) if c == i && playing => TrackState::Playing,
                     Some(c) if c == i => TrackState::Selected,
@@ -268,6 +160,7 @@ impl AppShell {
                                 .provider(track.provider)
                                 .duration_ms(local.duration_ms)
                                 .cover(local.monogram.clone(), local.color)
+                                .image(local.image.clone())
                                 .state(state)
                                 .on_click(
                                     cx.listener(move |this, _, _, cx| this.play_queue_index(i, cx)),
@@ -308,15 +201,6 @@ fn page_title(text: String, size: f32) -> Div {
         .text_size(px(size))
         .font_weight(FontWeight::BOLD)
         .child(text)
-}
-
-fn section_header(text: String, size: f32) -> Div {
-    div().flex().items_center().gap(px(12.0)).mb(px(6.0)).child(
-        div()
-            .text_size(px(size))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(text),
-    )
 }
 
 /// Aperçu affiché sous le curseur pendant un glissement.

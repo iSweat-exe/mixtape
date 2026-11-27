@@ -1,24 +1,35 @@
 //! Structure de l'application : barre de titre, barre latérale, zone centrale,
 //! barre de lecture, et leurs variantes selon la largeur de la fenêtre.
 
+mod home;
 mod narrow;
 mod pages;
 mod playback;
 mod player_bar;
+mod search;
+mod settings_page;
 mod sidebar;
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_audio::{Player, Status};
 use mixtape_core::Queue;
+use mixtape_soundcloud::SoundCloud;
 use mixtape_ui::chrome::TitleBar;
-use mixtape_ui::components::{Ambient, Icon, Peer, PresenceStack};
+use mixtape_ui::components::{Ambient, Peer};
 use mixtape_ui::gpui::*;
-use mixtape_ui::i18n::t;
-use mixtape_ui::{ActiveTheme, IconName, ToHsla};
+use mixtape_ui::{ActiveTheme, ToHsla};
 
+use crate::artwork::ArtworkCache;
 use crate::demo::{self, DemoPlaylist, DemoTrack};
 use crate::library::LocalTrack;
+use crate::settings::Settings;
+
+pub use search::RemoteTrack;
+use search::SearchState;
+use settings_page::{SettingsForm, SettingsTab};
 
 /// Écran affiché dans la zone centrale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +88,19 @@ pub struct AppShell {
     demo_tracks: Vec<DemoTrack>,
     playlists: Vec<DemoPlaylist>,
     friends: Vec<Peer>,
+    settings: Settings,
+    soundcloud: Arc<SoundCloud>,
+    /// Pistes des services vues dans la recherche, par identifiant.
+    catalog: HashMap<String, RemoteTrack>,
+    artwork: ArtworkCache,
+    search: SearchState,
+    settings_tab: SettingsTab,
+    settings_form: SettingsForm,
+    /// Résolution de flux en cours (piste d'un service) : numéro de demande.
+    resolving: Option<u64>,
+    resolve_generation: u64,
+    /// Largeur utile de la zone centrale (sans marges), pour les grilles.
+    main_width: f32,
     _subscriptions: Vec<Subscription>,
     _ticker: Task<()>,
 }
@@ -102,6 +126,11 @@ impl AppShell {
             }
         });
 
+        let settings = Settings::load();
+        let soundcloud = Arc::new(SoundCloud::new(settings.soundcloud_credentials()));
+        let search = SearchState::new(window, cx);
+        let settings_form = SettingsForm::new(&settings, window, cx);
+
         let volume = 0.7;
         let (player, audio_error) = match Player::new() {
             Ok(p) => {
@@ -126,6 +155,16 @@ impl AppShell {
             demo_tracks: demo::tracks(),
             playlists: demo::playlists(),
             friends: demo::friends(),
+            settings,
+            soundcloud,
+            catalog: HashMap::new(),
+            artwork: ArtworkCache::new(),
+            search,
+            settings_tab: SettingsTab::Appearance,
+            settings_form,
+            resolving: None,
+            resolve_generation: 0,
+            main_width: 1136.0,
             _subscriptions: subscriptions,
             _ticker: ticker,
         }
@@ -143,66 +182,21 @@ impl AppShell {
             .cloned()
             .collect()
     }
-
-    fn titlebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        TitleBar::new()
-            .child(
-                div()
-                    .id("search")
-                    .occlude()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.0))
-                    .h(px(28.0))
-                    .w(px(420.0))
-                    .min_w_0()
-                    .px(px(12.0))
-                    .rounded(px(8.0))
-                    .bg(c.surface_raised.hsla())
-                    .border_1()
-                    .border_color(c.text_primary.alpha(0.07))
-                    .text_color(c.text_secondary.hsla())
-                    .text_size(px(12.0))
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Search, cx)))
-                    .child(Icon::new(IconName::Search).size(px(14.0)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(t!("search-placeholder")),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme.typography.font_mono.clone())
-                            .text_size(px(11.0))
-                            .px(px(6.0))
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(c.text_primary.alpha(0.07))
-                            .child("Ctrl K"),
-                    ),
-            )
-            .child(div().flex_1())
-            .child(
-                div()
-                    .id("presence")
-                    .occlude()
-                    .flex()
-                    .items_center()
-                    .pr(px(12.0))
-                    .child(PresenceStack::new(self.online_friends()).max(3)),
-            )
-    }
 }
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+        let viewport = f32::from(window.viewport_size().width);
         let layout = Layout::for_width(window.viewport_size().width);
+        // Zone centrale : fenêtre − barre latérale − 2 × 32 de marges.
+        let sidebar = match layout {
+            Layout::Wide => 240.0,
+            Layout::Medium => 72.0,
+            Layout::Narrow => 0.0,
+        };
+        let margins = if layout == Layout::Narrow { 36.0 } else { 64.0 };
+        self.main_width = (viewport - sidebar - margins).max(200.0);
         let accent = theme.colors.accent.hsla();
 
         let root = mixtape_ui::keyboard_navigation(div())
@@ -225,7 +219,7 @@ impl Render for AppShell {
         match layout {
             Layout::Narrow => root.child(TitleBar::new()).child(self.narrow(cx)),
             Layout::Wide | Layout::Medium => root
-                .child(self.titlebar(cx))
+                .child(TitleBar::new())
                 .child(
                     div()
                         .flex()

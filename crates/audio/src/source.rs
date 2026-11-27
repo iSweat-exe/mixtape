@@ -1,6 +1,6 @@
-//! Sources audio : fichier local ou flux HTTP(S).
+//! Sources audio : fichier local, flux HTTP(S) ou flux HLS (liste de segments).
 //!
-//! Le flux HTTP est téléchargé en mémoire par un thread d'arrière-plan pendant la
+//! Les flux sont téléchargés en mémoire par un thread d'arrière-plan pendant la
 //! lecture. Rien n'est écrit sur disque : on ne garde pas de copie durable de l'audio.
 
 use std::io::{self, Read, Seek, SeekFrom};
@@ -20,6 +20,14 @@ pub enum SourceSpec {
         url: String,
         headers: Vec<(String, String)>,
     },
+    /// Liste de lecture HLS (`.m3u8`) : les segments sont mis bout à bout.
+    /// Les flux chiffrés (`#EXT-X-KEY`) ne sont pas pris en charge.
+    Hls {
+        url: String,
+        headers: Vec<(String, String)>,
+        /// Extension du contenu des segments (`mp3`, `m4a`…), pour la détection.
+        container: Option<String>,
+    },
 }
 
 impl SourceSpec {
@@ -28,6 +36,7 @@ impl SourceSpec {
         let path = match self {
             SourceSpec::File(p) => p.to_string_lossy().into_owned(),
             SourceSpec::Http { url, .. } => url.split(['?', '#']).next().unwrap_or("").to_owned(),
+            SourceSpec::Hls { container, .. } => return container.clone(),
         };
         let ext = path.rsplit_once('.')?.1;
         (ext.len() <= 5 && !ext.contains('/')).then(|| ext.to_ascii_lowercase())
@@ -40,9 +49,107 @@ impl SourceSpec {
                     .map_err(|e| Error::Open(format!("{}: {e}", path.display())))?;
                 Ok(Box::new(file))
             }
-            SourceSpec::Http { url, headers } => Ok(Box::new(HttpSource::start(url, headers)?)),
+            SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
+            SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
         }
     }
+}
+
+fn get(url: &str, headers: &[(String, String)]) -> Result<ureq::http::Response<ureq::Body>, Error> {
+    let mut request = ureq::get(url);
+    for (k, v) in headers {
+        request = request.header(k.as_str(), v.as_str());
+    }
+    request
+        .call()
+        .map_err(|e| Error::Open(format!("{url}: {e}")))
+}
+
+fn get_text(url: &str, headers: &[(String, String)]) -> Result<String, Error> {
+    get(url, headers)?
+        .into_body()
+        .read_to_string()
+        .map_err(|e| Error::Open(format!("{url}: {e}")))
+}
+
+/// Contenu d'une liste de lecture HLS.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HlsPlaylist {
+    /// Variantes (liste maîtresse) : adresses des listes de segments.
+    pub variants: Vec<String>,
+    /// Segment d'initialisation (`#EXT-X-MAP`), pour le MP4 fragmenté.
+    pub init: Option<String>,
+    pub segments: Vec<String>,
+    pub encrypted: bool,
+}
+
+impl HlsPlaylist {
+    /// Lit une liste HLS. Les adresses relatives sont résolues par rapport à `base`.
+    pub fn parse(text: &str, base: &str) -> Self {
+        let mut playlist = HlsPlaylist::default();
+        let mut next_is_variant = false;
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if let Some(rest) = line.strip_prefix("#EXT-X-MAP:") {
+                playlist.init = attribute(rest, "URI").map(|u| resolve(base, &u));
+            } else if let Some(rest) = line.strip_prefix("#EXT-X-KEY:") {
+                if attribute(rest, "METHOD").is_some_and(|m| m != "NONE") {
+                    playlist.encrypted = true;
+                }
+            } else if line.starts_with("#EXT-X-STREAM-INF") {
+                next_is_variant = true;
+            } else if !line.starts_with('#') {
+                let url = resolve(base, line);
+                if next_is_variant {
+                    playlist.variants.push(url);
+                    next_is_variant = false;
+                } else {
+                    playlist.segments.push(url);
+                }
+            }
+        }
+        playlist
+    }
+}
+
+/// Valeur d'un attribut `NOM=valeur` ou `NOM="valeur"` d'une ligne HLS.
+fn attribute(attrs: &str, name: &str) -> Option<String> {
+    let mut rest = attrs;
+    while !rest.is_empty() {
+        let (key, after) = rest.split_once('=')?;
+        let (value, next) = if let Some(quoted) = after.strip_prefix('"') {
+            let end = quoted.find('"')?;
+            (&quoted[..end], quoted[end + 1..].trim_start_matches(','))
+        } else {
+            match after.split_once(',') {
+                Some((v, n)) => (v, n),
+                None => (after, ""),
+            }
+        };
+        if key.trim() == name {
+            return Some(value.to_owned());
+        }
+        rest = next;
+    }
+    None
+}
+
+/// Résout une adresse relative par rapport à l'adresse de la liste.
+pub(crate) fn resolve(base: &str, url: &str) -> String {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        return url.to_owned();
+    }
+    let base = base.split(['?', '#']).next().unwrap_or(base);
+    if let Some(path) = url.strip_prefix('/') {
+        // Même origine (schéma + hôte).
+        let origin_end = base
+            .find("://")
+            .map(|i| i + 3)
+            .and_then(|s| base[s..].find('/').map(|p| s + p));
+        let origin = origin_end.map_or(base, |e| &base[..e]);
+        return format!("{origin}/{path}");
+    }
+    let dir = base.rsplit_once('/').map_or(base, |(d, _)| d);
+    format!("{dir}/{url}")
 }
 
 #[derive(Default)]
@@ -52,68 +159,108 @@ struct Download {
     error: Option<String>,
 }
 
-/// Flux HTTP lisible et repositionnable dans la partie déjà reçue. Une lecture
+/// Flux réseau lisible et repositionnable dans la partie déjà reçue. Une lecture
 /// au-delà attend que le téléchargement l'atteigne.
-pub(crate) struct HttpSource {
+pub(crate) struct StreamSource {
     shared: Arc<(Mutex<Download>, Condvar)>,
     len: Option<u64>,
     pos: u64,
 }
 
-impl HttpSource {
-    pub(crate) fn start(url: &str, headers: &[(String, String)]) -> Result<Self, Error> {
-        let mut request = ureq::get(url);
-        for (k, v) in headers {
-            request = request.header(k.as_str(), v.as_str());
-        }
-        let response = request
-            .call()
-            .map_err(|e| Error::Open(format!("{url}: {e}")))?;
+impl StreamSource {
+    fn http(url: &str, headers: &[(String, String)]) -> Result<Self, Error> {
+        let response = get(url, headers)?;
         let len = response.body().content_length();
-        let mut reader = response
-            .into_body()
-            .into_with_config()
-            .limit(u64::MAX)
-            .reader();
+        Ok(Self::spawn(
+            len,
+            Some(response),
+            Vec::new(),
+            headers.to_vec(),
+        ))
+    }
 
+    fn hls(url: &str, headers: &[(String, String)]) -> Result<Self, Error> {
+        let mut playlist = HlsPlaylist::parse(&get_text(url, headers)?, url);
+        // Liste maîtresse : on prend la première variante.
+        if let Some(variant) = playlist.variants.first().cloned() {
+            playlist = HlsPlaylist::parse(&get_text(&variant, headers)?, &variant);
+        }
+        if playlist.encrypted {
+            return Err(Error::Unsupported("flux HLS chiffré".into()));
+        }
+        if playlist.segments.is_empty() {
+            return Err(Error::Open("liste HLS sans segment".into()));
+        }
+        let urls: Vec<String> = playlist.init.into_iter().chain(playlist.segments).collect();
+        Ok(Self::spawn(None, None, urls, headers.to_vec()))
+    }
+
+    /// Télécharge `first` (réponse déjà ouverte) puis chaque adresse de `urls`,
+    /// à la suite, dans un même tampon.
+    fn spawn(
+        len: Option<u64>,
+        first: Option<ureq::http::Response<ureq::Body>>,
+        urls: Vec<String>,
+        headers: Vec<(String, String)>,
+    ) -> Self {
         let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
         let writer = Arc::clone(&shared);
-        thread::Builder::new()
-            .name("mixtape-http".into())
+        let _ = thread::Builder::new()
+            .name("mixtape-download".into())
             .spawn(move || {
-                let mut chunk = vec![0u8; 64 * 1024];
-                loop {
-                    let result = reader.read(&mut chunk);
+                let finish = |error: Option<String>| {
                     let (lock, cvar) = &*writer;
                     let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
-                    match result {
-                        Ok(0) => dl.done = true,
-                        Ok(n) => dl.data.extend_from_slice(&chunk[..n]),
-                        Err(e) => {
-                            dl.error = Some(e.to_string());
-                            dl.done = true;
-                        }
-                    }
-                    let finished = dl.done;
+                    dl.done = true;
+                    dl.error = error;
                     drop(dl);
                     cvar.notify_all();
-                    // Plus personne ne lit : on arrête le téléchargement.
-                    if finished || Arc::strong_count(&writer) == 1 {
-                        break;
+                };
+                let responses = first
+                    .into_iter()
+                    .map(Ok)
+                    .chain(urls.iter().map(|u| get(u, &headers)));
+                for response in responses {
+                    let response = match response {
+                        Ok(r) => r,
+                        Err(e) => return finish(Some(e.to_string())),
+                    };
+                    let mut reader = response
+                        .into_body()
+                        .into_with_config()
+                        .limit(u64::MAX)
+                        .reader();
+                    let mut chunk = vec![0u8; 64 * 1024];
+                    loop {
+                        // Plus personne ne lit : on arrête le téléchargement.
+                        if Arc::strong_count(&writer) == 1 {
+                            return;
+                        }
+                        match reader.read(&mut chunk) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                let (lock, cvar) = &*writer;
+                                lock.lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .data
+                                    .extend_from_slice(&chunk[..n]);
+                                cvar.notify_all();
+                            }
+                            Err(e) => return finish(Some(e.to_string())),
+                        }
                     }
                 }
-            })
-            .map_err(|e| Error::Open(e.to_string()))?;
-
-        Ok(Self {
+                finish(None);
+            });
+        Self {
             shared,
             len,
             pos: 0,
-        })
+        }
     }
 }
 
-impl Read for HttpSource {
+impl Read for StreamSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let (lock, cvar) = &*self.shared;
         let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -134,7 +281,7 @@ impl Read for HttpSource {
     }
 }
 
-impl Seek for HttpSource {
+impl Seek for StreamSource {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         let target = match to {
             SeekFrom::Start(p) => p as i128,
@@ -166,12 +313,60 @@ impl Seek for HttpSource {
     }
 }
 
-impl MediaSource for HttpSource {
+impl MediaSource for StreamSource {
     fn is_seekable(&self) -> bool {
         self.len.is_some()
     }
 
     fn byte_len(&self) -> Option<u64> {
         self.len
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_urls() {
+        let base = "https://cdn.example.com/media/a/playlist.m3u8?sig=1";
+        assert_eq!(
+            resolve(base, "seg1.mp3"),
+            "https://cdn.example.com/media/a/seg1.mp3"
+        );
+        assert_eq!(
+            resolve(base, "/x/seg.mp3"),
+            "https://cdn.example.com/x/seg.mp3"
+        );
+        assert_eq!(
+            resolve(base, "https://other.net/s.mp3"),
+            "https://other.net/s.mp3"
+        );
+    }
+
+    #[test]
+    fn parses_media_playlist() {
+        let text = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"800@0\"\n#EXTINF:10.0,\nseg-0.m4s\n#EXTINF:10.0,\nseg-1.m4s\n#EXT-X-ENDLIST\n";
+        let p = HlsPlaylist::parse(text, "https://h.net/a/list.m3u8");
+        assert_eq!(p.init.as_deref(), Some("https://h.net/a/init.mp4"));
+        assert_eq!(
+            p.segments,
+            ["https://h.net/a/seg-0.m4s", "https://h.net/a/seg-1.m4s"]
+        );
+        assert!(!p.encrypted && p.variants.is_empty());
+    }
+
+    #[test]
+    fn parses_master_and_encryption() {
+        let master =
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"\nlow/list.m3u8\n";
+        let p = HlsPlaylist::parse(master, "https://h.net/master.m3u8");
+        assert_eq!(p.variants, ["https://h.net/low/list.m3u8"]);
+        assert!(p.segments.is_empty());
+
+        let enc = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:5,\na.ts\n";
+        assert!(HlsPlaylist::parse(enc, "https://h.net/l.m3u8").encrypted);
+        let clear = "#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5,\na.ts\n";
+        assert!(!HlsPlaylist::parse(clear, "https://h.net/l.m3u8").encrypted);
     }
 }

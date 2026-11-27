@@ -67,6 +67,7 @@ pub(crate) fn init(user_dir: Option<PathBuf>, choice: ThemeChoice, cx: &mut App)
         manager,
         _watcher: watcher,
     });
+    sync_base_theme(cx);
     watch_error
 }
 
@@ -86,11 +87,13 @@ pub fn manager(cx: &App) -> &ThemeManager {
 /// Relit les thèmes de l'utilisateur et redessine toutes les fenêtres.
 pub fn reload(cx: &mut App) {
     cx.global_mut::<ThemeState>().manager.reload();
+    sync_base_theme(cx);
     cx.refresh_windows();
 }
 
 pub fn set_choice(choice: ThemeChoice, cx: &mut App) {
     cx.global_mut::<ThemeState>().manager.set_choice(choice);
+    sync_base_theme(cx);
     cx.refresh_windows();
 }
 
@@ -101,6 +104,41 @@ pub fn set_appearance(appearance: Appearance, cx: &mut App) {
         .manager
         .set_appearance(appearance)
     {
+        sync_base_theme(cx);
         cx.refresh_windows();
     }
+}
+
+/// Reporte le thème courant sur celui de gpui-base, qui dessine le champ de saisie
+/// (texte, sélection, curseur). Appelé à chaque changement de thème.
+fn sync_base_theme(cx: &mut App) {
+    use mixtape_theme::ThemeKind;
+
+    use crate::ToHsla;
+
+    let theme = cx.theme();
+    let c = &theme.colors;
+    let base = gpui_kit::base::Theme::global_mut(cx);
+    base.appearance = match theme.kind {
+        ThemeKind::Dark => gpui_kit::base::ThemeAppearance::Dark,
+        ThemeKind::Light => gpui_kit::base::ThemeAppearance::Light,
+    };
+    let t = &mut base.tokens.colors;
+    t.background = c.surface.hsla();
+    t.foreground = c.text_primary.hsla();
+    t.surface = c.surface_raised.hsla();
+    t.surface_foreground = c.text_primary.hsla();
+    t.primary = c.accent.hsla();
+    t.primary_foreground = c.on_accent.hsla();
+    t.accent = c.accent.hsla();
+    t.accent_foreground = c.on_accent.hsla();
+    t.muted = c.surface_raised.hsla();
+    t.muted_foreground = c.text_secondary.hsla();
+    t.destructive = c.danger.hsla();
+    t.border = c.border.hsla();
+    t.input = c.border.hsla();
+    t.ring = c.focus_ring.hsla();
+    t.selection = c.accent.alpha(0.32);
+    base.tokens.typography.sans = theme.typography.font_ui.clone().into();
+    base.tokens.typography.mono = theme.typography.font_mono.clone().into();
 }

@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -33,6 +34,7 @@ pub struct TrackRow {
     provider: ProviderId,
     duration_ms: u64,
     cover: (SharedString, Color),
+    image: Option<PathBuf>,
     peers: Vec<Peer>,
     state: TrackState,
     on_click: Option<ClickHandler>,
@@ -63,6 +65,7 @@ impl TrackRow {
             provider: ProviderId::YtMusic,
             duration_ms: 0,
             cover: (SharedString::default(), Color::rgb(0x8F, 0xB8, 0xA8)),
+            image: None,
             peers: Vec::new(),
             state: TrackState::Rest,
             on_click: None,
@@ -81,6 +84,12 @@ impl TrackRow {
 
     pub fn cover(mut self, monogram: impl Into<SharedString>, color: Color) -> Self {
         self.cover = (monogram.into(), color);
+        self
+    }
+
+    /// Pochette en cache, affichée à la place du monogramme.
+    pub fn image(mut self, image: Option<PathBuf>) -> Self {
+        self.image = image;
         self
     }
 
@@ -153,7 +162,11 @@ impl RenderOnce for TrackRow {
                         (self.index + 1).to_string().into_any_element()
                     }),
             )
-            .child(Cover::new(self.cover.0, self.cover.1).size(px(40.0)))
+            .child(
+                Cover::new(self.cover.0, self.cover.1)
+                    .size(px(40.0))
+                    .image(self.image),
+            )
             .child(
                 div()
                     .flex()

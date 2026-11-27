@@ -24,11 +24,20 @@ static LOCAL: LazyLock<Arc<Image>> =
 
 /// Logo d'un service, à 14 px de haut comme dans la maquette.
 pub fn service_icon(provider: ProviderId) -> Img {
+    service_icon_sized(provider, 14.0)
+}
+
+/// Logo d'un service à la hauteur voulue (12 px dans les lignes de résultats).
+pub fn service_icon_sized(provider: ProviderId, height: f32) -> Img {
     let (image, width) = match provider {
         ProviderId::Spotify => (&*SPOTIFY, 14.0),
         ProviderId::YtMusic => (&*YTMUSIC, 16.0),
         ProviderId::SoundCloud => (&*SOUNDCLOUD, 20.0),
         ProviderId::Local => (&*LOCAL, 14.0),
     };
-    img(Arc::clone(image)).w(px(width)).h(px(14.0)).flex_none()
+    let scale = height / 14.0;
+    img(Arc::clone(image))
+        .w(px(width * scale))
+        .h(px(height))
+        .flex_none()
 }

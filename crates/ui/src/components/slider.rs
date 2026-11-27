@@ -27,6 +27,8 @@ pub struct Slider {
     buffered: Option<f32>,
     /// Remplissage en accent même au repos (lecture en cours).
     emphasized: bool,
+    /// Poignée visible en permanence (barre de lecture), sinon au survol.
+    thumb_always: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -46,6 +48,7 @@ impl Slider {
             value: value.clamp(0.0, 1.0),
             buffered: None,
             emphasized: false,
+            thumb_always: false,
             on_change: None,
         }
     }
@@ -58,6 +61,12 @@ impl Slider {
 
     pub fn emphasized(mut self, emphasized: bool) -> Self {
         self.emphasized = emphasized;
+        self
+    }
+
+    /// Poignée toujours visible, avec son halo (barre de lecture de la maquette).
+    pub fn thumb_always(mut self, always: bool) -> Self {
+        self.thumb_always = always;
         self
     }
 
@@ -86,11 +95,13 @@ impl RenderOnce for Slider {
         let active = dragging || self.emphasized;
         let group = SharedString::from(format!("slider-{:?}", self.id));
         let value = self.value;
+        // Maquette : remplissage accent pour la lecture, gris secondaire pour le volume.
         let fill = if active {
             c.accent.hsla()
         } else {
-            c.text_primary.mix(c.text_secondary, 0.1).hsla()
+            c.text_secondary.hsla()
         };
+        let show_thumb = self.thumb_always || dragging;
         let accent = c.accent.hsla();
         let on_change = self.on_change;
 
@@ -117,7 +128,7 @@ impl RenderOnce for Slider {
                     .h(track_h)
                     .group_hover(group.clone(), |s| s.h(px(6.0)))
                     .rounded_full()
-                    .bg(c.text_primary.alpha(0.12))
+                    .bg(c.border.hsla())
                     .when_some(self.buffered, |d, b| {
                         d.child(
                             div()
@@ -142,18 +153,25 @@ impl RenderOnce for Slider {
                             .group_hover(group.clone(), move |s| s.bg(accent)),
                     ),
             )
-            // Poignée, visible au survol et pendant le glissement.
+            // Poignée : 12 px, halo de 4 px à 25 % d'accent (maquette).
             .child(
                 div()
                     .absolute()
                     .left(pct(value))
-                    .ml(-thumb / 2.0)
-                    .size(thumb)
+                    .ml(-(thumb + px(8.0)) / 2.0)
+                    .size(thumb + px(8.0))
                     .rounded_full()
-                    .bg(c.text_primary.mix(mixtape_theme::Color::WHITE, 0.5).hsla())
-                    .border_1()
-                    .border_color(c.accent.alpha(0.4))
-                    .when(!dragging, |d| {
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(c.accent.alpha(0.25))
+                    .child(
+                        div()
+                            .size(thumb)
+                            .rounded_full()
+                            .bg(c.accent.mix(mixtape_theme::Color::WHITE, 0.92).hsla()),
+                    )
+                    .when(!show_thumb, |d| {
                         d.invisible().group_hover(group.clone(), |s| s.visible())
                     }),
             )

@@ -98,3 +98,67 @@ queue-empty-title = The queue is empty
 queue-empty-body = Add audio files, or drop files and folders on the window.
 queue-remove = Remove from queue
 queue-drag-hint = Drag a track onto another to move it.
+
+## Recherche et SoundCloud (milestone 5)
+
+search-hint = Esc
+search-all = All
+search-best = Top result
+search-tracks = Tracks
+search-loading = Searching…
+search-idle-title = Search your services
+search-idle-body = Type at least two characters. SoundCloud is available now; Spotify and YouTube Music arrive in the next milestones.
+search-no-results = No track on this service for this search.
+search-not-configured-title = SoundCloud is not set up
+search-not-configured-body = Add your own SoundCloud key, or a client_id, in Settings › Accounts.
+search-open-settings = Open settings
+search-soon = Arrives in a later milestone
+search-track-meta = Track · { $artist } · { $duration }
+search-play = Play
+queue-add = Add to queue
+settings-tab-appearance = Appearance
+settings-tab-language = Language
+settings-tab-accounts = Accounts
+settings-theme = Theme
+settings-language-ui = Interface language
+sc-status-off = Not set up
+sc-status-official = Official API
+sc-status-web = Unofficial
+sc-mode-off = Disabled
+sc-mode-official = Official API (your key)
+sc-mode-web = client_id (unofficial)
+sc-client-id = Application client ID
+sc-secret = Application secret
+sc-secret-note = The secret is stored in the system keychain, never in the settings file.
+sc-official-note = Requires your own SoundCloud app (Artist Pro account), created on developers.soundcloud.com.
+sc-web-id = client_id
+sc-web-warning-title = Unofficial mode
+sc-web-warning = Uses the SoundCloud website API with a client_id you provide. It may stop working at any time and may breach SoundCloud's terms of use.
+sc-save = Save and test
+sc-test-ok = SoundCloud answered with { $count } results.
+sc-test-failed = SoundCloud refused: { $error }
+sc-saved-off = SoundCloud is disabled.
+sc-save-failed = Could not save: { $error }
+
+## Accueil et recherche fidèles à la maquette
+
+status-spotify-off = Spotify · not connected
+status-ytmusic = YouTube Music
+status-sc-web = SoundCloud · web
+status-sc-api = SoundCloud · API
+status-sc-off = SoundCloud · not connected
+peers-title = Peers
+peers-synced = All up to date
+peers-note = Changes made offline merge automatically when you reconnect. No audio ever travels between friends.
+peer-direct = Direct connection
+peer-relay = Via relay
+peer-seen = { $days ->
+    [one] Seen { $days } day ago
+   *[other] Seen { $days } days ago
+}
+search-artists = Artists
+search-albums = Albums
+search-artist-meta = { $count ->
+    [one] { $count } track in the results
+   *[other] { $count } tracks in the results
+}

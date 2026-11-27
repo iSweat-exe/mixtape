@@ -85,7 +85,11 @@ impl AppShell {
                 .gap(px(12.0))
                 .min_w_0()
                 .flex_1()
-                .child(Cover::new(now.monogram.clone(), now.color).size(px(52.0)))
+                .child(
+                    Cover::new(now.monogram.clone(), now.color)
+                        .size(px(52.0))
+                        .image(now.image.clone()),
+                )
                 .child(
                     div()
                         .flex()
@@ -237,7 +241,8 @@ impl AppShell {
                                     0.0
                                 },
                             )
-                            .emphasized(self.is_playing())
+                            .emphasized(true)
+                            .thumb_always(true)
                             .on_change(cx.listener(|this, v: &f32, _, cx| this.seek_ratio(*v, cx))),
                         ),
                     )
@@ -328,10 +333,11 @@ impl AppShell {
                 .bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.92))
                 .border_1()
                 .border_color(c.text_primary.alpha(0.08))
-                .children(
-                    now.as_ref()
-                        .map(|n| Cover::new(n.monogram.clone(), n.color).size(px(40.0))),
-                )
+                .children(now.as_ref().map(|n| {
+                    Cover::new(n.monogram.clone(), n.color)
+                        .size(px(40.0))
+                        .image(n.image.clone())
+                }))
                 .child(
                     div()
                         .flex()

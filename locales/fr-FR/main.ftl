@@ -98,3 +98,67 @@ queue-empty-title = La file d’attente est vide
 queue-empty-body = Ajoutez des fichiers audio, ou déposez des fichiers et des dossiers sur la fenêtre.
 queue-remove = Retirer de la file
 queue-drag-hint = Glissez un titre sur un autre pour le déplacer.
+
+## Recherche et SoundCloud (milestone 5)
+
+search-hint = Échap
+search-all = Tous
+search-best = Meilleur résultat
+search-tracks = Titres
+search-loading = Recherche…
+search-idle-title = Cherchez sur vos services
+search-idle-body = Tapez au moins deux caractères. SoundCloud est disponible dès maintenant ; Spotify et YouTube Music arrivent aux prochains milestones.
+search-no-results = Aucun titre sur ce service pour cette recherche.
+search-not-configured-title = SoundCloud n’est pas configuré
+search-not-configured-body = Ajoutez votre propre clé SoundCloud, ou un client_id, dans Réglages › Comptes.
+search-open-settings = Ouvrir les réglages
+search-soon = Arrive dans un prochain milestone
+search-track-meta = Titre · { $artist } · { $duration }
+search-play = Lire
+queue-add = Ajouter à la file
+settings-tab-appearance = Apparence
+settings-tab-language = Langue
+settings-tab-accounts = Comptes
+settings-theme = Thème
+settings-language-ui = Langue de l’interface
+sc-status-off = Non configuré
+sc-status-official = API officielle
+sc-status-web = Non officiel
+sc-mode-off = Désactivé
+sc-mode-official = API officielle (votre clé)
+sc-mode-web = client_id saisi (non officiel)
+sc-client-id = Identifiant de l’application
+sc-secret = Secret de l’application
+sc-secret-note = Le secret est rangé dans le coffre du système, jamais dans le fichier de réglages.
+sc-official-note = Demande votre propre application SoundCloud (compte Artist Pro), créée sur developers.soundcloud.com.
+sc-web-id = client_id
+sc-web-warning-title = Mode non officiel
+sc-web-warning = Utilise l’API du site SoundCloud avec un client_id que vous fournissez. L’accès peut cesser à tout moment et peut contrevenir aux conditions d’utilisation de SoundCloud.
+sc-save = Enregistrer et tester
+sc-test-ok = SoundCloud a répondu avec { $count } résultats.
+sc-test-failed = SoundCloud a refusé : { $error }
+sc-saved-off = SoundCloud est désactivé.
+sc-save-failed = Enregistrement impossible : { $error }
+
+## Accueil et recherche fidèles à la maquette
+
+status-spotify-off = Spotify · non connecté
+status-ytmusic = YouTube Music
+status-sc-web = SoundCloud · web
+status-sc-api = SoundCloud · API
+status-sc-off = SoundCloud · non connecté
+peers-title = Pairs
+peers-synced = Tout est à jour
+peers-note = Les modifications faites hors ligne fusionnent automatiquement à la reconnexion. Aucune piste audio ne circule entre amis.
+peer-direct = Connexion directe
+peer-relay = Via relais
+peer-seen = { $days ->
+    [one] Vu il y a { $days } jour
+   *[other] Vu il y a { $days } jours
+}
+search-artists = Artistes
+search-albums = Albums
+search-artist-meta = { $count ->
+    [one] { $count } piste dans les résultats
+   *[other] { $count } pistes dans les résultats
+}

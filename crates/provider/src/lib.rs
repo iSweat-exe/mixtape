@@ -80,10 +80,17 @@ pub struct Capabilities {
 
 /// Source audio renvoyée par un provider, à décoder par `mixtape-audio`.
 pub enum AudioSource {
-    /// Flux HTTP(S) décodable (YouTube Music, SoundCloud).
+    /// Flux HTTP(S) décodable (MP3 progressif…).
     Http {
         url: String,
         headers: Vec<(String, String)>,
+    },
+    /// Liste de lecture HLS dont les segments sont mis bout à bout.
+    Hls {
+        url: String,
+        headers: Vec<(String, String)>,
+        /// Extension du contenu des segments (`mp3`, `m4a`), pour la détection.
+        container: Option<String>,
     },
     /// Flux d'octets déjà ouvert, dans un format décodable.
     Reader(Box<dyn Read + Send + Sync>),
@@ -97,6 +104,11 @@ impl fmt::Debug for AudioSource {
                 .debug_struct("Http")
                 .field("url", url)
                 .field("headers", &headers.len())
+                .finish(),
+            Self::Hls { url, container, .. } => f
+                .debug_struct("Hls")
+                .field("url", url)
+                .field("container", container)
                 .finish(),
             Self::Reader(_) => f.write_str("Reader(..)"),
         }

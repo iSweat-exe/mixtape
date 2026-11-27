@@ -179,6 +179,64 @@ fn http_stream_decodes() {
     server.join().unwrap();
 }
 
+#[test]
+fn hls_stream_concatenates_segments() {
+    // Un WAV coupé en deux segments, servi par une liste HLS.
+    let body = wav_bytes(48_000, 2, 0.5);
+    let (a, b) = body.split_at(body.len() / 2);
+    let (a, b) = (a.to_vec(), b.to_vec());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let n = conn.read(&mut request).unwrap();
+            let line = String::from_utf8_lossy(&request[..n])
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            let payload: Vec<u8> = if line.contains("list.m3u8") {
+                b"#EXTM3U
+#EXT-X-TARGETDURATION:1
+#EXTINF:0.25,
+seg0.wav
+#EXTINF:0.25,
+seg1.wav
+#EXT-X-ENDLIST
+"
+                .to_vec()
+            } else if line.contains("seg0") {
+                a.clone()
+            } else {
+                b.clone()
+            };
+            let header = format!(
+                "HTTP/1.1 200 OK
+Content-Length: {}
+Connection: close
+
+",
+                payload.len()
+            );
+            conn.write_all(header.as_bytes()).unwrap();
+            conn.write_all(&payload).unwrap();
+        }
+    });
+    let spec = SourceSpec::Hls {
+        url: format!("http://{addr}/piste/list.m3u8"),
+        headers: Vec::new(),
+        container: Some("wav".into()),
+    };
+    let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
+    // Le premier segment ne dit pas la durée du flux entier : on ne la devine pas.
+    assert_eq!(decoder.info().duration, None);
+    let samples = decode_all(&mut decoder);
+    assert_eq!(samples.len(), 24_000 * 2);
+    server.join().unwrap();
+}
+
 /// Dossier temporaire minimal (évite une dépendance pour quelques tests).
 struct TempDir(std::path::PathBuf);
 

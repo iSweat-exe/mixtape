@@ -10,7 +10,7 @@ mod source;
 
 pub use decode::{Decoder, TrackInfo, probe};
 pub use engine::{PlaybackState, Player, PlayerEvent, Status};
-pub use source::SourceSpec;
+pub use source::{HlsPlaylist, SourceSpec};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {

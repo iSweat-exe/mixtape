@@ -1,6 +1,8 @@
+mod artwork;
 mod atelier;
 mod demo;
 mod library;
+mod settings;
 mod shell;
 
 use std::path::PathBuf;
