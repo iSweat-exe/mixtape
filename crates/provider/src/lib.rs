@@ -4,8 +4,10 @@
 //! `mixtape-soundcloud`) et implémente [`Provider`] : une cassure côté service ne
 //! touche qu'un module.
 
+pub mod matching;
+
 use std::fmt;
-use std::io::Read;
+use std::io::{Read, Seek};
 
 use async_trait::async_trait;
 pub use mixtape_core::{ProviderId, TrackMeta, TrackRef};
@@ -94,7 +96,19 @@ pub enum AudioSource {
     },
     /// Flux d'octets déjà ouvert, dans un format décodable.
     Reader(Box<dyn Read + Send + Sync>),
+    /// Flux repositionnable déjà ouvert (fichier déchiffré à la volée…), de
+    /// longueur connue : le déplacement dans la piste fonctionne.
+    Media {
+        reader: Box<dyn ReadSeek>,
+        len: u64,
+        /// Extension du format (`ogg`, `mp3`), pour la détection.
+        container: Option<String>,
+    },
 }
+
+/// Lecture avec déplacement, pour [`AudioSource::Media`].
+pub trait ReadSeek: Read + Seek + Send {}
+impl<T: Read + Seek + Send> ReadSeek for T {}
 
 impl fmt::Debug for AudioSource {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -111,6 +125,11 @@ impl fmt::Debug for AudioSource {
                 .field("container", container)
                 .finish(),
             Self::Reader(_) => f.write_str("Reader(..)"),
+            Self::Media { len, container, .. } => f
+                .debug_struct("Media")
+                .field("len", len)
+                .field("container", container)
+                .finish_non_exhaustive(),
         }
     }
 }

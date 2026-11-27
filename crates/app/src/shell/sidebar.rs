@@ -29,8 +29,15 @@ impl AppShell {
         } else {
             0.03
         };
-        let bg = c.surface.mix(Color::BLACK, darken).alpha(0.62);
-        let divider = c.text_primary.alpha(0.07);
+        // Sur un fond d'image (pochette, image, vidéo), un voile léger sans
+        // bord net : le fond continue sous la barre au lieu de s'y couper.
+        let over_image = self.visuals.current.is_some();
+        let bg = if over_image {
+            c.surface.mix(Color::BLACK, darken).alpha(0.22)
+        } else {
+            c.surface.mix(Color::BLACK, darken).alpha(0.62)
+        };
+        let divider = c.text_primary.alpha(if over_image { 0.03 } else { 0.07 });
 
         let shell = div()
             .flex()
@@ -119,7 +126,17 @@ impl AppShell {
                     )
                     .child(
                         IconButton::new("new-playlist", IconName::Plus, t!("sidebar-new-playlist"))
-                            .size(px(28.0), px(16.0)),
+                            .size(px(28.0), px(16.0))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_modal(
+                                    super::overlay::Modal::NewPlaylist {
+                                        color: 3,
+                                        shared: true,
+                                    },
+                                    window,
+                                    cx,
+                                )
+                            })),
                     ),
             )
             .child(
@@ -147,6 +164,18 @@ impl AppShell {
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.navigate(Screen::Playlist(i), cx)
                             }))
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                    this.open_menu(
+                                        super::overlay::MenuTarget::Playlist(i),
+                                        ev.position,
+                                        Anchor::TopLeft,
+                                        window,
+                                        cx,
+                                    )
+                                }),
+                            )
                             .child(Cover::new(p.monogram, p.color).size(px(32.0)))
                             .child(
                                 div()

@@ -1,0 +1,453 @@
+//! Lecture des réponses de l'API web interne de YouTube Music.
+//!
+//! Le format change souvent et sans préavis. Plutôt que de suivre des chemins
+//! exacts, on cherche les « renderers » connus partout dans la réponse
+//! (`musicResponsiveListItemRenderer`, `musicTwoRowItemRenderer`…) et on lit
+//! chacun avec tolérance : un champ absent donne `None`, jamais une erreur.
+
+use serde_json::Value;
+
+use crate::model::{
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, PlaylistSummary, Song,
+};
+
+/// Séparateur des sous-titres (« Artiste • Album • 3:45 »).
+const DOT: &str = " • ";
+
+/// Tous les objets `key` de l'arbre, dans l'ordre du document (sans descendre
+/// dans un objet trouvé).
+pub fn collect<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a Value>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(found) = map.get(key) {
+                out.push(found);
+                return;
+            }
+            for child in map.values() {
+                collect(child, key, out);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                collect(child, key, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn first<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    let mut out = Vec::new();
+    collect(v, key, &mut out);
+    out.into_iter().next()
+}
+
+/// Texte d'un objet `{ runs: [...] }` ou `{ simpleText }`.
+pub fn text(v: &Value) -> Option<String> {
+    if let Some(s) = v.get("simpleText").and_then(Value::as_str) {
+        return Some(s.to_owned());
+    }
+    let runs = v.get("runs")?.as_array()?;
+    let s: String = runs
+        .iter()
+        .filter_map(|r| r.get("text").and_then(Value::as_str))
+        .collect();
+    (!s.is_empty()).then_some(s)
+}
+
+fn runs(v: &Value) -> &[Value] {
+    v.get("runs")
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Plus grande vignette d'un objet qui en contient.
+pub fn thumbnail(v: &Value) -> Option<String> {
+    let list = first(v, "thumbnails")?.as_array()?;
+    let best = list.iter().max_by_key(|t| {
+        t.get("width").and_then(Value::as_u64).unwrap_or(0)
+            * t.get("height").and_then(Value::as_u64).unwrap_or(0)
+    })?;
+    let url = best.get("url")?.as_str()?;
+    // Les URL sans schéma (`//lh3…`) arrivent parfois.
+    Some(if url.starts_with("//") {
+        format!("https:{url}")
+    } else {
+        url.to_owned()
+    })
+}
+
+/// `(browseId, pageType)` d'un lien de navigation.
+fn browse(v: &Value) -> Option<(String, String)> {
+    let ep = v.get("navigationEndpoint")?.get("browseEndpoint")?;
+    let id = ep.get("browseId")?.as_str()?.to_owned();
+    let page = ep
+        .pointer("/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    Some((id, page))
+}
+
+/// « 3:45 » ou « 1:02:03 » en millisecondes.
+pub fn parse_duration(s: &str) -> Option<u32> {
+    let s = s.trim();
+    if s.is_empty() || !s.contains(':') {
+        return None;
+    }
+    let mut total: u32 = 0;
+    for part in s.split(':') {
+        if part.is_empty() || part.len() > 2 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        total = total.checked_mul(60)? + part.parse::<u32>().ok()?;
+    }
+    total.checked_mul(1000)
+}
+
+fn flex_column(item: &Value, i: usize) -> Option<&Value> {
+    item.get("flexColumns")?
+        .as_array()?
+        .get(i)?
+        .get("musicResponsiveListItemFlexColumnRenderer")?
+        .get("text")
+}
+
+fn video_id(item: &Value) -> Option<String> {
+    let direct = item
+        .pointer("/playlistItemData/videoId")
+        .and_then(Value::as_str);
+    let from_title = flex_column(item, 0)
+        .and_then(|t| runs(t).first())
+        .and_then(|r| r.pointer("/navigationEndpoint/watchEndpoint/videoId"))
+        .and_then(Value::as_str);
+    let from_overlay = first(item, "watchEndpoint")
+        .and_then(|w| w.get("videoId"))
+        .and_then(Value::as_str);
+    direct.or(from_title).or(from_overlay).map(str::to_owned)
+}
+
+/// Piste d'une ligne de liste (recherche, album, playlist, bibliothèque).
+pub fn song(item: &Value) -> Option<Song> {
+    let video_id = video_id(item)?;
+    let title = flex_column(item, 0).and_then(text)?;
+    let mut artists = Vec::new();
+    let mut album = None;
+    let mut duration_ms = None;
+
+    // Sous-titre(s) : colonnes suivantes, découpées sur « • ».
+    let mut segments: Vec<Vec<&Value>> = vec![Vec::new()];
+    let columns = item
+        .get("flexColumns")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    for c in 1..columns {
+        if let Some(t) = flex_column(item, c) {
+            for run in runs(t) {
+                if run.get("text").and_then(Value::as_str) == Some(DOT) {
+                    segments.push(Vec::new());
+                } else if let Some(last) = segments.last_mut() {
+                    last.push(run);
+                }
+            }
+            segments.push(Vec::new());
+        }
+    }
+    for run in segments.iter().flatten() {
+        let label = run.get("text").and_then(Value::as_str).unwrap_or_default();
+        match browse(run) {
+            Some((id, page)) if page.contains("ARTIST") || page.contains("USER_CHANNEL") => artists
+                .push(ArtistRef {
+                    id: Some(id),
+                    name: label.to_owned(),
+                }),
+            Some((id, page)) if page.contains("ALBUM") => {
+                album = Some(AlbumRef {
+                    id,
+                    title: label.to_owned(),
+                })
+            }
+            _ => {
+                if let Some(d) = parse_duration(label) {
+                    duration_ms = Some(d);
+                }
+            }
+        }
+    }
+    // Artiste sans lien (« Various Artists ») : premier segment en texte simple.
+    if artists.is_empty()
+        && let Some(seg) = segments.iter().find(|s| !s.is_empty())
+    {
+        let name: String = seg
+            .iter()
+            .filter_map(|r| r.get("text").and_then(Value::as_str))
+            .collect();
+        let generic = ["Song", "Video", "Titre", "Vidéo", "Episode"];
+        if !name.is_empty() && parse_duration(&name).is_none() && !generic.contains(&name.as_str())
+        {
+            artists.push(ArtistRef { id: None, name });
+        }
+    }
+    // Durée dans la colonne fixe (pages d'album et de playlist).
+    if duration_ms.is_none() {
+        let mut fixed = Vec::new();
+        collect(
+            item,
+            "musicResponsiveListItemFixedColumnRenderer",
+            &mut fixed,
+        );
+        duration_ms = fixed
+            .iter()
+            .filter_map(|f| f.get("text").and_then(text))
+            .find_map(|s| parse_duration(&s));
+    }
+    Some(Song {
+        video_id,
+        title,
+        artists,
+        album,
+        duration_ms,
+        thumbnail: item.get("thumbnail").and_then(thumbnail),
+    })
+}
+
+/// Pistes trouvées n'importe où dans une réponse.
+pub fn songs(response: &Value) -> Vec<Song> {
+    let mut items = Vec::new();
+    collect(response, "musicResponsiveListItemRenderer", &mut items);
+    let mut out: Vec<Song> = Vec::new();
+    for s in items.into_iter().filter_map(song) {
+        if !out.iter().any(|o| o.video_id == s.video_id) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// Lignes de liste qui renvoient vers une page (artistes, albums dans la recherche).
+fn browse_items(response: &Value) -> Vec<(String, String, &Value)> {
+    let mut items = Vec::new();
+    collect(response, "musicResponsiveListItemRenderer", &mut items);
+    collect(response, "musicTwoRowItemRenderer", &mut items);
+    items
+        .into_iter()
+        .filter_map(|item| {
+            let (id, page) = browse(item).or_else(|| {
+                // Lignes de liste : le lien est sur le titre.
+                flex_column(item, 0)
+                    .and_then(|t| runs(t).first())
+                    .and_then(browse)
+            })?;
+            Some((id, page, item))
+        })
+        .collect()
+}
+
+fn item_title(item: &Value) -> Option<String> {
+    item.get("title")
+        .and_then(text)
+        .or_else(|| flex_column(item, 0).and_then(text))
+}
+
+fn item_subtitle(item: &Value) -> Vec<String> {
+    let src = item
+        .get("subtitle")
+        .or_else(|| flex_column(item, 1))
+        .map(runs)
+        .unwrap_or(&[]);
+    let joined: String = src
+        .iter()
+        .filter_map(|r| r.get("text").and_then(Value::as_str))
+        .collect();
+    joined
+        .split(DOT)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_year(s: &str) -> bool {
+    s.len() == 4 && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Albums (et singles, EP) d'une réponse.
+pub fn albums(response: &Value) -> Vec<AlbumSummary> {
+    let mut out: Vec<AlbumSummary> = Vec::new();
+    for (id, page, item) in browse_items(response) {
+        if !page.contains("ALBUM") || out.iter().any(|a| a.id == id) {
+            continue;
+        }
+        let Some(title) = item_title(item) else {
+            continue;
+        };
+        let sub = item_subtitle(item);
+        let year = sub.iter().find(|s| is_year(s)).cloned();
+        // Sous-titre : « Album • Artiste • 2020 » (recherche) ou « 2020 » (page d'artiste).
+        let artist = sub
+            .iter()
+            .filter(|s| !is_year(s))
+            .find(|s| !["Album", "Single", "EP"].contains(&s.as_str()))
+            .cloned()
+            .unwrap_or_default();
+        out.push(AlbumSummary {
+            id,
+            title,
+            artist,
+            year,
+            thumbnail: item
+                .get("thumbnailRenderer")
+                .or_else(|| item.get("thumbnail"))
+                .and_then(thumbnail),
+        });
+    }
+    out
+}
+
+/// Artistes d'une réponse.
+pub fn artists(response: &Value) -> Vec<ArtistSummary> {
+    let mut out: Vec<ArtistSummary> = Vec::new();
+    for (id, page, item) in browse_items(response) {
+        if !page.contains("ARTIST") || out.iter().any(|a| a.id == id) {
+            continue;
+        }
+        let Some(name) = item_title(item) else {
+            continue;
+        };
+        out.push(ArtistSummary {
+            id,
+            name,
+            thumbnail: item
+                .get("thumbnailRenderer")
+                .or_else(|| item.get("thumbnail"))
+                .and_then(thumbnail),
+        });
+    }
+    out
+}
+
+/// Playlists d'une réponse (bibliothèque).
+pub fn playlists(response: &Value) -> Vec<PlaylistSummary> {
+    let mut out: Vec<PlaylistSummary> = Vec::new();
+    for (id, page, item) in browse_items(response) {
+        if !page.contains("PLAYLIST") {
+            continue;
+        }
+        let id = id.strip_prefix("VL").unwrap_or(&id).to_owned();
+        if out.iter().any(|p| p.id == id) {
+            continue;
+        }
+        let Some(title) = item_title(item) else {
+            continue;
+        };
+        out.push(PlaylistSummary {
+            id,
+            title,
+            subtitle: item_subtitle(item).join(DOT),
+            thumbnail: item
+                .get("thumbnailRenderer")
+                .or_else(|| item.get("thumbnail"))
+                .and_then(thumbnail),
+        });
+    }
+    out
+}
+
+/// En-tête d'une page (album, playlist, artiste), quel que soit son format.
+fn header(response: &Value) -> Option<&Value> {
+    [
+        "musicResponsiveHeaderRenderer",
+        "musicDetailHeaderRenderer",
+        "musicImmersiveHeaderRenderer",
+        "musicVisualHeaderRenderer",
+        "musicEditablePlaylistDetailHeaderRenderer",
+    ]
+    .into_iter()
+    .find_map(|k| first(response, k))
+}
+
+/// Page d'un artiste : nom, titres populaires, albums.
+pub fn artist_page(id: &str, response: &Value) -> ArtistPage {
+    let head = header(response);
+    ArtistPage {
+        id: id.to_owned(),
+        name: head
+            .and_then(|h| h.get("title"))
+            .and_then(text)
+            .unwrap_or_default(),
+        thumbnail: head.and_then(thumbnail),
+        songs: songs(response),
+        albums: albums(response),
+    }
+}
+
+/// Page d'un album ou d'une playlist : en-tête et pistes.
+pub fn album_page(id: &str, response: &Value) -> AlbumPage {
+    let head = header(response);
+    let title = head
+        .and_then(|h| h.get("title"))
+        .and_then(text)
+        .unwrap_or_default();
+    // Artiste : « straplineTextOne » (format récent) ou sous-titre.
+    let strap = head.and_then(|h| h.get("straplineTextOne")).and_then(text);
+    let sub: Vec<String> = head
+        .and_then(|h| h.get("subtitle"))
+        .and_then(text)
+        .map(|s| {
+            s.split(DOT)
+                .map(str::trim)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let year = sub.iter().find(|s| is_year(s)).cloned();
+    let artist = strap
+        .or_else(|| {
+            sub.iter()
+                .filter(|s| !is_year(s))
+                .find(|s| !["Album", "Single", "EP", "Playlist"].contains(&s.as_str()))
+                .cloned()
+        })
+        .unwrap_or_default();
+    let thumb = head.and_then(thumbnail);
+    let mut tracks = songs(response);
+    // Les pistes d'album n'ont souvent ni artiste ni pochette : on reprend ceux de l'album.
+    for t in &mut tracks {
+        if t.artists.is_empty() && !artist.is_empty() {
+            t.artists.push(ArtistRef {
+                id: None,
+                name: artist.clone(),
+            });
+        }
+        if t.thumbnail.is_none() {
+            t.thumbnail = thumb.clone();
+        }
+        if t.album.is_none() && id.starts_with("MPRE") {
+            t.album = Some(AlbumRef {
+                id: id.to_owned(),
+                title: title.clone(),
+            });
+        }
+    }
+    AlbumPage {
+        id: id.to_owned(),
+        title,
+        artist,
+        year,
+        thumbnail: thumb,
+        tracks,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations() {
+        assert_eq!(parse_duration("3:45"), Some(225_000));
+        assert_eq!(parse_duration("1:02:03"), Some(3_723_000));
+        assert_eq!(parse_duration("Album"), None);
+        assert_eq!(parse_duration("12"), None);
+    }
+}

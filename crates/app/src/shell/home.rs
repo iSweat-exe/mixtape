@@ -2,11 +2,7 @@
 //! bibliothèque des fichiers locaux.
 
 use mixtape_core::ProviderId;
-use mixtape_ui::components::{
-    Avatar, Button, ButtonSize, ButtonVariant, Cover, EmptyState, Icon, TrackRow, TrackState,
-    format_duration,
-};
-use mixtape_ui::gpui::prelude::FluentBuilder;
+use mixtape_ui::components::{Avatar, Cover, Icon, format_duration};
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
@@ -42,6 +38,13 @@ impl AppShell {
                 .text_color(c.text_secondary.hsla())
                 .child(icons::service_icon(provider))
                 .child(label)
+        };
+        let spotify = if !self.spotify.is_connected() {
+            t!("status-spotify-off")
+        } else if self.spotify.can_stream() {
+            t!("status-spotify-premium")
+        } else {
+            t!("status-spotify-fallback")
         };
         let soundcloud = match (
             self.settings.soundcloud.mode,
@@ -101,7 +104,7 @@ impl AppShell {
                     .items_center()
                     .gap(px(8.0))
                     .ml_auto()
-                    .child(pill(ProviderId::Spotify, t!("status-spotify-off")))
+                    .child(pill(ProviderId::Spotify, spotify))
                     .child(pill(ProviderId::YtMusic, t!("status-ytmusic")))
                     .child(pill(ProviderId::SoundCloud, soundcloud)),
             )
@@ -397,7 +400,7 @@ impl AppShell {
                                 div()
                                     .text_size(px(28.0))
                                     .font_weight(FontWeight::BOLD)
-                                    .child(t!("greeting-evening", name = "Sacha")),
+                                    .child(t!("greeting-evening", name = "iSweat")),
                             )
                             .child(
                                 div()
@@ -439,84 +442,6 @@ impl AppShell {
                     )
                     .child(peers),
             )
-    }
-
-    /// Bibliothèque : fichiers locaux ajoutés (les services viendront ensuite).
-    pub(super) fn library_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let current_path = self
-            .queue
-            .current()
-            .and_then(|t| self.local_track(t))
-            .map(|t| t.path.clone());
-        let playing = self.is_playing();
-        let add = Button::new("add-files-library")
-            .label(t!("player-add-files"))
-            .icon(IconName::Plus)
-            .size(ButtonSize::Small)
-            .variant(ButtonVariant::Secondary)
-            .disabled(self.player.is_none())
-            .on_click(cx.listener(|this, _, _, cx| this.open_files(cx)));
-
-        let body: AnyElement = if self.library.is_empty() {
-            div()
-                .flex()
-                .justify_center()
-                .pt(px(32.0))
-                .child(
-                    EmptyState::new(IconName::Import, t!("home-files-empty-title"))
-                        .body(t!("home-files-empty-body"))
-                        .action(
-                            Button::new("add-files-library-empty")
-                                .label(t!("player-add-files"))
-                                .icon(IconName::Plus)
-                                .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
-                        ),
-                )
-                .into_any_element()
-        } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.0))
-                .children(self.library.iter().enumerate().map(|(i, track)| {
-                    let state = match (current_path.as_ref() == Some(&track.path), playing) {
-                        (true, true) => TrackState::Playing,
-                        (true, false) => TrackState::Selected,
-                        _ => TrackState::Rest,
-                    };
-                    div().min_w_0().child(
-                        TrackRow::new(("file", i), i, track.title.clone(), track.artist.clone())
-                            .provider(ProviderId::Local)
-                            .duration_ms(track.duration_ms)
-                            .cover(track.monogram.clone(), track.color)
-                            .state(state)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.play_library_index(i, cx)),
-                            ),
-                    )
-                }))
-                .into_any_element()
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(
-                div()
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(theme.typography.size_xl))
-                            .font_weight(FontWeight::BOLD)
-                            .child(t!("nav-library")),
-                    )
-                    .when(!self.library.is_empty(), |d| d.child(add)),
-            )
-            .child(body)
     }
 }
 

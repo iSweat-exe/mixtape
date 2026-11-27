@@ -13,6 +13,7 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 use crate::demo;
 
 pub struct Atelier {
+    pub(crate) gallery: crate::atelier_gallery::GalleryState,
     seek: f32,
     volume: f32,
     switches: [bool; 3],
@@ -28,6 +29,7 @@ impl Atelier {
         let mut subscriptions = vec![appearance];
         subscriptions.extend(mixtape_ui::observe_design(cx));
         Self {
+            gallery: crate::atelier_gallery::GalleryState::new(window, cx),
             seek: 0.45,
             volume: 0.7,
             switches: [true, false, true],
@@ -36,7 +38,7 @@ impl Atelier {
     }
 }
 
-fn section(theme: &Theme, title: &str, note: &str) -> Div {
+pub(crate) fn section(theme: &Theme, title: &str, note: &str) -> Div {
     div()
         .flex()
         .flex_col()
@@ -224,7 +226,7 @@ impl Atelier {
                     div()
                         .text_size(px(t.size_xl))
                         .font_weight(FontWeight::BOLD)
-                        .child("size_xl 28 · Bonsoir, Sacha"),
+                        .child("size_xl 28 · Bonsoir, iSweat"),
                 )
                 .child(
                     div()
@@ -661,7 +663,10 @@ impl Render for Atelier {
                     .child(Self::people(&theme))
                     .child(Self::track_rows(&theme))
                     .child(Self::feedback(&theme))
-                    .child(Self::misc(&theme)),
+                    .child(Self::misc(&theme))
+                    .child(self.menus_gallery(&theme, cx))
+                    .child(self.dialogs_gallery(&theme, cx))
+                    .child(self.full_player_preview(&theme, cx)),
             )
     }
 }

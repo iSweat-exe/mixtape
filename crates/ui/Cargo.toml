@@ -15,4 +15,4 @@ mixtape-theme.workspace = true
 mixtape-i18n.workspace = true
 gpui-kit.workspace = true
 futures.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg", "png", "webp"] }

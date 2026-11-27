@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{Img, ObjectFit, RenderImage, StyledImage, img};
+use gpui::{Div, Img, ObjectFit, ParentElement, RenderImage, Styled, StyledImage, div, img, px};
 use image::{Frame, ImageBuffer, Rgba};
 use mixtape_theme::Color;
 
@@ -37,6 +37,30 @@ pub fn radial(color: Color, alpha: f32) -> Arc<RenderImage> {
 /// Élément `img` prêt à placer en position absolue (taille à fixer par l'appelant).
 pub fn radial_img(color: Color, alpha: f32) -> Img {
     img(radial(color, alpha)).object_fit(ObjectFit::Fill)
+}
+
+/// Marge rognée autour d'un halo. GPUI range les images dans un atlas commun :
+/// étirée plusieurs fois, l'image échantillonne en bord de quad quelques texels
+/// de sa voisine, ce qui dessine une fine ligne colorée au bord du halo. Le halo
+/// est transparent à cet endroit : on ne perd rien en le coupant.
+const BLEED: f32 = 12.0;
+
+/// Halo de `w` × `h` en position absolue, bords rognés (voir [`BLEED`]).
+/// À placer avec `.top()`, `.left()`, `.right()` ou `.bottom()`.
+pub fn halo(color: Color, alpha: f32, w: f32, h: f32) -> Div {
+    div()
+        .absolute()
+        .w(px(w - 2.0 * BLEED))
+        .h(px(h - 2.0 * BLEED))
+        .overflow_hidden()
+        .child(
+            radial_img(color, alpha)
+                .absolute()
+                .w(px(w))
+                .h(px(h))
+                .top(px(-BLEED))
+                .left(px(-BLEED)),
+        )
 }
 
 fn render(color: Color, alpha: u8) -> RenderImage {

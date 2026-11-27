@@ -1,8 +1,9 @@
 //! Réglages enregistrés : `settings.toml` dans le dossier de configuration.
 //!
-//! Les secrets (secret de l'application SoundCloud) n'y sont jamais écrits : ils
-//! vont dans le coffre du système (Gestionnaire d'identification Windows,
-//! Trousseau macOS, Secret Service sous Linux).
+//! Les secrets (secret de l'application SoundCloud, session Google, jetons et
+//! identifiants Spotify) n'y sont jamais écrits : ils vont dans le coffre du
+//! système (Gestionnaire d'identification Windows, Trousseau macOS, Secret
+//! Service sous Linux).
 
 use std::path::PathBuf;
 
@@ -33,8 +34,64 @@ pub struct SoundCloudSettings {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct SpotifySettings {
+    /// Client ID de l'application Spotify de l'utilisateur (OAuth PKCE : pas de
+    /// secret, cet identifiant n'en est pas un).
+    pub client_id: String,
+}
+
+/// Fond choisi dans Réglages › Apparence (remplace celui du thème).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackgroundChoice {
+    /// Pochette de la piste en cours, agrandie et floutée.
+    Artwork,
+    Image,
+    Video,
+    /// Dégradé aux couleurs du thème.
+    Gradient,
+    /// Surface seule.
+    Plain,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceSettings {
+    /// `None` : le fond défini par le thème.
+    pub background: Option<BackgroundChoice>,
+    /// Voile noir posé sur le fond, de 0 à 1.
+    pub dim: f32,
+    /// Flou en pixels.
+    pub blur: f32,
+    /// L'accent suit la pochette en cours (avec un garde-fou de contraste).
+    pub accent_from_artwork: bool,
+    pub reduce_motion: bool,
+    /// Image de fond choisie (JPG, PNG, WebP).
+    pub image_path: Option<PathBuf>,
+    /// Vidéo de fond choisie (MP4, WebM), lue en boucle par `ffmpeg`.
+    pub video_path: Option<PathBuf>,
+}
+
+impl Default for AppearanceSettings {
+    fn default() -> Self {
+        Self {
+            background: None,
+            dim: 0.35,
+            blur: 28.0,
+            accent_from_artwork: true,
+            reduce_motion: false,
+            image_path: None,
+            video_path: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub soundcloud: SoundCloudSettings,
+    pub spotify: SpotifySettings,
+    pub appearance: AppearanceSettings,
 }
 
 fn path() -> Option<PathBuf> {
@@ -75,6 +132,22 @@ impl Settings {
             }),
         }
     }
+
+    /// Compte Spotify connecté : Client ID et secrets du coffre.
+    pub fn spotify_config(&self) -> Option<mixtape_spotify::Config> {
+        let client_id = self.spotify.client_id.trim();
+        if client_id.is_empty() {
+            return None;
+        }
+        Some(mixtape_spotify::Config {
+            client_id: client_id.to_owned(),
+            secrets: load_spotify_secrets()?,
+            // Spotify peut remplacer le jeton de renouvellement : on garde le nouveau.
+            on_refresh: Some(std::sync::Arc::new(|token: &str| {
+                let _ = store_chunked(SPOTIFY_WEB, Some(token));
+            })),
+        })
+    }
 }
 
 fn entry() -> Option<keyring::Entry> {
@@ -98,6 +171,101 @@ pub fn store_secret(secret: &str) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------------ Secrets longs
+
+/// Le Gestionnaire d'identification Windows limite un secret à 2 560 octets
+/// (1 280 caractères UTF-16) : les secrets longs sont répartis sur plusieurs
+/// entrées `<préfixe>-0`, `<préfixe>-1`…
+const CHUNK: usize = 1000;
+const MAX_CHUNKS: usize = 8;
+
+fn chunk_entry(prefix: &str, i: usize) -> Option<keyring::Entry> {
+    keyring::Entry::new(KEYRING_SERVICE, &format!("{prefix}-{i}")).ok()
+}
+
+fn load_chunked(prefix: &str) -> Option<String> {
+    let mut text = String::new();
+    for i in 0..MAX_CHUNKS {
+        match chunk_entry(prefix, i).and_then(|e| e.get_password().ok()) {
+            Some(part) => text.push_str(&part),
+            None => break,
+        }
+    }
+    (!text.is_empty()).then_some(text)
+}
+
+/// Enregistre un secret long (ou l'efface avec `None`).
+fn store_chunked(prefix: &str, value: Option<&str>) -> Result<(), String> {
+    for i in 0..MAX_CHUNKS {
+        if let Some(e) = chunk_entry(prefix, i) {
+            match e.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(err) => return Err(err.to_string()),
+            }
+        }
+    }
+    let Some(value) = value.filter(|v| !v.is_empty()) else {
+        return Ok(());
+    };
+    let parts = split_chunks(value);
+    if parts.len() > MAX_CHUNKS {
+        return Err("secret trop volumineux pour le coffre".into());
+    }
+    for (i, part) in parts.iter().enumerate() {
+        chunk_entry(prefix, i)
+            .ok_or("coffre du système indisponible")?
+            .set_password(part)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn split_chunks(value: &str) -> Vec<String> {
+    let chars: Vec<char> = value.chars().collect();
+    chars.chunks(CHUNK).map(|p| p.iter().collect()).collect()
+}
+
+// ------------------------------------------------------------ YouTube Music
+
+/// Préfixe des entrées du coffre qui gardent les cookies de la session Google.
+const YTMUSIC_COOKIES: &str = "ytmusic-cookies";
+
+/// Cookies de la session Google enregistrés, s'il y en a.
+pub fn load_ytmusic_cookies() -> Option<mixtape_ytmusic::Cookies> {
+    let cookies = mixtape_ytmusic::Cookies(load_chunked(YTMUSIC_COOKIES)?);
+    cookies.is_valid().then_some(cookies)
+}
+
+/// Enregistre les cookies (ou les efface avec `None`).
+pub fn store_ytmusic_cookies(cookies: Option<&mixtape_ytmusic::Cookies>) -> Result<(), String> {
+    store_chunked(YTMUSIC_COOKIES, cookies.map(|c| c.0.as_str()))
+}
+
+// ------------------------------------------------------------ Spotify
+
+/// Jeton de renouvellement de l'API Web.
+const SPOTIFY_WEB: &str = "spotify-web-refresh";
+/// Identifiants réutilisables de librespot (lecture).
+const SPOTIFY_PLAYBACK: &str = "spotify-playback";
+
+pub fn load_spotify_secrets() -> Option<mixtape_spotify::Secrets> {
+    Some(mixtape_spotify::Secrets {
+        web_refresh: load_chunked(SPOTIFY_WEB)?,
+        playback: load_chunked(SPOTIFY_PLAYBACK).map(mixtape_spotify::PlaybackCredentials),
+    })
+}
+
+/// Enregistre les secrets Spotify (ou les efface avec `None`).
+pub fn store_spotify_secrets(secrets: Option<&mixtape_spotify::Secrets>) -> Result<(), String> {
+    store_chunked(SPOTIFY_WEB, secrets.map(|s| s.web_refresh.as_str()))?;
+    store_chunked(
+        SPOTIFY_PLAYBACK,
+        secrets
+            .and_then(|s| s.playback.as_ref())
+            .map(|p| p.0.as_str()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +276,13 @@ mod tests {
             soundcloud: SoundCloudSettings {
                 mode: SoundCloudMode::Official,
                 client_id: "app-id".into(),
+            },
+            spotify: SpotifySettings {
+                client_id: "spotify-app".into(),
+            },
+            appearance: AppearanceSettings {
+                background: Some(BackgroundChoice::Artwork),
+                ..Default::default()
             },
         };
         let text = toml::to_string_pretty(&s).unwrap();
@@ -135,5 +310,20 @@ mod tests {
         );
         s.soundcloud.client_id.clear();
         assert!(s.soundcloud_credentials().is_none());
+    }
+
+    #[test]
+    fn spotify_needs_a_client_id() {
+        let s = Settings::default();
+        assert!(s.spotify_config().is_none());
+    }
+
+    #[test]
+    fn long_secrets_are_split() {
+        let long = "é".repeat(CHUNK * 2 + 5);
+        let parts = split_chunks(&long);
+        assert_eq!(parts.len(), 3);
+        assert!(parts.iter().all(|p| p.chars().count() <= CHUNK));
+        assert_eq!(parts.concat(), long);
     }
 }

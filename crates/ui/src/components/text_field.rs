@@ -27,6 +27,8 @@ pub struct TextField {
     size: FieldSize,
     icon: Option<IconName>,
     hint: Option<SharedString>,
+    /// Bouton œil pour afficher ou masquer la valeur (champ créé masqué).
+    reveal: Option<(SharedString, SharedString)>,
 }
 
 impl std::fmt::Debug for TextField {
@@ -44,6 +46,7 @@ impl TextField {
             size: FieldSize::Medium,
             icon: None,
             hint: None,
+            reveal: None,
         }
     }
 
@@ -55,6 +58,19 @@ impl TextField {
     /// Icône à gauche (loupe pour la recherche).
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Bouton œil à droite, pour une valeur confidentielle. L'état doit être
+    /// créé masqué (`InputState::masked(true)`) : la valeur reste cachée tant
+    /// que l'utilisateur ne demande pas à la voir. Les libellés servent à
+    /// l'info-bulle et aux lecteurs d'écran.
+    pub fn revealable(
+        mut self,
+        show: impl Into<SharedString>,
+        hide: impl Into<SharedString>,
+    ) -> Self {
+        self.reveal = Some((show.into(), hide.into()));
         self
     }
 
@@ -121,6 +137,41 @@ impl RenderOnce for TextField {
                     .text_color(c.text_primary.hsla())
                     .child(gpui_kit::base::Input::new(&self.state)),
             )
+            .children(self.reveal.map(|(show, hide)| {
+                let masked = self.state.read(cx).presentation().is_masked();
+                let state = self.state.clone();
+                let hover = c.text_primary.hsla();
+                div()
+                    .id((
+                        "text-field-reveal",
+                        self.state.entity_id().as_u64() as usize,
+                    ))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(28.0))
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.text_color(hover))
+                    .tooltip(move |_, cx| {
+                        let label = if masked { show.clone() } else { hide.clone() };
+                        cx.new(|_| RevealTip(label)).into()
+                    })
+                    // Ne pas déplacer le focus ni le curseur du champ.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, window, cx| {
+                        state.update(cx, |s, cx| s.toggle_masked(window, cx));
+                    })
+                    .child(
+                        Icon::new(if masked {
+                            IconName::Eye
+                        } else {
+                            IconName::EyeOff
+                        })
+                        .size(px(18.0)),
+                    )
+            }))
             .children(self.hint.map(|h| {
                 div()
                     .flex_none()
@@ -133,5 +184,25 @@ impl RenderOnce for TextField {
                     .border_color(c.text_primary.alpha(0.07))
                     .child(h)
             }))
+    }
+}
+
+/// Info-bulle du bouton œil.
+struct RevealTip(SharedString);
+
+impl Render for RevealTip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .rounded(px(6.0))
+            .bg(theme.colors.surface_raised.hsla())
+            .border_1()
+            .border_color(theme.colors.border.hsla())
+            .text_size(px(12.0))
+            .text_color(theme.colors.text_primary.hsla())
+            .font_family(theme.typography.font_ui.clone())
+            .child(self.0.clone())
     }
 }

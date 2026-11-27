@@ -6,12 +6,33 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{App, Context, Global, Subscription, WindowAppearance};
-use mixtape_theme::{Appearance, Theme, ThemeChoice, ThemeManager, ThemeWatcher};
+use mixtape_theme::{Appearance, Color, Theme, ThemeChoice, ThemeManager, ThemeWatcher};
 
 #[derive(Debug)]
 struct ThemeState {
     manager: ThemeManager,
     _watcher: Option<ThemeWatcher>,
+    /// Accent imposé (tiré de la pochette) : (accent, texte posé dessus).
+    accent: Option<(Color, Color)>,
+    /// Thème du gestionnaire avec l'accent imposé, recalculé à chaque changement.
+    effective: Arc<Theme>,
+}
+
+impl ThemeState {
+    fn refresh(&mut self) {
+        let base = self.manager.current();
+        self.effective = match self.accent {
+            None => base,
+            Some((accent, on_accent)) => {
+                let mut t = (*base).clone();
+                t.colors.accent = accent;
+                t.colors.on_accent = on_accent;
+                t.colors.focus_ring = accent.mix(Color::WHITE, 0.25);
+                t.colors.now_playing = accent.mix(Color::WHITE, 0.3);
+                Arc::new(t)
+            }
+        };
+    }
 }
 
 impl Global for ThemeState {}
@@ -23,7 +44,7 @@ pub trait ActiveTheme {
 
 impl ActiveTheme for App {
     fn theme(&self) -> Arc<Theme> {
-        self.global::<ThemeState>().manager.current()
+        Arc::clone(&self.global::<ThemeState>().effective)
     }
 }
 
@@ -63,9 +84,12 @@ pub(crate) fn init(user_dir: Option<PathBuf>, choice: ThemeChoice, cx: &mut App)
         }
     });
 
+    let effective = manager.current();
     cx.set_global(ThemeState {
         manager,
         _watcher: watcher,
+        accent: None,
+        effective,
     });
     sync_base_theme(cx);
     watch_error
@@ -86,27 +110,52 @@ pub fn manager(cx: &App) -> &ThemeManager {
 
 /// Relit les thèmes de l'utilisateur et redessine toutes les fenêtres.
 pub fn reload(cx: &mut App) {
-    cx.global_mut::<ThemeState>().manager.reload();
+    let state = cx.global_mut::<ThemeState>();
+    state.manager.reload();
+    state.refresh();
     sync_base_theme(cx);
     cx.refresh_windows();
 }
 
 pub fn set_choice(choice: ThemeChoice, cx: &mut App) {
-    cx.global_mut::<ThemeState>().manager.set_choice(choice);
+    let state = cx.global_mut::<ThemeState>();
+    state.manager.set_choice(choice);
+    state.refresh();
     sync_base_theme(cx);
     cx.refresh_windows();
 }
 
 /// À appeler quand le système passe du clair au sombre (ou l'inverse).
 pub fn set_appearance(appearance: Appearance, cx: &mut App) {
-    if cx
-        .global_mut::<ThemeState>()
-        .manager
-        .set_appearance(appearance)
-    {
+    let state = cx.global_mut::<ThemeState>();
+    if state.manager.set_appearance(appearance) {
+        state.refresh();
         sync_base_theme(cx);
         cx.refresh_windows();
     }
+}
+
+/// Impose un accent (accent tiré de la pochette), ou rend celui du thème avec
+/// `None`. Ne redessine que si l'accent change.
+pub fn set_accent_override(accent: Option<(Color, Color)>, cx: &mut App) {
+    let state = cx.global_mut::<ThemeState>();
+    if state.accent == accent {
+        return;
+    }
+    state.accent = accent;
+    state.refresh();
+    sync_base_theme(cx);
+    cx.refresh_windows();
+}
+
+/// Accent imposé en ce moment, s'il y en a un.
+pub fn accent_override(cx: &App) -> Option<(Color, Color)> {
+    cx.global::<ThemeState>().accent
+}
+
+/// Thème du gestionnaire, sans l'accent imposé (cartes de thème des réglages).
+pub fn base_theme(cx: &App) -> Arc<Theme> {
+    cx.global::<ThemeState>().manager.current()
 }
 
 /// Reporte le thème courant sur celui de gpui-base, qui dessine le champ de saisie

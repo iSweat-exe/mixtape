@@ -12,3 +12,20 @@ workspace = true
 [dependencies]
 mixtape-core.workspace = true
 mixtape-provider.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+# Lecture : librespot récupère et déchiffre le fichier Ogg Vorbis, que le moteur
+# de Mixtape décode ensuite comme n'importe quelle source. Pas de
+# librespot-playback : ni sortie audio ni décodeur en double.
+librespot-core = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-audio = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-metadata = { version = "0.8", default-features = false, features = ["native-tls"] }
+librespot-protocol = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+# Connexion OAuth avec PKCE (mêmes versions que celles tirées par librespot).
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"
+open = "5"

@@ -9,6 +9,7 @@
 pub extern crate gpui_kit as gpui;
 
 pub mod assets;
+pub mod backdrop;
 pub mod chrome;
 mod color;
 pub mod components;

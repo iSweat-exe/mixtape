@@ -28,6 +28,88 @@ pub enum SourceSpec {
         /// Extension du contenu des segments (`mp3`, `m4a`…), pour la détection.
         container: Option<String>,
     },
+    /// Flux repositionnable déjà ouvert par un service (fichier déchiffré à la
+    /// volée). Il ne s'ouvre qu'une fois.
+    Media {
+        media: MediaHandle,
+        /// Extension du format (`ogg`, `mp3`…), pour la détection.
+        container: Option<String>,
+    },
+}
+
+/// Lecture avec déplacement.
+pub trait ReadSeek: Read + Seek + Send {}
+impl<T: Read + Seek + Send> ReadSeek for T {}
+
+/// Flux ouvert à confier au moteur. Deux poignées sont égales si elles désignent
+/// le même flux.
+#[derive(Clone)]
+pub struct MediaHandle {
+    reader: Arc<Mutex<Option<Box<dyn ReadSeek>>>>,
+    len: u64,
+}
+
+impl MediaHandle {
+    pub fn new(reader: Box<dyn ReadSeek>, len: u64) -> Self {
+        Self {
+            reader: Arc::new(Mutex::new(Some(reader))),
+            len,
+        }
+    }
+
+    fn take(&self) -> Option<Box<dyn ReadSeek>> {
+        self.reader.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+impl PartialEq for MediaHandle {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.reader, &other.reader)
+    }
+}
+
+impl Eq for MediaHandle {}
+
+impl std::fmt::Debug for MediaHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaHandle")
+            .field("len", &self.len)
+            .finish_non_exhaustive()
+    }
+}
+
+/// [`MediaSource`] demande `Sync` : le flux est gardé derrière un verrou.
+struct MediaReader {
+    inner: Mutex<Box<dyn ReadSeek>>,
+    len: u64,
+}
+
+impl Read for MediaReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.inner
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .read(buf)
+    }
+}
+
+impl Seek for MediaReader {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner
+            .get_mut()
+            .unwrap_or_else(|e| e.into_inner())
+            .seek(pos)
+    }
+}
+
+impl MediaSource for MediaReader {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.len)
+    }
 }
 
 impl SourceSpec {
@@ -36,7 +118,9 @@ impl SourceSpec {
         let path = match self {
             SourceSpec::File(p) => p.to_string_lossy().into_owned(),
             SourceSpec::Http { url, .. } => url.split(['?', '#']).next().unwrap_or("").to_owned(),
-            SourceSpec::Hls { container, .. } => return container.clone(),
+            SourceSpec::Hls { container, .. } | SourceSpec::Media { container, .. } => {
+                return container.clone();
+            }
         };
         let ext = path.rsplit_once('.')?.1;
         (ext.len() <= 5 && !ext.contains('/')).then(|| ext.to_ascii_lowercase())
@@ -51,6 +135,15 @@ impl SourceSpec {
             }
             SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
             SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
+            SourceSpec::Media { media, .. } => {
+                let reader = media
+                    .take()
+                    .ok_or_else(|| Error::Open("flux déjà lu".into()))?;
+                Ok(Box::new(MediaReader {
+                    inner: Mutex::new(reader),
+                    len: media.len,
+                }))
+            }
         }
     }
 }
@@ -326,6 +419,29 @@ impl MediaSource for StreamSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_opens_once() {
+        let media = MediaHandle::new(Box::new(io::Cursor::new(vec![1u8, 2, 3])), 3);
+        let spec = SourceSpec::Media {
+            media: media.clone(),
+            container: Some("ogg".into()),
+        };
+        assert_eq!(spec.extension_hint().as_deref(), Some("ogg"));
+        assert_eq!(spec, spec.clone());
+        let mut source = spec.open().unwrap();
+        assert!(source.is_seekable());
+        assert_eq!(source.byte_len(), Some(3));
+        source.seek(SeekFrom::Start(2)).unwrap();
+        let mut b = [0u8];
+        source.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], 3);
+        assert!(spec.open().is_err(), "un flux ne s'ouvre qu'une fois");
+        assert_ne!(
+            media,
+            MediaHandle::new(Box::new(io::Cursor::new(Vec::new())), 0)
+        );
+    }
 
     #[test]
     fn resolves_urls() {

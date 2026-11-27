@@ -1,7 +1,11 @@
 mod artwork;
 mod atelier;
+mod atelier_gallery;
 mod demo;
+mod dialogs;
+mod fullscreen;
 mod library;
+mod lyrics;
 mod settings;
 mod shell;
 
@@ -12,6 +16,18 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{Assets, InitOptions, chrome};
 
 fn main() {
+    // Sous-processus de connexion Google : sa propre fenêtre (webview du système),
+    // puis les cookies sur la sortie standard. Voir `mixtape_ytmusic::login`.
+    if std::env::args().any(|a| a == "--ytmusic-login") {
+        let title = std::env::args()
+            .skip_while(|a| a != "--title")
+            .nth(1)
+            .unwrap_or_else(|| "Mixtape".into());
+        if let Some(cookies) = mixtape_ytmusic::login::run_login_window(&title) {
+            println!("{}{}", mixtape_ytmusic::login::OUTPUT_PREFIX, cookies.0);
+        }
+        return;
+    }
     // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
     let atelier = std::env::args().any(|a| a == "--atelier");
     // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).

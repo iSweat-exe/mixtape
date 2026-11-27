@@ -84,6 +84,7 @@ impl RenderOnce for Cover {
                         .top_0()
                         .left_0()
                         .size_full()
+                        .rounded(self.radius)
                         .object_fit(ObjectFit::Cover),
                 )
             })

@@ -1,0 +1,187 @@
+# Mixtape · feuille de route par milestones
+
+Nov 27, 2026 · @iSweat
+
+## Vue d'ensemble
+
+Le projet avance par milestones : chacun se termine par un build, des tests et une vérification à l'écran, puis j'attends ton accord avant le suivant. Quatre milestones sur douze sont faits ; le prochain est le moteur audio.
+
+&#91;embedded content: feuille de route · 12 milestones, 4 terminés\]
+
+Les milestones se lisent de gauche à droite puis rangée par rangée. Les fondations sont faites ; viennent ensuite le lecteur, les trois services, l'import, puis le partage entre amis.
+
+## Milestones terminés (0 à 3)
+
+Quatre milestones sont livrés et commités sur `master`. Chacun a été compilé, testé et, à partir du milestone 2, vérifié à l'écran sous Windows.
+
+| Milestone | Livré | Commit |
+| --- | --- | --- |
+| 3 · Composants et structure | 16 composants, atelier, structure de l'app sur 3 largeurs | `1d49202` |
+| 2 · Thèmes Bobine et prototype GPUI | Jetons de la maquette, fenêtre GPUI, polices | `38611d2` |
+| 1 · Thèmes et i18n | Thèmes TOML, traductions Fluent fr-FR et en | `ac984ce` |
+| 0 · Workspace | Découpage en 11 crates | `ac984ce` |
+
+### Milestone 0 · Workspace Cargo
+
+- [x] Découper le projet en crates : app, ui, theme, i18n, core, audio, sync, provider, et un crate par service (spotify, ytmusic, soundcloud)
+- [x] Rendre les providers optionnels par features Cargo
+- [x] Modèle de domaine dans core : TrackRef, ProviderId, Queue, PlayerState
+- [x] Trait Provider commun dans son propre crate
+
+### Milestone 1 · Thèmes et internationalisation (sans interface)
+
+- [x] Thèmes TOML : jetons sémantiques, héritage par `extends`, validation
+- [x] Avertissement de contraste WCAG AA, repli sur le thème précédent si un fichier casse
+- [x] « Suivre le système » pour le clair et le sombre, rechargement à chaud des thèmes utilisateur
+- [x] Fluent : fr-FR et en, négociation de la langue, repli vers l'anglais, macro `t!`, pseudo-localisation
+- [x] Tests de parité des clés entre langues et de typographie française
+
+### Milestone 2 · Thèmes Bobine et prototype GPUI
+
+- [x] Thèmes Bobine sombre et clair aux valeurs de la maquette, sections `[providers]`, `[syntax]`, `[background]`
+- [x] GPUI épinglé via gpui-kit 0.11.0, confiné au crate ui
+- [x] Barre de titre maison par plateforme (Windows vérifié)
+- [x] Thème et langue en état global, rechargement à chaud visible à l'écran
+- [x] Logos de service en couleurs, fond ambiant calculé en image
+- [x] Polices Inter 4.1 et JetBrains Mono 2.304 (licence OFL)
+
+### Milestone 3 · Composants et structure de l'app
+
+- [x] Composants : bouton, bouton icône, curseur, interrupteur, badge, avatar, pile de présence, ligne de titre, pochette, logo, bandeau, toast, état vide, égaliseur
+- [x] 25 icônes d'interface embarquées dans le binaire
+- [x] Focus clavier : anneau visible, Tab et Maj+Tab, Entrée et Espace
+- [x] Structure : barre latérale complète ou repliée, barre de lecture simulée, navigation entre écrans
+- [x] Trois dispositions : 1 100 px et plus, 720 à 1 100 px, moins de 720 px
+- [x] Atelier des composants : `mixtape --atelier`
+
+## Milestones à venir (4 à 11)
+
+Huit milestones restent, dans l'ordre du document d'architecture : d'abord un lecteur utilisable seul, puis les services du plus simple au plus fragile, puis le partage. Chaque écran de la maquette est construit dans le milestone de la fonction qu'il montre.
+
+### Milestone 4 · Moteur audio et file de lecture
+
+Objectif : jouer un vrai fichier audio depuis la barre de lecture, sans aucun service.
+
+- [x] Crate audio : décodage avec symphonia, sortie avec cpal, thread audio dédié
+- [x] Commandes : lecture, pause, position, volume, piste suivante et précédente
+- [x] Lecture d'un flux HTTP en plus des fichiers locaux (prépare les providers)
+- [x] File de lecture : aléatoire, répétition, enchaînement sans blanc si possible
+- [x] Brancher la barre de lecture et le mini-lecteur sur le vrai moteur
+- [x] Écran File d'attente de la maquette, avec glisser-déposer pour réordonner
+- [x] Tests du moteur avec un fichier audio généré
+
+Fini quand : un fichier local se lit, se met en pause, se déplace et enchaîne sur la piste suivante.
+
+### Milestone 5 · Provider SoundCloud et recherche
+
+Objectif : chercher et écouter des titres publics SoundCloud.
+
+- [x] Mode `client_id` web par défaut, signalé comme non officiel dans les réglages
+- [x] Mode API officielle avec la clé de l'utilisateur
+- [x] Implémenter le trait Provider : recherche, métadonnées, ouverture du flux
+- [x] Écran Recherche de la maquette, branché sur SoundCloud
+- [x] Pochettes réelles avec cache, en remplacement des monogrammes
+- [x] Champ de saisie, composant encore « à faire » dans l'atelier
+
+Fini quand : une recherche SoundCloud renvoie des résultats qui se lisent dans le moteur audio.
+
+### Milestone 6 · Provider Spotify
+
+Objectif : lire Spotify avec un compte Premium.
+
+- [x] Lecture via librespot, avec son propre flux de connexion
+- [x] Métadonnées et playlists via l'API Web, avec le Client ID de l'utilisateur (PKCE)
+- [x] Identifiants stockés dans le coffre de l'OS
+- [x] Réglages : connexion des comptes, état de chaque service
+- [x] Message clair quand le compte n'est pas Premium
+
+Fini quand : un compte Premium lit ses playlists depuis l'app.
+
+### Milestone 7 · Provider YouTube Music et repli entre services
+
+Objectif : chercher et écouter YouTube Music, et rejouer une piste d'un autre service quand elle est injouable.
+
+- [x] API web interne de music.youtube.com : recherche, bibliothèque
+- [x] Extraction des flux, yt-dlp en secours externe facultatif
+- [x] Connexion Google dans une webview système temporaire
+- [x] Écran Bibliothèque, pages Artiste et Album de la maquette
+- [x] Repli : par ISRC quand le service le permet, sinon titre, artiste et durée (±2 s)
+- [x] Confirmation par l'utilisateur quand la correspondance est incertaine
+
+Fini quand : une piste Spotify se joue via YouTube Music pour un compte sans Spotify.
+
+### Milestone 8 · Import Spotify vers YouTube Music
+
+Objectif : récupérer ses playlists Spotify sans abonnement Premium.
+
+- [ ] Lecture de l'export officiel Spotify (fichiers JSON glissés dans l'app)
+- [ ] Lecture d'un lien de playlist publique
+- [ ] Score de correspondance et décision en trois niveaux : auto, à confirmer, introuvable
+- [ ] Import en arrière-plan, reprise après interruption, délai croissant en cas d'erreur
+- [ ] Écran Import de la maquette et liste de révision
+- [ ] Résultat : playlist locale, avec la référence Spotify d'origine gardée
+
+Fini quand : un export Spotify devient une playlist locale jouable, avec la liste des introuvables.
+
+### Milestone 9 · Partage P2P des playlists
+
+Objectif : éditer une playlist à plusieurs, sans serveur à nous.
+
+- [ ] Crate sync : iroh, adresses de relais et de DNS configurables
+- [ ] Playlists en documents Loro, enregistrées localement
+- [ ] Clé d'appareil et clé d'utilisateur dans le coffre de l'OS
+- [ ] Invitations par lien, avec capacité signée (rôle, expiration)
+- [ ] Mises à jour signées, vérifiées avant import ; rôles propriétaire, éditeur, lecteur
+- [ ] Rattrapage hors ligne par échange des vecteurs de version
+- [ ] Tester la règle Loro pour une suppression concurrente d'un déplacement
+- [ ] Écrans Playlist partagée, Création, Édition, Invitation, Conflits, Diagnostic réseau
+
+Fini quand : deux appareils éditent la même playlist, hors ligne puis en ligne, et convergent.
+
+### Milestone 10 · Écoute synchronisée et social
+
+Objectif : écouter ensemble et suivre l'activité des amis.
+
+- [ ] Session d'écoute sur un topic iroh-gossip : l'hôte pilote, les invités suivent
+- [ ] Droits des invités (pause, passer, ajouter) sur le modèle des invitations
+- [ ] Écrans Écoute synchronisée, Activité de la playlist, Fiche ami
+- [ ] Notifications système
+
+Fini quand : trois appareils suivent la même lecture, chacun avec son propre compte.
+
+### Milestone 11 · Finitions et distribution
+
+Objectif : une version installable.
+
+- [ ] Polices et ressources embarquées dans le binaire
+- [ ] Palette de commandes (Ctrl K), raccourcis clavier, menus contextuels
+- [ ] Accueil de première ouverture (3 étapes), Nouveautés, états de mise à jour
+- [ ] Mini-lecteur et barre de menus
+- [ ] Barre de titre vérifiée sous macOS et Linux
+- [ ] CI : tests, clippy, refus des textes en dur dans le crate ui
+- [ ] Paquets Windows, macOS et Linux
+- [ ] Relecture juridique des CGU et des licences avant diffusion publique
+
+Fini quand : l'app s'installe et se met à jour sur les trois systèmes.
+
+## Points ouverts
+
+Deux décisions bloquent la diffusion publique ; les autres points sont des dettes connues, prévues dans un milestone.
+
+**Décisions à prendre**
+
+- [ ] Licence du projet : MIT/Apache, ou GPL-3.0 pour pouvoir reprendre du code de ytm-rs. Aucune n'est déclarée dans `Cargo.toml` pour l'instant.
+- [ ] Relecture par un juriste avant toute diffusion : CGU des services, et risque de retrait DMCA pour librespot et l'extraction YouTube.
+
+**Dettes connues**
+
+| Point | Prévu au milestone |
+| --- | --- |
+| Polices lues depuis le dépôt, pas embarquées dans le binaire | 11 |
+| Toasts sans pile ni minuteur, seulement l'aspect | 9 |
+| Menus déroulants et champs de saisie absents (« à faire » dans l'atelier) | 5 |
+| Barre de titre jamais testée sous macOS et Linux | 11 |
+| Lecture simulée dans la barre de lecture | 4 |
+| Fins de ligne CRLF sous Windows : ajouter un `.gitattributes` | au besoin |
+
+**Limites de GPUI rencontrées** : pas de dégradé radial ni de flou d'arrière-plan (contournés par des images calculées) ; les SVG n'héritent pas de la couleur du texte ; les vues ne se redessinent pas seules après `refresh_windows()` ; les éléments ne sont pas dans l'ordre de tabulation par défaut.

@@ -31,6 +31,9 @@ impl RepeatMode {
 #[derive(Debug, Clone, Default)]
 pub struct Queue {
     tracks: Vec<TrackRef>,
+    /// Pour chaque piste (ordre affiché) : ajoutée « à la file » par l'utilisateur,
+    /// donc lue avant la suite de la playlist ou de l'album en cours.
+    added: Vec<bool>,
     order: Vec<usize>,
     /// Position dans `order`.
     pos: Option<usize>,
@@ -71,6 +74,7 @@ impl Queue {
     /// Ajoute à la fin de la file.
     pub fn push(&mut self, track: TrackRef) {
         self.tracks.push(track);
+        self.added.push(false);
         let index = self.tracks.len() - 1;
         if self.shuffle {
             // Place aléatoire parmi les pistes encore à jouer.
@@ -93,6 +97,7 @@ impl Queue {
     pub fn insert_next(&mut self, track: TrackRef) {
         let at = self.current_index().map_or(0, |i| i + 1);
         self.tracks.insert(at, track);
+        self.added.insert(at, false);
         for i in &mut self.order {
             if *i >= at {
                 *i += 1;
@@ -100,6 +105,42 @@ impl Queue {
         }
         let order_at = self.pos.map_or(0, |p| p + 1);
         self.order.insert(order_at, at);
+    }
+
+    /// « Ajouter à la file » : après la piste en cours et après les pistes déjà
+    /// ajoutées, donc avant la suite de la playlist, dans l'ordre des ajouts.
+    pub fn add_to_queue(&mut self, track: TrackRef) {
+        let mut at = self.current_index().map_or(0, |i| i + 1);
+        while self.added.get(at) == Some(&true) {
+            at += 1;
+        }
+        self.tracks.insert(at, track);
+        self.added.insert(at, true);
+        for i in &mut self.order {
+            if *i >= at {
+                *i += 1;
+            }
+        }
+        let mut order_at = self.pos.map_or(0, |p| p + 1);
+        while order_at < self.order.len() && self.added[self.order[order_at]] {
+            order_at += 1;
+        }
+        self.order.insert(order_at, at);
+    }
+
+    /// Vrai si la piste `index` (ordre affiché) a été ajoutée à la file.
+    pub fn is_added(&self, index: usize) -> bool {
+        self.added.get(index).copied().unwrap_or(false)
+    }
+
+    /// Retire tout ce qui reste à lire ; garde la piste en cours et l'historique.
+    pub fn clear_upcoming(&mut self) {
+        let upcoming: Vec<usize> = self.upcoming().collect();
+        let mut sorted = upcoming;
+        sorted.sort_unstable_by(|a, b| b.cmp(a));
+        for i in sorted {
+            self.remove(i);
+        }
     }
 
     /// Piste en cours.
@@ -172,6 +213,8 @@ impl Queue {
         }
         let track = self.tracks.remove(from);
         self.tracks.insert(to, track);
+        let flag = self.added.remove(from);
+        self.added.insert(to, flag);
         let remap = |i: usize| {
             if i == from {
                 to
@@ -202,6 +245,7 @@ impl Queue {
         }
         let was_current = self.current_index() == Some(index);
         self.tracks.remove(index);
+        self.added.remove(index);
         let p = self.order.iter().position(|&i| i == index);
         if let Some(p) = p {
             self.order.remove(p);
@@ -223,6 +267,7 @@ impl Queue {
 
     pub fn clear(&mut self) {
         self.tracks.clear();
+        self.added.clear();
         self.order.clear();
         self.pos = None;
     }
@@ -392,5 +437,25 @@ mod tests {
 
         q.clear();
         assert!(q.is_empty() && q.current().is_none());
+    }
+
+    #[test]
+    fn added_tracks_play_before_the_rest_in_order() {
+        let t = |id: &str| TrackRef::new(ProviderId::Local, id);
+        let mut q = Queue::new();
+        q.extend([t("a"), t("b"), t("c")]);
+        q.advance(); // a
+        q.add_to_queue(t("x"));
+        q.add_to_queue(t("y"));
+        let ids: Vec<&str> = q.upcoming().map(|i| q.tracks()[i].id.as_str()).collect();
+        assert_eq!(ids, ["x", "y", "b", "c"]);
+        assert!(q.is_added(1) && q.is_added(2) && !q.is_added(3));
+        // Déplacer garde le marqueur avec la piste.
+        q.move_track(2, 4);
+        assert_eq!(q.tracks()[4].id, "y");
+        assert!(q.is_added(4) && !q.is_added(2));
+        q.clear_upcoming();
+        assert_eq!(q.len(), 1);
+        assert_eq!(q.current().unwrap().id, "a");
     }
 }

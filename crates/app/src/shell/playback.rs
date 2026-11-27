@@ -23,6 +23,9 @@ pub(super) struct NowPlaying {
     pub monogram: String,
     pub color: mixtape_theme::Color,
     pub image: Option<PathBuf>,
+    pub album: Option<String>,
+    /// Service d'origine quand la piste est rejouée ailleurs par repli.
+    pub fallback_from: Option<ProviderId>,
     pub duration_ms: u64,
     pub position_ms: u64,
     pub playing: bool,
@@ -37,11 +40,12 @@ pub(super) struct TrackDisplay {
     pub monogram: String,
     pub color: mixtape_theme::Color,
     pub image: Option<PathBuf>,
+    pub album: Option<String>,
     pub duration_ms: u64,
 }
 
 /// Source décodable par le moteur, à partir de ce que renvoie un provider.
-fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
+pub(super) fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
     match source {
         AudioSource::Http { url, headers } => Ok(SourceSpec::Http { url, headers }),
         AudioSource::Hls {
@@ -51,6 +55,15 @@ fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
         } => Ok(SourceSpec::Hls {
             url,
             headers,
+            container,
+        }),
+        AudioSource::Media {
+            reader,
+            len,
+            container,
+        } => Ok(SourceSpec::Media {
+            // Deux traits `ReadSeek` (provider, moteur) : la boîte implémente les deux.
+            media: mixtape_audio::MediaHandle::new(Box::new(reader), len),
             container,
         }),
         AudioSource::Reader(_) => Err("source non prise en charge".into()),
@@ -74,6 +87,7 @@ impl AppShell {
                 monogram: local.monogram.clone(),
                 color: local.color,
                 image: None,
+                album: local.album.clone(),
                 duration_ms: local.duration_ms,
             });
         }
@@ -88,6 +102,7 @@ impl AppShell {
             monogram: remote.monogram.clone(),
             color: remote.color,
             image: self.artwork_for(remote),
+            album: remote.album.clone(),
             duration_ms: remote.duration_ms,
         })
     }
@@ -109,13 +124,21 @@ impl AppShell {
             .map(|d| d.as_millis() as u64)
             .filter(|&d| d > 0)
             .unwrap_or(track.duration_ms);
+        // Piste rejouée par repli : on montre le service qui la joue vraiment.
+        let provider = match self.playing_via(self.queue.current()?) {
+            ProviderId::YtMusic => ProviderId::YtMusic,
+            _ => track.provider,
+        };
+        let fallback_from = (provider != track.provider).then_some(track.provider);
         Some(NowPlaying {
             title: track.title.clone(),
             artist: track.artist.clone(),
-            provider: track.provider,
+            provider,
             monogram: track.monogram.clone(),
             color: track.color,
             image: track.image.clone(),
+            album: track.album.clone(),
+            fallback_from,
             duration_ms,
             position_ms: status.map_or(0, |s| s.position.as_millis() as u64),
             playing: self.is_playing(),
@@ -124,6 +147,7 @@ impl AppShell {
 
     /// Lit l'état du moteur et traite la fin de piste.
     pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
+        self.sync_visuals(cx);
         let Some(player) = self.player.clone() else {
             return;
         };
@@ -164,42 +188,55 @@ impl AppShell {
             cx.notify();
             return;
         }
+        self.pending_match = None;
         match track.provider {
-            mixtape_core::ProviderId::SoundCloud => {
-                // L'adresse du flux se demande au service : en arrière-plan.
-                player.stop();
-                self.resolving = Some(generation);
-                cx.notify();
+            ProviderId::SoundCloud if self.provider_usable(ProviderId::SoundCloud) => {
                 let soundcloud = self.soundcloud.clone();
                 let id = track.id.parse::<u64>().unwrap_or_default();
-                let task = cx.background_executor().spawn(async move {
-                    soundcloud
-                        .stream(id)
-                        .map_err(|e| e.to_string())
-                        .and_then(to_spec)
+                self.resolve_and_load(generation, autoplay, cx, move || {
+                    soundcloud.stream(id).map_err(|e| e.to_string())
                 });
-                cx.spawn(async move |this, cx| {
-                    let result = task.await;
-                    let _ = this.update(cx, |shell, cx| {
-                        // Une autre piste a été demandée entre-temps.
-                        if shell.resolve_generation != generation {
-                            return;
-                        }
-                        shell.resolving = None;
-                        match result {
-                            Ok(spec) => shell.current_load = player.load(spec, !autoplay),
-                            Err(e) => shell.playback_error = Some(e),
-                        }
-                        cx.notify();
-                    });
-                })
-                .detach();
             }
-            _ => {
-                self.playback_error = Some(t!("search-soon"));
-                cx.notify();
-            }
+            ProviderId::YtMusic => self.load_ytmusic(track.id, generation, autoplay, cx),
+            ProviderId::Spotify => self.load_spotify(track, generation, autoplay, cx),
+            // Service non connecté (ou lecture pas encore prise en charge) : repli.
+            _ => self.load_via_fallback(track, generation, autoplay, cx),
         }
+    }
+
+    /// Demande l'adresse du flux au service en arrière-plan, puis l'envoie au moteur.
+    pub(super) fn resolve_and_load(
+        &mut self,
+        generation: u64,
+        autoplay: bool,
+        cx: &mut Context<Self>,
+        resolve: impl FnOnce() -> Result<AudioSource, String> + Send + 'static,
+    ) {
+        let Some(player) = self.player.clone() else {
+            return;
+        };
+        player.stop();
+        self.resolving = Some(generation);
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { resolve().and_then(to_spec) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |shell, cx| {
+                // Une autre piste a été demandée entre-temps.
+                if shell.resolve_generation != generation {
+                    return;
+                }
+                shell.resolving = None;
+                match result {
+                    Ok(spec) => shell.current_load = player.load(spec, !autoplay),
+                    Err(e) => shell.playback_error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(super) fn play_queue_index(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -270,7 +307,7 @@ impl AppShell {
         }
     }
 
-    fn seek_to(&mut self, position: Duration, cx: &mut Context<Self>) {
+    pub(super) fn seek_to(&mut self, position: Duration, cx: &mut Context<Self>) {
         if let Some(player) = &self.player {
             player.seek(position);
             // Affichage immédiat, avant que le moteur confirme.
@@ -378,6 +415,7 @@ impl AppShell {
     /// Bandeaux d'erreur au-dessus de la page.
     pub(super) fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
+        out.extend(self.match_banner(cx));
         if let Some(e) = &self.audio_error {
             out.push(
                 Banner::new(Tone::Danger, t!("audio-unavailable"))

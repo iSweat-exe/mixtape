@@ -49,6 +49,31 @@ impl ArtworkCache {
     }
 }
 
+/// Adresse de la même pochette en haute définition, quand le service permet de
+/// choisir la taille dans l'adresse (YouTube Music, YouTube, SoundCloud).
+/// `None` : l'adresse donnée est déjà la meilleure connue.
+pub fn hires_url(url: &str) -> Option<String> {
+    // lh3.googleusercontent.com / yt3.ggpht.com : taille après le dernier « = ».
+    if url.contains("googleusercontent.com") || url.contains("ggpht.com") {
+        let base = url.rsplit_once('=').map_or(url, |(b, _)| b);
+        return Some(format!("{base}=w1200-h1200-l90-rj"));
+    }
+    // i.ytimg.com/vi/<id>/<taille>.jpg : la plus grande image de la vidéo.
+    if let Some(rest) = url.split("i.ytimg.com/vi/").nth(1) {
+        let id = rest.split('/').next().filter(|id| !id.is_empty())?;
+        return Some(format!("https://i.ytimg.com/vi/{id}/maxresdefault.jpg"));
+    }
+    // SoundCloud : -large (100 px) ou -t300x300 → -t500x500.
+    if url.contains("sndcdn.com") {
+        for small in ["-large.", "-t300x300.", "-t250x250.", "-crop."] {
+            if url.contains(small) {
+                return Some(url.replacen(small, "-t500x500.", 1));
+            }
+        }
+    }
+    None
+}
+
 /// Télécharge une pochette vers `path` (bloquant). Écrit d'abord un fichier
 /// temporaire, pour ne jamais laisser d'image à moitié écrite.
 pub fn download(url: &str, path: &PathBuf) -> Result<(), String> {
@@ -99,5 +124,22 @@ mod tests {
             download("http://exemple/x.jpg", &p).is_err(),
             "HTTP simple refusé"
         );
+    }
+
+    #[test]
+    fn hires() {
+        assert_eq!(
+            hires_url("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj").as_deref(),
+            Some("https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj")
+        );
+        assert_eq!(
+            hires_url("https://i.ytimg.com/vi/XYZ/hqdefault.jpg?sqp=1").as_deref(),
+            Some("https://i.ytimg.com/vi/XYZ/maxresdefault.jpg")
+        );
+        assert_eq!(
+            hires_url("https://i1.sndcdn.com/artworks-1-large.jpg").as_deref(),
+            Some("https://i1.sndcdn.com/artworks-1-t500x500.jpg")
+        );
+        assert_eq!(hires_url("https://i.scdn.co/image/ab67"), None);
     }
 }

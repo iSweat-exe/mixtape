@@ -86,9 +86,17 @@ impl AppShell {
                 .min_w_0()
                 .flex_1()
                 .child(
-                    Cover::new(now.monogram.clone(), now.color)
-                        .size(px(52.0))
-                        .image(now.image.clone()),
+                    div()
+                        .id("bar-cover")
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_full_player(crate::fullscreen::FullTab::Lyrics, cx)
+                        }))
+                        .child(
+                            Cover::new(now.monogram.clone(), now.color)
+                                .size(px(52.0))
+                                .image(now.image.clone()),
+                        ),
                 )
                 .child(
                     div()
@@ -127,7 +135,15 @@ impl AppShell {
                                     .text_size(px(11.0))
                                     .text_color(c.text_secondary.hsla())
                                     .child(icons::service_icon(now.provider))
-                                    .child(provider_name(now.provider)),
+                                    .child(match now.fallback_from {
+                                        // Piste rejouée ailleurs : on dit d'où elle vient.
+                                        Some(origin) => t!(
+                                            "player-via-fallback",
+                                            service = provider_name(now.provider),
+                                            origin = provider_name(origin)
+                                        ),
+                                        None => provider_name(now.provider),
+                                    }),
                             )
                         }),
                 )
@@ -267,11 +283,33 @@ impl AppShell {
                 )
             })
             .when(show_extras, |d| {
-                d.child(IconButton::new(
-                    "lyrics",
-                    IconName::Lyrics,
-                    t!("player-lyrics"),
-                ))
+                let online = self.online_friends();
+                d.child(
+                    div()
+                        .id("bar-session")
+                        .flex()
+                        .items_center()
+                        .gap(px(7.0))
+                        .h(px(32.0))
+                        .px(px(12.0))
+                        .mr(px(4.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(c.text_primary.alpha(0.1))
+                        .text_size(px(13.0))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(gpui::white().opacity(0.05)))
+                        .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Friends, cx)))
+                        .child(Icon::new(IconName::Users).size(px(15.0)))
+                        .child(t!("player-session", count = online.len())),
+                )
+                .child(
+                    IconButton::new("lyrics", IconName::Message, t!("player-lyrics"))
+                        .active(self.full_player.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_full_player(crate::fullscreen::FullTab::Lyrics, cx)
+                        })),
+                )
             })
             .child(
                 IconButton::new("queue", IconName::Queue, t!("player-queue"))
@@ -279,10 +317,11 @@ impl AppShell {
                     .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Queue, cx))),
             )
             .child(
-                div()
-                    .ml(px(6.0))
-                    .text_color(c.text_secondary.hsla())
-                    .child(Icon::new(IconName::Volume)),
+                IconButton::new("output", IconName::Volume, t!("out-title")).on_click(cx.listener(
+                    |this, _, window, cx| {
+                        this.open_modal(super::overlay::Modal::Output, window, cx)
+                    },
+                )),
             )
             .child(
                 div().w(px(96.0)).child(
@@ -299,9 +338,22 @@ impl AppShell {
             .gap(px(24.0))
             .h(px(84.0))
             .px(px(20.0))
-            .bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.8))
-            .border_t_1()
-            .border_color(sage.alpha(0.25))
+            .map(|d| {
+                if self.visuals.current.is_some() {
+                    // Fond d'image : le voile s'épaissit vers le bas, sans trait.
+                    d.bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.18), 0.0),
+                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.5), 1.0),
+                    ))
+                    .border_t_1()
+                    .border_color(c.text_primary.alpha(0.04))
+                } else {
+                    d.bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.8))
+                        .border_t_1()
+                        .border_color(sage.alpha(0.25))
+                }
+            })
             .child(left)
             .child(controls)
             .child(extras)

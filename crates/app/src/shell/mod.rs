@@ -2,34 +2,55 @@
 //! barre de lecture, et leurs variantes selon la largeur de la fenêtre.
 
 mod home;
+mod library_page;
 mod narrow;
+mod overlay;
 mod pages;
 mod playback;
 mod player_bar;
+mod playlist_page;
+mod queue_page;
 mod search;
 mod settings_page;
 mod sidebar;
+mod spotify;
+mod visuals;
+mod ytmusic;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_audio::{Player, Status};
-use mixtape_core::Queue;
+use mixtape_core::{Queue, TrackRef};
 use mixtape_soundcloud::SoundCloud;
+use mixtape_spotify::Spotify;
 use mixtape_ui::chrome::TitleBar;
 use mixtape_ui::components::{Ambient, Peer};
 use mixtape_ui::gpui::*;
 use mixtape_ui::{ActiveTheme, ToHsla};
+use mixtape_ytmusic::YtMusic;
 
 use crate::artwork::ArtworkCache;
-use crate::demo::{self, DemoPlaylist, DemoTrack};
+use crate::demo::{self, DemoEvent, DemoPlaylist, DemoTrack, PlaylistTrack};
+use crate::fullscreen::{self, FullTab, FullView, LyricsView, PlayerEvent};
 use crate::library::LocalTrack;
+use crate::settings::BackgroundChoice;
 use crate::settings::Settings;
 
 pub use search::RemoteTrack;
+
+/// Nom affiché d'un service (« YouTube Music », « Fichier local »…).
+pub fn provider_label(p: mixtape_core::ProviderId) -> String {
+    player_bar::provider_name(p)
+}
+use library_page::{LibraryFilter, LibraryTab};
+use overlay::{Inputs, MenuState, Modal};
 use search::SearchState;
 use settings_page::{SettingsForm, SettingsTab};
+use spotify::SpotifyState;
+use ytmusic::{BrowseState, PendingMatch, QueueContext};
 
 /// Écran affiché dans la zone centrale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +63,12 @@ pub enum Screen {
     Settings,
     Import,
     Playlist(usize),
+    /// Page d'artiste YouTube Music (contenu dans `AppShell::browse`).
+    Artist,
+    /// Page d'album ou de playlist YouTube Music.
+    Album,
+    /// Playlist Spotify (contenu dans `AppShell::spotify_state`).
+    SpotifyPlaylist,
 }
 
 /// Disposition, choisie d'après la largeur de la fenêtre.
@@ -90,6 +117,20 @@ pub struct AppShell {
     friends: Vec<Peer>,
     settings: Settings,
     soundcloud: Arc<SoundCloud>,
+    ytmusic: Arc<YtMusic>,
+    spotify: Arc<Spotify>,
+    spotify_state: SpotifyState,
+    /// `yt-dlp` trouvé dans le PATH (secours pour les flux YouTube).
+    yt_dlp: bool,
+    /// Repli : piste d'un autre service (`provider:id`) → équivalent YouTube Music.
+    matches: HashMap<String, TrackRef>,
+    /// Correspondance incertaine à faire confirmer.
+    pending_match: Option<PendingMatch>,
+    /// D'où vient la suite de la file (album, artiste, titres aimés).
+    queue_context: Option<QueueContext>,
+    /// « Contrôle partagé » du panneau Session (démo jusqu'au milestone 10).
+    shared_control: bool,
+    browse: BrowseState,
     /// Pistes des services vues dans la recherche, par identifiant.
     catalog: HashMap<String, RemoteTrack>,
     artwork: ArtworkCache,
@@ -101,6 +142,35 @@ pub struct AppShell {
     resolve_generation: u64,
     /// Largeur utile de la zone centrale (sans marges), pour les grilles.
     main_width: f32,
+    /// Dialogue ouvert.
+    modal: Option<Modal>,
+    /// Menu contextuel ouvert.
+    menu: Option<MenuState>,
+    /// Focus des couches (menus, dialogues sans champ) pour le clavier.
+    overlay_focus: FocusHandle,
+    inputs: Inputs,
+    /// Lecteur plein écran ouvert, sur cet onglet.
+    full_player: Option<FullTab>,
+    library_tab: LibraryTab,
+    library_filter: LibraryFilter,
+    library_list: bool,
+    library_sort: usize,
+    /// Pistes de la playlist ouverte (démo jusqu'au P2P).
+    playlist_rows: Vec<PlaylistTrack>,
+    selected_rows: BTreeSet<usize>,
+    history: Vec<DemoEvent>,
+    /// Playlists épinglées en haut de la bibliothèque.
+    pinned: BTreeSet<usize>,
+    /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
+    output: usize,
+    normalize: bool,
+    lang_open: bool,
+    /// La langue suit celle du système.
+    lang_system: bool,
+    /// Fond (pochette, image, vidéo) et accent tiré de la pochette.
+    visuals: visuals::Visuals,
+    /// Paroles par piste (titre et artiste).
+    lyrics: HashMap<String, visuals::LyricState>,
     _subscriptions: Vec<Subscription>,
     _ticker: Task<()>,
 }
@@ -128,8 +198,29 @@ impl AppShell {
 
         let settings = Settings::load();
         let soundcloud = Arc::new(SoundCloud::new(settings.soundcloud_credentials()));
+        let ytmusic = Arc::new(YtMusic::new(crate::settings::load_ytmusic_cookies()));
+        let spotify = spotify::provider(&settings);
+        let spotify_state = SpotifyState::new(&settings, window, cx);
+        // Compte Spotify enregistré : vérifié (abonnement, session) en arrière-plan.
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |shell, cx| shell.check_spotify(cx));
+        })
+        .detach();
+        // `yt-dlp --version` prend un moment : vérifié en arrière-plan.
+        let check = cx
+            .background_executor()
+            .spawn(async { mixtape_ytmusic::yt_dlp_available() });
+        cx.spawn(async move |this, cx| {
+            let found = check.await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.yt_dlp = found;
+                cx.notify();
+            });
+        })
+        .detach();
         let search = SearchState::new(window, cx);
         let settings_form = SettingsForm::new(&settings, window, cx);
+        let inputs = Inputs::new(window, cx);
 
         let volume = 0.7;
         let (player, audio_error) = match Player::new() {
@@ -157,6 +248,15 @@ impl AppShell {
             friends: demo::friends(),
             settings,
             soundcloud,
+            ytmusic,
+            spotify,
+            spotify_state,
+            yt_dlp: false,
+            matches: HashMap::new(),
+            pending_match: None,
+            queue_context: None,
+            shared_control: true,
+            browse: BrowseState::default(),
             catalog: HashMap::new(),
             artwork: ArtworkCache::new(),
             search,
@@ -165,13 +265,40 @@ impl AppShell {
             resolving: None,
             resolve_generation: 0,
             main_width: 1136.0,
+            modal: None,
+            menu: None,
+            overlay_focus: cx.focus_handle(),
+            inputs,
+            full_player: None,
+            library_tab: LibraryTab::default(),
+            library_filter: LibraryFilter::default(),
+            library_list: false,
+            library_sort: 0,
+            playlist_rows: demo::playlist_tracks(),
+            selected_rows: BTreeSet::new(),
+            history: demo::history(),
+            pinned: BTreeSet::new(),
+            output: 0,
+            normalize: true,
+            lang_open: false,
+            lang_system: true,
+            visuals: visuals::Visuals::default(),
+            lyrics: HashMap::new(),
             _subscriptions: subscriptions,
             _ticker: ticker,
         }
     }
 
     fn navigate(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        if self.screen != screen {
+            self.selected_rows.clear();
+        }
         self.screen = screen;
+        self.full_player = None;
+        if screen == Screen::Library {
+            self.load_spotify_library(false, cx);
+            self.load_library(false, cx);
+        }
         cx.notify();
     }
 
@@ -181,6 +308,187 @@ impl AppShell {
             .filter(|p| p.online == Some(true))
             .cloned()
             .collect()
+    }
+}
+
+impl AppShell {
+    /// Ce qu'affiche le lecteur plein écran : la piste en cours, sinon la piste
+    /// de démonstration à 1:42 avec ses paroles d'exemple.
+    fn full_view(&self, window_height: f32) -> FullView {
+        let session = self.online_friends();
+        let cover_size = fullscreen::cover_size_for(window_height);
+        let backdrop = self
+            .visuals
+            .full
+            .clone()
+            .map(|current| fullscreen::Backdrop {
+                current,
+                previous: self.visuals.full_previous.clone(),
+                generation: self.visuals.full_generation,
+            });
+        let upcoming = self
+            .queue
+            .upcoming()
+            .filter_map(|i| {
+                let d = self.display(&self.queue.tracks()[i])?;
+                Some((i, d.title, d.artist, d.duration_ms))
+            })
+            .collect();
+        match self.now_playing() {
+            Some(n) => {
+                let key = visuals::lyrics_key(&n.title, &n.artist);
+                FullView {
+                    title: n.title,
+                    artist: n.artist,
+                    album: n.album,
+                    provider: n.provider,
+                    fallback_from: n.fallback_from,
+                    monogram: n.monogram,
+                    color: n.color,
+                    image: self.current_artwork_hd().or(n.image),
+                    position_ms: n.position_ms,
+                    duration_ms: n.duration_ms,
+                    playing: n.playing,
+                    liked: self.liked,
+                    shuffle: self.queue.shuffle(),
+                    repeat: self.queue.repeat() != mixtape_core::RepeatMode::Off,
+                    lyrics_credit: Some("LRCLIB".into()),
+                    lyrics: match self.lyrics.get(&key) {
+                        None | Some(visuals::LyricState::Loading) => LyricsView::Loading,
+                        Some(visuals::LyricState::Ready(crate::lyrics::Lyrics::Synced(l))) => {
+                            LyricsView::Synced(l.clone())
+                        }
+                        Some(visuals::LyricState::Ready(crate::lyrics::Lyrics::Plain(l))) => {
+                            LyricsView::Plain(l.clone())
+                        }
+                        Some(visuals::LyricState::Missing) => LyricsView::Missing,
+                        Some(visuals::LyricState::Failed(e)) => LyricsView::Failed(e.clone()),
+                    },
+                    upcoming,
+                    session,
+                    still: self.settings.appearance.reduce_motion,
+                    backdrop: backdrop.clone(),
+                    cover_size,
+                    top_inset: mixtape_ui::chrome::Platform::current()
+                        .titlebar_height()
+                        .into(),
+                }
+            }
+            None => {
+                let d = &self.demo_tracks[0];
+                FullView {
+                    title: d.title.into(),
+                    artist: d.artist.into(),
+                    album: None,
+                    provider: mixtape_core::ProviderId::YtMusic,
+                    fallback_from: Some(d.provider),
+                    monogram: d.monogram.into(),
+                    color: d.color,
+                    image: None,
+                    position_ms: 102_000,
+                    duration_ms: d.duration_ms,
+                    playing: false,
+                    liked: self.liked,
+                    shuffle: self.queue.shuffle(),
+                    repeat: false,
+                    lyrics_credit: None,
+                    lyrics: LyricsView::Synced(
+                        demo::lyrics()
+                            .into_iter()
+                            .map(|(t, l)| (t, l.to_owned()))
+                            .collect(),
+                    ),
+                    upcoming,
+                    session,
+                    still: self.settings.appearance.reduce_motion,
+                    backdrop: backdrop.clone(),
+                    cover_size,
+                    top_inset: mixtape_ui::chrome::Platform::current()
+                        .titlebar_height()
+                        .into(),
+                }
+            }
+        }
+    }
+
+    fn full_event(&mut self, ev: PlayerEvent, _: &mut Window, cx: &mut Context<Self>) {
+        match ev {
+            PlayerEvent::Close => self.full_player = None,
+            PlayerEvent::Tab(tab) => self.full_player = Some(tab),
+            PlayerEvent::Seek(v) => self.seek_ratio(v, cx),
+            PlayerEvent::Toggle => self.toggle_play(cx),
+            PlayerEvent::Previous => self.previous(cx),
+            PlayerEvent::Next => self.next(cx),
+            PlayerEvent::Shuffle => self.toggle_shuffle(cx),
+            PlayerEvent::Repeat => self.cycle_repeat(cx),
+            PlayerEvent::Like => self.liked = !self.liked,
+            PlayerEvent::PlayQueue(i) => self.play_queue_index(i, cx),
+            PlayerEvent::SeekMs(ms) => self.seek_to(Duration::from_millis(ms), cx),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn open_full_player(&mut self, tab: FullTab, cx: &mut Context<Self>) {
+        self.full_player = Some(tab);
+        self.menu = None;
+        self.sync_visuals(cx);
+        cx.notify();
+    }
+
+    /// Barre de titre : sur un fond d'image (ou le lecteur plein écran), le même
+    /// voile que la barre latérale et la barre de lecture.
+    fn title_bar(&self, full_player: bool, cx: &App) -> TitleBar {
+        let c = &cx.theme().colors;
+        let over_image = if full_player {
+            self.visuals.full.is_some()
+        } else {
+            self.visuals.current.is_some()
+        };
+        if !over_image {
+            return TitleBar::new();
+        }
+        TitleBar::new()
+            .background(c.surface.mix(mixtape_theme::Color::BLACK, 0.3).alpha(0.22))
+            .border(c.text_primary.alpha(0.03))
+    }
+
+    /// Raccourcis globaux : Ctrl+K (palette), Échap (ferme la couche du dessus).
+    fn on_root_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &ev.keystroke;
+        if (k.modifiers.control || k.modifiers.platform) && k.key == "k" {
+            self.open_modal(Modal::Palette { selected: 0 }, window, cx);
+            cx.stop_propagation();
+        } else if k.key == "escape" {
+            if self.modal.is_some() || self.menu.is_some() {
+                self.close_overlays(window, cx);
+            } else if self.full_player.is_some() {
+                self.full_player = None;
+                cx.notify();
+            } else if !self.selected_rows.is_empty() {
+                self.selected_rows.clear();
+                cx.notify();
+            }
+        }
+    }
+
+    /// Halo ambiant : le dégradé, ou le repli quand l'image choisie n'est pas
+    /// (encore) prête. Teinté par la piste en cours pour le fond « pochette ».
+    fn ambient(&self, layout: Layout, cx: &App) -> Option<Ambient> {
+        let a = &self.settings.appearance;
+        let choice = self.background_choice(cx);
+        let tint = match choice {
+            BackgroundChoice::Plain => return None,
+            BackgroundChoice::Artwork => self.now_playing().map(|n| n.color),
+            _ => None,
+        };
+        Some(
+            Ambient::new()
+                .force(true)
+                .tint(tint)
+                .still(a.reduce_motion)
+                .dim(a.dim)
+                .strength(if layout == Layout::Narrow { 0.75 } else { 1.0 }),
+        )
     }
 }
 
@@ -214,12 +522,49 @@ impl Render for AppShell {
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.add_paths(paths.paths().to_vec(), cx);
             }))
-            .child(Ambient::new().strength(if layout == Layout::Narrow { 0.75 } else { 1.0 }));
+            .track_focus(&self.overlay_focus)
+            .on_key_down(cx.listener(Self::on_root_key));
+        let root = match self.backdrop_layer(window, cx) {
+            Some(layer) => root.child(layer),
+            None => root.children(self.ambient(layout, cx)),
+        };
+
+        if let Some(tab) = self.full_player {
+            let view = self.full_view(f32::from(window.viewport_size().height));
+            let this = cx.entity().downgrade();
+            let emit: fullscreen::PlayerEmit = Rc::new(move |ev, window, cx| {
+                let _ = this.update(cx, |shell, cx| shell.full_event(ev, window, cx));
+            });
+            let modal = self.modal_layer(window, cx);
+            // La barre de titre est posée sur le lecteur : le fond flouté passe dessous.
+            return root
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(fullscreen::full_player(&view, tab, &emit, cx)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w_full()
+                        .child(self.title_bar(true, cx)),
+                )
+                .children(modal);
+        }
+        let modal = self.modal_layer(window, cx);
+        let menu = self.menu_layer(window, cx);
 
         match layout {
-            Layout::Narrow => root.child(TitleBar::new()).child(self.narrow(cx)),
+            Layout::Narrow => root
+                .child(self.title_bar(false, cx))
+                .child(self.narrow(cx))
+                .children(modal)
+                .children(menu),
             Layout::Wide | Layout::Medium => root
-                .child(TitleBar::new())
+                .child(self.title_bar(false, cx))
                 .child(
                     div()
                         .flex()
@@ -243,7 +588,9 @@ impl Render for AppShell {
                                 .child(self.page(cx)),
                         ),
                 )
-                .child(self.player_bar(layout, cx)),
+                .child(self.player_bar(layout, cx))
+                .children(modal)
+                .children(menu),
         }
     }
 }

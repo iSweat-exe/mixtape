@@ -19,7 +19,7 @@ use super::{AppShell, Screen};
 /// Attente après la dernière frappe avant d'interroger le service.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 /// Couleurs des pochettes de remplacement.
-const COVER_COLORS: &[u32] = &[
+pub(super) const COVER_COLORS: &[u32] = &[
     0xF0A23B, 0xE77B6B, 0x8FB8A8, 0xB9A6E0, 0xE8C25A, 0x9DB7D9, 0xC9A27E,
 ];
 
@@ -36,6 +36,10 @@ pub struct RemoteTrack {
     pub monogram: String,
     pub color: Color,
     pub playable: bool,
+    /// Page de l'artiste et de l'album chez le service (YouTube Music).
+    pub artist_id: Option<String>,
+    pub album_id: Option<String>,
+    pub isrc: Option<String>,
 }
 
 impl RemoteTrack {
@@ -64,6 +68,9 @@ impl RemoteTrack {
             color: Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
             // L'API officielle ne décrit pas les flux dans la piste : on suppose lisible.
             playable: !matches!(t.policy.as_deref(), Some("BLOCK" | "SNIP")),
+            artist_id: None,
+            album_id: None,
+            isrc: None,
         }
     }
 
@@ -71,7 +78,7 @@ impl RemoteTrack {
         TrackRef {
             provider: self.provider,
             id: self.id.clone(),
-            isrc: None,
+            isrc: self.isrc.clone(),
             title: Some(self.title.clone()),
             artist: Some(self.artist.clone()),
             duration_ms: u32::try_from(self.duration_ms).ok(),
@@ -94,6 +101,9 @@ pub struct SearchState {
     /// Identifiants des résultats (dans `AppShell::catalog`), dans l'ordre.
     results: Vec<String>,
     status: SearchStatus,
+    /// Albums et artistes YouTube Music de la dernière recherche.
+    yt_albums: Vec<mixtape_ytmusic::AlbumSummary>,
+    yt_artists: Vec<mixtape_ytmusic::ArtistSummary>,
     /// Service choisi dans les pastilles (`None` : tous).
     filter: Option<ProviderId>,
     generation: u64,
@@ -131,6 +141,8 @@ impl SearchState {
             query: String::new(),
             results: Vec::new(),
             status: SearchStatus::Idle,
+            yt_albums: Vec::new(),
+            yt_artists: Vec::new(),
             filter: None,
             generation: 0,
             debounce: None,
@@ -158,29 +170,103 @@ impl AppShell {
             cx.notify();
             return;
         }
-        if !self.soundcloud.is_configured() {
-            self.search.status = SearchStatus::NotConfigured;
-            cx.notify();
-            return;
-        }
         self.search.status = SearchStatus::Loading;
         cx.notify();
-        let soundcloud = self.soundcloud.clone();
-        let task = cx
+
+        // Lien de piste Spotify collé : métadonnées publiques, lecture par repli.
+        if let Some(id) = mixtape_spotify::public::track_id(&query) {
+            let task = cx
+                .background_executor()
+                .spawn(async move { mixtape_spotify::public::track(&id).map(|m| (id, m)) });
+            cx.spawn(async move |this, cx| {
+                let result = task.await;
+                let _ = this.update(cx, |shell, cx| {
+                    if shell.search.generation != generation {
+                        return;
+                    }
+                    shell.search.yt_albums.clear();
+                    shell.search.yt_artists.clear();
+                    match result {
+                        Ok((id, meta)) => {
+                            let r = mixtape_spotify::public::track_ref(&id, &meta);
+                            let track = RemoteTrack::from_meta(&r, &meta);
+                            if let Some(u) = track.artwork_url.clone() {
+                                shell.ensure_artwork(&u, cx);
+                            }
+                            shell.search.results = vec![track.id.clone()];
+                            shell.catalog.insert(track.id.clone(), track);
+                            shell.search.status = SearchStatus::Done;
+                        }
+                        Err(e) => shell.search.status = SearchStatus::Error(e.to_string()),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+
+        // YouTube Music (sans compte) et SoundCloud (s'il est configuré), en parallèle.
+        let yt = self.ytmusic.clone();
+        let q = query.clone();
+        let yt_task = cx
             .background_executor()
-            .spawn(async move { soundcloud.search_tracks(&query, 30) });
+            .spawn(async move { yt.search_all(&q) });
+        // Spotify, si un compte est connecté (API Web).
+        let spotify = self.spotify.clone();
+        let q = query.clone();
+        let sp_task = cx.background_executor().spawn(async move {
+            spotify
+                .is_connected()
+                .then(|| spotify.search_tracks(&q, 10))
+        });
+        let soundcloud = self.soundcloud.clone();
+        let sc_task = cx.background_executor().spawn(async move {
+            soundcloud
+                .is_configured()
+                .then(|| soundcloud.search_tracks(&query, 30))
+        });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let yt_result = yt_task.await;
+            let sc_result = sc_task.await;
+            let sp_result = sp_task.await;
             let _ = this.update(cx, |shell, cx| {
                 // Une recherche plus récente est partie entre-temps : on l'ignore.
                 if shell.search.generation != generation {
                     return;
                 }
-                match result {
-                    Ok(tracks) => {
-                        shell.search.results = tracks.iter().map(|t| t.id.to_string()).collect();
+                let mut results = Vec::new();
+                let mut errors = Vec::new();
+                match sp_result {
+                    Some(Ok(tracks)) => results.extend(shell.catalog_spotify(&tracks, cx)),
+                    Some(Err(e)) => errors.push(format!("Spotify : {e}")),
+                    None => {}
+                }
+                match yt_result {
+                    Ok(r) => {
+                        results.extend(shell.catalog_songs(&r.songs, cx));
+                        for u in r
+                            .albums
+                            .iter()
+                            .filter_map(|a| a.thumbnail.as_ref())
+                            .chain(r.artists.iter().filter_map(|a| a.thumbnail.as_ref()))
+                        {
+                            shell.ensure_artwork(u, cx);
+                        }
+                        shell.search.yt_albums = r.albums;
+                        shell.search.yt_artists = r.artists;
+                    }
+                    Err(e) => {
+                        shell.search.yt_albums.clear();
+                        shell.search.yt_artists.clear();
+                        errors.push(format!("YouTube Music : {e}"));
+                    }
+                }
+                match sc_result {
+                    Some(Ok(tracks)) => {
                         let urls: Vec<String> = tracks.iter().filter_map(|t| t.artwork()).collect();
                         for t in &tracks {
+                            results.push(t.id.to_string());
                             shell
                                 .catalog
                                 .insert(t.id.to_string(), RemoteTrack::from_soundcloud(t));
@@ -188,13 +274,16 @@ impl AppShell {
                         for url in urls {
                             shell.ensure_artwork(&url, cx);
                         }
-                        shell.search.status = SearchStatus::Done;
                     }
-                    Err(mixtape_provider::Error::NotAuthenticated) => {
-                        shell.search.status = SearchStatus::NotConfigured;
-                    }
-                    Err(e) => shell.search.status = SearchStatus::Error(e.to_string()),
+                    Some(Err(e)) => errors.push(format!("SoundCloud : {e}")),
+                    None => {}
                 }
+                shell.search.status = if results.is_empty() && !errors.is_empty() {
+                    SearchStatus::Error(errors.join(" ; "))
+                } else {
+                    SearchStatus::Done
+                };
+                shell.search.results = results;
                 cx.notify();
             });
         })
@@ -247,7 +336,8 @@ impl AppShell {
     fn enqueue_remote(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(track) = self.catalog.get(id) {
             let start = self.queue.current().is_none();
-            self.queue.push(track.track_ref());
+            // « Ajouter à la file » : lue avant la suite de la playlist en cours.
+            self.queue.add_to_queue(track.track_ref());
             if start && self.queue.advance().is_some() {
                 self.load_current(true, cx);
             }
@@ -309,7 +399,7 @@ impl AppShell {
 
     /// Ligne de titre : colonnes 40 · 1fr · 150 · 56 · 36 · 36, écart 14 ; les
     /// boutons Lire et Ajouter apparaissent au survol.
-    fn result_row(
+    pub(super) fn result_row(
         &self,
         index: usize,
         track: &RemoteTrack,
@@ -326,6 +416,38 @@ impl AppShell {
         let play_bg = c.surface_raised.mix(c.text_primary, 0.04).hsla();
         let (id_row, id_play, id_add) = (track.id.clone(), track.id.clone(), track.id.clone());
         let playable = track.playable;
+        let underline = c.text_primary.hsla();
+        // Artiste et album ouvrent leur page quand le service la donne.
+        let artist_link = track.artist_id.clone();
+        let album_link = track.album_id.clone();
+        let artist = div()
+            .id(("result-artist", index))
+            .truncate()
+            .child(track.artist.clone())
+            .when_some(artist_link, |d, id| {
+                d.cursor_pointer()
+                    .hover(move |s| s.text_color(underline).underline())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.open_artist(id.clone(), cx);
+                    }))
+            });
+        let album = div()
+            .id(("result-album", index))
+            .flex_none()
+            .w(px(150.0))
+            .truncate()
+            .text_size(px(12.0))
+            .text_color(c.text_secondary.hsla())
+            .child(track.album.clone().unwrap_or_default())
+            .when_some(album_link, |d, id| {
+                d.cursor_pointer()
+                    .hover(move |s| s.text_color(underline).underline())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.open_album(id.clone(), cx);
+                    }))
+            });
         div()
             .id(("result-row", index))
             .group(group.clone())
@@ -370,18 +492,10 @@ impl AppShell {
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
                             .child(icons::service_icon_sized(track.provider, 12.0))
-                            .child(div().truncate().child(track.artist.clone())),
+                            .child(artist),
                     ),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(150.0))
-                    .truncate()
-                    .text_size(px(12.0))
-                    .text_color(c.text_secondary.hsla())
-                    .child(track.album.clone().unwrap_or_default()),
-            )
+            .child(album)
             .child(
                 div()
                     .flex()
@@ -718,7 +832,15 @@ impl AppShell {
                 cx,
             ));
 
-        let body: AnyElement = match &self.search.status {
+        // Filtre SoundCloud sans compte configuré : on explique comment le configurer.
+        let sc_missing =
+            self.search.filter == Some(ProviderId::SoundCloud) && !self.soundcloud.is_configured();
+        let status = if sc_missing {
+            SearchStatus::NotConfigured
+        } else {
+            self.search.status.clone()
+        };
+        let body: AnyElement = match &status {
             SearchStatus::NotConfigured => div()
                 .flex()
                 .justify_center()
@@ -775,6 +897,60 @@ impl AppShell {
 
                 let artists = Self::result_artists(&tracks);
                 let (a_cols, a_cell) = super::home::auto_fill(width, 150.0, 16.0);
+                let (b_cols, b_cell) = super::home::auto_fill(width, 180.0, 16.0);
+                // YouTube Music renvoie de vrais artistes et albums, qui ouvrent leur page.
+                let show_yt = self.search.filter.is_none_or(|f| f == ProviderId::YtMusic);
+                let yt_artist_cards: Vec<AnyElement> = if show_yt {
+                    self.search
+                        .yt_artists
+                        .iter()
+                        .take(a_cols * 2)
+                        .enumerate()
+                        .map(|(i, a)| {
+                            let id = a.id.clone();
+                            self.collection_card(
+                                ("yt-artist", i),
+                                &a.name,
+                                "YouTube Music",
+                                a.thumbnail.as_deref(),
+                                true,
+                                a_cell,
+                                move |this, cx| this.open_artist(id.clone(), cx),
+                                cx,
+                            )
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let yt_album_cards: Vec<AnyElement> = if show_yt {
+                    self.search
+                        .yt_albums
+                        .iter()
+                        .take(b_cols * 2)
+                        .enumerate()
+                        .map(|(i, a)| {
+                            let id = a.id.clone();
+                            let sub = match &a.year {
+                                Some(y) if !a.artist.is_empty() => format!("{} · {y}", a.artist),
+                                Some(y) => y.clone(),
+                                None => a.artist.clone(),
+                            };
+                            self.collection_card(
+                                ("yt-album", i),
+                                &a.title,
+                                &sub,
+                                a.thumbnail.as_deref(),
+                                false,
+                                b_cell,
+                                move |this, cx| this.open_album(id.clone(), cx),
+                                cx,
+                            )
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let artist_cards: Vec<AnyElement> = artists
                     .iter()
                     .take(a_cols * 2)
@@ -784,6 +960,11 @@ impl AppShell {
                             .into_any_element()
                     })
                     .collect();
+                let artist_cards = if yt_artist_cards.is_empty() {
+                    artist_cards
+                } else {
+                    yt_artist_cards
+                };
                 let mut seen_albums: Vec<String> = Vec::new();
                 let album_tracks: Vec<RemoteTrack> = tracks
                     .iter()
@@ -796,13 +977,16 @@ impl AppShell {
                     })
                     .cloned()
                     .collect();
-                let (b_cols, b_cell) = super::home::auto_fill(width, 180.0, 16.0);
-                let album_cards: Vec<AnyElement> = album_tracks
-                    .iter()
-                    .take(b_cols * 2)
-                    .enumerate()
-                    .map(|(i, t)| self.album_card(i, t, b_cell, cx).into_any_element())
-                    .collect();
+                let album_cards: Vec<AnyElement> = if yt_album_cards.is_empty() {
+                    album_tracks
+                        .iter()
+                        .take(b_cols * 2)
+                        .enumerate()
+                        .map(|(i, t)| self.album_card(i, t, b_cell, cx).into_any_element())
+                        .collect()
+                } else {
+                    yt_album_cards
+                };
 
                 let theme = cx.theme();
                 let c = &theme.colors;

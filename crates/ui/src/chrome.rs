@@ -64,6 +64,10 @@ pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
 #[derive(IntoElement)]
 pub struct TitleBar {
     children: Vec<AnyElement>,
+    /// Voile de la barre (même verre que la barre latérale sur un fond d'image).
+    background: Option<Hsla>,
+    /// Trait discret sous la barre.
+    border: Option<Hsla>,
 }
 
 impl fmt::Debug for TitleBar {
@@ -78,7 +82,21 @@ impl TitleBar {
     pub fn new() -> Self {
         Self {
             children: Vec::new(),
+            background: None,
+            border: None,
         }
+    }
+
+    /// Fond de la barre ; sans appel, elle reste transparente.
+    pub fn background(mut self, color: Hsla) -> Self {
+        self.background = Some(color);
+        self
+    }
+
+    /// Trait sous la barre.
+    pub fn border(mut self, color: Hsla) -> Self {
+        self.border = Some(color);
+        self
     }
 }
 
@@ -113,6 +131,8 @@ impl RenderOnce for TitleBar {
             .h(platform.titlebar_height())
             .gap(px(theme.space.md))
             .window_control_area(WindowControlArea::Drag)
+            .when_some(self.background, |d, bg| d.bg(bg))
+            .when_some(self.border, |d, c| d.border_b_1().border_color(c))
             .when(platform == Platform::MacOs, |d| d.pl(px(78.0)))
             .when(platform != Platform::MacOs, |d| d.pl(px(theme.space.md)))
             .child(

@@ -1,0 +1,317 @@
+//! Flux audio d'une vidéo.
+//!
+//! On demande la description des flux (`player`) avec des clients d'applications
+//! qui renvoient des adresses directes. visionOS d'abord : en novembre 2026, c'est
+//! le seul dont googlevideo sert le fichier entier sans jeton anti-robot (même
+//! choix que ytm-rs et le client `visionos` de yt-dlp). Les clients Android VR et
+//! iOS restent en secours, avant `yt-dlp` (4 à 5 s par titre). On ne déchiffre aucune signature : quand
+//! aucun client ne donne d'adresse directe, on passe la main à `yt-dlp`, s'il est
+//! installé (secours externe facultatif, jamais embarqué).
+
+use std::process::Command;
+
+use mixtape_provider::{AudioSource, Error, Result};
+use serde_json::{Value, json};
+
+use crate::api::{Endpoints, post_json};
+
+const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+/// Client d'application utilisé pour la requête `player`.
+#[derive(Debug, Clone, Copy)]
+struct PlayerClient {
+    name: &'static str,
+    id: &'static str,
+    version: &'static str,
+    user_agent: &'static str,
+    extra: fn() -> Value,
+}
+
+const CLIENTS: &[PlayerClient] = &[
+    PlayerClient {
+        name: "VISIONOS",
+        id: "101",
+        version: "1.02",
+        user_agent: VISIONOS_UA,
+        extra: || {
+            json!({ "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
+                    "userAgent": VISIONOS_UA, "osName": "visionOS", "osVersion": "26.5.23O471" })
+        },
+    },
+    PlayerClient {
+        name: "ANDROID_VR",
+        id: "28",
+        version: "1.65.10",
+        user_agent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+        extra: || {
+            json!({ "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": 32,
+                    "osName": "Android", "osVersion": "12L" })
+        },
+    },
+    PlayerClient {
+        name: "IOS",
+        id: "5",
+        version: "20.10.4",
+        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        extra: || {
+            json!({ "deviceMake": "Apple", "deviceModel": "iPhone16,2",
+                    "osName": "iPhone", "osVersion": "18.3.2.22D82" })
+        },
+    },
+];
+
+/// Format audio retenu dans une réponse `player`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Format {
+    pub itag: u64,
+    pub url: String,
+    pub mime: String,
+    pub bitrate: u64,
+}
+
+/// Raison pour laquelle une réponse `player` n'est pas lisible.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unplayable {
+    /// Le service refuse (vidéo privée, limitée par l'âge, région…).
+    Refused { status: String, reason: String },
+    /// Lisible, mais sans adresse directe (signature à déchiffrer).
+    NoDirectUrl,
+}
+
+/// Meilleur flux audio avec adresse directe. On préfère l'AAC (`audio/mp4`), que le
+/// moteur décode partout, à l'Opus en WebM.
+pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> {
+    let status = response
+        .pointer("/playabilityStatus/status")
+        .and_then(Value::as_str)
+        .unwrap_or("OK");
+    if status != "OK" {
+        let reason = response
+            .pointer("/playabilityStatus/reason")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        return Err(Unplayable::Refused {
+            status: status.to_owned(),
+            reason,
+        });
+    }
+    let formats = response
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    formats
+        .iter()
+        .filter_map(|f| {
+            let mime = f.get("mimeType")?.as_str()?;
+            if !mime.starts_with("audio/mp4") {
+                return None;
+            }
+            Some(Format {
+                itag: f.get("itag").and_then(Value::as_u64).unwrap_or(0),
+                url: f.get("url")?.as_str()?.to_owned(),
+                mime: mime.to_owned(),
+                bitrate: f.get("bitrate").and_then(Value::as_u64).unwrap_or(0),
+            })
+        })
+        .max_by_key(|f| f.bitrate)
+        .ok_or(Unplayable::NoDirectUrl)
+}
+
+/// Flux audio d'une vidéo : clients d'application, puis `yt-dlp`.
+pub fn open(endpoints: &Endpoints, video_id: &str, visitor: Option<&str>) -> Result<AudioSource> {
+    let mut last = None;
+    for client in CLIENTS {
+        let mut c = json!({
+            "clientName": client.name,
+            "clientVersion": client.version,
+            "hl": "en",
+            "gl": "US",
+        });
+        if let (Value::Object(c), Value::Object(e)) = (&mut c, (client.extra)()) {
+            c.extend(e);
+        }
+        if let Some(v) = visitor {
+            c["visitorData"] = json!(v);
+        }
+        let body = json!({
+            "context": { "client": c },
+            "videoId": video_id,
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        });
+        let mut headers = vec![
+            ("User-Agent", client.user_agent.to_owned()),
+            ("X-Youtube-Client-Name", client.id.to_owned()),
+            ("X-Youtube-Client-Version", client.version.to_owned()),
+        ];
+        if let Some(v) = visitor {
+            headers.push(("X-Goog-Visitor-Id", v.to_owned()));
+        }
+        let url = format!("{}/youtubei/v1/player?prettyPrint=false", endpoints.player);
+        match post_json(&url, &headers, &body).map(|r| pick_format(&r)) {
+            // YouTube coupe souvent ces adresses (jeton anti-robot exigé au-delà du
+            // premier mégaoctet, ou dès la première requête) : on vérifie avant.
+            Ok(Ok(format)) if direct_url_works(&format.url, client.user_agent) => {
+                return Ok(AudioSource::Http {
+                    url: unthrottled(&format.url),
+                    headers: vec![("User-Agent".into(), client.user_agent.into())],
+                });
+            }
+            Ok(Ok(_)) => last = Some(Unplayable::NoDirectUrl),
+            Ok(Err(e)) => last = Some(e),
+            Err(e) => {
+                last = Some(Unplayable::Refused {
+                    status: "ERROR".into(),
+                    reason: e.to_string(),
+                })
+            }
+        }
+    }
+    match yt_dlp(video_id) {
+        Ok(source) => Ok(source),
+        Err(YtDlp::Missing) => Err(match last {
+            Some(Unplayable::Refused { reason, .. }) if !reason.is_empty() => Error::Other(
+                format!("YouTube refuse ce titre ({reason}). Installer yt-dlp peut aider."),
+            ),
+            _ => Error::Unsupported(
+                "aucun flux direct pour ce titre ; installez yt-dlp pour le lire",
+            ),
+        }),
+        Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp : {e}"))),
+    }
+}
+
+/// Vrai si l'adresse sert le fichier au-delà du premier mégaoctet. Une adresse
+/// refusée d'emblée échoue aussi : une seule requête, au lieu de deux.
+fn direct_url_works(url: &str, user_agent: &str) -> bool {
+    crate::api::agent()
+        .get(url)
+        .header("User-Agent", user_agent)
+        .header("Range", "bytes=1500000-1500099")
+        .call()
+        .is_ok_and(|r| matches!(r.status().as_u16(), 206 | 416))
+}
+
+#[derive(Debug)]
+enum YtDlp {
+    Missing,
+    Failed(String),
+}
+
+/// Vrai si `yt-dlp` répond dans le PATH.
+pub fn yt_dlp_available() -> bool {
+    command()
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn command() -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new("yt-dlp");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Pas de fenêtre de console qui s'ouvre et se ferme.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+fn yt_dlp(video_id: &str) -> std::result::Result<AudioSource, YtDlp> {
+    // Identifiant passé seul après `--` : jamais interprété comme une option.
+    let url = format!("https://music.youtube.com/watch?v={video_id}");
+    let output = command()
+        .args([
+            "--no-warnings",
+            "--no-playlist",
+            "-f",
+            "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
+            "--print",
+            "urls",
+            "--",
+            &url,
+        ])
+        .output()
+        .map_err(|_| YtDlp::Missing)?;
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr);
+        return Err(YtDlp::Failed(
+            err.lines().last().unwrap_or("échec").trim().to_owned(),
+        ));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let url = stdout
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("http"))
+        .ok_or_else(|| YtDlp::Failed("aucune adresse renvoyée".into()))?;
+    Ok(AudioSource::Http {
+        url: unthrottled(url),
+        headers: Vec::new(),
+    })
+}
+
+/// Sans plage demandée, googlevideo bride le débit à peine au-dessus du temps
+/// réel ; le décodeur, qui parcourt tout le conteneur MP4 avant de jouer, attendrait
+/// alors des minutes. Avec `range` couvrant le fichier (`clen`), tout arrive d'un coup.
+pub fn unthrottled(url: &str) -> String {
+    if url.contains("&range=") || url.contains("?range=") {
+        return url.to_owned();
+    }
+    let clen = url
+        .split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix("clen="))
+        .and_then(|v| v.parse::<u64>().ok());
+    match clen {
+        Some(n) if n > 0 => format!("{url}&range=0-{}", n - 1),
+        _ => url.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_best_aac_with_url() {
+        let r = json!({
+            "playabilityStatus": {"status": "OK"},
+            "streamingData": {"adaptiveFormats": [
+                {"itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "bitrate": 160000, "url": "https://x/251"},
+                {"itag": 139, "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"", "bitrate": 48000, "url": "https://x/139"},
+                {"itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "url": "https://x/140"},
+                {"itag": 141, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 260000, "signatureCipher": "s=..."}
+            ]}
+        });
+        assert_eq!(pick_format(&r).unwrap().itag, 140);
+    }
+
+    #[test]
+    fn range_from_clen() {
+        assert_eq!(
+            unthrottled("https://g/v?a=1&clen=100&b=2"),
+            "https://g/v?a=1&clen=100&b=2&range=0-99"
+        );
+        assert_eq!(
+            unthrottled("https://g/v?range=0-5&clen=100"),
+            "https://g/v?range=0-5&clen=100"
+        );
+        assert_eq!(unthrottled("https://g/v?a=1"), "https://g/v?a=1");
+    }
+
+    #[test]
+    fn refusal_and_cipher() {
+        let refused =
+            json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in"}});
+        assert!(matches!(
+            pick_format(&refused),
+            Err(Unplayable::Refused { .. })
+        ));
+        let cipher = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+            {"itag": 140, "mimeType": "audio/mp4", "signatureCipher": "s=..."}]}});
+        assert_eq!(pick_format(&cipher), Err(Unplayable::NoDirectUrl));
+    }
+}

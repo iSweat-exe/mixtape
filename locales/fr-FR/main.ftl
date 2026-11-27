@@ -107,7 +107,7 @@ search-best = Meilleur résultat
 search-tracks = Titres
 search-loading = Recherche…
 search-idle-title = Cherchez sur vos services
-search-idle-body = Tapez au moins deux caractères. SoundCloud est disponible dès maintenant ; Spotify et YouTube Music arrivent aux prochains milestones.
+search-idle-body = Tapez au moins deux caractères. Les titres viennent de YouTube Music, et de SoundCloud s’il est configuré. Collez un lien de piste Spotify pour l’écouter via YouTube Music.
 search-no-results = Aucun titre sur ce service pour cette recherche.
 search-not-configured-title = SoundCloud n’est pas configuré
 search-not-configured-body = Ajoutez votre propre clé SoundCloud, ou un client_id, dans Réglages › Comptes.
@@ -143,6 +143,8 @@ sc-save-failed = Enregistrement impossible : { $error }
 ## Accueil et recherche fidèles à la maquette
 
 status-spotify-off = Spotify · non connecté
+status-spotify-premium = Spotify · Premium
+status-spotify-fallback = Spotify · via YouTube Music
 status-ytmusic = YouTube Music
 status-sc-web = SoundCloud · web
 status-sc-api = SoundCloud · API
@@ -162,3 +164,446 @@ search-artist-meta = { $count ->
     [one] { $count } piste dans les résultats
    *[other] { $count } pistes dans les résultats
 }
+
+## YouTube Music et repli entre services
+
+fallback-not-found = Ce titre est introuvable sur YouTube Music.
+fallback-uncertain-title = Correspondance à confirmer
+fallback-uncertain-body = « { $original } » ne peut pas être lu sur { $service }. Sur YouTube Music, le plus proche est « { $candidate } » (ressemblance { $score } %).
+fallback-accept = Lire celle-ci
+fallback-other = Autre proposition ({ $index }/{ $count })
+fallback-skip = Passer ce titre
+ytm-session-expired = La session Google a expiré. Reconnectez-vous dans Réglages › Comptes.
+ytm-login-window = Connexion à YouTube Music
+ytm-signed-in = Compte Google connecté.
+ytm-sign-in-cancelled = Connexion annulée.
+ytm-signed-out = Compte Google déconnecté.
+ytm-status-signed-in = Connecté
+ytm-status-anonymous = Sans compte
+ytm-sign-in = Se connecter avec Google
+ytm-sign-out = Se déconnecter
+ytm-account-note = La recherche et l’écoute marchent sans compte. La connexion Google, dans une fenêtre temporaire, sert à la bibliothèque ; la session est gardée dans le coffre du système. Mode non officiel : un changement chez YouTube peut le casser.
+ytm-ytdlp-found = yt-dlp est installé : il prend le relais quand YouTube refuse le flux direct.
+ytm-ytdlp-missing = yt-dlp n’est pas installé. Beaucoup de titres en ont besoin pour être lus : installez-le (winget install yt-dlp) puis relancez l’app.
+ytm-library-signed-out-title = Votre bibliothèque YouTube Music
+ytm-library-signed-out-body = Connectez votre compte Google pour retrouver vos playlists et vos titres aimés.
+ytm-library-empty-title = Bibliothèque vide
+ytm-library-empty-body = Les playlists et les titres aimés de votre compte YouTube Music apparaîtront ici.
+ytm-library-playlists = Playlists
+ytm-library-liked = Titres aimés
+browse-back = Retour
+browse-error = Impossible de charger cette page
+browse-retry = Réessayer
+browse-play-all = Tout lire
+browse-artist = Artiste
+browse-artist-meta = { $songs ->
+    [one] 1 titre populaire
+   *[other] { $songs } titres populaires
+} · { $albums ->
+    [one] 1 album
+   *[other] { $albums } albums
+}
+browse-top-songs = Titres populaires
+browse-album = Album
+browse-playlist = Playlist
+browse-album-meta = { $count ->
+    [one] 1 titre
+   *[other] { $count } titres
+}, { $duration }
+
+## File d’attente
+
+queue-clear = Vider la file
+queue-now-playing = En cours de lecture
+queue-via = via { $service }
+queue-added-title = Ajouté à la file
+queue-added-meta = { $count ->
+    [one] 1 piste
+   *[other] { $count } pistes
+} · lues avant la suite de la playlist
+queue-next = Ensuite
+queue-next-from = Ensuite · { $title }
+queue-open-artist = Ouvrir l’artiste
+queue-open-album = Ouvrir l’album
+queue-open-playlist = Ouvrir la playlist
+queue-nothing-next = Rien d’autre à lire après ce titre.
+player-via-fallback = via { $service } · repli depuis { $origin }
+session-title = Session d’écoute
+session-participants = { $count ->
+    [one] 1 participant
+   *[other] { $count } participants
+}
+session-you = { $name } (vous)
+session-host = Hôte
+session-live = Écoute en direct
+session-relay = Via relais · léger décalage
+session-shared = Contrôle partagé
+session-shared-body = Chacun peut ajouter, passer et réordonner.
+session-leave = Quitter la session
+field-show = Afficher
+field-hide = Masquer
+
+## Spotify (milestone 6)
+
+sp-status-off = Non connecté
+sp-status-premium = Premium · lecture directe
+sp-status-free = Compte gratuit
+sp-status-web-only = Bibliothèque seulement
+sp-account-note = Mixtape lit Spotify avec votre propre application Spotify : créez-la sur developer.spotify.com (Dashboard › Create app, cochez « Web API »), puis collez son Client ID ici. Aucun secret n’est demandé. La lecture directe demande un compte Premium ; sinon, vos titres passent par YouTube Music.
+sp-client-id = Client ID de votre application Spotify
+sp-client-id-placeholder = 32 caractères, par exemple 1a2b3c…
+sp-redirect-note = Dans les réglages de l’application Spotify, ajoutez cette adresse de redirection : { $uri }
+sp-client-id-missing = Collez d’abord le Client ID de votre application Spotify.
+sp-sign-in = Se connecter à Spotify
+sp-sign-out = Se déconnecter
+sp-cancel = Annuler
+sp-signing-in = Terminez la connexion dans le navigateur. Avec un compte Premium, une seconde page s’ouvre ensuite pour la lecture.
+sp-signed-in = Connecté en tant que { $name }.
+sp-sign-in-cancelled = Connexion annulée.
+sp-signed-out = Compte Spotify déconnecté.
+sp-session-expired = La connexion Spotify a expiré. Reconnectez-vous dans Réglages › Comptes.
+sp-connected-as = Connecté en tant que { $name }. Jetons et identifiants sont gardés dans le coffre du système.
+sp-free-title = Lecture Spotify réservée aux comptes Premium
+sp-free-body = Spotify ne permet pas la lecture hors de son application pour un compte gratuit. Vos playlists et vos titres likés restent disponibles : Mixtape les joue via YouTube Music.
+sp-premium-required = Ce compte n’est pas Premium : la lecture passera par YouTube Music.
+sp-playback-unavailable = Lecture directe indisponible : les titres passeront par YouTube Music.
+sp-playback-failed = Connexion de la lecture impossible ({ $error }). Les titres passeront par YouTube Music.
+sp-playback-error-title = Lecture Spotify indisponible
+sp-library-signed-out-title = Votre bibliothèque Spotify
+sp-library-signed-out-body = Connectez votre compte dans les réglages pour retrouver vos playlists et vos titres likés.
+sp-open-settings = Ouvrir les réglages
+sp-library-fallback-title = Lecture via YouTube Music
+sp-library-fallback-body = Sans Premium, chaque titre Spotify est rejoué depuis YouTube Music.
+sp-library-empty-title = Bibliothèque vide
+sp-library-empty-body = Les playlists et les titres likés de votre compte Spotify apparaîtront ici.
+sp-playlist-empty-title = Playlist vide
+sp-playlist-empty-body = Cette playlist ne contient aucun titre lisible (épisodes et fichiers locaux sont ignorés).
+sp-playlist-subtitle = { $count ->
+    [one] { $owner } · 1 titre
+   *[other] { $owner } · { $count } titres
+}
+sp-liked-context = Titres likés Spotify
+
+## Maquettes Réglages, Bibliothèque, Playlist, lecteur plein écran, dialogues et menus
+
+you = vous
+you-capital = Vous
+presence-offline = Hors ligne
+dialog-cancel = Annuler
+dialog-close = Fermer
+decimal-separator = ,
+percent = { $value } %
+pixels = { $value } px
+duration-hm = { $h } h { $m }
+duration-m = { $m } min
+key-enter = Entrée
+key-alt-enter = Alt Entrée
+key-alt-up = Alt ↑
+key-alt-down = Alt ↓
+key-ctrl-c = Ctrl C
+key-delete = Suppr
+key-escape = Échap
+settings-tab-network = Réseau
+settings-network-title = Les réglages réseau arrivent
+settings-network-body = Pairs, relais et ports arriveront avec le partage entre pairs.
+settings-background = Arrière-plan
+settings-background-body = Visible derrière la barre latérale, les cartes et le lecteur. Il fait partie du thème et peut voyager avec lui.
+settings-live-preview = Aperçu en direct
+theme-kind-dark = Sombre
+theme-kind-light = Clair
+theme-sub-default = { $kind } · défaut
+theme-sub-user = { $kind } · thème utilisateur
+theme-file-error = { $error }. Le thème précédent est conservé ; le fichier est relu dès qu’il change.
+bg-artwork = Pochette
+bg-artwork-sub = Piste en cours
+bg-image = Image
+bg-image-sub = JPG, PNG, WebP
+bg-video = Vidéo
+bg-video-sub = MP4, WebM en boucle
+bg-gradient = Dégradé
+bg-gradient-sub = Couleurs du thème
+bg-plain = Uni
+bg-plain-sub = Surface seule
+bg-dim = Assombrir
+bg-blur = Flou
+sw-accent = Accent tiré de la pochette
+sw-accent-body = Remplace l’accent du thème pendant la lecture
+sw-motion = Réduire les animations
+sw-motion-body = Arrière-plan figé, transitions courtes
+sw-system-body = Clair ou sombre, comme le système
+preview-artwork = La pochette en cours, agrandie et floutée, change en fondu à chaque piste. L’accent peut aussi en être dérivé, avec un garde-fou de contraste.
+preview-image = Une image du dossier du thème, voilée et floutée une fois au chargement.
+preview-video = Une vidéo en boucle du dossier du thème, figée si les animations sont réduites.
+preview-gradient = Deux halos doux aux couleurs du thème dérivent lentement derrière l’interface.
+preview-plain = La surface du thème seule, sans halo ni image.
+toml-dim = voile noir
+toml-blur = px, calculé au chargement
+lang-system = Langue du système
+lang-detected = { $name } (détecté)
+lang-fr = Français
+lang-en = Anglais
+full-close = Fermer le lecteur
+full-lyrics = Paroles
+full-credits = Crédits
+full-lyrics-source = Paroles fournies par { $service } · synchronisées localement
+full-no-lyrics = Pas de paroles pour cette piste
+full-no-lyrics-body = Les paroles synchronisées s’afficheront ici quand un service les fournit.
+full-up-next = À suivre
+full-queue-empty = Rien après cette piste.
+credits-title = Titre
+credits-artist = Artiste
+credits-album = Album
+credits-source = Source
+credits-duration = Durée
+lib-tab-playlists = Playlists
+lib-tab-albums = Albums
+lib-tab-artists = Artistes
+lib-filter-all = Toutes
+lib-filter-shared = Partagées
+lib-filter-local = Locales
+lib-filter-imported = Importées
+lib-sort = Tri : { $sort }
+lib-sort-recent = Récemment jouées
+lib-sort-name = Nom
+lib-sort-size = Taille
+lib-pinned = Épinglée
+lib-liked-meta = { $tracks ->
+    [one] 1 piste
+   *[other] { $tracks } pistes
+} · { $services ->
+    [one] 1 service
+   *[other] { $services } services
+}
+lib-card-meta = { $tracks ->
+    [one] 1 piste
+   *[other] { $tracks } pistes
+} · { $duration }
+lib-online = { $count } en ligne
+lib-on-device = Sur cet appareil
+lib-imported-from = Importée de { $service }
+lib-files = Fichiers sur cet appareil
+lib-liked-empty-title = Aucun titre aimé pour l’instant
+lib-liked-empty-body = Aimez des titres sur YouTube Music ou Spotify : ils apparaîtront ici.
+lib-liked-signed-out = Connectez YouTube Music ou Spotify pour voir vos titres aimés.
+lib-collections-soon = Les albums et artistes de vos services arriveront dans un prochain jalon.
+pl-eyebrow-owner = Playlist partagée · vous êtes propriétaire
+pl-eyebrow-shared = Playlist partagée
+pl-eyebrow-local = Playlist locale
+pl-eyebrow-imported = Playlist importée
+pl-meta = { $tracks ->
+    [one] 1 piste
+   *[other] { $tracks } pistes
+} · { $duration }
+pl-peers-online = { $count ->
+    [one] 1 pair en ligne · à jour
+   *[other] { $count } pairs en ligne · à jour
+}
+pl-peers-offline = Aucun pair en ligne
+pl-play = Lecture
+pl-shuffle = Aléatoire
+pl-invite = Inviter
+pl-together = Écouter ensemble
+pl-filter = Filtrer la playlist
+pl-col-title = Titre
+pl-col-source = Source
+pl-col-added = Ajouté par
+pl-col-duration = Durée
+pl-read-via = lu via { $service }
+pl-needs-premium = Spotify Premium requis pour vous. Équivalent trouvé sur YouTube Music ({ $score } %).
+pl-pending = Ajoutée hors ligne · sera partagée à la reconnexion
+pl-use = Utiliser
+pl-compare = Comparer
+pl-members = Membres · { $count }
+pl-devices = { $count ->
+    [one] 1 appareil
+   *[other] { $count } appareils
+}
+pl-history = Historique
+pl-history-clear = Tout effacer
+pl-history-empty = Rien de nouveau depuis votre arrivée.
+pl-history-remove = Retirer de l’historique
+role-owner = Propriétaire
+role-editor = Éditeur
+role-editor-f = Éditrice
+role-reader = Lecteur
+role-reader-f = Lectrice
+np-title = Nouvelle playlist
+np-name = Nom
+np-name-placeholder = Road trip, dîner du dimanche…
+np-color = Couleur
+np-shared = Partagée
+np-shared-body = Invitez des amis ensuite.
+np-local = Locale
+np-local-body = Reste sur cet appareil.
+np-create = Créer la playlist
+atp-title = Ajouter à une playlist
+atp-search = Chercher une playlist
+atp-confirm = { $count ->
+    [0] Ajouter
+    [one] Ajouter à 1 playlist
+   *[other] Ajouter à { $count } playlists
+}
+atp-meta-shared = { $tracks } pistes · { $members ->
+    [one] 1 membre
+   *[other] { $members } membres
+}
+atp-meta-local = { $tracks } pistes · locale
+share-title = Partager « { $title } »
+share-copy = Copier
+share-expiry = Le lien expire
+share-expiry-7d = Dans 7 jours
+share-role = Rôle proposé
+share-members = Membres · { $count }
+share-you = { $name } (vous)
+share-remove = Retirer de la playlist
+palette-placeholder = Chercher ou taper une commande
+palette-playlists = Playlists
+palette-actions = Actions
+palette-create = Créer « { $query } » comme nouvelle playlist
+palette-search = Chercher « { $query } » sur les trois services
+out-title = Sortie audio
+out-speakers = Haut-parleurs de l’ordinateur
+out-speakers-sub = Par défaut du système
+out-headphones = Casque Bluetooth
+out-headphones-sub = Connecté · batterie { $battery } %
+out-hdmi = Écran HDMI
+out-hdmi-sub = Sortie numérique
+out-normalize = Normaliser le volume entre les services
+invite-title = { $name } vous invite à « { $playlist } »
+invite-meta = { $tracks } pistes · { $members } membres · rôle proposé : { $role }
+invite-body = Vous pourrez ajouter, retirer et réordonner les pistes. Une copie est gardée sur cet appareil et reste disponible hors ligne.
+invite-decline = Refuser
+invite-join = Rejoindre
+delete-title = Supprimer « { $title } » ?
+delete-for-all = Pour tout le monde
+delete-for-all-body = { $count ->
+    [one] L’autre membre la perdra à sa prochaine connexion.
+   *[other] Les { $count } autres membres la perdront à leur prochaine connexion.
+}
+delete-for-me = Seulement pour moi
+delete-for-me-body = Vous quittez la playlist ; elle continue chez les autres.
+delete-confirm-all = Supprimer pour tous
+delete-confirm-me = Quitter la playlist
+replace-title = Écouter une autre version ?
+replace-premium = Premium requis
+replace-score = { $score } %
+replace-remember = Retenir ce choix sur cet appareil (la playlist partagée ne change pas)
+replace-skip = Passer la piste
+replace-use = Écouter cette version
+theme-shared-title = { $name } partage le thème « { $theme } »
+theme-shared-kind = { $kind } · contraste du texte { $contrast }:1
+theme-shared-image = Fond : image
+theme-shared-safe = Des couleurs et une image, aucun code exécutable
+theme-shared-ignore = Ignorer
+theme-shared-try = Essayer
+theme-shared-install = Installer
+connect-sp-title = Lire les pistes Spotify
+connect-sp-sub = Un compte Premium est nécessaire pour la lecture
+connect-premium = J’ai Premium
+connect-premium-body = Connexion dans votre navigateur. Identifiants gardés dans le coffre du système.
+connect-free = Pas de Premium
+connect-free-body = Les pistes Spotify seront lues via YouTube Music quand un équivalent existe.
+connect-unofficial = Accès non officiel. Il peut cesser de fonctionner si Spotify change son protocole.
+update-version = Version
+update-ready = prête
+update-body = Redémarrer pour l’installer. La lecture reprendra à { $position }, vos playlists sont déjà enregistrées.
+update-later = Au prochain lancement
+update-restart = Redémarrer
+menu-play-now = Lire maintenant
+menu-play-next = Lire ensuite
+menu-add-queue = Ajouter à la file
+menu-add-playlist = Ajouter à une playlist
+menu-add-to = Ajouter à…
+menu-add-named = Ajouter « { $title } »
+menu-save-spotify = Enregistrer dans Spotify
+menu-save-spotify-detail = Sera ajouté à vos titres likés
+menu-listen-on = Écouter dans…
+menu-view-artist = Voir l’artiste
+menu-view-album = Voir l’album
+menu-share = Partager
+menu-copy-link = Copier le lien
+menu-remove-playlist = Retirer de la playlist
+menu-unavailable-notice = Indisponible sur Spotify. Disponible sur YouTube Music et SoundCloud.
+menu-play-on = Lire sur { $service }
+menu-find-equivalent = Chercher une version équivalente
+menu-notify = Signaler à { $name }
+menu-selected = { $count ->
+    [one] 1 titre sélectionné
+   *[other] { $count } titres sélectionnés
+}
+menu-move-up = Déplacer vers le haut
+menu-move-down = Déplacer vers le bas
+menu-remove-n = { $count ->
+    [one] Retirer 1 titre
+   *[other] Retirer { $count } titres
+}
+menu-move-first = Placer en premier
+menu-move-last = Placer en dernier
+menu-remove-queue = Retirer de la file
+menu-play = Lire
+menu-shuffle = Lire en aléatoire
+menu-sync = Écoute synchronisée
+menu-sync-with = Avec { $names }
+menu-edit = Modifier les détails
+menu-invite = Inviter des amis
+menu-copy-invite = Copier le lien d’invitation
+menu-members = Voir les participants
+menu-owner-only = Réservé au propriétaire
+menu-pin = Épingler en haut
+menu-leave = Quitter la playlist
+menu-delete-playlist = Supprimer la playlist
+menu-delete = Supprimer
+menu-profile = Voir le profil
+menu-listen-with = Écouter avec { $name }
+menu-listen-with-detail = Rejoint { $playlist }
+menu-send-playlist = Envoyer une playlist
+menu-invite-to = Inviter dans une playlist
+menu-mute = Notifications en sourdine
+menu-unfriend = Retirer des amis
+menu-block = Bloquer
+menu-new-playlist = Nouvelle playlist…
+menu-already-in = { $count ->
+    [one] Déjà dans 1 playlist
+   *[other] Déjà dans { $count } playlists
+}
+menu-manage = Gérer…
+menu-send-to = Envoyer à { $name }
+friend-online-on = En ligne · { $service }
+gallery-share = Partager une playlist
+gallery-track-menu = Menu d’une piste
+gallery-palette = Palette de commandes
+gallery-invite = Invitation reçue
+gallery-destructive = Confirmation destructive
+gallery-replace = Remplacement d’une piste indisponible
+gallery-theme = Thème reçu d’un ami
+gallery-connect = Connexion à un service
+gallery-update = Mise à jour prête
+gallery-m-title = Titre
+gallery-m-title-note = clic droit sur une ligne
+gallery-m-picker-note = sous-menu avec recherche
+gallery-m-unavailable = Titre indisponible
+gallery-m-unavailable-note = sur votre service
+gallery-m-multi = Sélection multiple
+gallery-m-multi-note = Maj clic, Ctrl clic
+gallery-m-playlist = Playlist
+gallery-m-playlist-note = propriétaire · invité
+gallery-m-friend = Ami
+gallery-m-friend-note = avatar, activité, liste
+gallery-m-queue-note = glisser pour réordonner
+gallery-m-anchored = Menu ancré
+gallery-m-anchored-note = bouton en bas d’écran
+gallery-m-anatomy = Anatomie et états
+gallery-m-anatomy-note = une entrée, neuf états
+gallery-anchor-title = Positionnement
+gallery-anchor-1 = 8 px de l’ancre, aligné à droite du bouton.
+gallery-anchor-2 = Pas assez de place sous : le menu s’ouvre vers le haut.
+gallery-anchor-3 = Au-delà de 70 % de la hauteur : défilement interne.
+gallery-keys = ↑ ↓ naviguer · → sous-menu · ← fermer le sous-menu · Entrée activer · Échap fermer · A–Z saut par lettre
+bg-file-error = Impossible de lire ce fond : { $error }
+bg-video-missing = Le fond vidéo a besoin de ffmpeg dans le PATH.
+bg-video-unreadable = ffmpeg n’a pas pu lire cette vidéo.
+bg-pick-image = Choisir une image de fond
+bg-pick-video = Choisir une vidéo de fond
+full-lyrics-loading = Recherche des paroles…
+full-lyrics-failed = Paroles indisponibles pour l’instant
+full-lyrics-source-plain = Paroles fournies par { $service } · non synchronisées
