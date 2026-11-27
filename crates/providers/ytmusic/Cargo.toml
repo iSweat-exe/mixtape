@@ -1,0 +1,14 @@
+[package]
+name = "mixtape-ytmusic"
+description = "Provider ytmusic"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "mixtape-i18n"
+description = "Chargement Fluent, macro t!, détection de la langue"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fluent-bundle.workspace = true
+fluent-langneg.workspace = true
+fluent-pseudo.workspace = true
+unic-langid.workspace = true
+sys-locale.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+fluent-syntax.workspace = true

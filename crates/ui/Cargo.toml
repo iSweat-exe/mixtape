@@ -1,0 +1,15 @@
+[package]
+name = "mixtape-ui"
+description = "Composants du design system (lisent le thème courant)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-theme.workspace = true
+mixtape-i18n.workspace = true
+mixtape-core.workspace = true

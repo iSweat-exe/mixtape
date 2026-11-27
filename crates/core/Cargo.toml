@@ -1,0 +1,12 @@
+[package]
+name = "mixtape-core"
+description = "Modèle de domaine : pistes, playlists, file d'attente, état du lecteur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]

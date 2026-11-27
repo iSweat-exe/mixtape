@@ -1,0 +1,114 @@
+//! Contrat commun aux services audio.
+//!
+//! Chaque service vit dans son propre crate (`mixtape-spotify`, `mixtape-ytmusic`,
+//! `mixtape-soundcloud`) et implémente [`Provider`] : une cassure côté service ne
+//! touche qu'un module.
+
+use std::fmt;
+use std::io::Read;
+
+use async_trait::async_trait;
+pub use mixtape_core::{ProviderId, TrackMeta, TrackRef};
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("connexion au service requise")]
+    NotAuthenticated,
+    #[error("un abonnement premium est requis")]
+    PremiumRequired,
+    #[error("introuvable : {0}")]
+    NotFound(String),
+    #[error("non pris en charge par ce provider : {0}")]
+    Unsupported(&'static str),
+    #[error("erreur réseau : {0}")]
+    Network(String),
+    #[error("{0}")]
+    Other(String),
+}
+
+/// Type de résultat recherché.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Track,
+    Album,
+    Artist,
+    Playlist,
+}
+
+/// Référence vers une playlist hébergée par un service.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistRef {
+    pub provider: ProviderId,
+    pub id: String,
+    pub title: String,
+    pub track_count: Option<u32>,
+}
+
+/// Résultat de recherche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    Track {
+        track: TrackRef,
+        meta: TrackMeta,
+    },
+    Playlist(PlaylistRef),
+    Album {
+        provider: ProviderId,
+        id: String,
+        title: String,
+        artist: String,
+    },
+    Artist {
+        provider: ProviderId,
+        id: String,
+        name: String,
+    },
+}
+
+/// Ce qu'un provider sait faire, pour adapter l'interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Capabilities {
+    pub requires_premium: bool,
+    pub requires_login_for_search: bool,
+    pub seek: bool,
+    pub gapless: bool,
+    /// Recherche par ISRC possible (utile au repli entre services).
+    pub isrc_search: bool,
+}
+
+/// Source audio renvoyée par un provider, à décoder par `mixtape-audio`.
+pub enum AudioSource {
+    /// Flux HTTP(S) décodable (YouTube Music, SoundCloud).
+    Http {
+        url: String,
+        headers: Vec<(String, String)>,
+    },
+    /// Flux d'octets déjà ouvert, dans un format décodable.
+    Reader(Box<dyn Read + Send + Sync>),
+}
+
+impl fmt::Debug for AudioSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            // Les en-têtes peuvent contenir des jetons : on n'en affiche que le nombre.
+            Self::Http { url, headers } => f
+                .debug_struct("Http")
+                .field("url", url)
+                .field("headers", &headers.len())
+                .finish(),
+            Self::Reader(_) => f.write_str("Reader(..)"),
+        }
+    }
+}
+
+#[async_trait]
+pub trait Provider: Send + Sync {
+    fn id(&self) -> ProviderId;
+    fn capabilities(&self) -> Capabilities;
+    async fn search(&self, query: &str, kind: Kind) -> Result<Vec<Item>>;
+    async fn resolve(&self, track: &TrackRef) -> Result<TrackMeta>;
+    async fn open_stream(&self, track: &TrackRef) -> Result<AudioSource>;
+    async fn user_playlists(&self) -> Result<Vec<PlaylistRef>>;
+}

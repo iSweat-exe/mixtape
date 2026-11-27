@@ -1,0 +1,23 @@
+# Thème clair par défaut. Hérite des formes, espacements, polices et durées du
+# thème sombre ; seules les couleurs changent.
+
+[meta]
+id = "default-light"
+name = "Mixtape clair"
+kind = "light"
+extends = "default-dark"
+schema = 1
+
+[colors]
+surface        = "#FAFAF7"
+surface_raised = "#FFFFFF"
+text_primary   = "#16171A"
+text_secondary = "#5A5E66"
+accent         = "#C2410C"
+on_accent      = "#FFFFFF"
+border         = "#E3E3DE"
+focus_ring     = "#EA7A45"
+success        = "#1F8A5B"
+warning        = "#A86A00"
+danger         = "#C62828"
+now_playing    = "#C2410C"

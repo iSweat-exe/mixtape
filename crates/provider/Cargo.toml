@@ -1,0 +1,15 @@
+[package]
+name = "mixtape-provider"
+description = "Trait Provider commun aux services audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,20 @@
+# Exemple d'un thème de quelques lignes qui hérite de "default-dark".
+# L'accent du document d'architecture (#7C5CFF) donnait 4,3:1 avec du texte
+# blanc, sous le seuil WCAG AA de 4,5:1 : il est un peu assombri ici.
+
+[meta]
+id = "aurora"
+name = "Aurora"
+kind = "dark"
+extends = "default-dark"
+schema = 1
+
+[colors]
+surface        = "#0E1016"
+surface_raised = "#161923"
+text_primary   = "#ECEEF4"
+text_secondary = "#9AA0B4"
+accent         = "#7052F2"
+on_accent      = "#FFFFFF"
+focus_ring     = "#A895FF"
+now_playing    = "#A895FF"

@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/app",
+    "crates/ui",
+    "crates/theme",
+    "crates/i18n",
+    "crates/core",
+    "crates/audio",
+    "crates/sync",
+    "crates/provider",
+    "crates/providers/spotify",
+    "crates/providers/ytmusic",
+    "crates/providers/soundcloud",
+]
+default-members = ["crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+
+[workspace.dependencies]
+# Crates internes
+mixtape-core = { path = "crates/core" }
+mixtape-theme = { path = "crates/theme" }
+mixtape-i18n = { path = "crates/i18n" }
+mixtape-ui = { path = "crates/ui" }
+mixtape-audio = { path = "crates/audio" }
+mixtape-sync = { path = "crates/sync" }
+mixtape-provider = { path = "crates/provider" }
+mixtape-spotify = { path = "crates/providers/spotify" }
+mixtape-ytmusic = { path = "crates/providers/ytmusic" }
+mixtape-soundcloud = { path = "crates/providers/soundcloud" }
+
+# Externes
+async-trait = "0.1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+notify-debouncer-mini = "0.8"
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+fluent-langneg = "0.13"  # même version que fluent-bundle 0.16 (types de langue partagés)
+fluent-pseudo = "0.3"
+unic-langid = { version = "0.9", features = ["macros"] }
+sys-locale = "0.3"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"

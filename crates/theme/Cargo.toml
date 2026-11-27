@@ -1,0 +1,19 @@
+[package]
+name = "mixtape-theme"
+description = "Jetons du design system, chargement des thèmes TOML, rechargement à chaud"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+notify-debouncer-mini.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
