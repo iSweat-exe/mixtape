@@ -8,5 +8,5 @@ pub mod queue;
 pub mod track;
 
 pub use player::{Playback, PlayerState};
-pub use queue::Queue;
+pub use queue::{Queue, RepeatMode};
 pub use track::{ParseProviderIdError, ProviderId, TrackMeta, TrackRef};

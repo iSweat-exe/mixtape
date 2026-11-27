@@ -9,10 +9,21 @@ pub enum ProviderId {
     Spotify,
     YtMusic,
     SoundCloud,
+    /// Fichier sur l'ordinateur de l'utilisateur. Jamais partagé avec les amis :
+    /// son identifiant est un chemin local.
+    Local,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 3] = [Self::Spotify, Self::YtMusic, Self::SoundCloud];
+    pub const ALL: [ProviderId; 4] = [Self::Spotify, Self::YtMusic, Self::SoundCloud, Self::Local];
+
+    /// Les services de streaming, sans les fichiers locaux.
+    pub const SERVICES: [ProviderId; 3] = [Self::Spotify, Self::YtMusic, Self::SoundCloud];
+
+    /// Vrai si une piste de cette source peut voyager dans une playlist partagée.
+    pub const fn is_shareable(self) -> bool {
+        !matches!(self, Self::Local)
+    }
 
     /// Identifiant stable, utilisé dans les documents partagés.
     pub const fn as_str(self) -> &'static str {
@@ -20,6 +31,7 @@ impl ProviderId {
             Self::Spotify => "spotify",
             Self::YtMusic => "ytmusic",
             Self::SoundCloud => "soundcloud",
+            Self::Local => "local",
         }
     }
 }

@@ -1,20 +1,23 @@
 //! Barre de lecture (84 px) et mini-lecteur de la disposition étroite.
 
-use mixtape_core::ProviderId;
+use mixtape_core::{ProviderId, RepeatMode};
 use mixtape_theme::Color;
-use mixtape_ui::components::{Cover, Equalizer, Icon, IconButton, Slider, format_duration};
+use mixtape_ui::components::{
+    Button, ButtonSize, ButtonVariant, Cover, Equalizer, Icon, IconButton, Slider, format_duration,
+};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
-use super::{AppShell, Layout};
+use super::{AppShell, Layout, Screen};
 
-fn provider_name(p: ProviderId) -> &'static str {
+pub(super) fn provider_name(p: ProviderId) -> String {
     match p {
-        ProviderId::Spotify => "Spotify",
-        ProviderId::YtMusic => "YouTube Music",
-        ProviderId::SoundCloud => "SoundCloud",
+        ProviderId::Spotify => "Spotify".into(),
+        ProviderId::YtMusic => "YouTube Music".into(),
+        ProviderId::SoundCloud => "SoundCloud".into(),
+        ProviderId::Local => t!("provider-local"),
     }
 }
 
@@ -22,12 +25,13 @@ impl AppShell {
     fn play_button(&self, size: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let playing = self.player.playing;
-        let label = if playing {
+        let playing = self.is_playing();
+        let enabled = self.player.is_some() && !self.queue.is_empty();
+        let label = SharedString::from(if playing {
             t!("player-pause")
         } else {
             t!("player-play")
-        };
+        });
         let hover = c.accent.mix(Color::WHITE, 0.14).hsla();
         div()
             .id("play")
@@ -39,25 +43,14 @@ impl AppShell {
             .rounded_full()
             .bg(c.accent.hsla())
             .text_color(c.on_accent.hsla())
-            .cursor_pointer()
-            .focusable()
-            .hover(move |s| s.bg(hover))
-            .active(|s| s.opacity(0.9))
-            .shadow(vec![BoxShadow {
-                color: c.accent.alpha(0.24),
-                offset: point(px(0.0), px(6.0)),
-                blur_radius: px(20.0),
-                spread_radius: px(0.0),
-                inset: false,
-            }])
-            .tooltip({
-                let label = SharedString::from(label);
-                move |_, cx| cx.new(|_| super::pages::Tip(label.clone())).into()
+            .when(!enabled, |d| d.opacity(0.45))
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .active(|s| s.opacity(0.9))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
             })
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.player.playing = !this.player.playing;
-                cx.notify();
-            }))
+            .tooltip(move |_, cx| cx.new(|_| super::pages::Tip(label.clone())).into())
             .child(
                 Icon::new(if playing {
                     IconName::Pause
@@ -68,78 +61,108 @@ impl AppShell {
             )
     }
 
+    fn repeat_label(&self) -> String {
+        match self.queue.repeat() {
+            RepeatMode::Off => t!("player-repeat"),
+            RepeatMode::All => t!("player-repeat-all"),
+            RepeatMode::One => t!("player-repeat-one"),
+        }
+    }
+
     pub(super) fn player_bar(&self, layout: Layout, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let track = self.current_track().clone();
-        let duration = track.duration_ms;
-        let position = self.player.position_ms.min(duration);
+        let now = self.now_playing();
         let sage = Color::rgb(0x8F, 0xB8, 0xA8);
         let mono = theme.typography.font_mono.clone();
         let show_extras = layout == Layout::Wide;
 
-        let now_playing = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(12.0))
-            .min_w_0()
-            .flex_1()
-            .child(Cover::new(track.monogram, track.color).size(px(52.0)))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.0))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .min_w_0()
-                            .when(self.player.playing, |d| d.child(Equalizer::new("bar-eq")))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(track.title),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(track.artist),
-                    )
-                    .when(track.provider != ProviderId::Spotify && show_extras, |d| {
-                        d.child(
+        let left = match &now {
+            Some(now) => div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(12.0))
+                .min_w_0()
+                .flex_1()
+                .child(Cover::new(now.monogram.clone(), now.color).size(px(52.0)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.0))
+                        .min_w_0()
+                        .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(6.0))
-                                .text_size(px(11.0))
-                                .text_color(c.text_secondary.hsla())
-                                .child(icons::service_icon(track.provider))
-                                .child(t!(
-                                    "player-via",
-                                    service = provider_name(track.provider),
-                                    origin = "Spotify"
-                                )),
+                                .gap(px(8.0))
+                                .min_w_0()
+                                .when(now.playing, |d| d.child(Equalizer::new("bar-eq")))
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(now.title.clone()),
+                                ),
                         )
-                    }),
-            )
-            .child(
-                IconButton::new("like", IconName::Heart, t!("player-like"))
-                    .active(self.player.liked)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.player.liked = !this.player.liked;
-                        cx.notify();
-                    })),
-            );
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(now.artist.clone()),
+                        )
+                        .when(show_extras, |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .text_size(px(11.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(icons::service_icon(now.provider))
+                                    .child(provider_name(now.provider)),
+                            )
+                        }),
+                )
+                .child(
+                    IconButton::new("like", IconName::Heart, t!("player-like"))
+                        .active(self.liked)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.liked = !this.liked;
+                            cx.notify();
+                        })),
+                ),
+            None => div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(12.0))
+                .min_w_0()
+                .flex_1()
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(c.text_secondary.hsla())
+                        .child(t!("player-nothing")),
+                )
+                .when(self.player.is_some(), |d| {
+                    d.child(
+                        Button::new("add-files-bar")
+                            .label(t!("player-add-files"))
+                            .icon(IconName::Plus)
+                            .size(ButtonSize::Small)
+                            .variant(ButtonVariant::Secondary)
+                            .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
+                    )
+                }),
+        };
 
+        let (position, duration) = now.as_ref().map_or((0, 0), |n| {
+            (n.position_ms.min(n.duration_ms), n.duration_ms)
+        });
         let controls = div()
             .flex()
             .flex_col()
@@ -154,43 +177,43 @@ impl AppShell {
                     .gap(px(10.0))
                     .child(
                         IconButton::new("shuffle", IconName::Shuffle, t!("player-shuffle"))
-                            .active(self.player.shuffle)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.player.shuffle = !this.player.shuffle;
-                                cx.notify();
-                            })),
+                            .active(self.queue.shuffle())
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_shuffle(cx))),
                     )
                     .child(
                         IconButton::new("prev", IconName::Previous, t!("player-previous"))
                             .size(px(40.0), px(20.0))
                             .color(c.text_primary.hsla())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                // Comme les lecteurs habituels : retour au début d'abord.
-                                if this.player.position_ms > 3_000 {
-                                    this.player.position_ms = 0;
-                                } else {
-                                    this.skip(-1);
-                                }
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.previous(cx))),
                     )
                     .child(self.play_button(44.0, cx))
                     .child(
                         IconButton::new("next", IconName::Next, t!("player-next"))
                             .size(px(40.0), px(20.0))
                             .color(c.text_primary.hsla())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.skip(1);
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
                     )
                     .child(
-                        IconButton::new("repeat", IconName::Repeat, t!("player-repeat"))
-                            .active(self.player.repeat)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.player.repeat = !this.player.repeat;
-                                cx.notify();
-                            })),
+                        div()
+                            .relative()
+                            .child(
+                                IconButton::new("repeat", IconName::Repeat, self.repeat_label())
+                                    .active(self.queue.repeat() != RepeatMode::Off)
+                                    .on_click(cx.listener(|this, _, _, cx| this.cycle_repeat(cx))),
+                            )
+                            // Répétition d'une piste : petit « 1 » sur l'icône.
+                            .when(self.queue.repeat() == RepeatMode::One, |d| {
+                                d.child(
+                                    div()
+                                        .absolute()
+                                        .top(px(4.0))
+                                        .right(px(4.0))
+                                        .text_size(px(9.0))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(c.accent.hsla())
+                                        .child("1"),
+                                )
+                            }),
                     ),
             )
             .child(
@@ -206,69 +229,62 @@ impl AppShell {
                     .child(format_duration(position))
                     .child(
                         div().flex_1().child(
-                            Slider::new("seek", position as f32 / duration.max(1) as f32)
-                                .buffered(0.7)
-                                .emphasized(self.player.playing)
-                                .on_change(cx.listener(move |this, v: &f32, _, cx| {
-                                    this.player.position_ms = (*v as f64 * duration as f64) as u64;
-                                    cx.notify();
-                                })),
+                            Slider::new(
+                                "seek",
+                                if duration > 0 {
+                                    position as f32 / duration as f32
+                                } else {
+                                    0.0
+                                },
+                            )
+                            .emphasized(self.is_playing())
+                            .on_change(cx.listener(|this, v: &f32, _, cx| this.seek_ratio(*v, cx))),
                         ),
                     )
                     .child(format_duration(duration)),
             );
 
-        let extras =
-            div()
-                .flex()
-                .flex_row()
-                .flex_1()
-                .min_w_0()
-                .items_center()
-                .justify_end()
-                .gap(px(6.0))
-                .when(show_extras, |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .h(px(26.0))
-                            .px(px(10.0))
-                            .mr(px(6.0))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(c.text_primary.alpha(0.07))
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(Icon::new(IconName::Users).size(px(14.0)))
-                            .child(t!("player-session", count = 3)),
-                    )
-                    .child(IconButton::new(
-                        "lyrics",
-                        IconName::Lyrics,
-                        t!("player-lyrics"),
-                    ))
-                })
-                .child(
-                    IconButton::new("queue", IconName::Queue, t!("player-queue")).on_click(
-                        cx.listener(|this, _, _, cx| this.navigate(super::Screen::Queue, cx)),
-                    ),
-                )
-                .child(
+        let extras = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .justify_end()
+            .gap(px(6.0))
+            .when(show_extras && self.analyzing > 0, |d| {
+                d.child(
                     div()
-                        .ml(px(6.0))
+                        .mr(px(6.0))
+                        .text_size(px(12.0))
                         .text_color(c.text_secondary.hsla())
-                        .child(Icon::new(IconName::Volume)),
+                        .child(t!("files-analyzing", count = self.analyzing)),
                 )
-                .child(div().w(px(96.0)).child(
-                    Slider::new("volume", self.player.volume).on_change(cx.listener(
-                        |this, v: &f32, _, cx| {
-                            this.player.volume = *v;
-                            cx.notify();
-                        },
-                    )),
-                ));
+            })
+            .when(show_extras, |d| {
+                d.child(IconButton::new(
+                    "lyrics",
+                    IconName::Lyrics,
+                    t!("player-lyrics"),
+                ))
+            })
+            .child(
+                IconButton::new("queue", IconName::Queue, t!("player-queue"))
+                    .active(self.screen == Screen::Queue)
+                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Queue, cx))),
+            )
+            .child(
+                div()
+                    .ml(px(6.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(Icon::new(IconName::Volume)),
+            )
+            .child(
+                div().w(px(96.0)).child(
+                    Slider::new("volume", self.volume)
+                        .on_change(cx.listener(|this, v: &f32, _, cx| this.set_volume(*v, cx))),
+                ),
+            );
 
         div()
             .flex()
@@ -281,7 +297,7 @@ impl AppShell {
             .bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.8))
             .border_t_1()
             .border_color(sage.alpha(0.25))
-            .child(now_playing)
+            .child(left)
             .child(controls)
             .child(extras)
     }
@@ -290,8 +306,15 @@ impl AppShell {
     pub(super) fn mini_player(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let track = self.current_track().clone();
-        let progress = self.player.position_ms as f32 / track.duration_ms.max(1) as f32;
+        let now = self.now_playing();
+        let progress = now
+            .as_ref()
+            .map_or(0.0, |n| n.position_ms as f32 / n.duration_ms.max(1) as f32);
+        let (title, artist) = now
+            .as_ref()
+            .map_or((t!("player-nothing"), String::new()), |n| {
+                (n.title.clone(), n.artist.clone())
+            });
         div().px(px(10.0)).pb(px(8.0)).child(
             div()
                 .relative()
@@ -305,7 +328,10 @@ impl AppShell {
                 .bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.92))
                 .border_1()
                 .border_color(c.text_primary.alpha(0.08))
-                .child(Cover::new(track.monogram, track.color).size(px(40.0)))
+                .children(
+                    now.as_ref()
+                        .map(|n| Cover::new(n.monogram.clone(), n.color).size(px(40.0))),
+                )
                 .child(
                     div()
                         .flex()
@@ -317,14 +343,14 @@ impl AppShell {
                                 .truncate()
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(track.title),
+                                .child(title),
                         )
                         .child(
                             div()
                                 .truncate()
                                 .text_size(px(11.0))
                                 .text_color(c.text_secondary.hsla())
-                                .child(track.artist),
+                                .child(artist),
                         ),
                 )
                 .child(self.play_button(40.0, cx))
@@ -332,10 +358,7 @@ impl AppShell {
                     IconButton::new("next-mini", IconName::Next, t!("player-next"))
                         .color(c.text_primary.hsla())
                         .round()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.skip(1);
-                            cx.notify();
-                        })),
+                        .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
                 )
                 .child(
                     div()
@@ -343,7 +366,7 @@ impl AppShell {
                         .top_0()
                         .left_0()
                         .h(px(2.0))
-                        .w(relative(progress))
+                        .w(relative(progress.clamp(0.0, 1.0)))
                         .bg(c.accent.hsla()),
                 ),
         )

@@ -10,4 +10,9 @@ publish = false
 workspace = true
 
 [dependencies]
-mixtape-core.workspace = true
+symphonia.workspace = true
+cpal.workspace = true
+rtrb.workspace = true
+rubato.workspace = true
+ureq.workspace = true
+thiserror.workspace = true

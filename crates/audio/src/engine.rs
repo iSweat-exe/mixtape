@@ -1,0 +1,483 @@
+//! Moteur de lecture : un thread de décodage et un flux de sortie cpal, reliés
+//! par un tampon circulaire sans verrou (rtrb).
+//!
+//! Le rappel audio ne fait qu'une chose : copier le tampon vers la carte son en
+//! appliquant le volume. Pause, vidage après un déplacement et position passent
+//! par des atomiques, pour ne jamais bloquer le thread temps réel.
+
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{FromSample, SizedSample};
+use rtrb::{Consumer, Producer, RingBuffer};
+
+use crate::{Decoder, Error, SourceSpec, TrackInfo};
+
+/// État de lecture visible par l'interface.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlaybackState {
+    Idle,
+    Loading,
+    Playing,
+    Paused,
+    /// La piste est terminée (la suivante n'a pas encore été lancée).
+    Ended,
+    Error(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Status {
+    pub state: PlaybackState,
+    pub position: Duration,
+    pub duration: Option<Duration>,
+    pub info: TrackInfo,
+}
+
+/// Événements que l'interface doit traiter (passage à la piste suivante…).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlayerEvent {
+    /// La piste chargée par la commande numéro `load_id` est terminée.
+    Ended {
+        load_id: u64,
+    },
+    Failed {
+        load_id: u64,
+        message: String,
+    },
+}
+
+enum Command {
+    Load {
+        spec: SourceSpec,
+        load_id: u64,
+        paused: bool,
+    },
+    Seek(Duration),
+    Stop,
+}
+
+struct Shared {
+    volume: AtomicU32,
+    paused: AtomicBool,
+    flush: AtomicBool,
+    frames_played: AtomicU64,
+    shutdown: AtomicBool,
+    status: Mutex<Status>,
+    /// Position de départ (après chargement ou déplacement), en secondes × 1e6.
+    base_micros: AtomicU64,
+    rate: u32,
+}
+
+impl Shared {
+    fn set_state(&self, state: PlaybackState) {
+        self.status.lock().unwrap_or_else(|e| e.into_inner()).state = state;
+    }
+}
+
+/// Lecteur audio. Bon marché à cloner ; le dernier clone détruit arrête les threads.
+#[derive(Clone)]
+pub struct Player {
+    inner: Arc<PlayerInner>,
+}
+
+struct PlayerInner {
+    shared: Arc<Shared>,
+    commands: Sender<Command>,
+    events: Mutex<Receiver<PlayerEvent>>,
+    next_load: AtomicU64,
+}
+
+impl Drop for PlayerInner {
+    fn drop(&mut self) {
+        self.shared.shutdown.store(true, Ordering::Relaxed);
+        let _ = self.commands.send(Command::Stop);
+    }
+}
+
+impl std::fmt::Debug for Player {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Player")
+            .field("rate", &self.inner.shared.rate)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Environ 0,5 s de son d'avance entre le décodage et la carte son.
+const BUFFER_SECONDS: f32 = 0.5;
+
+impl Player {
+    /// Ouvre la sortie audio par défaut et démarre les threads.
+    pub fn new() -> Result<Self, Error> {
+        let host = cpal::default_host();
+        let device = host
+            .default_output_device()
+            .ok_or_else(|| Error::Output("aucune sortie audio".into()))?;
+        let config = device
+            .default_output_config()
+            .map_err(|e| Error::Output(e.to_string()))?;
+        let rate = config.sample_rate();
+        let channels = config.channels() as usize;
+        let format = config.sample_format();
+        let stream_config = config.config();
+
+        let shared = Arc::new(Shared {
+            volume: AtomicU32::new(1.0f32.to_bits()),
+            paused: AtomicBool::new(true),
+            flush: AtomicBool::new(false),
+            frames_played: AtomicU64::new(0),
+            shutdown: AtomicBool::new(false),
+            status: Mutex::new(Status {
+                state: PlaybackState::Idle,
+                position: Duration::ZERO,
+                duration: None,
+                info: TrackInfo::default(),
+            }),
+            base_micros: AtomicU64::new(0),
+            rate,
+        });
+
+        let capacity = (rate as f32 * BUFFER_SECONDS) as usize * channels;
+        let (producer, consumer) = RingBuffer::<f32>::new(capacity.max(4096));
+
+        // Thread de sortie : le flux cpal n'est pas `Send` sur toutes les plateformes,
+        // il vit donc dans son propre thread jusqu'à l'arrêt.
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), Error>>();
+        let out_shared = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("mixtape-output".into())
+            .spawn(move || {
+                let stream = match format {
+                    cpal::SampleFormat::F32 => {
+                        build::<f32>(&device, &stream_config, consumer, channels, &out_shared)
+                    }
+                    cpal::SampleFormat::I16 => {
+                        build::<i16>(&device, &stream_config, consumer, channels, &out_shared)
+                    }
+                    cpal::SampleFormat::U16 => {
+                        build::<u16>(&device, &stream_config, consumer, channels, &out_shared)
+                    }
+                    cpal::SampleFormat::I32 => {
+                        build::<i32>(&device, &stream_config, consumer, channels, &out_shared)
+                    }
+                    other => Err(Error::Output(format!(
+                        "format de sortie non pris en charge : {other:?}"
+                    ))),
+                };
+                let stream = match stream.and_then(|s| {
+                    s.play()
+                        .map(|_| s)
+                        .map_err(|e| Error::Output(e.to_string()))
+                }) {
+                    Ok(s) => {
+                        let _ = ready_tx.send(Ok(()));
+                        s
+                    }
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e));
+                        return;
+                    }
+                };
+                while !out_shared.shutdown.load(Ordering::Relaxed) {
+                    thread::park_timeout(Duration::from_millis(200));
+                }
+                drop(stream);
+            })
+            .map_err(|e| Error::Output(e.to_string()))?;
+        ready_rx
+            .recv()
+            .map_err(|_| Error::Output("le thread de sortie s'est arrêté".into()))??;
+
+        let (cmd_tx, cmd_rx) = mpsc::channel();
+        let (event_tx, event_rx) = mpsc::channel();
+        let dec_shared = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("mixtape-decoder".into())
+            .spawn(move || decoder_loop(cmd_rx, event_tx, producer, dec_shared, channels))
+            .map_err(|e| Error::Output(e.to_string()))?;
+
+        Ok(Self {
+            inner: Arc::new(PlayerInner {
+                shared,
+                commands: cmd_tx,
+                events: Mutex::new(event_rx),
+                next_load: AtomicU64::new(1),
+            }),
+        })
+    }
+
+    /// Charge une source et la lit (ou la laisse en pause). Renvoie l'identifiant
+    /// de chargement, repris par les événements.
+    pub fn load(&self, spec: SourceSpec, paused: bool) -> u64 {
+        let load_id = self.inner.next_load.fetch_add(1, Ordering::Relaxed);
+        let _ = self.inner.commands.send(Command::Load {
+            spec,
+            load_id,
+            paused,
+        });
+        load_id
+    }
+
+    pub fn play(&self) {
+        let s = &self.inner.shared;
+        let mut status = s.status.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(status.state, PlaybackState::Paused | PlaybackState::Playing) {
+            status.state = PlaybackState::Playing;
+            s.paused.store(false, Ordering::Relaxed);
+        }
+    }
+
+    pub fn pause(&self) {
+        let s = &self.inner.shared;
+        let mut status = s.status.lock().unwrap_or_else(|e| e.into_inner());
+        if status.state == PlaybackState::Playing {
+            status.state = PlaybackState::Paused;
+        }
+        s.paused.store(true, Ordering::Relaxed);
+    }
+
+    pub fn seek(&self, position: Duration) {
+        let _ = self.inner.commands.send(Command::Seek(position));
+    }
+
+    pub fn stop(&self) {
+        let _ = self.inner.commands.send(Command::Stop);
+    }
+
+    /// Volume linéaire entre 0 et 1, appliqué immédiatement.
+    pub fn set_volume(&self, volume: f32) {
+        let v = if volume.is_nan() {
+            0.0
+        } else {
+            volume.clamp(0.0, 1.0)
+        };
+        // Courbe perceptive : un curseur à mi-course sonne « à moitié ».
+        self.inner
+            .shared
+            .volume
+            .store((v * v).to_bits(), Ordering::Relaxed);
+    }
+
+    /// État courant, position calculée à partir des échantillons réellement joués.
+    pub fn status(&self) -> Status {
+        let s = &self.inner.shared;
+        let mut status = s.status.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let base = Duration::from_micros(s.base_micros.load(Ordering::Relaxed));
+        let played = s.frames_played.load(Ordering::Relaxed) as f64 / s.rate as f64;
+        status.position = base + Duration::from_secs_f64(played);
+        if let Some(d) = status.duration {
+            status.position = status.position.min(d);
+        }
+        status
+    }
+
+    /// Événements en attente (fin de piste, erreur).
+    pub fn poll_events(&self) -> Vec<PlayerEvent> {
+        let rx = self.inner.events.lock().unwrap_or_else(|e| e.into_inner());
+        std::iter::from_fn(|| rx.try_recv().ok()).collect()
+    }
+
+    pub fn sample_rate(&self) -> u32 {
+        self.inner.shared.rate
+    }
+}
+
+fn build<T>(
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+    mut consumer: Consumer<f32>,
+    channels: usize,
+    shared: &Arc<Shared>,
+) -> Result<cpal::Stream, Error>
+where
+    T: SizedSample + FromSample<f32>,
+{
+    let shared = Arc::clone(shared);
+    device
+        .build_output_stream::<T, _, _>(
+            *config,
+            move |out: &mut [T], _| {
+                if shared.flush.swap(false, Ordering::AcqRel) {
+                    let n = consumer.slots();
+                    if let Ok(chunk) = consumer.read_chunk(n) {
+                        chunk.commit_all();
+                    }
+                }
+                let silence = T::from_sample(0.0f32);
+                if shared.paused.load(Ordering::Relaxed) {
+                    out.fill(silence);
+                    return;
+                }
+                let volume = f32::from_bits(shared.volume.load(Ordering::Relaxed));
+                let available = consumer.slots().min(out.len());
+                let available = available - available % channels;
+                if let Ok(chunk) = consumer.read_chunk(available) {
+                    let (a, b) = chunk.as_slices();
+                    for (dst, src) in out.iter_mut().zip(a.iter().chain(b.iter())) {
+                        *dst = T::from_sample(*src * volume);
+                    }
+                    chunk.commit_all();
+                }
+                out[available..].fill(silence);
+                shared
+                    .frames_played
+                    .fetch_add((available / channels) as u64, Ordering::Relaxed);
+            },
+            |_err| {},
+            None,
+        )
+        .map_err(|e| Error::Output(e.to_string()))
+}
+
+fn decoder_loop(
+    commands: Receiver<Command>,
+    events: Sender<PlayerEvent>,
+    mut producer: Producer<f32>,
+    shared: Arc<Shared>,
+    channels: usize,
+) {
+    let mut decoder: Option<Decoder> = None;
+    let mut load_id = 0u64;
+    let mut eof = false;
+    let mut pending: Vec<f32> = Vec::new();
+    let capacity = producer.buffer().capacity();
+
+    let reset_output = |shared: &Shared, base: Duration| {
+        shared.flush.store(true, Ordering::Release);
+        shared.frames_played.store(0, Ordering::Relaxed);
+        shared
+            .base_micros
+            .store(base.as_micros() as u64, Ordering::Relaxed);
+    };
+
+    loop {
+        if shared.shutdown.load(Ordering::Relaxed) {
+            return;
+        }
+        // Sans piste, on attend une commande ; sinon on la regarde sans bloquer.
+        let command = if decoder.is_none() || eof {
+            match commands.recv_timeout(Duration::from_millis(50)) {
+                Ok(c) => Some(c),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        } else {
+            commands.try_recv().ok()
+        };
+
+        match command {
+            Some(Command::Load {
+                spec,
+                load_id: id,
+                paused,
+            }) => {
+                load_id = id;
+                shared.paused.store(true, Ordering::Relaxed);
+                reset_output(&shared, Duration::ZERO);
+                pending.clear();
+                eof = false;
+                shared.set_state(PlaybackState::Loading);
+                match Decoder::open(&spec, shared.rate, channels) {
+                    Ok(d) => {
+                        {
+                            let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                            st.info = d.info().clone();
+                            st.duration = d.info().duration;
+                            st.state = if paused {
+                                PlaybackState::Paused
+                            } else {
+                                PlaybackState::Playing
+                            };
+                        }
+                        shared.paused.store(paused, Ordering::Relaxed);
+                        decoder = Some(d);
+                    }
+                    Err(e) => {
+                        decoder = None;
+                        shared.set_state(PlaybackState::Error(e.to_string()));
+                        let _ = events.send(PlayerEvent::Failed {
+                            load_id,
+                            message: e.to_string(),
+                        });
+                    }
+                }
+                continue;
+            }
+            Some(Command::Seek(position)) => {
+                if let Some(d) = &mut decoder {
+                    let actual = d.seek(position).unwrap_or(position);
+                    pending.clear();
+                    eof = false;
+                    reset_output(&shared, actual);
+                    let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                    if st.state == PlaybackState::Ended {
+                        st.state = PlaybackState::Paused;
+                    }
+                }
+                continue;
+            }
+            Some(Command::Stop) => {
+                decoder = None;
+                pending.clear();
+                shared.paused.store(true, Ordering::Relaxed);
+                reset_output(&shared, Duration::ZERO);
+                let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                *st = Status {
+                    state: PlaybackState::Idle,
+                    position: Duration::ZERO,
+                    duration: None,
+                    info: TrackInfo::default(),
+                };
+                continue;
+            }
+            None => {}
+        }
+
+        let Some(d) = &mut decoder else { continue };
+
+        // Fin de piste : on attend que la carte son ait tout joué.
+        if eof {
+            if pending.is_empty() && producer.slots() == capacity {
+                shared.set_state(PlaybackState::Ended);
+                shared.paused.store(true, Ordering::Relaxed);
+                let _ = events.send(PlayerEvent::Ended { load_id });
+                decoder = None;
+            }
+            continue;
+        }
+
+        if pending.is_empty() {
+            match d.decode_into(&mut pending) {
+                Ok(more) => eof = !more,
+                Err(e) => {
+                    shared.set_state(PlaybackState::Error(e.to_string()));
+                    let _ = events.send(PlayerEvent::Failed {
+                        load_id,
+                        message: e.to_string(),
+                    });
+                    decoder = None;
+                    continue;
+                }
+            }
+        }
+
+        // Copie vers le tampon circulaire autant que la place le permet.
+        let n = producer.slots().min(pending.len());
+        if n > 0 {
+            if let Ok(mut chunk) = producer.write_chunk(n) {
+                let (a, b) = chunk.as_mut_slices();
+                let split = a.len();
+                a.copy_from_slice(&pending[..split]);
+                b.copy_from_slice(&pending[split..n]);
+                chunk.commit_all();
+            }
+            pending.drain(..n);
+        } else {
+            // Tampon plein : la carte son a de l'avance, on patiente un peu.
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+}

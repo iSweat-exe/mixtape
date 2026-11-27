@@ -19,6 +19,8 @@ static YTMUSIC: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/ytmusic.svg")));
 static SOUNDCLOUD: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/soundcloud.svg")));
+static LOCAL: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/local.svg")));
 
 /// Logo d'un service, à 14 px de haut comme dans la maquette.
 pub fn service_icon(provider: ProviderId) -> Img {
@@ -26,6 +28,7 @@ pub fn service_icon(provider: ProviderId) -> Img {
         ProviderId::Spotify => (&*SPOTIFY, 14.0),
         ProviderId::YtMusic => (&*YTMUSIC, 16.0),
         ProviderId::SoundCloud => (&*SOUNDCLOUD, 20.0),
+        ProviderId::Local => (&*LOCAL, 14.0),
     };
     img(Arc::clone(image)).w(px(width)).h(px(14.0)).flex_none()
 }

@@ -70,3 +70,31 @@ player-session = Session · { $count }
 player-via = via { $service } · fallback from { $origin }
 screen-soon-title = Coming soon
 screen-soon-body = This screen arrives in a later milestone. The navigation, the sidebar and the player already work.
+
+## Lecture (milestone 4)
+
+provider-local = Local file
+track-unknown-artist = Unknown artist
+player-nothing = Nothing playing
+player-add-files = Add files
+player-repeat-all = Repeat queue
+player-repeat-one = Repeat this track
+files-prompt = Choose audio files
+files-analyzing = { $count ->
+    [one] Analyzing { $count } file…
+   *[other] Analyzing { $count } files…
+}
+audio-unavailable = Audio output unavailable
+playback-error = Cannot play this track
+home-your-files = Your files
+home-files-empty-title = No files yet
+home-files-empty-body = Add audio files or drop them on the window. Streaming services arrive in the next milestones.
+home-preview = Preview
+queue-count = { $count ->
+    [one] { $count } track · { $duration }
+   *[other] { $count } tracks · { $duration }
+}
+queue-empty-title = The queue is empty
+queue-empty-body = Add audio files, or drop files and folders on the window.
+queue-remove = Remove from queue
+queue-drag-hint = Drag a track onto another to move it.

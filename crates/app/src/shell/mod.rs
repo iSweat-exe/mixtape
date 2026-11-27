@@ -3,11 +3,14 @@
 
 mod narrow;
 mod pages;
+mod playback;
 mod player_bar;
 mod sidebar;
 
 use std::time::Duration;
 
+use mixtape_audio::{Player, Status};
+use mixtape_core::Queue;
 use mixtape_ui::chrome::TitleBar;
 use mixtape_ui::components::{Ambient, Icon, Peer, PresenceStack};
 use mixtape_ui::gpui::*;
@@ -15,6 +18,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 
 use crate::demo::{self, DemoPlaylist, DemoTrack};
+use crate::library::LocalTrack;
 
 /// Écran affiché dans la zone centrale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,29 +57,31 @@ impl Layout {
     }
 }
 
-/// État du lecteur. Simulé tant que le moteur audio n'existe pas.
-#[derive(Debug, Clone)]
-pub struct Player {
-    pub track: usize,
-    pub playing: bool,
-    pub position_ms: u64,
-    pub volume: f32,
-    pub shuffle: bool,
-    pub repeat: bool,
-    pub liked: bool,
-}
-
 pub struct AppShell {
     screen: Screen,
-    player: Player,
-    tracks: Vec<DemoTrack>,
+    /// Fichiers ajoutés par l'utilisateur ; la file y renvoie par index.
+    library: Vec<LocalTrack>,
+    queue: Queue,
+    player: Option<mixtape_audio::Player>,
+    /// Pourquoi la sortie audio n'a pas pu s'ouvrir.
+    audio_error: Option<String>,
+    /// Dernière erreur de lecture, affichée en bandeau.
+    playback_error: Option<String>,
+    status: Option<Status>,
+    /// Identifiant du dernier chargement envoyé au moteur.
+    current_load: u64,
+    volume: f32,
+    liked: bool,
+    /// Fichiers en cours d'analyse (étiquettes, durée).
+    analyzing: usize,
+    demo_tracks: Vec<DemoTrack>,
     playlists: Vec<DemoPlaylist>,
     friends: Vec<Peer>,
     _subscriptions: Vec<Subscription>,
     _ticker: Task<()>,
 }
 
-const TICK: Duration = Duration::from_millis(250);
+const TICK: Duration = Duration::from_millis(200);
 
 impl AppShell {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -86,7 +92,7 @@ impl AppShell {
         let mut subscriptions = vec![appearance];
         subscriptions.extend(mixtape_ui::observe_design(cx));
 
-        // Avance la position de lecture simulée.
+        // Lit l'état du moteur à intervalle régulier (position, fin de piste).
         let ticker = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
@@ -96,56 +102,33 @@ impl AppShell {
             }
         });
 
+        let volume = 0.7;
+        let (player, audio_error) = match Player::new() {
+            Ok(p) => {
+                p.set_volume(volume);
+                (Some(p), None)
+            }
+            Err(e) => (None, Some(e.to_string())),
+        };
+
         Self {
             screen: Screen::Home,
-            player: Player {
-                track: 0,
-                playing: true,
-                position_ms: 102_000,
-                volume: 0.7,
-                shuffle: false,
-                repeat: false,
-                liked: false,
-            },
-            tracks: demo::tracks(),
+            library: Vec::new(),
+            queue: Queue::new(),
+            player,
+            audio_error,
+            playback_error: None,
+            status: None,
+            current_load: 0,
+            volume,
+            liked: false,
+            analyzing: 0,
+            demo_tracks: demo::tracks(),
             playlists: demo::playlists(),
             friends: demo::friends(),
             _subscriptions: subscriptions,
             _ticker: ticker,
         }
-    }
-
-    fn tick(&mut self, cx: &mut Context<Self>) {
-        if !self.player.playing {
-            return;
-        }
-        self.player.position_ms += TICK.as_millis() as u64;
-        if self.player.position_ms >= self.current_track().duration_ms {
-            if self.player.repeat {
-                self.player.position_ms = 0;
-            } else {
-                self.skip(1);
-            }
-        }
-        cx.notify();
-    }
-
-    fn current_track(&self) -> &DemoTrack {
-        &self.tracks[self.player.track]
-    }
-
-    fn skip(&mut self, delta: isize) {
-        let n = self.tracks.len() as isize;
-        self.player.track = (self.player.track as isize + delta).rem_euclid(n) as usize;
-        self.player.position_ms = 0;
-        self.player.liked = false;
-    }
-
-    fn play_track(&mut self, index: usize) {
-        self.player.track = index;
-        self.player.position_ms = 0;
-        self.player.playing = true;
-        self.player.liked = false;
     }
 
     fn navigate(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -220,6 +203,7 @@ impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let layout = Layout::for_width(window.viewport_size().width);
+        let accent = theme.colors.accent.hsla();
 
         let root = mixtape_ui::keyboard_navigation(div())
             .size_full()
@@ -231,6 +215,11 @@ impl Render for AppShell {
             .text_color(theme.colors.text_primary.hsla())
             .font_family(theme.typography.font_ui.clone())
             .text_size(px(theme.typography.size_md))
+            // Fichiers ou dossiers déposés sur la fenêtre : ajoutés à la file.
+            .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_2().border_color(accent))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.add_paths(paths.paths().to_vec(), cx);
+            }))
             .child(Ambient::new().strength(if layout == Layout::Narrow { 0.75 } else { 1.0 }));
 
         match layout {
@@ -253,6 +242,10 @@ impl Render for AppShell {
                                 .px(px(32.0))
                                 .pt(px(20.0))
                                 .pb(px(32.0))
+                                .flex()
+                                .flex_col()
+                                .gap(px(16.0))
+                                .children(self.banners(cx))
                                 .child(self.page(cx)),
                         ),
                 )

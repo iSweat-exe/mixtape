@@ -1,5 +1,6 @@
 mod atelier;
 mod demo;
+mod library;
 mod shell;
 
 use std::path::PathBuf;
@@ -11,6 +12,12 @@ use mixtape_ui::{Assets, InitOptions, chrome};
 fn main() {
     // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
     let atelier = std::env::args().any(|a| a == "--atelier");
+    // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).
+    let files: Vec<PathBuf> = std::env::args()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .map(PathBuf::from)
+        .collect();
     let user_themes_dir = dirs::config_dir().map(|d| d.join("mixtape").join("themes"));
     // Polices lues depuis le dépôt pour l'instant ; elles seront embarquées dans le binaire.
     let fonts_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
@@ -42,7 +49,11 @@ fn main() {
             .map(|_| ())
         } else {
             gpui::open_window(options, cx, |window, cx| {
-                cx.new(|cx| shell::AppShell::new(window, cx))
+                cx.new(|cx| {
+                    let mut shell = shell::AppShell::new(window, cx);
+                    shell.add_paths(files.clone(), cx);
+                    shell
+                })
             })
             .map(|_| ())
         };

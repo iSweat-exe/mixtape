@@ -70,3 +70,31 @@ player-session = Session · { $count }
 player-via = via { $service } · repli depuis { $origin }
 screen-soon-title = Bientôt
 screen-soon-body = Cet écran arrive dans un prochain milestone. La navigation, la barre latérale et le lecteur fonctionnent déjà.
+
+## Lecture (milestone 4)
+
+provider-local = Fichier local
+track-unknown-artist = Artiste inconnu
+player-nothing = Rien en lecture
+player-add-files = Ajouter des fichiers
+player-repeat-all = Répéter la file
+player-repeat-one = Répéter ce titre
+files-prompt = Choisir des fichiers audio
+files-analyzing = { $count ->
+    [one] Analyse de { $count } fichier…
+   *[other] Analyse de { $count } fichiers…
+}
+audio-unavailable = Sortie audio indisponible
+playback-error = Impossible de lire ce titre
+home-your-files = Vos fichiers
+home-files-empty-title = Aucun fichier pour l’instant
+home-files-empty-body = Ajoutez des fichiers audio ou déposez-les sur la fenêtre. Les services de streaming arrivent aux prochains milestones.
+home-preview = Aperçu
+queue-count = { $count ->
+    [one] { $count } titre · { $duration }
+   *[other] { $count } titres · { $duration }
+}
+queue-empty-title = La file d’attente est vide
+queue-empty-body = Ajoutez des fichiers audio, ou déposez des fichiers et des dossiers sur la fenêtre.
+queue-remove = Retirer de la file
+queue-drag-hint = Glissez un titre sur un autre pour le déplacer.

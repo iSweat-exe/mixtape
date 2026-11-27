@@ -1,11 +1,42 @@
-//! File de lecture.
+//! File de lecture : ordre visible, ordre de lecture (aléatoire ou non), répétition.
 
 use crate::TrackRef;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    /// Reprend au début après la dernière piste.
+    All,
+    /// Rejoue la piste en cours à la fin (« Suivant » passe quand même à la suivante).
+    One,
+}
+
+impl RepeatMode {
+    /// Mode suivant, dans l'ordre du bouton de la barre de lecture.
+    pub fn cycle(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+}
+
+/// File de lecture.
+///
+/// `tracks` est l'ordre affiché, que l'utilisateur réordonne. `order` est l'ordre
+/// de lecture : identique sans aléatoire, mélangé avec. La piste en cours garde sa
+/// place quand on active ou désactive l'aléatoire.
 #[derive(Debug, Clone, Default)]
 pub struct Queue {
     tracks: Vec<TrackRef>,
-    current: Option<usize>,
+    order: Vec<usize>,
+    /// Position dans `order`.
+    pos: Option<usize>,
+    shuffle: bool,
+    repeat: RepeatMode,
+    rng: u64,
 }
 
 impl Queue {
@@ -25,42 +56,211 @@ impl Queue {
         self.tracks.is_empty()
     }
 
+    pub fn shuffle(&self) -> bool {
+        self.shuffle
+    }
+
+    pub fn repeat(&self) -> RepeatMode {
+        self.repeat
+    }
+
+    pub fn set_repeat(&mut self, repeat: RepeatMode) {
+        self.repeat = repeat;
+    }
+
+    /// Ajoute à la fin de la file.
     pub fn push(&mut self, track: TrackRef) {
         self.tracks.push(track);
-    }
-
-    pub fn current(&self) -> Option<&TrackRef> {
-        self.current.and_then(|i| self.tracks.get(i))
-    }
-
-    pub fn current_index(&self) -> Option<usize> {
-        self.current
-    }
-
-    /// Place la tête de lecture sur `index`. Renvoie `None` si l'index est hors limites.
-    pub fn jump_to(&mut self, index: usize) -> Option<&TrackRef> {
-        if index >= self.tracks.len() {
-            return None;
+        let index = self.tracks.len() - 1;
+        if self.shuffle {
+            // Place aléatoire parmi les pistes encore à jouer.
+            let start = self.pos.map_or(0, |p| p + 1);
+            let span = self.order.len() - start + 1;
+            let at = start + (self.next_random() % span as u64) as usize;
+            self.order.insert(at, index);
+        } else {
+            self.order.push(index);
         }
-        self.current = Some(index);
+    }
+
+    pub fn extend(&mut self, tracks: impl IntoIterator<Item = TrackRef>) {
+        for t in tracks {
+            self.push(t);
+        }
+    }
+
+    /// Insère juste après la piste en cours (« Lire ensuite »).
+    pub fn insert_next(&mut self, track: TrackRef) {
+        let at = self.current_index().map_or(0, |i| i + 1);
+        self.tracks.insert(at, track);
+        for i in &mut self.order {
+            if *i >= at {
+                *i += 1;
+            }
+        }
+        let order_at = self.pos.map_or(0, |p| p + 1);
+        self.order.insert(order_at, at);
+    }
+
+    /// Piste en cours.
+    pub fn current(&self) -> Option<&TrackRef> {
+        self.current_index().map(|i| &self.tracks[i])
+    }
+
+    /// Index de la piste en cours dans l'ordre affiché.
+    pub fn current_index(&self) -> Option<usize> {
+        self.pos.and_then(|p| self.order.get(p).copied())
+    }
+
+    /// Pistes à venir, dans l'ordre de lecture (index dans l'ordre affiché).
+    pub fn upcoming(&self) -> impl Iterator<Item = usize> + '_ {
+        let start = self.pos.map_or(0, |p| p + 1);
+        self.order[start.min(self.order.len())..].iter().copied()
+    }
+
+    /// Lit la piste `index` (ordre affiché).
+    pub fn jump_to(&mut self, index: usize) -> Option<&TrackRef> {
+        let p = self.order.iter().position(|&i| i == index)?;
+        self.pos = Some(p);
         self.tracks.get(index)
     }
 
-    /// Avance d'une piste. Sans piste courante, démarre au début.
+    /// « Suivant » demandé par l'utilisateur : passe à la piste suivante même en
+    /// répétition d'une piste ; en fin de file, reprend au début si une répétition
+    /// est active (comme les lecteurs habituels).
     pub fn advance(&mut self) -> Option<&TrackRef> {
-        let next = self.current.map_or(0, |i| i + 1);
-        self.jump_to(next)
+        if self.order.is_empty() {
+            return None;
+        }
+        let next = self.pos.map_or(0, |p| p + 1);
+        if next < self.order.len() {
+            self.pos = Some(next);
+        } else if self.repeat != RepeatMode::Off {
+            self.pos = Some(0);
+        } else {
+            return None;
+        }
+        self.current()
     }
 
-    /// Recule d'une piste, sans dépasser le début.
+    /// Fin naturelle de la piste : comme `advance`, mais rejoue la même piste en
+    /// répétition d'une piste.
+    pub fn advance_auto(&mut self) -> Option<&TrackRef> {
+        if self.repeat == RepeatMode::One && self.pos.is_some() {
+            return self.current();
+        }
+        self.advance()
+    }
+
+    /// Piste précédente, sans dépasser le début (sauf en répétition de la file).
     pub fn back(&mut self) -> Option<&TrackRef> {
-        let prev = self.current?.checked_sub(1)?;
-        self.jump_to(prev)
+        let p = self.pos?;
+        if p > 0 {
+            self.pos = Some(p - 1);
+        } else if self.repeat == RepeatMode::All && !self.order.is_empty() {
+            self.pos = Some(self.order.len() - 1);
+        } else {
+            return None;
+        }
+        self.current()
+    }
+
+    /// Déplace une piste dans l'ordre affiché. La piste en cours reste la même.
+    pub fn move_track(&mut self, from: usize, to: usize) {
+        if from >= self.tracks.len() || to >= self.tracks.len() || from == to {
+            return;
+        }
+        let track = self.tracks.remove(from);
+        self.tracks.insert(to, track);
+        let remap = |i: usize| {
+            if i == from {
+                to
+            } else if from < to && i > from && i <= to {
+                i - 1
+            } else if to < from && i >= to && i < from {
+                i + 1
+            } else {
+                i
+            }
+        };
+        for i in &mut self.order {
+            *i = remap(*i);
+        }
+        if !self.shuffle {
+            // Sans aléatoire, l'ordre de lecture suit l'ordre affiché.
+            let current = self.current_index();
+            self.order = (0..self.tracks.len()).collect();
+            self.pos = current;
+        }
+    }
+
+    /// Retire une piste. Si c'était la piste en cours, la tête passe à la suivante
+    /// (renvoie `true` pour que l'appelant relance la lecture).
+    pub fn remove(&mut self, index: usize) -> bool {
+        if index >= self.tracks.len() {
+            return false;
+        }
+        let was_current = self.current_index() == Some(index);
+        self.tracks.remove(index);
+        let p = self.order.iter().position(|&i| i == index);
+        if let Some(p) = p {
+            self.order.remove(p);
+            if let Some(pos) = self.pos {
+                if p < pos {
+                    self.pos = Some(pos - 1);
+                } else if p == pos && pos >= self.order.len() {
+                    self.pos = None;
+                }
+            }
+        }
+        for i in &mut self.order {
+            if *i > index {
+                *i -= 1;
+            }
+        }
+        was_current
     }
 
     pub fn clear(&mut self) {
         self.tracks.clear();
-        self.current = None;
+        self.order.clear();
+        self.pos = None;
+    }
+
+    /// Active ou désactive l'aléatoire. `seed` initialise le mélange (l'heure, par
+    /// exemple) : ce crate n'a pas de source de hasard.
+    pub fn set_shuffle(&mut self, shuffle: bool, seed: u64) {
+        self.shuffle = shuffle;
+        let current = self.current_index();
+        if shuffle {
+            self.rng = seed | 1;
+            let mut rest: Vec<usize> = (0..self.tracks.len())
+                .filter(|&i| Some(i) != current)
+                .collect();
+            // Fisher-Yates.
+            for i in (1..rest.len()).rev() {
+                let j = (self.next_random() % (i as u64 + 1)) as usize;
+                rest.swap(i, j);
+            }
+            self.order = current.into_iter().chain(rest).collect();
+            self.pos = current.map(|_| 0);
+        } else {
+            self.order = (0..self.tracks.len()).collect();
+            self.pos = current;
+        }
+    }
+
+    /// xorshift64 : suffisant pour mélanger une file.
+    fn next_random(&mut self) -> u64 {
+        if self.rng == 0 {
+            self.rng = 0x9E37_79B9_7F4A_7C15;
+        }
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.rng = x;
+        x
     }
 }
 
@@ -75,6 +275,10 @@ mod tests {
             q.push(TrackRef::new(ProviderId::YtMusic, i.to_string()));
         }
         q
+    }
+
+    fn ids(q: &Queue) -> Vec<String> {
+        q.tracks().iter().map(|t| t.id.clone()).collect()
     }
 
     #[test]
@@ -99,5 +303,94 @@ mod tests {
         assert!(q.advance().is_none());
         assert!(q.back().is_none());
         assert!(q.jump_to(0).is_none());
+    }
+
+    #[test]
+    fn repeat_modes() {
+        let mut q = queue(2);
+        q.set_repeat(RepeatMode::All);
+        q.jump_to(1);
+        assert_eq!(q.advance().unwrap().id, "0", "reprend au début");
+        assert_eq!(q.back().unwrap().id, "1", "et revient à la fin");
+
+        q.set_repeat(RepeatMode::One);
+        assert_eq!(
+            q.advance_auto().unwrap().id,
+            "1",
+            "fin de piste : on la rejoue"
+        );
+        assert_eq!(
+            q.advance().unwrap().id,
+            "0",
+            "Suivant passe quand même, en bouclant"
+        );
+        q.set_repeat(RepeatMode::Off);
+        q.jump_to(1);
+        assert!(q.advance().is_none(), "sans répétition, la file s'arrête");
+        assert_eq!(RepeatMode::Off.cycle().cycle().cycle(), RepeatMode::Off);
+    }
+
+    #[test]
+    fn shuffle_keeps_current_and_visits_all() {
+        let mut q = queue(20);
+        q.jump_to(7);
+        q.set_shuffle(true, 42);
+        assert_eq!(q.current_index(), Some(7));
+        let mut seen: Vec<usize> = q.upcoming().collect();
+        assert_eq!(seen.len(), 19);
+        assert_ne!(
+            seen,
+            (0..20).filter(|&i| i != 7).collect::<Vec<_>>(),
+            "mélangé"
+        );
+        seen.sort_unstable();
+        assert_eq!(
+            seen,
+            (0..20).filter(|&i| i != 7).collect::<Vec<_>>(),
+            "chaque piste une fois"
+        );
+
+        q.set_shuffle(false, 0);
+        assert_eq!(q.current_index(), Some(7));
+        assert_eq!(
+            q.upcoming().collect::<Vec<_>>(),
+            (8..20).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn move_track_keeps_current() {
+        let mut q = queue(4);
+        q.jump_to(1);
+        q.move_track(1, 3);
+        assert_eq!(ids(&q), ["0", "2", "3", "1"]);
+        assert_eq!(q.current().unwrap().id, "1");
+        assert!(
+            q.upcoming().next().is_none(),
+            "elle est maintenant la dernière"
+        );
+
+        q.move_track(3, 0);
+        assert_eq!(ids(&q), ["1", "0", "2", "3"]);
+        assert_eq!(q.upcoming().collect::<Vec<_>>(), [1, 2, 3]);
+        q.move_track(9, 0); // hors limites : ignoré
+        assert_eq!(q.len(), 4);
+    }
+
+    #[test]
+    fn remove_and_insert_next() {
+        let mut q = queue(4);
+        q.jump_to(1);
+        assert!(!q.remove(3));
+        assert!(q.remove(1), "piste en cours retirée");
+        assert_eq!(ids(&q), ["0", "2"]);
+        assert_eq!(q.current().unwrap().id, "2", "la tête passe à la suivante");
+
+        q.insert_next(TrackRef::new(ProviderId::Spotify, "x"));
+        assert_eq!(ids(&q), ["0", "2", "x"]);
+        assert_eq!(q.advance().unwrap().id, "x");
+
+        q.clear();
+        assert!(q.is_empty() && q.current().is_none());
     }
 }
