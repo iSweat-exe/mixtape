@@ -56,6 +56,29 @@ impl Color {
             mix(self.b, background.b),
         )
     }
+
+    /// Mélange linéaire : `t = 0` donne `self`, `t = 1` donne `other` (alpha compris).
+    pub fn mix(self, other: Color, t: f32) -> Color {
+        let t = t.clamp(0.0, 1.0);
+        let lerp = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+        Color::rgba(
+            lerp(self.r, other.r),
+            lerp(self.g, other.g),
+            lerp(self.b, other.b),
+            lerp(self.a, other.a),
+        )
+    }
+
+    /// Version de `self` lisible sur `background` : on la mélange progressivement
+    /// vers `toward` (en général `text_primary`) jusqu'à atteindre `min_ratio`.
+    /// Sert aux textes colorés (danger, succès…) et à l'accent dérivé d'une pochette.
+    pub fn readable_on(self, background: Color, toward: Color, min_ratio: f64) -> Color {
+        let background = background.over(Color::BLACK);
+        (0..=20)
+            .map(|step| self.mix(toward, step as f32 / 20.0))
+            .find(|c| c.over(background).contrast_ratio(background) >= min_ratio)
+            .unwrap_or(toward)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +150,31 @@ mod tests {
         // L'exemple « Aurora » du document d'architecture : blanc sur #7C5CFF ≈ 4,3:1.
         let r = Color::WHITE.contrast_ratio(Color::rgb(0x7C, 0x5C, 0xFF));
         assert!(r > 4.2 && r < 4.5, "{r}");
+    }
+
+    #[test]
+    fn mix_and_readable() {
+        assert_eq!(Color::BLACK.mix(Color::WHITE, 0.0), Color::BLACK);
+        assert_eq!(Color::BLACK.mix(Color::WHITE, 1.0), Color::WHITE);
+        assert_eq!(
+            Color::BLACK.mix(Color::WHITE, 0.5),
+            Color::rgb(128, 128, 128)
+        );
+
+        // Le « danger » de Bobine (#E77B6B) sur fond clair : trop pâle, on le fonce.
+        let danger: Color = "#E77B6B".parse().unwrap();
+        let light_bg: Color = "#F7F4EE".parse().unwrap();
+        let ink: Color = "#1D1A16".parse().unwrap();
+        assert!(danger.contrast_ratio(light_bg) < 4.5);
+        let fixed = danger.readable_on(light_bg, ink, 4.5);
+        assert!(fixed.contrast_ratio(light_bg) >= 4.5);
+        assert_ne!(fixed, ink, "on garde une teinte rouge");
+
+        // Déjà lisible : inchangé.
+        assert_eq!(
+            Color::WHITE.readable_on(Color::BLACK, Color::WHITE, 4.5),
+            Color::WHITE
+        );
     }
 
     #[test]

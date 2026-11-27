@@ -8,16 +8,29 @@
 // leurs chemins à travers gpui-kit, et sert de réexport pour le binaire.
 pub extern crate gpui_kit as gpui;
 
+pub mod assets;
 pub mod chrome;
 mod color;
+pub mod components;
 pub mod fonts;
 pub mod glow;
 pub mod i18n;
 pub mod icons;
 pub mod theme;
 
+gpui::actions!(
+    mixtape,
+    [
+        /// Focus sur l'élément interactif suivant (Tab).
+        FocusNext,
+        /// Focus sur l'élément interactif précédent (Maj+Tab).
+        FocusPrevious,
+    ]
+);
+
 use std::path::PathBuf;
 
+pub use assets::{Assets, IconName};
 pub use color::ToHsla;
 pub use mixtape_theme::ThemeChoice;
 pub use theme::ActiveTheme;
@@ -46,6 +59,13 @@ pub fn observe_design<V: 'static>(cx: &mut gpui::Context<V>) -> [gpui::Subscript
     [theme::observe(cx), i18n::observe(cx)]
 }
 
+/// Navigation au clavier (Tab, Maj+Tab) à brancher sur l'élément racine d'une fenêtre.
+pub fn keyboard_navigation(root: gpui::Div) -> gpui::Div {
+    use gpui::InteractiveElement;
+    root.on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+        .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+}
+
 /// Initialise polices et thème. À appeler une fois, avant d'ouvrir une fenêtre.
 pub fn init(options: InitOptions, cx: &mut gpui::App) -> InitReport {
     let mut report = InitReport::default();
@@ -56,6 +76,10 @@ pub fn init(options: InitOptions, cx: &mut gpui::App) -> InitReport {
         }
     }
     i18n::init(cx);
+    cx.bind_keys([
+        gpui::KeyBinding::new("tab", FocusNext, None),
+        gpui::KeyBinding::new("shift-tab", FocusPrevious, None),
+    ]);
     report.watch_error = theme::init(options.user_themes_dir, options.theme, cx);
     report
 }

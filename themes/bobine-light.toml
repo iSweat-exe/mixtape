@@ -20,6 +20,7 @@ focus_ring     = "#7A4A00"
 success        = "#7BC48A"
 warning        = "#E8C25A"
 danger         = "#E77B6B"
+info           = "#3B6A93"
 now_playing    = "#7A4A00"
 
 [syntax]

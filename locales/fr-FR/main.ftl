@@ -36,3 +36,37 @@ theme-hot-reload = Modifiez un fichier .toml dans { $dir } : le thème se recha
 theme-error = Thème non appliqué : { $error }
 glass-title = Surface en verre
 glass-body = Surface semi-transparente posée sur le dégradé ambiant. GPUI n’a pas de flou d’arrière-plan : les images de fond sont floutées une fois, au chargement.
+
+## Structure de l'app (milestone 3)
+
+nav-home = Accueil
+nav-search = Recherche
+nav-library = Bibliothèque
+nav-queue = File d’attente
+nav-queue-short = File
+nav-friends = Amis
+nav-settings = Réglages
+nav-import = Importer depuis Spotify
+sidebar-shared = Playlists partagées
+sidebar-new-playlist = Nouvelle playlist
+presence-online-direct = En ligne · direct
+friends-online = { $count ->
+    [one] { $count } ami en ligne
+   *[other] { $count } amis en ligne
+}
+home-added-by-friends = Ajouté par vos amis
+player-like = Ajouter aux titres aimés
+player-shuffle = Aléatoire
+player-previous = Piste précédente
+player-play = Lecture
+player-pause = Pause
+player-next = Piste suivante
+player-repeat = Répéter
+player-lyrics = Paroles
+player-queue = File d’attente
+player-volume = Volume
+player-position = Position de lecture
+player-session = Session · { $count }
+player-via = via { $service } · repli depuis { $origin }
+screen-soon-title = Bientôt
+screen-soon-body = Cet écran arrive dans un prochain milestone. La navigation, la barre latérale et le lecteur fonctionnent déjà.

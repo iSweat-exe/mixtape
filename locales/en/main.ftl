@@ -36,3 +36,37 @@ theme-hot-reload = Edit a .toml file in { $dir } and the theme reloads instantly
 theme-error = Theme not applied: { $error }
 glass-title = Glass surface
 glass-body = Semi-transparent surface over the ambient gradient. GPUI has no backdrop blur, so background images are blurred once when loaded.
+
+## Structure de l'app (milestone 3)
+
+nav-home = Home
+nav-search = Search
+nav-library = Library
+nav-queue = Queue
+nav-queue-short = Queue
+nav-friends = Friends
+nav-settings = Settings
+nav-import = Import from Spotify
+sidebar-shared = Shared playlists
+sidebar-new-playlist = New playlist
+presence-online-direct = Online · direct
+friends-online = { $count ->
+    [one] { $count } friend online
+   *[other] { $count } friends online
+}
+home-added-by-friends = Added by your friends
+player-like = Add to liked tracks
+player-shuffle = Shuffle
+player-previous = Previous track
+player-play = Play
+player-pause = Pause
+player-next = Next track
+player-repeat = Repeat
+player-lyrics = Lyrics
+player-queue = Queue
+player-volume = Volume
+player-position = Playback position
+player-session = Session · { $count }
+player-via = via { $service } · fallback from { $origin }
+screen-soon-title = Coming soon
+screen-soon-body = This screen arrives in a later milestone. The navigation, the sidebar and the player already work.

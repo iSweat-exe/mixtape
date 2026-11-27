@@ -1,38 +1,51 @@
-mod prototype;
+mod atelier;
+mod demo;
+mod shell;
 
 use std::path::PathBuf;
 
 use mixtape_ui::gpui::{self, AppContext, Bounds, WindowBounds, px, size};
 use mixtape_ui::i18n::t;
-use mixtape_ui::{InitOptions, chrome};
-
-use prototype::Prototype;
+use mixtape_ui::{Assets, InitOptions, chrome};
 
 fn main() {
+    // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
+    let atelier = std::env::args().any(|a| a == "--atelier");
     let user_themes_dir = dirs::config_dir().map(|d| d.join("mixtape").join("themes"));
-    // Prototype : polices lues depuis le dépôt. Elles seront embarquées dans le binaire.
+    // Polices lues depuis le dépôt pour l'instant ; elles seront embarquées dans le binaire.
     let fonts_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
 
-    gpui::application().run(move |cx| {
+    gpui::application().with_assets(Assets).run(move |cx| {
         gpui::init(cx);
         let report = mixtape_ui::init(
             InitOptions {
-                user_themes_dir: user_themes_dir.clone(),
+                user_themes_dir,
                 fonts_dir: Some(fonts_dir),
                 theme: Default::default(),
             },
             cx,
         );
+        if let Some(e) = report.fonts_error.as_ref().or(report.watch_error.as_ref()) {
+            eprintln!("avertissement : {e}");
+        }
 
         let mut options = chrome::window_options(t!("app-name"));
         options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
             None,
-            size(px(1280.0), px(820.0)),
+            size(px(1440.0), px(900.0)),
             cx,
         )));
-        let opened = gpui::open_window(options, cx, |window, cx| {
-            cx.new(|cx| Prototype::new(report, user_themes_dir, window, cx))
-        });
+        let opened = if atelier {
+            gpui::open_window(options, cx, |window, cx| {
+                cx.new(|cx| atelier::Atelier::new(window, cx))
+            })
+            .map(|_| ())
+        } else {
+            gpui::open_window(options, cx, |window, cx| {
+                cx.new(|cx| shell::AppShell::new(window, cx))
+            })
+            .map(|_| ())
+        };
         if let Err(e) = opened {
             eprintln!("impossible d'ouvrir la fenêtre : {e}");
             cx.quit();

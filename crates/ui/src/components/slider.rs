@@ -1,0 +1,230 @@
+use std::fmt;
+use std::rc::Rc;
+
+use gpui::prelude::FluentBuilder;
+use gpui::*;
+
+use super::focus::{focus_state, ring};
+use crate::{ActiveTheme, ToHsla};
+
+type ChangeHandler = Rc<dyn Fn(&f32, &mut Window, &mut App) + 'static>;
+
+#[derive(Default)]
+struct SliderState {
+    bounds: Bounds<Pixels>,
+    dragging: bool,
+}
+
+/// Curseur de lecture ou de volume : piste, tampon, remplissage et poignée.
+///
+/// Valeur entre 0 et 1. Clic ou glissement pour la changer, flèches au clavier
+/// (pas de 5 %, Maj : 15 %). L'état de glissement est gardé par GPUI d'un rendu à
+/// l'autre grâce à l'identifiant.
+#[derive(IntoElement)]
+pub struct Slider {
+    id: ElementId,
+    value: f32,
+    buffered: Option<f32>,
+    /// Remplissage en accent même au repos (lecture en cours).
+    emphasized: bool,
+    on_change: Option<ChangeHandler>,
+}
+
+impl fmt::Debug for Slider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Slider")
+            .field("id", &self.id)
+            .field("value", &self.value)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Slider {
+    pub fn new(id: impl Into<ElementId>, value: f32) -> Self {
+        Self {
+            id: id.into(),
+            value: value.clamp(0.0, 1.0),
+            buffered: None,
+            emphasized: false,
+            on_change: None,
+        }
+    }
+
+    /// Part déjà téléchargée, affichée derrière le remplissage.
+    pub fn buffered(mut self, buffered: f32) -> Self {
+        self.buffered = Some(buffered.clamp(0.0, 1.0));
+        self
+    }
+
+    pub fn emphasized(mut self, emphasized: bool) -> Self {
+        self.emphasized = emphasized;
+        self
+    }
+
+    /// Le rappel reçoit la nouvelle valeur (entre 0 et 1), comme un `cx.listener`.
+    pub fn on_change(mut self, handler: impl Fn(&f32, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+}
+
+fn ratio(bounds: Bounds<Pixels>, x: Pixels) -> f32 {
+    let width = f32::from(bounds.size.width);
+    if width <= 0.0 {
+        return 0.0;
+    }
+    (f32::from(x - bounds.origin.x) / width).clamp(0.0, 1.0)
+}
+
+impl RenderOnce for Slider {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| SliderState::default());
+        let (focus, focused) = focus_state(&self.id, window, cx);
+        let dragging = state.read(cx).dragging;
+        let active = dragging || self.emphasized;
+        let group = SharedString::from(format!("slider-{:?}", self.id));
+        let value = self.value;
+        let fill = if active {
+            c.accent.hsla()
+        } else {
+            c.text_primary.mix(c.text_secondary, 0.1).hsla()
+        };
+        let accent = c.accent.hsla();
+        let on_change = self.on_change;
+
+        let track_h = if dragging { px(6.0) } else { px(4.0) };
+        let thumb = if dragging { px(16.0) } else { px(12.0) };
+        let pct = |v: f32| relative(v);
+
+        div()
+            .id(self.id.clone())
+            .group(group.clone())
+            .relative()
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(16.0))
+            .cursor_pointer()
+            .track_focus(&focus)
+            .when(focused, |d| d.child(ring(px(4.0), cx)))
+            // Piste.
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .h(track_h)
+                    .group_hover(group.clone(), |s| s.h(px(6.0)))
+                    .rounded_full()
+                    .bg(c.text_primary.alpha(0.12))
+                    .when_some(self.buffered, |d, b| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .h_full()
+                                .w(pct(b))
+                                .rounded_full()
+                                .bg(c.text_primary.alpha(0.14)),
+                        )
+                    })
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .h_full()
+                            .w(pct(value))
+                            .rounded_full()
+                            .bg(fill)
+                            .group_hover(group.clone(), move |s| s.bg(accent)),
+                    ),
+            )
+            // Poignée, visible au survol et pendant le glissement.
+            .child(
+                div()
+                    .absolute()
+                    .left(pct(value))
+                    .ml(-thumb / 2.0)
+                    .size(thumb)
+                    .rounded_full()
+                    .bg(c.text_primary.mix(mixtape_theme::Color::WHITE, 0.5).hsla())
+                    .border_1()
+                    .border_color(c.accent.alpha(0.4))
+                    .when(!dragging, |d| {
+                        d.invisible().group_hover(group.clone(), |s| s.visible())
+                    }),
+            )
+            // Mesure des bornes et suivi du glissement hors de l'élément.
+            .child({
+                let measure = state.clone();
+                let state = state.clone();
+                let on_change = on_change.clone();
+                canvas(
+                    move |bounds, _, cx| measure.update(cx, |s, _| s.bounds = bounds),
+                    move |_, _, window, _| {
+                        if !dragging {
+                            return;
+                        }
+                        let move_state = state.clone();
+                        let on_change_move = on_change.clone();
+                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                            if phase.bubble() && e.dragging() {
+                                let bounds = move_state.read(cx).bounds;
+                                if let Some(h) = &on_change_move {
+                                    h(&ratio(bounds, e.position.x), window, cx);
+                                }
+                            }
+                        });
+                        let up_state = state.clone();
+                        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+                            if phase.bubble() {
+                                up_state.update(cx, |s, cx| {
+                                    s.dragging = false;
+                                    cx.notify();
+                                });
+                                window.refresh();
+                            }
+                        });
+                    },
+                )
+                .absolute()
+                .size_full()
+            })
+            .on_mouse_down(MouseButton::Left, {
+                let state = state.clone();
+                let on_change = on_change.clone();
+                move |e, window, cx| {
+                    let bounds = state.update(cx, |s, cx| {
+                        s.dragging = true;
+                        cx.notify();
+                        s.bounds
+                    });
+                    if let Some(h) = &on_change {
+                        h(&ratio(bounds, e.position.x), window, cx);
+                    }
+                    window.refresh();
+                }
+            })
+            .on_key_down(move |e, window, cx| {
+                let step = if e.keystroke.modifiers.shift {
+                    0.15
+                } else {
+                    0.05
+                };
+                let next = match e.keystroke.key.as_str() {
+                    "left" | "down" => Some(value - step),
+                    "right" | "up" => Some(value + step),
+                    "home" => Some(0.0),
+                    "end" => Some(1.0),
+                    _ => None,
+                };
+                if let (Some(v), Some(h)) = (next, &on_change) {
+                    h(&v.clamp(0.0, 1.0), window, cx);
+                    cx.stop_propagation();
+                }
+            })
+    }
+}

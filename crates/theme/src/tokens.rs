@@ -63,6 +63,8 @@ token_group! {
         success: Color,
         warning: Color,
         danger: Color,
+        /// Information neutre (bandeaux, badges « Info »).
+        info: Color,
         /// Mise en évidence de la piste en cours de lecture.
         now_playing: Color,
     }

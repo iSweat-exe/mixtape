@@ -54,7 +54,8 @@ pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
             traffic_light_position: Some(point(px(14.0), px(12.0))),
         }),
         window_decorations: Some(WindowDecorations::Client),
-        window_min_size: Some(size(px(720.0), px(480.0))),
+        // En dessous de 720 px, l'app passe en disposition étroite (maquette « 420 px »).
+        window_min_size: Some(size(px(360.0), px(480.0))),
         app_owns_titlebar_drag: true,
         ..Default::default()
     }

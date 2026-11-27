@@ -1,0 +1,352 @@
+//! Barre latérale, complète (240 px) ou repliée (72 px).
+
+use mixtape_theme::{Color, ThemeKind};
+use mixtape_ui::components::{Avatar, Cover, Icon, IconButton, Logo};
+use mixtape_ui::gpui::prelude::FluentBuilder;
+use mixtape_ui::gpui::*;
+use mixtape_ui::i18n::t;
+use mixtape_ui::{ActiveTheme, IconName, ToHsla};
+
+use super::{AppShell, Screen};
+use crate::demo;
+
+impl AppShell {
+    fn nav_items() -> [(Screen, IconName, String); 4] {
+        [
+            (Screen::Home, IconName::Home, t!("nav-home")),
+            (Screen::Search, IconName::Search, t!("nav-search")),
+            (Screen::Library, IconName::Library, t!("nav-library")),
+            (Screen::Queue, IconName::Queue, t!("nav-queue")),
+        ]
+    }
+
+    pub(super) fn sidebar(&self, collapsed: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        // Un peu plus sombre que la surface en thème sombre, à peine en thème clair.
+        let darken = if theme.kind == ThemeKind::Dark {
+            0.3
+        } else {
+            0.03
+        };
+        let bg = c.surface.mix(Color::BLACK, darken).alpha(0.62);
+        let divider = c.text_primary.alpha(0.07);
+
+        let shell = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .h_full()
+            .overflow_hidden()
+            .bg(bg)
+            .border_r_1()
+            .border_color(divider)
+            .pt(px(20.0))
+            .pb(px(16.0))
+            .gap(px(22.0));
+
+        if collapsed {
+            shell
+                .w(px(72.0))
+                .items_center()
+                .children(self.sidebar_collapsed(cx))
+        } else {
+            shell
+                .w(px(240.0))
+                .px(px(12.0))
+                .children(self.sidebar_full(cx))
+        }
+    }
+
+    fn sidebar_full(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        let current = self.screen;
+        let active_bg = c.surface_raised.mix(c.text_primary, 0.04).hsla();
+        let hover_bg = c.text_primary.alpha(0.05);
+        let divider = c.text_primary.alpha(0.07);
+
+        let nav = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .children(Self::nav_items().into_iter().map(|(screen, icon, label)| {
+                let active = current == screen;
+                div()
+                    .id(SharedString::from(format!("nav-{screen:?}")))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .h(px(40.0))
+                    .px(px(12.0))
+                    .rounded(px(8.0))
+                    .cursor_pointer()
+                    .when(active, |d| {
+                        d.bg(active_bg)
+                            .text_color(c.text_primary.hsla())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(Icon::new(icon).color(c.accent.hsla()))
+                    })
+                    .when(!active, |d| {
+                        let fg = c.text_primary.hsla();
+                        d.text_color(c.text_secondary.hsla())
+                            .font_weight(FontWeight::MEDIUM)
+                            .hover(move |s| s.bg(hover_bg).text_color(fg))
+                            .child(Icon::new(icon))
+                    })
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
+            }));
+
+        let playlists = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(px(12.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("sidebar-shared").to_uppercase()),
+                    )
+                    .child(
+                        IconButton::new("new-playlist", IconName::Plus, t!("sidebar-new-playlist"))
+                            .size(px(28.0), px(16.0)),
+                    ),
+            )
+            .child(
+                div()
+                    .id("sidebar-playlists")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .gap(px(2.0))
+                    .overflow_y_scroll()
+                    .children(self.playlists.iter().enumerate().map(|(i, p)| {
+                        let active = current == Screen::Playlist(i);
+                        div()
+                            .id(("playlist", i))
+                            .flex()
+                            .items_center()
+                            .gap(px(10.0))
+                            .px(px(12.0))
+                            .py(px(6.0))
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .when(active, |d| d.bg(active_bg))
+                            .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.navigate(Screen::Playlist(i), cx)
+                            }))
+                            .child(Cover::new(p.monogram, p.color).size(px(32.0)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(p.title),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(p.status),
+                                    ),
+                            )
+                    })),
+            );
+
+        let import = div()
+            .id("import")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.0))
+            .px(px(12.0))
+            .py(px(10.0))
+            .rounded(px(10.0))
+            .border_1()
+            .border_dashed()
+            .border_color(c.text_primary.alpha(0.18))
+            .text_size(px(13.0))
+            .text_color(c.text_secondary.hsla())
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
+            .child(Icon::new(IconName::Import).size(px(16.0)))
+            .child(t!("nav-import"));
+
+        let me = demo::me();
+        let footer = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.0))
+            .px(px(8.0))
+            .pt(px(14.0))
+            .border_t_1()
+            .border_color(divider)
+            .child(Avatar::new(me.clone()).diameter(32.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(me.name),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("presence-online-direct")),
+                    ),
+            )
+            .child(
+                IconButton::new("settings", IconName::Settings, t!("nav-settings"))
+                    .size(px(32.0), px(18.0))
+                    .active(current == Screen::Settings)
+                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Settings, cx))),
+            );
+
+        vec![
+            div()
+                .px(px(8.0))
+                .child(Logo::new().wordmark("mixtape"))
+                .into_any_element(),
+            nav.into_any_element(),
+            playlists.into_any_element(),
+            import.into_any_element(),
+            footer.into_any_element(),
+        ]
+    }
+
+    fn sidebar_collapsed(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        let current = self.screen;
+        let active_bg = c.surface_raised.mix(c.text_primary, 0.04).hsla();
+        let hover_bg = c.text_primary.alpha(0.05);
+        let divider = c.text_primary.alpha(0.07);
+        let cell = |id: SharedString| {
+            div()
+                .id(id)
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(44.0))
+                .rounded(px(10.0))
+                .cursor_pointer()
+        };
+
+        let nav = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .children(Self::nav_items().into_iter().map(|(screen, icon, label)| {
+                let active = current == screen;
+                let tip = SharedString::from(label);
+                cell(SharedString::from(format!("navc-{screen:?}")))
+                    .when(active, |d| d.bg(active_bg).text_color(c.accent.hsla()))
+                    .when(!active, |d| {
+                        let fg = c.text_primary.hsla();
+                        d.text_color(c.text_secondary.hsla())
+                            .hover(move |s| s.bg(hover_bg).text_color(fg))
+                    })
+                    .tooltip(move |_, cx| tooltip(tip.clone(), cx))
+                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
+                    .child(Icon::new(icon).size(px(20.0)))
+            }));
+
+        let playlists = div()
+            .id("sidebar-playlists-collapsed")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .gap(px(4.0))
+            .pt(px(14.0))
+            .w(px(44.0))
+            .border_t_1()
+            .border_color(divider)
+            .overflow_y_scroll()
+            .child(
+                IconButton::new("new-playlist-c", IconName::Plus, t!("sidebar-new-playlist"))
+                    .size(px(44.0), px(18.0)),
+            )
+            .children(self.playlists.iter().enumerate().map(|(i, p)| {
+                let tip = SharedString::from(p.title);
+                cell(SharedString::from(format!("plc-{i}")))
+                    .when(current == Screen::Playlist(i), |d| d.bg(active_bg))
+                    .hover(move |s| s.bg(hover_bg))
+                    .tooltip(move |_, cx| tooltip(tip.clone(), cx))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.navigate(Screen::Playlist(i), cx)),
+                    )
+                    .child(Cover::new(p.monogram, p.color).size(px(32.0)))
+            }));
+
+        let import_tip = SharedString::from(t!("nav-import"));
+        let import = cell("import-c".into())
+            .border_1()
+            .border_dashed()
+            .border_color(c.text_primary.alpha(0.18))
+            .text_color(c.text_secondary.hsla())
+            .hover(move |s| s.bg(hover_bg))
+            .tooltip(move |_, cx| tooltip(import_tip.clone(), cx))
+            .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
+            .child(Icon::new(IconName::Import));
+
+        let footer = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.0))
+            .pt(px(14.0))
+            .w(px(44.0))
+            .border_t_1()
+            .border_color(divider)
+            .child(Avatar::new(demo::me()).diameter(32.0))
+            .child(
+                IconButton::new("settings-c", IconName::Settings, t!("nav-settings"))
+                    .size(px(44.0), px(18.0))
+                    .active(current == Screen::Settings)
+                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Settings, cx))),
+            );
+
+        vec![
+            cell("logo-c".into())
+                .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Home, cx)))
+                .child(Logo::new())
+                .into_any_element(),
+            nav.into_any_element(),
+            playlists.into_any_element(),
+            import.into_any_element(),
+            footer.into_any_element(),
+        ]
+    }
+}
+
+fn tooltip(text: SharedString, cx: &mut App) -> AnyView {
+    cx.new(|_| super::pages::Tip(text)).into()
+}
