@@ -8,7 +8,7 @@ const ACCENT_ONLY: &str = r##"
 id = "mon-accent"
 name = "Mon accent"
 kind = "dark"
-extends = "default-dark"
+extends = "bobine-dark"
 schema = 1
 
 [colors]
@@ -27,7 +27,7 @@ fn user_dir_with(files: &[(&str, &str)]) -> tempfile::TempDir {
 fn builtins_resolve_without_contrast_warnings() {
     let registry = ThemeRegistry::with_builtins();
     let ids: Vec<_> = registry.list().map(|t| t.id).collect();
-    assert_eq!(ids, ["aurora", "default-dark", "default-light"]);
+    assert_eq!(ids, ["aurora", "bobine-dark", "bobine-light"]);
     for info in registry.list() {
         let theme = registry.resolve(info.id).unwrap();
         assert_eq!(check_contrast(&theme), vec![], "thème {}", info.id);
@@ -145,7 +145,7 @@ fn parse_errors() {
 
 #[test]
 fn load_dir_keeps_good_files_and_reports_bad_ones() {
-    let reserved = ACCENT_ONLY.replace("mon-accent", "default-dark");
+    let reserved = ACCENT_ONLY.replace("mon-accent", "bobine-dark");
     let dir = user_dir_with(&[
         ("bon.toml", ACCENT_ONLY),
         ("casse.toml", "ceci n'est pas du TOML ["),
@@ -269,4 +269,31 @@ fn watcher_reports_toml_changes() {
     std::fs::write(themes.join("mien.toml"), ACCENT_ONLY).unwrap();
     rx.recv_timeout(Duration::from_secs(10))
         .expect("le watcher aurait dû signaler le nouveau thème");
+}
+
+#[test]
+fn background_defaults_and_validation() {
+    let registry = ThemeRegistry::with_builtins();
+    let dark = registry.resolve(DEFAULT_DARK).unwrap();
+    assert_eq!(dark.background.kind, BackgroundKind::Gradient);
+    assert_eq!(dark.background.dim, 0.0, "valeur par défaut");
+    let light = registry.resolve(DEFAULT_LIGHT).unwrap();
+    assert_eq!(light.background, dark.background, "hérité du thème sombre");
+    assert_eq!(light.providers, dark.providers);
+
+    let mut registry = ThemeRegistry::with_builtins();
+    let src = format!("{ACCENT_ONLY}\n[background]\nkind = \"image\"\ndim = 4.0\n");
+    registry.add(&src, Origin::User("x".into())).unwrap();
+    assert_eq!(
+        registry.resolve("mon-accent"),
+        Err(ThemeError::Missing(vec!["background.file".into()]))
+    );
+
+    let mut registry = ThemeRegistry::with_builtins();
+    let src =
+        format!("{ACCENT_ONLY}\n[background]\nkind = \"image\"\nfile = \"plage.jpg\"\ndim = 4.0\n");
+    registry.add(&src, Origin::User("x".into())).unwrap();
+    let bg = registry.resolve("mon-accent").unwrap().background;
+    assert_eq!(bg.dim, 1.0, "borné entre 0 et 1");
+    assert_eq!(bg.file.as_deref(), Some("plage.jpg"));
 }

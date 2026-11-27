@@ -3,7 +3,11 @@
 use serde::Deserialize;
 
 use crate::ThemeError;
-use crate::tokens::{ColorsPartial, MotionPartial, ShapePartial, SpacePartial, TypographyPartial};
+use crate::background::BackgroundPartial;
+use crate::tokens::{
+    ColorsPartial, MotionPartial, ProvidersPartial, ShapePartial, SpacePartial, SyntaxPartial,
+    TypographyPartial,
+};
 
 /// Version du format de thème comprise par cette version de l'application.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -31,20 +35,26 @@ pub struct ThemeMeta {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartialTokens {
     pub colors: ColorsPartial,
+    pub providers: ProvidersPartial,
+    pub syntax: SyntaxPartial,
     pub shape: ShapePartial,
     pub space: SpacePartial,
     pub typography: TypographyPartial,
     pub motion: MotionPartial,
+    pub background: BackgroundPartial,
 }
 
 impl PartialTokens {
     pub fn or(self, parent: PartialTokens) -> PartialTokens {
         PartialTokens {
             colors: self.colors.or(parent.colors),
+            providers: self.providers.or(parent.providers),
+            syntax: self.syntax.or(parent.syntax),
             shape: self.shape.or(parent.shape),
             space: self.space.or(parent.space),
             typography: self.typography.or(parent.typography),
             motion: self.motion.or(parent.motion),
+            background: self.background.or(parent.background),
         }
     }
 }
@@ -56,6 +66,10 @@ pub struct ThemeFile {
     #[serde(default)]
     pub colors: ColorsPartial,
     #[serde(default)]
+    pub providers: ProvidersPartial,
+    #[serde(default)]
+    pub syntax: SyntaxPartial,
+    #[serde(default)]
     pub shape: ShapePartial,
     #[serde(default)]
     pub space: SpacePartial,
@@ -63,16 +77,21 @@ pub struct ThemeFile {
     pub typography: TypographyPartial,
     #[serde(default)]
     pub motion: MotionPartial,
+    #[serde(default)]
+    pub background: BackgroundPartial,
 }
 
 impl ThemeFile {
     pub fn tokens(&self) -> PartialTokens {
         PartialTokens {
             colors: self.colors.clone(),
+            providers: self.providers.clone(),
+            syntax: self.syntax.clone(),
             shape: self.shape.clone(),
             space: self.space.clone(),
             typography: self.typography.clone(),
             motion: self.motion.clone(),
+            background: self.background.clone(),
         }
     }
 

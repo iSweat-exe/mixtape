@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-ui"
-description = "Composants du design system (lisent le thème courant)"
+description = "Composants du design system (lisent le thème courant), seul crate qui dépend de GPUI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,9 @@ publish = false
 workspace = true
 
 [dependencies]
+mixtape-core.workspace = true
 mixtape-theme.workspace = true
 mixtape-i18n.workspace = true
-mixtape-core.workspace = true
+gpui-kit.workspace = true
+futures.workspace = true
+image.workspace = true

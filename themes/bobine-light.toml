@@ -1,0 +1,28 @@
+# Bobine, thème clair (maquette « Jetons et composants · thème clair »).
+# Hérite des formes, espacements, polices, durées et icônes du thème sombre.
+
+[meta]
+id = "bobine-light"
+name = "Bobine clair"
+kind = "light"
+extends = "bobine-dark"
+schema = 1
+
+[colors]
+surface        = "#F7F4EE"
+surface_raised = "#FFFFFF"
+text_primary   = "#1D1A16"
+text_secondary = "#6B645A"
+accent         = "#F0A23B"
+on_accent      = "#1A1206"
+border         = "#E3DDD1"
+focus_ring     = "#7A4A00"
+success        = "#7BC48A"
+warning        = "#E8C25A"
+danger         = "#E77B6B"
+now_playing    = "#7A4A00"
+
+[syntax]
+string = "#2F7D46"
+number = "#7A4A00"
+punct  = "#6B645A"

@@ -1,4 +1,4 @@
-# Exemple d'un thème de quelques lignes qui hérite de "default-dark".
+# Exemple d'un thème de quelques lignes qui hérite de "bobine-dark".
 # L'accent du document d'architecture (#7C5CFF) donnait 4,3:1 avec du texte
 # blanc, sous le seuil WCAG AA de 4,5:1 : il est un peu assombri ici.
 
@@ -6,7 +6,7 @@
 id = "aurora"
 name = "Aurora"
 kind = "dark"
-extends = "default-dark"
+extends = "bobine-dark"
 schema = 1
 
 [colors]

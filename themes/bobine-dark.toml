@@ -1,0 +1,67 @@
+# Bobine, thème sombre par défaut (maquette « Jetons et composants »).
+# Il définit tous les jetons : les autres thèmes peuvent en hériter avec
+# `extends = "bobine-dark"` et ne changer que quelques valeurs.
+
+[meta]
+id = "bobine-dark"
+name = "Bobine sombre"
+kind = "dark"
+schema = 1
+
+[colors]
+surface        = "#121110"
+surface_raised = "#1B1A18"
+text_primary   = "#F1ECE4"
+text_secondary = "#A39B8F"
+accent         = "#F0A23B"
+on_accent      = "#1A1206"
+border         = "#2E2B27"
+focus_ring     = "#F6C177"
+success        = "#7BC48A"
+warning        = "#E8C25A"
+danger         = "#E77B6B"
+now_playing    = "#FFD08A"
+
+# Icônes de service seulement, jamais en fond de bouton.
+[providers]
+spotify    = "#1DB954"
+ytmusic    = "#FF3B30"
+soundcloud = "#FF7A1A"
+
+[syntax]
+section = "#F0A23B"
+key     = "#9DB7D9"
+string  = "#9FD8AA"
+number  = "#F6C177"
+punct   = "#6B645A"
+
+[shape]
+radius_sm = 6
+radius_md = 12
+radius_lg = 20
+
+[space]
+xs = 4
+sm = 8
+md = 12
+lg = 16
+xl = 24
+
+[type]
+font_ui   = "Inter"
+font_mono = "JetBrains Mono"
+size_sm   = 12
+size_md   = 14
+size_lg   = 18
+size_xl   = 28
+
+[motion]
+fast_ms = 120 # survol, appui, bascules
+base_ms = 200 # dialogues, panneaux
+slow_ms = 320 # changement de thème ou de fond
+
+# Dégradé ambiant sauge et ambre, comme sur l'accueil de la maquette.
+[background]
+kind   = "gradient"
+glass  = 0.72
+motion = "full"

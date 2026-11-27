@@ -32,3 +32,4 @@ mixtape-sync.workspace = true
 mixtape-spotify = { workspace = true, optional = true }
 mixtape-ytmusic = { workspace = true, optional = true }
 mixtape-soundcloud = { workspace = true, optional = true }
+dirs.workspace = true

@@ -69,6 +69,26 @@ token_group! {
 }
 
 token_group! {
+    /// Couleurs des icônes de service. Jamais utilisées comme fond de bouton.
+    Providers / ProvidersPartial, section = "providers" {
+        spotify: Color,
+        ytmusic: Color,
+        soundcloud: Color,
+    }
+}
+
+token_group! {
+    /// Coloration des blocs de code TOML (éditeur de thème, réglages).
+    Syntax / SyntaxPartial, section = "syntax" {
+        section: Color,
+        key: Color,
+        string: Color,
+        number: Color,
+        punct: Color,
+    }
+}
+
+token_group! {
     /// Rayons des coins, en pixels logiques.
     Shape / ShapePartial, section = "shape" {
         radius_sm: f32,

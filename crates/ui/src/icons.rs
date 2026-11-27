@@ -1,0 +1,31 @@
+//! Icônes de service, en couleurs.
+//!
+//! `svg()` de GPUI dessine un masque d'une seule couleur : il convient aux icônes
+//! d'interface, pas aux logos. Les logos passent donc par `img()`, qui rend le SVG
+//! en couleurs.
+
+use std::sync::{Arc, LazyLock};
+
+use gpui::{Image, ImageFormat, Img, Styled, img, px};
+use mixtape_core::ProviderId;
+
+fn svg_image(bytes: &'static [u8]) -> Arc<Image> {
+    Arc::new(Image::from_bytes(ImageFormat::Svg, bytes.to_vec()))
+}
+
+static SPOTIFY: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/spotify.svg")));
+static YTMUSIC: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/ytmusic.svg")));
+static SOUNDCLOUD: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/soundcloud.svg")));
+
+/// Logo d'un service, à 14 px de haut comme dans la maquette.
+pub fn service_icon(provider: ProviderId) -> Img {
+    let (image, width) = match provider {
+        ProviderId::Spotify => (&*SPOTIFY, 14.0),
+        ProviderId::YtMusic => (&*YTMUSIC, 16.0),
+        ProviderId::SoundCloud => (&*SOUNDCLOUD, 20.0),
+    };
+    img(Arc::clone(image)).w(px(width)).h(px(14.0)).flex_none()
+}

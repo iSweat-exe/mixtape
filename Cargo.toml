@@ -46,6 +46,14 @@ fluent-pseudo = "0.3"
 unic-langid = { version = "0.9", features = ["macros"] }
 sys-locale = "0.3"
 tempfile = "3"
+futures = "0.3"
+dirs = "7"
+# Même version que GPUI : on lui passe des image::Frame (RenderImage).
+image = { version = "0.25", default-features = false }
+# GPUI : on part de gpui-kit, qui fixe un jeu cohérent de crates gpui-pre-* et
+# gpui-base. Version exacte : une mise à jour est un travail planifié.
+# Sans `component` : l'app dessine ses propres composants (design system maison).
+gpui-kit = { version = "=0.11.0", default-features = false, features = ["x11"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -3,17 +3,18 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::background::Background;
 use crate::file::{PartialTokens, ThemeFile, ThemeKind};
-use crate::tokens::{Colors, Motion, Shape, Space, Typography};
+use crate::tokens::{Colors, Motion, Providers, Shape, Space, Syntax, Typography};
 use crate::{FileError, ThemeError};
 
-pub const DEFAULT_DARK: &str = "default-dark";
-pub const DEFAULT_LIGHT: &str = "default-light";
+pub const DEFAULT_DARK: &str = "bobine-dark";
+pub const DEFAULT_LIGHT: &str = "bobine-light";
 
 /// Thèmes livrés avec l'application, embarqués dans le binaire.
 const BUILTIN: &[&str] = &[
-    include_str!("../../../themes/default-dark.toml"),
-    include_str!("../../../themes/default-light.toml"),
+    include_str!("../../../themes/bobine-dark.toml"),
+    include_str!("../../../themes/bobine-light.toml"),
     include_str!("../../../themes/aurora.toml"),
 ];
 
@@ -24,10 +25,13 @@ pub struct Theme {
     pub name: String,
     pub kind: ThemeKind,
     pub colors: Colors,
+    pub providers: Providers,
+    pub syntax: Syntax,
     pub shape: Shape,
     pub space: Space,
     pub typography: Typography,
     pub motion: Motion,
+    pub background: Background,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,25 +177,43 @@ impl ThemeRegistry {
 
         let mut missing = Vec::new();
         let colors = tokens.colors.resolve(&mut missing);
+        let providers = tokens.providers.resolve(&mut missing);
+        let syntax = tokens.syntax.resolve(&mut missing);
         let shape = tokens.shape.resolve(&mut missing);
         let space = tokens.space.resolve(&mut missing);
         let typography = tokens.typography.resolve(&mut missing);
         let motion = tokens.motion.resolve(&mut missing);
+        let background = tokens.background.resolve(&mut missing);
 
+        let (
+            Some(colors),
+            Some(providers),
+            Some(syntax),
+            Some(shape),
+            Some(space),
+            Some(typography),
+            Some(motion),
+            Some(background),
+        ) = (
+            colors, providers, syntax, shape, space, typography, motion, background,
+        )
+        else {
+            return Err(ThemeError::Missing(missing));
+        };
         let meta = &chain[0].file.meta;
-        match (colors, shape, space, typography, motion) {
-            (Some(colors), Some(shape), Some(space), Some(typography), Some(motion)) => Ok(Theme {
-                id: meta.id.clone(),
-                name: meta.name.clone(),
-                kind: meta.kind,
-                colors,
-                shape,
-                space,
-                typography,
-                motion,
-            }),
-            _ => Err(ThemeError::Missing(missing)),
-        }
+        Ok(Theme {
+            id: meta.id.clone(),
+            name: meta.name.clone(),
+            kind: meta.kind,
+            colors,
+            providers,
+            syntax,
+            shape,
+            space,
+            typography,
+            motion,
+            background,
+        })
     }
 }
 

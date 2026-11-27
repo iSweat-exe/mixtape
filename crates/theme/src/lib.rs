@@ -4,6 +4,7 @@
 //! Il peut hériter d'un autre thème (`extends`) et ne redéfinir que quelques jetons.
 //! Ce crate ne dépend pas de GPUI : le crate `ui` convertit les jetons en types GPUI.
 
+mod background;
 mod color;
 mod contrast;
 mod error;
@@ -14,6 +15,7 @@ mod selection;
 pub mod tokens;
 mod watch;
 
+pub use background::{Background, BackgroundKind, BackgroundMotion};
 pub use color::{Color, ParseColorError};
 pub use contrast::{ContrastWarning, WCAG_AA, check_contrast};
 pub use error::{FileError, ThemeError};
