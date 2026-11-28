@@ -9,7 +9,6 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 
 use super::{AppShell, Screen};
-use crate::demo;
 
 impl AppShell {
     pub(super) fn narrow(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -36,7 +35,7 @@ impl AppShell {
                     .items_center()
                     .gap(px(10.0))
                     .child(Badge::new(t!("friends-online", count = online)).dot())
-                    .child(Avatar::new(demo::me()).diameter(36.0)),
+                    .child(Avatar::new(self.me_peer()).diameter(36.0)),
             );
 
         div()

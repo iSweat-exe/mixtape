@@ -12,6 +12,10 @@ mod playlist_page;
 mod queue_page;
 mod search;
 mod settings_page;
+mod collection;
+mod import_page;
+mod mini;
+mod polish;
 mod sharing;
 mod social;
 mod sidebar;
@@ -35,7 +39,8 @@ use mixtape_ui::{ActiveTheme, ToHsla};
 use mixtape_ytmusic::YtMusic;
 
 use crate::artwork::ArtworkCache;
-use crate::demo::{self, DemoEvent, DemoPlaylist, DemoTrack, PlaylistTrack};
+use crate::demo::{self, DemoTrack};
+use collection::{HistoryEvent, LibPlaylist, PlaylistRow};
 use crate::fullscreen::{self, FullTab, FullView, LyricsView, PlayerEvent};
 use crate::library::LocalTrack;
 use crate::settings::BackgroundChoice;
@@ -65,7 +70,6 @@ pub enum Screen {
     Friends,
     Settings,
     Import,
-    Playlist(usize),
     /// Page d'artiste YouTube Music (contenu dans `AppShell::browse`).
     Artist,
     /// Page d'album ou de playlist YouTube Music.
@@ -126,8 +130,8 @@ pub struct AppShell {
     /// Fichiers en cours d'analyse (étiquettes, durée).
     analyzing: usize,
     demo_tracks: Vec<DemoTrack>,
-    playlists: Vec<DemoPlaylist>,
-    friends: Vec<Peer>,
+    /// Playlists de l'utilisateur (toutes tenues par le nœud de partage).
+    playlists: Vec<LibPlaylist>,
     settings: Settings,
     soundcloud: Arc<SoundCloud>,
     ytmusic: Arc<YtMusic>,
@@ -141,8 +145,6 @@ pub struct AppShell {
     pending_match: Option<PendingMatch>,
     /// D'où vient la suite de la file (album, artiste, titres aimés).
     queue_context: Option<QueueContext>,
-    /// « Contrôle partagé » du panneau Session (démo jusqu'au milestone 10).
-    shared_control: bool,
     browse: BrowseState,
     /// Pistes des services vues dans la recherche, par identifiant.
     catalog: HashMap<String, RemoteTrack>,
@@ -154,6 +156,17 @@ pub struct AppShell {
     sharing: sharing::Sharing,
     /// Écoute synchronisée, amis, activité et notifications.
     social: social::Social,
+    /// Import Spotify vers YouTube Music.
+    import: import_page::ImportState,
+    /// Accueil, Nouveautés, mise à jour, raccourcis.
+    polish: polish::Polish,
+    /// Fenêtre du mini-lecteur, si elle est ouverte.
+    mini: Option<WindowHandle<mini::MiniPlayer>>,
+    /// Barre latérale repliée par Ctrl B (même en fenêtre large).
+    sidebar_collapsed: bool,
+    /// Vérifications faites au premier affichage (Nouveautés, installation en attente).
+    started: bool,
+    ticks: u64,
     /// Résolution de flux en cours (piste d'un service) : numéro de demande.
     resolving: Option<u64>,
     resolve_generation: u64,
@@ -172,10 +185,16 @@ pub struct AppShell {
     library_filter: LibraryFilter,
     library_list: bool,
     library_sort: usize,
-    /// Pistes de la playlist ouverte (démo jusqu'au P2P).
-    playlist_rows: Vec<PlaylistTrack>,
+    /// Pistes de la playlist ouverte.
+    playlist_rows: Vec<PlaylistRow>,
     selected_rows: BTreeSet<usize>,
-    history: Vec<DemoEvent>,
+    /// Dernières activités de la playlist ouverte.
+    history: Vec<HistoryEvent>,
+    /// Historique : entrées masquées et effacement par playlist.
+    history_hidden: std::collections::HashSet<String>,
+    history_cleared: HashMap<mixtape_sync::PlaylistId, u64>,
+    /// Playlist créée « partagée » : son dialogue d'invitation s'ouvre ensuite.
+    pending_invite: Option<mixtape_sync::PlaylistId>,
     /// Playlists épinglées en haut de la bibliothèque.
     pinned: BTreeSet<usize>,
     /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
@@ -238,6 +257,7 @@ impl AppShell {
         let search = SearchState::new(window, cx);
         let settings_form = SettingsForm::new(&settings, window, cx);
         let sharing = sharing::Sharing::new(&settings.network, window, cx);
+        let import = import_page::ImportState::new(window, cx);
         // Le nœud de partage démarre en arrière-plan (coffre de l'OS, réseau).
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |shell, cx| shell.start_sharing(cx));
@@ -267,8 +287,7 @@ impl AppShell {
             liked: false,
             analyzing: 0,
             demo_tracks: demo::tracks(),
-            playlists: demo::playlists(),
-            friends: demo::friends(),
+            playlists: Vec::new(),
             settings,
             soundcloud,
             ytmusic,
@@ -278,7 +297,6 @@ impl AppShell {
             matches: HashMap::new(),
             pending_match: None,
             queue_context: None,
-            shared_control: true,
             browse: BrowseState::default(),
             catalog: HashMap::new(),
             artwork: ArtworkCache::new(),
@@ -287,6 +305,12 @@ impl AppShell {
             settings_form,
             sharing,
             social: social::Social::default(),
+            import,
+            polish: polish::Polish::default(),
+            mini: None,
+            sidebar_collapsed: false,
+            started: false,
+            ticks: 0,
             resolving: None,
             resolve_generation: 0,
             main_width: 1136.0,
@@ -299,9 +323,12 @@ impl AppShell {
             library_filter: LibraryFilter::default(),
             library_list: false,
             library_sort: 0,
-            playlist_rows: demo::playlist_tracks(),
+            playlist_rows: Vec::new(),
             selected_rows: BTreeSet::new(),
-            history: demo::history(),
+            history: Vec::new(),
+            history_hidden: Default::default(),
+            history_cleared: HashMap::new(),
+            pending_invite: None,
             pinned: BTreeSet::new(),
             output: 0,
             normalize: true,
@@ -316,10 +343,22 @@ impl AppShell {
 
     fn navigate(&mut self, screen: Screen, cx: &mut Context<Self>) {
         if self.screen != screen {
+            self.polish.history.push(self.screen);
+            if self.polish.history.len() > 50 {
+                self.polish.history.remove(0);
+            }
+        }
+        self.navigate_no_history(screen, cx);
+    }
+
+    /// Navigation sans mémoriser l'écran quitté (retour arrière).
+    fn navigate_no_history(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        if self.screen != screen {
             self.selected_rows.clear();
         }
         self.screen = screen;
         self.full_player = None;
+        self.rebuild_rows();
         if screen == Screen::Library {
             self.load_spotify_library(false, cx);
             self.load_library(false, cx);
@@ -327,12 +366,24 @@ impl AppShell {
         cx.notify();
     }
 
+    /// Amis en ligne (membres d'une playlist partagée, connectés).
     fn online_friends(&self) -> Vec<Peer> {
-        self.friends
+        self.social
+            .friends
             .iter()
-            .filter(|p| p.online == Some(true))
-            .cloned()
+            .filter(|f| f.online())
+            .map(|f| {
+                let name = sharing::person(f.pseudo.as_deref(), &f.user);
+                sharing::peer_for(&name, &f.user, Some(true))
+            })
             .collect()
+    }
+
+    /// Ouvre la playlist numéro `index` de `playlists`.
+    fn open_lib_playlist(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(id) = self.playlists.get(index).map(|p| p.id) {
+            self.navigate(Screen::Shared(id), cx);
+        }
     }
 }
 
@@ -400,29 +451,23 @@ impl AppShell {
                 }
             }
             None => {
-                let d = &self.demo_tracks[0];
                 FullView {
-                    title: d.title.into(),
-                    artist: d.artist.into(),
+                    title: mixtape_ui::i18n::t!("player-nothing"),
+                    artist: String::new(),
                     album: None,
                     provider: mixtape_core::ProviderId::YtMusic,
-                    fallback_from: Some(d.provider),
-                    monogram: d.monogram.into(),
-                    color: d.color,
+                    fallback_from: None,
+                    monogram: "♪".into(),
+                    color: mixtape_theme::Color::rgb(0xF0, 0xA2, 0x3B),
                     image: None,
-                    position_ms: 102_000,
-                    duration_ms: d.duration_ms,
+                    position_ms: 0,
+                    duration_ms: 0,
                     playing: false,
-                    liked: self.liked,
+                    liked: false,
                     shuffle: self.queue.shuffle(),
                     repeat: false,
                     lyrics_credit: None,
-                    lyrics: LyricsView::Synced(
-                        demo::lyrics()
-                            .into_iter()
-                            .map(|(t, l)| (t, l.to_owned()))
-                            .collect(),
-                    ),
+                    lyrics: LyricsView::Missing,
                     upcoming,
                     session,
                     still: self.settings.appearance.reduce_motion,
@@ -483,6 +528,15 @@ impl AppShell {
         if (k.modifiers.control || k.modifiers.platform) && k.key == "k" {
             self.open_modal(Modal::Palette { selected: 0 }, window, cx);
             cx.stop_propagation();
+        } else if (!k.modifiers.control
+            && !k.modifiers.platform
+            && !k.modifiers.alt
+            && matches!(k.key.as_str(), "1" | "2" | "3" | "enter" | "s")
+            && self.import_key(&k.key, cx))
+            || (k.key != "escape" && self.shortcut(ev, window, cx))
+        {
+            // Révision de l'import d'abord, puis raccourcis globaux.
+            cx.stop_propagation();
         } else if k.key == "escape" {
             if self.modal.is_some() || self.menu.is_some() {
                 self.close_overlays(window, cx);
@@ -521,7 +575,24 @@ impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let viewport = f32::from(window.viewport_size().width);
-        let layout = Layout::for_width(window.viewport_size().width);
+        let layout = match Layout::for_width(window.viewport_size().width) {
+            Layout::Wide if self.sidebar_collapsed => Layout::Medium,
+            l => l,
+        };
+        if !self.started {
+            self.started = true;
+            // Installateur téléchargé « pour le prochain lancement ».
+            if let Some(path) = self.settings.app.pending_installer.take() {
+                let _ = self.settings.save();
+                if std::path::Path::new(&path).exists()
+                    && crate::update::install(std::path::Path::new(&path)).is_ok()
+                {
+                    cx.quit();
+                }
+            }
+            self.maybe_whats_new(window, cx);
+            self.check_update(cx);
+        }
         // Zone centrale : fenêtre − barre latérale − 2 × 32 de marges.
         let sidebar = match layout {
             Layout::Wide => 240.0,
@@ -577,6 +648,13 @@ impl Render for AppShell {
                         .w_full()
                         .child(self.title_bar(true, cx)),
                 )
+                .children(modal);
+        }
+        if !self.settings.app.onboarded {
+            let modal = self.modal_layer(window, cx);
+            return root
+                .child(self.title_bar(false, cx))
+                .child(div().flex_1().min_h_0().child(self.onboarding(cx)))
                 .children(modal);
         }
         let modal = self.modal_layer(window, cx);

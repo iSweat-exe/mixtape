@@ -388,6 +388,13 @@ impl AppShell {
 
     /// Ajoute des fichiers (ou dossiers) : analyse en arrière-plan, puis file de lecture.
     pub fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        // Fichiers JSON : export de données Spotify, pour l'import.
+        let (json, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths
+            .into_iter()
+            .partition(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")));
+        if !json.is_empty() {
+            self.import_files(json, cx);
+        }
         let files = library::collect_audio_files(&paths);
         if files.is_empty() {
             return;
@@ -427,6 +434,7 @@ impl AppShell {
     /// Bandeaux d'erreur au-dessus de la page.
     pub(super) fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
+        out.extend(self.update_banner(cx));
         out.extend(self.match_banner(cx));
         if let Some(e) = &self.audio_error {
             out.push(

@@ -185,8 +185,10 @@ pub(crate) struct State {
     /// Dernière présence annoncée, par utilisateur.
     pub(crate) presence: HashMap<PublicKey, Presence>,
     pub(crate) social: SocialLog,
-    /// Éditions locales faites sans aucun pair connecté pour leur playlist.
+    /// Éditions locales faites sans aucun pair connecté pour leur playlist,
+    /// avec l'heure de la première.
     unsent: HashMap<PlaylistId, u32>,
+    unsent_since: HashMap<PlaylistId, u64>,
 }
 
 pub(crate) struct Inner {
@@ -380,6 +382,7 @@ impl Node {
             self.inner.save(entry);
             if !st.sessions.keys().any(|(p, _)| p == id) {
                 *st.unsent.entry(*id).or_default() += 1;
+                st.unsent_since.entry(*id).or_insert_with(now_ms);
             }
             u
         };
@@ -392,6 +395,30 @@ impl Node {
         );
         self.inner.emit(Event::PlaylistChanged(*id));
         Ok(())
+    }
+
+    /// Playlist créée par un import : origine notée, pistes ajoutées d'un bloc.
+    pub fn create_imported(
+        &self,
+        title: &str,
+        origin: &str,
+        tracks: &[(TrackRef, Option<String>)],
+    ) -> Result<PlaylistId> {
+        let id = self.create_playlist(title)?;
+        self.edit(&id, |pl| pl.set_origin(origin))?;
+        if !tracks.is_empty() {
+            self.edit(&id, |pl| pl.push_tracks(tracks))?;
+        }
+        Ok(id)
+    }
+
+    pub fn push_tracks(&self, id: &PlaylistId, tracks: &[(TrackRef, Option<String>)]) -> Result<()> {
+        self.edit(id, |pl| pl.push_tracks(tracks))
+    }
+
+    /// Heure de la première édition pas encore envoyée de cette playlist.
+    pub fn unsent_since(&self, id: &PlaylistId) -> Option<u64> {
+        self.inner.lock().unsent_since.get(id).copied()
     }
 
     pub fn push_track(&self, id: &PlaylistId, track: &TrackRef) -> Result<()> {
@@ -1059,6 +1086,7 @@ impl Inner {
                 old.conn.close(0u32.into(), b"replaced");
             }
             st.unsent.remove(&id);
+            st.unsent_since.remove(&id);
         }
         self.emit(Event::PeersChanged);
         self.emit(Event::FriendsChanged);

@@ -868,3 +868,216 @@ notif-offline-body = { $count ->
     [one] 1 modification attend d’être envoyée. La lecture continue.
    *[other] { $count } modifications attendent d’être envoyées. La lecture continue.
 }
+
+## Données réelles, import et finitions (milestones 8 et 11)
+greeting-morning = Bonjour, { $name }
+greeting-afternoon = Bon après-midi, { $name }
+home-no-playlists = Aucune playlist pour l’instant : créez-en une, rejoignez celle d’un ami ou importez vos playlists Spotify.
+home-no-adds = Les titres que vos amis ajoutent dans vos playlists communes apparaîtront ici.
+peers-pending = { $count ->
+    [one] 1 modification en attente
+   *[other] { $count } modifications en attente
+}
+lib-offline = Hors ligne
+lib-local = Locale
+lib-imported = Locale · importée
+lib-card-shared = { $tracks } pistes · avec { $names }
+lib-albums-empty = Aucun album pour l’instant
+lib-artists-empty = Aucun artiste pour l’instant
+lib-collections-body = Ils sont tirés de vos titres aimés sur YouTube Music et Spotify.
+lib-liked-count = { $count ->
+    [one] 1 titre aimé
+   *[other] { $count } titres aimés
+}
+import-eyebrow = Import · export de données Spotify
+import-title-empty = Importer depuis Spotify
+import-title-liked = Titres aimés
+import-title-liked-and = { $count ->
+    [one] Titres aimés et 1 playlist
+   *[other] Titres aimés et { $count } playlists
+}
+import-title-playlists = { $count ->
+    [one] 1 playlist
+   *[other] { $count } playlists
+}
+import-intro = On copie seulement les titres et artistes, puis on retrouve chaque piste sur YouTube Music. Aucun abonnement Spotify n’est nécessaire pour écouter ensuite.
+import-step-files = 1 · Fichiers
+import-step-matching = 2 · Correspondance
+import-step-review = 3 · Révision
+import-step-done = 4 · Terminé
+import-drop-title = Glissez les fichiers de votre export Spotify
+import-drop-body = Demandez vos données sur la page Confidentialité de votre compte Spotify, puis glissez ici Playlist1.json et YourLibrary.json.
+import-choose = Choisir des fichiers…
+import-link-title = Ou le lien d’une playlist publique
+import-link-body = Copiez le lien depuis Spotify (Partager › Copier le lien). Une page publique liste au plus une centaine de pistes.
+import-link-go = Ajouter
+import-bad-link = Ce n’est pas un lien de playlist Spotify.
+import-bad-files = Fichiers illisibles : { $files }
+import-no-tracks = Aucune playlist dans ces fichiers.
+import-found = Playlists trouvées · { $count }
+import-found-none = Rien pour l’instant.
+import-destination = Destination
+import-dest-mixtape = Playlists Mixtape
+import-dest-mixtape-body = Sans compte Google. Partageables avec vos amis.
+import-dest-youtube = Aussi dans ma bibliothèque YouTube Music
+import-dest-youtube-body = Playlists privées. Demande une connexion Google.
+import-dest-youtube-signin = Connectez votre compte Google dans les réglages pour activer cette option.
+import-start = Lancer la correspondance
+import-matching = Correspondance en arrière-plan
+import-matched = Correspondance terminée
+import-matching-note = Requêtes espacées pour ne pas être bloqué · reprend après une interruption
+import-auto = Automatiques
+import-review = À confirmer
+import-not-found = Introuvables
+import-review-count = À confirmer · { $count }
+import-keys = Raccourcis : 1–3 choisir, Entrée confirmer, S ignorer
+import-review-wait = Les pistes incertaines apparaîtront ici pendant la correspondance.
+import-review-none = Rien à confirmer.
+import-kind-album = Album
+import-kind-single = Single
+import-kind-live = Live
+import-kind-video = Clip
+import-ignore = Ignorer
+import-search-other = Chercher autrement…
+import-confirm = Confirmer
+import-search = Chercher
+import-search-for = Chercher « { $title } » de { $artist }
+import-search-placeholder = Titre et artiste
+import-search-empty = Aucun résultat pour cette recherche.
+import-missing = Introuvables · { $count }
+import-missing-note = Elles restent dans la liste avec leur référence Spotify d’origine, pour réessayer plus tard.
+import-missing-title = { $count ->
+    [one] 1 piste sans équivalent
+   *[other] { $count } pistes sans équivalent
+}
+import-missing-body = { $found } pistes sur { $total } ont été associées à YouTube Music.
+import-finish = Terminer l’import
+import-restart = Recommencer
+import-liked-name = Titres aimés Spotify
+import-untitled = Playlist importée
+import-done-title = Import terminé
+import-done-body = { $found } pistes retrouvées, { $missing } sans équivalent (gardées avec leur référence Spotify).
+import-again = Importer autre chose
+import-youtube-failed = La copie dans YouTube Music a échoué : { $error }
+key-space = Espace
+key-shift = Maj
+keys-title = Raccourcis clavier
+keys-subtitle = Windows et Linux. Sur Mac, Ctrl devient ⌘ et Alt devient ⌥.
+keys-playback = Lecture
+keys-navigation = Navigation
+keys-playlists = Playlists
+keys-window = Fenêtre
+keys-play-pause = Lecture / pause
+keys-next = Titre suivant
+keys-previous = Titre précédent
+keys-forward = Avancer de 5 s
+keys-back = Reculer de 5 s
+keys-volume = Volume + / −
+keys-shuffle = Aléatoire
+keys-repeat = Répéter
+keys-palette = Palette de commandes
+keys-search = Rechercher
+keys-home = Accueil
+keys-library = Bibliothèque
+keys-queue = File d’attente
+keys-settings = Réglages
+keys-go-back = Retour
+keys-panel = Afficher ce panneau
+keys-new-playlist = Nouvelle playlist
+keys-add-to = Ajouter à une playlist
+keys-remove = Retirer le titre
+keys-move = Monter / descendre
+keys-select-all = Sélectionner tout
+keys-invite = Inviter un ami
+keys-undo = Annuler la modification
+keys-mini = Mini-lecteur
+keys-sidebar = Replier la barre latérale
+keys-fullscreen = Plein écran
+keys-lyrics = Paroles
+keys-listen = Écoute synchronisée
+palette-commands = Commandes
+palette-tracks = Titres
+palette-friends = Amis
+palette-new-playlist = Nouvelle playlist
+palette-invite = Inviter un ami
+palette-diagnostics = Ouvrir le diagnostic réseau
+palette-light = Passer en thème clair
+palette-dark = Passer en thème sombre
+palette-shortcuts = Afficher les raccourcis
+palette-kind-playlist = Playlist
+palette-kind-track = Titre
+palette-kind-friend = Ami
+palette-none = Aucun résultat pour « { $query } »
+palette-none-body = Essayez le nom d’une playlist, d’un ami ou d’un titre.
+palette-navigate = naviguer
+palette-open = ouvrir
+palette-close = fermer
+mini-with = { $artist } · avec { $names }
+mini-listening = { $count ->
+    [one] 1 ami écoute
+   *[other] { $count } amis écoutent
+}
+mini-next = Ensuite
+mini-open = Ouvrir mixtape
+update-available = Version { $version } disponible
+update-download = Télécharger
+update-downloading = Téléchargement de la { $version }
+update-background = En arrière-plan, la musique continue.
+update-progress = { $done } / { $total } Mo · { $percent } % environ { $seconds } s
+update-ready-title = Version { $version } prête
+update-ready-body = Redémarrer pour l’installer. Vos playlists sont déjà enregistrées.
+update-failed = La mise à jour n’a pas pu se faire
+ob-headline = Vos playlists, partagées avec vos amis.
+ob-point-accounts = Chacun écoute avec son propre compte Spotify, YouTube Music ou SoundCloud.
+ob-point-sync = Les playlists se synchronisent directement entre vos appareils, et fusionnent après une coupure.
+ob-point-private = Aucun compte mixtape à créer, aucune piste audio échangée.
+ob-version = Version { $version }
+ob-step = Étape { $n } sur 3
+ob-skip = Passer
+ob-back = Retour
+ob-continue = Continuer
+ob-finish = Terminer
+ob-step1-title = Qui êtes-vous ?
+ob-step1-sub = Un nom suffit : aucun compte mixtape n’est créé.
+ob-name-note = Vos amis verront ce nom et cette couleur dans les playlists partagées.
+ob-name-label = Votre prénom ou pseudo
+ob-color = Couleur
+ob-step2-title = Connectez vos services
+ob-step2-sub = Vous pouvez en ajouter ou en retirer plus tard dans les réglages.
+ob-spotify-sub = Premium requis pour la lecture
+ob-yt-sub = Connexion Google pour votre bibliothèque
+ob-connected = Connecté
+ob-sc-sub = Aucun compte requis, lecture via le web
+ob-connect = Connecter
+ob-ready = Prêt
+ob-enabled = Activé
+ob-step3-title = Par où commencer ?
+ob-step3-sub = Choisissez une option, ou passez et explorez l’accueil.
+ob-create = Créer une playlist
+ob-create-body = Commencez seul, invitez vos amis ensuite.
+ob-create-button = Créer
+ob-join = Rejoindre avec un lien
+ob-join-body = Collez le lien envoyé par un ami.
+ob-join-button = Coller
+ob-import = Importer depuis Spotify
+ob-import-body = Retrouvez vos playlists existantes.
+ob-import-button = Importer
+wn-eyebrow = v{ $version } · Nouveautés
+wn-prev = Précédent
+wn-next = Suivant
+wn-go = C’est parti
+wn-1-title = Écouter ensemble
+wn-1-body = Lancez une session depuis une playlist partagée : vos amis suivent la même piste, au même moment, chacun avec son propre compte.
+wn-1-a = Seul l’état de lecture circule, jamais l’audio
+wn-1-b = L’hôte choisit qui peut mettre en pause, passer ou ajouter
+wn-1-c = Aucun serveur à installer
+wn-2-title = Playlists partagées et amis
+wn-2-a = Fil d’activité : chaque modification peut être annulée
+wn-2-b = Fiche de chaque ami, avec vos playlists communes
+wn-2-c = Notifications système, courtes et regroupées
+wn-2-body = Éditez une playlist à plusieurs, même hors ligne : tout fusionne à la reconnexion.
+wn-3-title = Import Spotify
+wn-3-body = Glissez votre export Spotify ou collez le lien d’une playlist publique : chaque piste est retrouvée sur YouTube Music.
+wn-3-a = Reprise automatique après une coupure
+wn-3-b = Révision au clavier des pistes incertaines
+wn-3-c = La référence Spotify d’origine est gardée

@@ -9,6 +9,7 @@ mod lyrics;
 mod notify;
 mod settings;
 mod shell;
+mod update;
 
 use std::path::PathBuf;
 
@@ -40,15 +41,13 @@ fn main() {
         .map(PathBuf::from)
         .collect();
     let user_themes_dir = dirs::config_dir().map(|d| d.join("mixtape").join("themes"));
-    // Polices lues depuis le dépôt pour l'instant ; elles seront embarquées dans le binaire.
-    let fonts_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts");
 
     gpui::application().with_assets(Assets).run(move |cx| {
         gpui::init(cx);
         let report = mixtape_ui::init(
             InitOptions {
                 user_themes_dir,
-                fonts_dir: Some(fonts_dir),
+                fonts_dir: None,
                 theme: Default::default(),
             },
             cx,

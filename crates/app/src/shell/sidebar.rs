@@ -8,7 +8,6 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 
 use super::{AppShell, Screen};
-use crate::demo;
 
 impl AppShell {
     fn nav_items() -> [(Screen, IconName, String); 4] {
@@ -198,7 +197,7 @@ impl AppShell {
                             )
                     }))
                     .children(self.playlists.iter().enumerate().map(|(i, p)| {
-                        let active = current == Screen::Playlist(i);
+                        let active = current == Screen::Shared(p.id);
                         div()
                             .id(("playlist", i))
                             .flex()
@@ -211,7 +210,7 @@ impl AppShell {
                             .when(active, |d| d.bg(active_bg))
                             .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.navigate(Screen::Playlist(i), cx)
+                                this.open_lib_playlist(i, cx)
                             }))
                             .on_mouse_down(
                                 MouseButton::Right,
@@ -225,7 +224,7 @@ impl AppShell {
                                     )
                                 }),
                             )
-                            .child(Cover::new(p.monogram, p.color).size(px(32.0)))
+                            .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)))
                             .child(
                                 div()
                                     .flex()
@@ -236,13 +235,13 @@ impl AppShell {
                                             .truncate()
                                             .text_size(px(13.0))
                                             .font_weight(FontWeight::MEDIUM)
-                                            .child(p.title),
+                                            .child(p.title.clone()),
                                     )
                                     .child(
                                         div()
                                             .text_size(px(12.0))
                                             .text_color(c.text_secondary.hsla())
-                                            .child(p.status),
+                                            .child(p.status.clone()),
                                     ),
                             )
                     })),
@@ -268,7 +267,7 @@ impl AppShell {
             .child(Icon::new(IconName::Import).size(px(16.0)))
             .child(t!("nav-import"));
 
-        let me = demo::me();
+        let me = self.me_peer();
         let footer = div()
             .flex()
             .flex_none()
@@ -377,15 +376,15 @@ impl AppShell {
                     .size(px(44.0), px(18.0)),
             )
             .children(self.playlists.iter().enumerate().map(|(i, p)| {
-                let tip = SharedString::from(p.title);
+                let tip = SharedString::from(p.title.clone());
                 cell(SharedString::from(format!("plc-{i}")))
-                    .when(current == Screen::Playlist(i), |d| d.bg(active_bg))
+                    .when(current == Screen::Shared(p.id), |d| d.bg(active_bg))
                     .hover(move |s| s.bg(hover_bg))
                     .tooltip(move |_, cx| tooltip(tip.clone(), cx))
                     .on_click(
-                        cx.listener(move |this, _, _, cx| this.navigate(Screen::Playlist(i), cx)),
+                        cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)),
                     )
-                    .child(Cover::new(p.monogram, p.color).size(px(32.0)))
+                    .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)))
             }));
 
         let import_tip = SharedString::from(t!("nav-import"));
@@ -408,7 +407,7 @@ impl AppShell {
             .w(px(44.0))
             .border_t_1()
             .border_color(divider)
-            .child(Avatar::new(demo::me()).diameter(32.0))
+            .child(Avatar::new(self.me_peer()).diameter(32.0))
             .child(
                 IconButton::new("settings-c", IconName::Settings, t!("nav-settings"))
                     .size(px(44.0), px(18.0))

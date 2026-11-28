@@ -161,6 +161,27 @@ impl YtMusic {
         Ok(Library { liked, playlists })
     }
 
+    /// Crée une playlist privée dans la bibliothèque du compte connecté et
+    /// renvoie son identifiant. Bloquant.
+    pub fn create_playlist(&self, title: &str, video_ids: &[String]) -> Result<String> {
+        if self.cookies.is_none() {
+            return Err(Error::NotAuthenticated);
+        }
+        let r = self.call(
+            "playlist/create",
+            json!({
+                "title": title,
+                "description": "",
+                "privacyStatus": "PRIVATE",
+                "videoIds": video_ids,
+            }),
+        )?;
+        r.get("playlistId")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .ok_or(Error::NotAuthenticated)
+    }
+
     /// Source audio d'une vidéo. Bloquant.
     pub fn stream(&self, video_id: &str) -> Result<AudioSource> {
         if video_id.is_empty()

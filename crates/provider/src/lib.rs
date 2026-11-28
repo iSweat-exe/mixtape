@@ -4,6 +4,7 @@
 //! `mixtape-soundcloud`) et implémente [`Provider`] : une cassure côté service ne
 //! touche qu'un module.
 
+pub mod import;
 pub mod matching;
 
 use std::fmt;

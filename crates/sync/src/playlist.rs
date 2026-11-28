@@ -43,6 +43,8 @@ pub struct TrackEntry {
     pub added_by: Option<PublicKey>,
     pub added_by_pseudo: Option<String>,
     pub added_at_ms: u64,
+    /// Référence d'origine (`spotify:ID`) d'une piste importée.
+    pub origin: Option<String>,
 }
 
 /// Pourquoi une mise à jour signée n'est pas appliquée.
@@ -75,6 +77,8 @@ pub struct PlaylistView {
     pub title: String,
     pub description: String,
     pub created_at_ms: u64,
+    /// D'où vient la playlist (`spotify-import`, …), si elle a été importée.
+    pub origin: Option<String>,
     pub tracks: Vec<TrackEntry>,
     pub members: Vec<Member>,
     pub my_role: Option<Role>,
@@ -313,6 +317,36 @@ impl SharedPlaylist {
             doc.get_text(DESCRIPTION)
                 .update(&text, Default::default())
                 .map_err(|e| Error::Loro(e.to_string()))
+        })
+    }
+
+    /// Note l'origine de la playlist (import), dans ses métadonnées.
+    pub fn set_origin(&mut self, origin: &str) -> Result<SignedUpdate> {
+        let origin = origin.to_owned();
+        self.edit(move |doc| {
+            doc.get_map(META).insert("origin", origin.as_str())?;
+            Ok(())
+        })
+    }
+
+    /// Ajoute plusieurs pistes à la fin, en une seule mise à jour signée.
+    /// Chaque piste peut garder sa référence d'origine (`spotify:ID`).
+    pub fn push_tracks(&mut self, tracks: &[(TrackRef, Option<String>)]) -> Result<SignedUpdate> {
+        if tracks.iter().any(|(t, _)| !t.provider.is_shareable()) {
+            return Err(Error::Forbidden("un fichier local ne se partage pas"));
+        }
+        let me = self.me.user().to_z32();
+        let tracks = tracks.to_vec();
+        self.edit(move |doc| {
+            let list = doc.get_movable_list(TRACKS);
+            for (track, origin) in tracks {
+                let map = list.insert_container(list.len(), LoroMap::new())?;
+                write_track(&map, &track, &me)?;
+                if let Some(o) = origin {
+                    map.insert("origin", o.as_str())?;
+                }
+            }
+            Ok(())
         })
     }
 
@@ -565,6 +599,7 @@ impl SharedPlaylist {
             added_by_pseudo: added_by.and_then(|k| self.acl.pseudo(&k).map(str::to_owned)),
             added_by,
             added_at_ms: n("added_at").unwrap_or(0) as u64,
+            origin: s("origin"),
             track,
         })
     }
@@ -597,6 +632,10 @@ impl SharedPlaylist {
             title: self.doc.get_text(TITLE).to_string(),
             description: self.doc.get_text(DESCRIPTION).to_string(),
             created_at_ms: self.acl.created_at_ms(),
+            origin: match self.doc.get_map(META).get("origin") {
+                Some(ValueOrContainer::Value(LoroValue::String(s))) => Some(s.to_string()),
+                _ => None,
+            },
             tracks: self.tracks(),
             members: self.acl.members(),
             my_role: self.my_role(),

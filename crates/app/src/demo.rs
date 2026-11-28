@@ -6,6 +6,8 @@ use mixtape_core::ProviderId;
 use mixtape_theme::Color;
 use mixtape_ui::components::Peer;
 
+// L'atelier des composants n'en lit qu'une partie.
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct DemoPlaylist {
     pub title: &'static str,
@@ -53,6 +55,7 @@ fn details(monogram: &str) -> (PlaylistKind, (u32, u32), &'static [&'static str]
     }
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct DemoTrack {
     pub title: &'static str,
@@ -75,6 +78,7 @@ pub enum PeerLink {
     SeenDaysAgo(u32),
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct DemoPeer {
     pub peer: Peer,
@@ -275,6 +279,7 @@ pub enum RowState {
     PendingOffline,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct PlaylistTrack {
     pub title: &'static str,
@@ -400,68 +405,6 @@ pub fn playlist_tracks() -> Vec<PlaylistTrack> {
             "RV",
             0x9DB7D9,
         ),
-    ]
-}
-
-/// Rôle d'un membre de playlist partagée.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Owner,
-    Editor,
-    Reader,
-}
-
-#[derive(Debug, Clone)]
-pub struct DemoMember {
-    /// Prénom, ou `"me"`.
-    pub name: &'static str,
-    /// Pour l'accord de « Éditeur » / « Éditrice ».
-    pub feminine: bool,
-    pub role: Role,
-    /// `None` : vous (nombre d'appareils à la place).
-    pub link: Option<PeerLink>,
-    pub devices: u32,
-}
-
-pub fn members() -> Vec<DemoMember> {
-    let m = |name, feminine, role, link, devices| DemoMember {
-        name,
-        feminine,
-        role,
-        link,
-        devices,
-    };
-    vec![
-        m("me", false, Role::Owner, None, 2),
-        m("Inès", true, Role::Editor, Some(PeerLink::Direct), 1),
-        m("Malo", false, Role::Editor, Some(PeerLink::Relay), 1),
-        m("Jade", true, Role::Editor, Some(PeerLink::Direct), 1),
-        m(
-            "Théo",
-            false,
-            Role::Reader,
-            Some(PeerLink::SeenDaysAgo(3)),
-            1,
-        ),
-    ]
-}
-
-/// Entrée de l'historique d'une playlist partagée.
-#[derive(Debug, Clone)]
-pub struct DemoEvent {
-    pub when: &'static str,
-    /// Prénom, ou `"me"`.
-    pub who: &'static str,
-    pub action: &'static str,
-}
-
-pub fn history() -> Vec<DemoEvent> {
-    let e = |when, who, action| DemoEvent { when, who, action };
-    vec![
-        e("14:02", "Malo", "a déplacé 2 pistes"),
-        e("13:47", "Inès", "a ajouté « Lumière de verre »"),
-        e("hier", "Jade", "a rejoint en tant qu’éditrice"),
-        e("lun.", "me", "avez retiré 3 pistes"),
     ]
 }
 

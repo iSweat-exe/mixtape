@@ -42,7 +42,7 @@ pub use theme::ActiveTheme;
 pub struct InitOptions {
     /// Dossier des thèmes de l'utilisateur, observé pour le rechargement à chaud.
     pub user_themes_dir: Option<PathBuf>,
-    /// Dossier de polices à charger (Inter, JetBrains Mono).
+    /// Dossier de polices supplémentaires (Inter et JetBrains Mono sont embarquées).
     pub fonts_dir: Option<PathBuf>,
     pub theme: ThemeChoice,
 }
@@ -71,9 +71,13 @@ pub fn keyboard_navigation(root: gpui::Div) -> gpui::Div {
 /// Initialise polices et thème. À appeler une fois, avant d'ouvrir une fenêtre.
 pub fn init(options: InitOptions, cx: &mut gpui::App) -> InitReport {
     let mut report = InitReport::default();
+    match fonts::load_embedded(cx) {
+        Ok(n) => report.fonts_loaded = n,
+        Err(e) => report.fonts_error = Some(e),
+    }
     if let Some(dir) = &options.fonts_dir {
         match fonts::load_dir(dir, cx) {
-            Ok(n) => report.fonts_loaded = n,
+            Ok(n) => report.fonts_loaded += n,
             Err(e) => report.fonts_error = Some(e),
         }
     }

@@ -14,7 +14,6 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, glow, icons};
 
 use super::AppShell;
-use crate::demo;
 use crate::settings::{self, BackgroundChoice, Settings, SoundCloudMode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -907,7 +906,7 @@ impl AppShell {
                 .rounded(px(8.0))
                 .bg(c.surface_raised.alpha(theme.background.glass.min(0.85)))
                 .child(div().h(px(82.0)).rounded(px(5.0)).bg(p.color.hsla()))
-                .child(div().truncate().text_size(px(10.0)).child(p.title))
+                .child(div().truncate().text_size(px(10.0)).child(p.title.clone()))
         });
         let kind = match choice {
             BackgroundChoice::Artwork => "artwork",
@@ -1064,10 +1063,7 @@ impl AppShell {
                                         div()
                                             .text_size(px(18.0))
                                             .font_weight(FontWeight::BOLD)
-                                            .child(t!(
-                                                "greeting-evening",
-                                                name = demo::me().name.to_string()
-                                            )),
+                                            .child(self.greeting()),
                                     )
                                     .child(div().flex().gap(px(8.0)).children(tiles)),
                             ),
@@ -1377,12 +1373,7 @@ fn flag(code: &str) -> Div {
             ),
 
         // United Kingdom: accurate Union Jack SVG.
-        "en" => base.child(
-            svg()
-                .path("assets/flags/gb.svg")
-                .size(px(22.0))
-                .flex_none(),
-        ),
+        "en" => base.child(mixtape_ui::icons::flag_gb(22.0)),
 
         // Unknown flag.
         _ => base.bg(color(0x6B645A)),

@@ -123,6 +123,21 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub network: NetworkSettings,
     pub notifications: NotificationSettings,
+    pub app: AppSettings,
+}
+
+/// État de l'application d'un lancement à l'autre.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    /// Accueil de première ouverture terminé (ou passé).
+    pub onboarded: bool,
+    /// Dernière version lancée : les Nouveautés s'ouvrent après une mise à jour.
+    pub last_version: String,
+    /// Couleur de son avatar (index dans la palette de l'accueil).
+    pub color: usize,
+    /// Installateur téléchargé, à lancer au prochain démarrage.
+    pub pending_installer: Option<String>,
 }
 
 /// Réglages › Notifications : quand prévenir par une notification du système.
@@ -356,6 +371,12 @@ mod tests {
                 new_tracks: false,
                 quiet_while_playing: true,
                 ..Default::default()
+            },
+            app: AppSettings {
+                onboarded: true,
+                last_version: "0.1.0".into(),
+                color: 2,
+                pending_installer: None,
             },
         };
         let text = toml::to_string_pretty(&s).unwrap();

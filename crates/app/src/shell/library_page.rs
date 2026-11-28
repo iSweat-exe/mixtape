@@ -16,7 +16,7 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 use super::overlay::{MenuTarget, Modal};
 use super::ytmusic::View;
 use super::{AppShell, Screen};
-use crate::demo::{self, PlaylistKind};
+use super::collection::PlaylistKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LibraryTab {
@@ -128,12 +128,6 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let (total, services) = self.liked_counts();
-        // Aucun titre aimé chargé : chiffres de la démo.
-        let (total, services) = if total == 0 {
-            (412, 3)
-        } else {
-            (total, services)
-        };
         div()
             .id("pinned-liked")
             .relative()
@@ -214,7 +208,7 @@ impl AppShell {
             .text_color(c.text_secondary.hsla());
         match p.kind {
             PlaylistKind::Shared => {
-                let peers = p.members.iter().map(|m| demo::peer(m)).collect();
+                let peers = p.members.iter().map(|m| super::sharing::peer_for(&m.name, &m.user, Some(m.me || m.online()))).collect();
                 let (dot, label) = if p.online > 0 {
                     (c.success.hsla(), t!("lib-online", count = p.online))
                 } else {
@@ -254,7 +248,7 @@ impl AppShell {
             .border_color(c.text_primary.alpha(0.06))
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
-            .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Playlist(index), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -295,7 +289,7 @@ impl AppShell {
                             .text_size(px(26.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(c.on_accent.hsla())
-                            .child(p.monogram),
+                            .child(p.monogram.clone()),
                     )
                     .child(
                         div()
@@ -326,7 +320,7 @@ impl AppShell {
                                     .truncate()
                                     .text_size(px(14.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(p.title),
+                                    .child(p.title.clone()),
                             )
                             .when(self.pinned.contains(&index), |d| {
                                 d.child(
@@ -456,7 +450,7 @@ impl AppShell {
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
                     .on_click(
-                        cx.listener(move |this, _, _, cx| this.navigate(Screen::Playlist(i), cx)),
+                        cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)),
                     )
                     .on_mouse_down(
                         MouseButton::Right,
@@ -470,7 +464,7 @@ impl AppShell {
                             )
                         }),
                     )
-                    .child(Cover::new(p.monogram, p.color).size(px(44.0)))
+                    .child(Cover::new(p.monogram.clone(), p.color).size(px(44.0)))
                     .child(
                         div()
                             .flex()
@@ -482,7 +476,7 @@ impl AppShell {
                                     .truncate()
                                     .text_size(px(14.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(p.title),
+                                    .child(p.title.clone()),
                             )
                             .child(
                                 div()
@@ -542,6 +536,105 @@ impl AppShell {
                             cx.listener(move |this, _, _, cx| this.play_library_index(i, cx)),
                         ),
                 )
+            }))
+            .into_any_element()
+    }
+
+    /// Titres aimés connus (YouTube Music puis Spotify), du catalogue.
+    fn liked_remote(&self) -> Vec<super::search::RemoteTrack> {
+        let mut ids: Vec<String> = Vec::new();
+        if let Some(View::Ready(lib)) = &self.browse.library {
+            ids.extend(lib.liked.iter().map(|s| s.video_id.clone()));
+        }
+        if let Some(View::Ready(lib)) = &self.spotify_state.library {
+            ids.extend(lib.liked.iter().cloned());
+        }
+        ids.iter().filter_map(|id| self.catalog.get(id).cloned()).collect()
+    }
+
+    /// Onglets Albums et Artistes : regroupement des titres aimés.
+    fn collections_tab(&self, albums: bool, cx: &mut Context<Self>) -> AnyElement {
+        use std::collections::BTreeMap;
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        // (nom, sous-titre, identifiant de page YouTube Music, nombre de titres)
+        let mut groups: BTreeMap<String, (String, String, Option<String>, usize)> = BTreeMap::new();
+        for t in self.liked_remote() {
+            let (name, sub, page) = if albums {
+                match &t.album {
+                    Some(a) if !a.is_empty() => (a.clone(), t.artist.clone(), t.album_id.clone()),
+                    _ => continue,
+                }
+            } else {
+                let first = t.artist.split([',', '&']).next().unwrap_or_default().trim().to_owned();
+                if first.is_empty() {
+                    continue;
+                }
+                (first, String::new(), t.artist_id.clone())
+            };
+            let e = groups
+                .entry(name.to_lowercase())
+                .or_insert_with(|| (name, sub, page.clone(), 0));
+            e.3 += 1;
+            if e.2.is_none() {
+                e.2 = page;
+            }
+        }
+        if groups.is_empty() {
+            return div()
+                .flex()
+                .justify_center()
+                .pt(px(32.0))
+                .child(
+                    EmptyState::new(
+                        if albums { IconName::Album } else { IconName::User },
+                        if albums { t!("lib-albums-empty") } else { t!("lib-artists-empty") },
+                    )
+                    .body(t!("lib-collections-body")),
+                )
+                .into_any_element();
+        }
+        let mut list: Vec<_> = groups.into_values().collect();
+        list.sort_by(|a, b| b.3.cmp(&a.3).then(a.0.cmp(&b.0)));
+        let (cols, cell) = super::home::auto_fill(self.main_width, 180.0, 16.0);
+        div()
+            .grid()
+            .grid_cols(cols as u16)
+            .gap(px(16.0))
+            .children(list.into_iter().enumerate().map(|(i, (name, sub, page, count))| {
+                let (monogram, color) = super::ytmusic::placeholder(&name, &name);
+                let hover = c.text_primary.alpha(0.05);
+                let radius = if albums { 10.0 } else { (cell - 24.0) / 2.0 };
+                div()
+                    .id(("lib-collection", i))
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .p(px(12.0))
+                    .rounded(px(12.0))
+                    .when(page.is_some(), |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(id) = page.clone() {
+                            if albums {
+                                this.open_album(id, cx);
+                            } else {
+                                this.open_artist(id, cx);
+                            }
+                        }
+                    }))
+                    .child(Cover::new(monogram, color).size(px((cell - 24.0).max(40.0))).radius(px(radius)))
+                    .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(name))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(if sub.is_empty() {
+                                t!("lib-liked-count", count = count)
+                            } else {
+                                format!("{sub} · {}", t!("lib-liked-count", count = count))
+                            }),
+                    )
             }))
             .into_any_element()
     }
@@ -613,22 +706,8 @@ impl AppShell {
         let body = match self.library_tab {
             LibraryTab::Playlists => self.playlists_tab(cx),
             LibraryTab::Liked => self.liked_tab(cx),
-            LibraryTab::Albums | LibraryTab::Artists => div()
-                .flex()
-                .justify_center()
-                .pt(px(32.0))
-                .child(
-                    EmptyState::new(
-                        if self.library_tab == LibraryTab::Albums {
-                            IconName::Album
-                        } else {
-                            IconName::User
-                        },
-                        t!("screen-soon-title"),
-                    )
-                    .body(t!("lib-collections-soon")),
-                )
-                .into_any_element(),
+            LibraryTab::Albums => self.collections_tab(true, cx),
+            LibraryTab::Artists => self.collections_tab(false, cx),
         };
         let theme = cx.theme();
         let c = &theme.colors;

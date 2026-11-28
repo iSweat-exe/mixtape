@@ -281,6 +281,10 @@ impl AppShell {
     }
 
     /// Réponse de l'utilisateur à une correspondance incertaine.
+    pub(super) fn answer_match_pub(&mut self, accept: bool, cx: &mut Context<Self>) {
+        self.answer_match(accept, cx);
+    }
+
     fn answer_match(&mut self, accept: bool, cx: &mut Context<Self>) {
         let Some(pending) = self.pending_match.take() else {
             return;

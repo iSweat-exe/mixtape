@@ -104,6 +104,8 @@ pub struct Social {
     offline_notified: bool,
     ticks: u32,
     pub message: Option<(bool, String)>,
+    /// Amis dont on ne veut plus de notifications.
+    pub muted: HashSet<PublicKey>,
 }
 
 fn track_key(t: &TrackRef) -> String {
@@ -137,6 +139,21 @@ fn track_cover(t: &TrackRef, size: f32, radius: f32) -> Cover {
 
 fn provider_of(id: &str) -> Option<ProviderId> {
     id.parse().ok()
+}
+
+/// Heure courte de l'historique : « 14:02 », « hier », ou la date.
+pub(super) fn short_when(ms: u64) -> String {
+    let Some(d) = Local.timestamp_millis_opt(ms as i64).single() else {
+        return String::new();
+    };
+    let today = Local::now().date_naive();
+    if d.date_naive() == today {
+        d.format("%H:%M").to_string()
+    } else if Some(d.date_naive()) == today.pred_opt() {
+        t!("activity-yesterday").to_lowercase()
+    } else {
+        d.format("%d/%m").to_string()
+    }
 }
 
 /// « 18:02 » aujourd'hui, sinon la date.
@@ -243,7 +260,7 @@ impl AppShell {
     }
 
     /// Piste avec ses métadonnées connues (titre, artiste, durée).
-    fn enrich(&self, track: &TrackRef) -> Option<TrackRef> {
+    pub(super) fn enrich(&self, track: &TrackRef) -> Option<TrackRef> {
         if !track.provider.is_shareable() {
             return None;
         }
@@ -618,6 +635,10 @@ impl AppShell {
         cx.notify();
     }
 
+    pub(super) fn leave_listening_pub(&mut self, cx: &mut Context<Self>) {
+        self.leave_listening(cx);
+    }
+
     fn leave_listening(&mut self, cx: &mut Context<Self>) {
         if let Some(s) = self.node_service() {
             s.node().leave_listening();
@@ -700,6 +721,10 @@ impl AppShell {
         );
     }
 
+    pub(super) fn remove_friend_pub(&mut self, user: PublicKey, cx: &mut Context<Self>) {
+        self.remove_friend(user, cx);
+    }
+
     fn remove_friend(&mut self, user: PublicKey, cx: &mut Context<Self>) {
         let Some(s) = self.node_service() else { return };
         match s.node().remove_friend(user) {
@@ -718,6 +743,9 @@ impl AppShell {
         let prefs = self.settings.notifications.clone();
         let now = now_ms();
         if let Some((_, user)) = &who {
+            if self.social.muted.contains(user) {
+                return;
+            }
             let last = self.social.last_by_friend.get(user.as_bytes()).copied();
             if last.is_some_and(|l| now.saturating_sub(l) < PER_FRIEND_MS) {
                 return;

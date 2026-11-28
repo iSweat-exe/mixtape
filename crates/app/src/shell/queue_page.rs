@@ -14,7 +14,6 @@ use super::AppShell;
 use super::pages::{DragGhost, DraggedRow};
 use super::player_bar::provider_name;
 use super::ytmusic::OpenTarget;
-use crate::demo::{self, PeerLink};
 
 /// Place d'une ligne dans la file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,29 +327,45 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Panneau « Session d'écoute ». Données de démonstration jusqu'à l'écoute
-    /// synchronisée (milestone 10), comme le panneau Pairs de l'accueil.
+    /// Panneau « Session d'écoute » : la session en cours (participants, contrôle
+    /// partagé), ou l'invitation à en démarrer une.
     fn session_panel(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let me = demo::me();
-        let mut people: Vec<(mixtape_ui::components::Peer, String, String, Hsla)> = vec![(
-            me.clone(),
-            t!("session-you", name = me.name.to_string()),
-            t!("session-host"),
-            c.success.hsla(),
-        )];
-        for p in demo::peers() {
-            let (status, dot) = match p.link {
-                PeerLink::Direct => (t!("session-live"), c.success.hsla()),
-                PeerLink::Relay => (t!("session-relay"), c.warning.hsla()),
-                PeerLink::SeenDaysAgo(_) => continue,
-            };
-            let name = p.peer.name.to_string();
-            people.push((p.peer, name, status, dot));
+        let view = self.social.listen.clone();
+        let mut people: Vec<(mixtape_ui::components::Peer, String, String, Hsla)> = Vec::new();
+        if let Some(v) = &view {
+            for p in &v.participants {
+                let name = super::sharing::person(p.pseudo.as_deref(), &p.user);
+                let peer = super::sharing::peer_for(&name, &p.user, None);
+                let shown = if p.is_me {
+                    t!("session-you", name = name.clone())
+                } else {
+                    name.clone()
+                };
+                let (status, dot) = match (p.is_host, p.status) {
+                    (true, _) => (t!("session-host"), c.success.hsla()),
+                    (_, mixtape_sync::ListenStatus::Listening) => {
+                        (t!("session-live"), c.success.hsla())
+                    }
+                    (_, mixtape_sync::ListenStatus::Drifted) => {
+                        (t!("listen-status-drifted"), c.danger.hsla())
+                    }
+                    (_, mixtape_sync::ListenStatus::Buffering) => {
+                        (t!("listen-status-buffering"), c.warning.hsla())
+                    }
+                    (_, mixtape_sync::ListenStatus::Paused) => {
+                        (t!("listen-status-paused"), c.text_secondary.hsla())
+                    }
+                };
+                people.push((peer, shown, status, dot));
+            }
         }
         let count = people.len();
-        let shared = self.shared_control;
+        let am_host = view.as_ref().is_some_and(|v| v.am_host);
+        let shared = view
+            .as_ref()
+            .is_some_and(|v| v.rights.pause && v.rights.skip);
         let check_bg = if shared {
             c.accent.hsla()
         } else {
@@ -390,6 +405,24 @@ impl AppShell {
                             .child(t!("session-participants", count = count)),
                     ),
             )
+            .when(view.is_none(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(12.0))
+                        .line_height(relative(1.45))
+                        .text_color(c.text_secondary.hsla())
+                        .child(t!("listen-none-body")),
+                )
+                .child(
+                    Button::new("session-start")
+                        .label(t!("listen-start"))
+                        .icon(IconName::Headphones)
+                        .full_width()
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_start_listen(None, None, window, cx)
+                        })),
+                )
+            })
             .children(people.into_iter().map(|(peer, name, status, dot)| {
                 div()
                     .flex()
@@ -426,7 +459,7 @@ impl AppShell {
                     )
                     .child(div().size(px(8.0)).rounded_full().bg(dot))
             }))
-            .child(
+            .when(view.is_some(), |d| d.child(
                 div()
                     .id("shared-control")
                     .flex()
@@ -435,9 +468,15 @@ impl AppShell {
                     .pt(px(14.0))
                     .border_t_1()
                     .border_color(c.text_primary.alpha(0.07))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.shared_control = !this.shared_control;
+                    .when(am_host, |d| d.cursor_pointer())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if am_host && let Some(s) = this.sharing.service_handle() {
+                            s.node().set_listen_rights(if shared {
+                                mixtape_sync::GuestRights::HOST_ONLY
+                            } else {
+                                mixtape_sync::GuestRights::ALL
+                            });
+                        }
                         cx.notify();
                     }))
                     .child(
@@ -476,15 +515,24 @@ impl AppShell {
                                     .child(t!("session-shared-body")),
                             ),
                     ),
-            )
-            .child(
-                Button::new("session-leave")
-                    .label(t!("session-leave"))
-                    .variant(ButtonVariant::Secondary)
-                    .full_width()
-                    // L'écoute synchronisée arrive au milestone 10.
-                    .disabled(true),
-            )
+            ))
+            .when(view.is_some(), |d| {
+                d.child(
+                    Button::new("session-open")
+                        .label(t!("listen-title"))
+                        .icon(IconName::Headphones)
+                        .variant(ButtonVariant::Secondary)
+                        .full_width()
+                        .on_click(cx.listener(|this, _, _, cx| this.navigate(super::Screen::Listen, cx))),
+                )
+                .child(
+                    Button::new("session-leave")
+                        .label(t!("session-leave"))
+                        .variant(ButtonVariant::Secondary)
+                        .full_width()
+                        .on_click(cx.listener(|this, _, _, cx| this.leave_listening_pub(cx))),
+                )
+            })
     }
 
     pub(super) fn queue_page(&self, cx: &mut Context<Self>) -> impl IntoElement {

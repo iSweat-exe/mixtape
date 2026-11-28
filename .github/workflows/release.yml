@@ -1,0 +1,88 @@
+# Paquets Windows, macOS et Linux pour une étiquette `vX.Y.Z`, publiés dans la
+# release GitHub avec le flux de mises à jour `latest.json` que l'app lit.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  # L'app vérifie ce flux (voir crates/app/src/update.rs).
+  MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+
+jobs:
+  package:
+    name: Paquet · ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x86_64
+            formats: nsis
+          - os: macos-latest
+            platform: darwin-aarch64
+            formats: dmg
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+            formats: appimage,deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dépendances système (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libvulkan-dev libfontconfig-dev libssl-dev libdbus-1-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+      - name: cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: Paquet
+        working-directory: crates/app
+        run: cargo packager --release --formats ${{ matrix.formats }}
+      - name: Empreintes et morceau du flux
+        shell: bash
+        run: |
+          cd target/packages
+          for f in *; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              *.exe|*.dmg|*.AppImage) main="$f" ;;
+            esac
+          done
+          sha=$(sha256sum "$main" 2>/dev/null || shasum -a 256 "$main")
+          sha=${sha%% *}
+          size=$(wc -c < "$main" | tr -d ' ')
+          url="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$main"
+          printf '{"%s":{"url":"%s","sha256":"%s","size":%s}}' \
+            "${{ matrix.platform }}" "$url" "$sha" "$size" > "platform-${{ matrix.platform }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: target/packages/*
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Flux de mises à jour
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          jq -s --arg v "$version" --arg n "Voir les notes de version." \
+            '{version: $v, notes: $n, platforms: (add)}' dist/platform-*.json > dist/latest.json
+          rm dist/platform-*.json
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

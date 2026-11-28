@@ -11,7 +11,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mixtape_core::{TrackMeta, TrackRef};
+use mixtape_core::TrackMeta;
 use mixtape_sync::{
     DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey,
     RejectReason, RelayChoice, Role, Service,
@@ -19,12 +19,12 @@ use mixtape_sync::{
 use mixtape_theme::Color;
 use mixtape_ui::components::{
     Avatar, Badge, Banner, Button, ButtonSize, ButtonVariant, Cover, DialogFrame, EmptyState,
-    IconButton, Peer, Switch, TextField, Tone, format_duration,
+    IconButton, Peer, Switch, TextField, Tone,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
-use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla, icons};
+use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use super::overlay::Modal;
 use super::search::RemoteTrack;
@@ -128,6 +128,18 @@ impl Sharing {
 
     fn me(&self) -> Option<PublicKey> {
         self.diag.as_ref().map(|d| d.user)
+    }
+
+    pub(super) fn pseudo_input(&self) -> &Entity<InputState> {
+        &self.pseudo
+    }
+
+    pub(super) fn me_key(&self) -> Option<PublicKey> {
+        self.me()
+    }
+
+    pub(super) fn diag_ref(&self) -> Option<&NetDiagnostics> {
+        self.diag.as_ref()
     }
 
     pub(super) fn service_handle(&self) -> Option<Arc<Service>> {
@@ -264,6 +276,10 @@ fn kv(label: String, value: impl IntoElement, cx: &App) -> Div {
 impl AppShell {
     // ── Cycle de vie du service ───────────────────────────────────────────
 
+    pub(super) fn start_sharing_pub(&mut self, cx: &mut Context<Self>) {
+        self.start_sharing(cx);
+    }
+
     /// (Re)démarre le nœud avec les réglages réseau courants.
     pub(super) fn start_sharing(&mut self, cx: &mut Context<Self>) {
         self.sharing.generation += 1;
@@ -316,11 +332,16 @@ impl AppShell {
         }
     }
 
+    pub(super) fn refresh_sharing_pub(&mut self) {
+        self.refresh_sharing();
+    }
+
     fn refresh_sharing(&mut self) {
         if let Some(service) = &self.sharing.service {
             self.sharing.playlists = service.node().playlists();
             self.sharing.diag = Some(service.node().diagnostics());
         }
+        self.rebuild_collections();
     }
 
     /// Appelé à chaque battement de l'interface (200 ms).
@@ -339,6 +360,16 @@ impl AppShell {
             cx.notify();
         }
         self.social_tick(dirty, cx);
+        // Mise à jour : nouvelle vérification toutes les 6 h ; progression redessinée.
+        self.ticks = self.ticks.wrapping_add(1);
+        if self.ticks.is_multiple_of(6 * 3600 * 5) {
+            self.check_update(cx);
+        }
+        if matches!(self.polish.update, super::polish::UpdateState::Downloading(..)) {
+            cx.notify();
+        }
+        // Import interrompu : la correspondance reprend toute seule.
+        self.import_step(cx);
     }
 
     fn service(&mut self, cx: &mut Context<Self>) -> Option<Arc<Service>> {
@@ -372,6 +403,14 @@ impl AppShell {
         }
     }
 
+    pub(super) fn shared_edit_pub(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mixtape_sync::Node) -> mixtape_sync::Result<()>,
+    ) {
+        self.shared_edit(cx, f);
+    }
+
     fn shared_edit(
         &mut self,
         cx: &mut Context<Self>,
@@ -382,23 +421,8 @@ impl AppShell {
         self.report(result, cx);
     }
 
-    /// Piste en cours, avec ses métadonnées copiées dans le document.
-    fn current_shareable(&self) -> Option<TrackRef> {
-        let mut track = self.queue.current()?.clone();
-        if !track.provider.is_shareable() {
-            return None;
-        }
-        if let Some(r) = self.catalog.get(&track.id).filter(|r| r.provider == track.provider) {
-            track.title = Some(r.title.clone());
-            track.artist = Some(r.artist.clone());
-            track.duration_ms = Some(r.duration_ms as u32);
-            track.isrc = r.isrc.clone();
-        }
-        Some(track)
-    }
-
     /// Lit la playlist partagée à partir de la piste `start`.
-    fn play_shared(&mut self, id: PlaylistId, start: usize, cx: &mut Context<Self>) {
+    pub(super) fn play_shared(&mut self, id: PlaylistId, start: usize, cx: &mut Context<Self>) {
         let Some(view) = self.sharing.view(&id).cloned() else { return };
         let mut ids = Vec::new();
         for entry in &view.tracks {
@@ -530,6 +554,10 @@ impl AppShell {
             i.set_value("", window, cx);
             i.focus(window, cx)
         });
+    }
+
+    pub(super) fn open_edit_shared(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_edit(id, window, cx);
     }
 
     fn open_edit(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
@@ -824,7 +852,14 @@ impl AppShell {
 
     // ── Écran Playlist partagée ───────────────────────────────────────────
 
-    fn sharing_status_banner(&self) -> Option<Banner> {
+    pub(super) fn sharing_message(&self) -> Option<Banner> {
+        self.sharing
+            .message
+            .clone()
+            .map(|(ok, text)| Banner::new(if ok { Tone::Success } else { Tone::Danger }, text))
+    }
+
+    pub(super) fn sharing_status_banner(&self) -> Option<Banner> {
         match &self.sharing.state {
             ServiceState::Starting => Some(Banner::new(Tone::Info, t!("share-starting"))),
             ServiceState::Failed(e) => Some(
@@ -832,340 +867,6 @@ impl AppShell {
             ),
             ServiceState::Ready => None,
         }
-    }
-
-    pub(super) fn shared_playlist_page(&self, id: PlaylistId, cx: &mut Context<Self>) -> AnyElement {
-        let Some(view) = self.sharing.view(&id).cloned() else {
-            return div()
-                .flex()
-                .flex_col()
-                .gap(px(16.0))
-                .children(self.sharing_status_banner())
-                .child(EmptyState::new(IconName::Users, t!("shared-missing")))
-                .into_any_element();
-        };
-        let theme = cx.theme();
-        let c = theme.colors.clone();
-        let (monogram, color) = playlist_cover(&view);
-        let can_edit = view.my_role.is_some_and(Role::can_edit);
-        let owner = view.my_role == Some(Role::Owner);
-        let diag = self.sharing.diag.clone();
-        let online_peers = diag
-            .as_ref()
-            .map(|d| d.peers.iter().filter(|p| p.playlist == id && matches!(p.link, LinkKind::Direct | LinkKind::Relay)).count())
-            .unwrap_or(0);
-        let total_ms: u64 = view.tracks.iter().map(|t| u64::from(t.track.duration_ms.unwrap_or(0))).sum();
-        let can_add_current = can_edit && self.current_shareable().is_some();
-
-        let header = div()
-            .flex()
-            .items_end()
-            .gap(px(24.0))
-            .child(Cover::new(monogram, color).size(px(150.0)).radius(px(14.0)))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_secondary.hsla())
-                            .child(
-                                t!(
-                                    "shared-eyebrow",
-                                    role = view.my_role.map(role_name).unwrap_or_default()
-                                )
-                                .to_uppercase(),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme.typography.size_xl * 1.4))
-                            .font_weight(FontWeight::BOLD)
-                            .truncate()
-                            .child(view.title.clone()),
-                    )
-                    .when(!view.description.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(14.0))
-                                .text_color(c.text_secondary.hsla())
-                                .child(view.description.clone()),
-                        )
-                    })
-                    .child(note(
-                        t!(
-                            "shared-meta",
-                            tracks = view.tracks.len(),
-                            duration = format_duration(total_ms),
-                            members = view.members.len(),
-                            online = online_peers
-                        ),
-                        cx,
-                    )),
-            );
-
-        let conflicts = view.rejections.len();
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(10.0))
-            .child(
-                Button::new("shared-play")
-                    .label(t!("pl-play"))
-                    .icon(IconName::Play)
-                    .disabled(view.tracks.is_empty())
-                    .on_click(cx.listener(move |this, _, _, cx| this.play_shared(id, 0, cx))),
-            )
-            .when(owner, |d| {
-                d.child(
-                    Button::new("shared-invite")
-                        .label(t!("pl-invite"))
-                        .icon(IconName::UserPlus)
-                        .variant(ButtonVariant::Secondary)
-                        .on_click(cx.listener(move |this, _, window, cx| this.open_share_link(id, window, cx))),
-                )
-            })
-            .when(can_edit, |d| {
-                d.child(
-                    Button::new("shared-edit")
-                        .label(t!("menu-edit"))
-                        .icon(IconName::Edit)
-                        .variant(ButtonVariant::Secondary)
-                        .on_click(cx.listener(move |this, _, window, cx| this.open_edit(id, window, cx))),
-                )
-                .child(
-                    Button::new("shared-add-current")
-                        .label(t!("shared-add-current"))
-                        .icon(IconName::Plus)
-                        .variant(ButtonVariant::Secondary)
-                        .disabled(!can_add_current)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(track) = this.current_shareable() {
-                                this.shared_edit(cx, |n| n.push_track(&id, &track));
-                            }
-                        })),
-                )
-            })
-            .child(
-                Button::new("shared-listen")
-                    .label(t!("listen-together"))
-                    .icon(IconName::Headphones)
-                    .variant(ButtonVariant::Secondary)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_start_listen(None, Some(id), window, cx)
-                    })),
-            )
-            .child(
-                Button::new("shared-activity")
-                    .label(t!("activity-title"))
-                    .icon(IconName::List)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_activity(id, cx))),
-            )
-            .child(
-                Button::new("shared-conflicts")
-                    .label(t!("conflicts-button", count = conflicts))
-                    .icon(if conflicts > 0 { IconName::Warning } else { IconName::Check })
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::SharedConflicts(id), cx))),
-            )
-            .child(div().flex_1())
-            .child(
-                Button::new("shared-leave")
-                    .label(t!("menu-leave"))
-                    .icon(IconName::LogOut)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.shared_edit(cx, |n| n.leave(&id));
-                        this.navigate(Screen::Library, cx);
-                    })),
-            );
-
-        let count = view.tracks.len();
-        let rows = view.tracks.iter().enumerate().map(|(i, entry)| {
-            let t = &entry.track;
-            let title = t.title.clone().unwrap_or_else(|| t.id.clone());
-            let artist = t.artist.clone().unwrap_or_default();
-            let added = entry
-                .added_by
-                .map(|k| person(entry.added_by_pseudo.as_deref(), &k))
-                .unwrap_or_default();
-            let hover = c.text_primary.alpha(0.05);
-            div()
-                .id(("shared-row", i))
-                .flex()
-                .items_center()
-                .gap(px(12.0))
-                .h(px(52.0))
-                .px(px(10.0))
-                .rounded(px(8.0))
-                .hover(move |s| s.bg(hover))
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                    if ev.click_count() >= 2 {
-                        this.play_shared(id, i, cx);
-                    }
-                }))
-                .child(
-                    div()
-                        .w(px(28.0))
-                        .flex_none()
-                        .text_size(px(13.0))
-                        .text_color(c.text_secondary.hsla())
-                        .child((i + 1).to_string()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(title))
-                        .child(div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(artist)),
-                )
-                .child(div().flex_none().child(icons::service_icon(t.provider)))
-                .child(
-                    div()
-                        .w(px(120.0))
-                        .flex_none()
-                        .truncate()
-                        .text_size(px(12.0))
-                        .text_color(c.text_secondary.hsla())
-                        .child(added),
-                )
-                .child(
-                    div()
-                        .w(px(48.0))
-                        .flex_none()
-                        .text_size(px(12.0))
-                        .text_color(c.text_secondary.hsla())
-                        .child(t.duration_ms.map(|d| format_duration(u64::from(d))).unwrap_or_default()),
-                )
-                .when(can_edit, |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .gap(px(2.0))
-                            .child(
-                                IconButton::new(("shared-up", i), IconName::ArrowUp, t!("menu-move-up"))
-                                    .size(px(26.0), px(14.0))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if i > 0 {
-                                            this.shared_edit(cx, |n| n.move_track(&id, i, i - 1));
-                                        }
-                                    })),
-                            )
-                            .child(
-                                IconButton::new(("shared-down", i), IconName::ArrowDown, t!("menu-move-down"))
-                                    .size(px(26.0), px(14.0))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        if i + 1 < count {
-                                            this.shared_edit(cx, |n| n.move_track(&id, i, i + 1));
-                                        }
-                                    })),
-                            )
-                            .child(
-                                IconButton::new(("shared-remove", i), IconName::Trash, t!("menu-remove-playlist"))
-                                    .size(px(26.0), px(14.0))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.shared_edit(cx, |n| n.remove_track(&id, i));
-                                    })),
-                            ),
-                    )
-                })
-        });
-        let table = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .gap(px(2.0))
-            .when(view.tracks.is_empty(), |d| {
-                d.child(
-                    EmptyState::new(IconName::List, t!("shared-empty-title")).body(if can_edit {
-                        t!("shared-empty-body")
-                    } else {
-                        t!("shared-empty-reader")
-                    }),
-                )
-            })
-            .children(rows);
-
-        let me = self.sharing.me();
-        let members = view.members.iter().map(|m| {
-            let name = person(m.pseudo.as_deref(), &m.user);
-            let mine = Some(m.user) == me;
-            let link = diag.as_ref().and_then(|d| {
-                d.peers
-                    .iter()
-                    .filter(|p| p.playlist == id && p.user == m.user)
-                    .map(|p| p.link)
-                    .min_by_key(|l| match l {
-                        LinkKind::Direct => 0,
-                        LinkKind::Relay => 1,
-                        LinkKind::Connecting => 2,
-                        LinkKind::Offline => 3,
-                    })
-            });
-            let online = if mine { Some(true) } else { link.map(|l| matches!(l, LinkKind::Direct | LinkKind::Relay)) };
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .child(Avatar::new(peer_for(&name, &m.user, online)).diameter(30.0))
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().truncate().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(if mine {
-                            t!("share-you", name = name.clone())
-                        } else {
-                            name.clone()
-                        }))
-                        .child(note(role_name(m.role), cx)),
-                )
-                .children((!mine).then(|| link_badge(link.unwrap_or(LinkKind::Offline))))
-        });
-        let side = card(cx)
-            .w(px(280.0))
-            .flex_none()
-            .child(heading(t!("share-members", count = view.members.len())))
-            .children(members)
-            .child(
-                Button::new("shared-diag")
-                    .label(t!("net-diagnostic"))
-                    .icon(IconName::Globe)
-                    .size(ButtonSize::Small)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.settings_tab = super::settings_page::SettingsTab::Network;
-                        this.navigate(Screen::Settings, cx);
-                    })),
-            );
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(22.0))
-            .children(self.sharing_status_banner())
-            .children(self.sharing.message.clone().map(|(ok, text)| {
-                Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-            }))
-            .when(view.my_role.is_none(), |d| {
-                d.child(Banner::new(Tone::Warning, t!("shared-revoked")))
-            })
-            .child(header)
-            .child(actions)
-            .child(div().flex().items_start().gap(px(26.0)).child(table).child(side))
-            .into_any_element()
     }
 
     // ── Écran Conflits ────────────────────────────────────────────────────

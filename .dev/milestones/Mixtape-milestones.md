@@ -4,7 +4,7 @@ Nov 27, 2026 · @iSweat
 
 ## Vue d'ensemble
 
-Le projet avance par milestones : chacun se termine par un build, des tests et une vérification à l'écran, puis j'attends ton accord avant le suivant. Quatre milestones sur douze sont faits ; le prochain est le moteur audio.
+Le projet avance par milestones : chacun se termine par un build, des tests et une vérification à l'écran, puis j'attends ton accord avant le suivant. Les milestones 0 à 10 sont faits ; le 11 l'est en partie (voir ses cases et l'audit du 28 novembre).
 
 &#91;embedded content: feuille de route · 12 milestones, 4 terminés\]
 
@@ -114,12 +114,12 @@ Fini quand : une piste Spotify se joue via YouTube Music pour un compte sans Spo
 
 Objectif : récupérer ses playlists Spotify sans abonnement Premium.
 
-- [ ] Lecture de l'export officiel Spotify (fichiers JSON glissés dans l'app)
-- [ ] Lecture d'un lien de playlist publique
-- [ ] Score de correspondance et décision en trois niveaux : auto, à confirmer, introuvable
-- [ ] Import en arrière-plan, reprise après interruption, délai croissant en cas d'erreur
-- [ ] Écran Import de la maquette et liste de révision
-- [ ] Résultat : playlist locale, avec la référence Spotify d'origine gardée
+- [x] Lecture de l'export officiel Spotify (fichiers JSON glissés dans l'app)
+- [x] Lecture d'un lien de playlist publique
+- [x] Score de correspondance et décision en trois niveaux : auto, à confirmer, introuvable
+- [x] Import en arrière-plan, reprise après interruption, délai croissant en cas d'erreur
+- [x] Écran Import de la maquette et liste de révision
+- [x] Résultat : playlist locale, avec la référence Spotify d'origine gardée
 
 Fini quand : un export Spotify devient une playlist locale jouable, avec la liste des introuvables.
 
@@ -153,16 +153,30 @@ Fini quand : trois appareils suivent la même lecture, chacun avec son propre co
 
 Objectif : une version installable.
 
-- [ ] Polices et ressources embarquées dans le binaire
-- [ ] Palette de commandes (Ctrl K), raccourcis clavier, menus contextuels
-- [ ] Accueil de première ouverture (3 étapes), Nouveautés, états de mise à jour
-- [ ] Mini-lecteur et barre de menus
+- [x] Polices et ressources embarquées dans le binaire
+- [x] Palette de commandes (Ctrl K), raccourcis clavier, menus contextuels
+- [x] Accueil de première ouverture (3 étapes), Nouveautés, états de mise à jour
+- [ ] Mini-lecteur et barre de menus : mini-lecteur fait (Ctrl M, fenêtre toujours au premier plan) ; barre de menus (icône de la zone de notification) pas encore
 - [ ] Barre de titre vérifiée sous macOS et Linux
-- [ ] CI : tests, clippy, refus des textes en dur dans le crate ui
-- [ ] Paquets Windows, macOS et Linux
-- [ ] Relecture juridique des CGU et des licences avant diffusion publique
+- [x] CI : tests, clippy, refus des textes en dur dans le crate ui
+- [ ] Paquets Windows, macOS et Linux : configuration `cargo-packager` (NSIS, DMG, AppImage, deb), icône, schéma `mixtape://` et workflow de publication écrits ; aucun paquet construit ni installé pour l'instant
+- [ ] Relecture juridique des CGU et des licences avant diffusion publique (inventaire des licences prêt : `.dev/licences-tierces.md`)
 
 Fini quand : l'app s'installe et se met à jour sur les trois systèmes.
+
+## Audit du 28 novembre 2026
+
+Relecture des milestones cochés contre le code. Corrigé :
+
+- **Playlists de démonstration partout** (milestones 3, 7 et 9) : barre latérale, Bibliothèque, Accueil, page Playlist, palette, historique et membres lisaient des données fictives en mémoire. Toutes les playlists viennent maintenant du nœud de partage : « locale » tant qu'on en est le seul membre, enregistrée sur disque, partageable à tout moment. Création, ajout, retrait, déplacement, suppression et départ agissent sur le vrai document.
+- **Accueil** : « Ajouté par vos amis » et le panneau Pairs montrent les vrais amis ; la salutation suit l'heure et le pseudo.
+- **Panneau Session de la file** et **lecteur plein écran à vide** : plus de données de démo.
+- **Bibliothèque** : compteur « 412 titres aimés » codé en dur retiré ; onglets Albums et Artistes réels (tirés des titres aimés) au lieu de « Bientôt ».
+- **Liens** : liens d'invitation et de piste réels (ils étaient inventés).
+- **Milestone 8** entièrement fait (il n'avait pas commencé).
+- **Drapeau anglais** du sélecteur de langue : fichier absent, désormais embarqué en couleurs.
+
+Restent en données d'exemple : l'aperçu en direct des réglages d'apparence quand rien ne joue, et la liste des sorties audio (le moteur n'énumère pas encore les périphériques).
 
 ## Points ouverts
 
@@ -177,11 +191,13 @@ Deux décisions bloquent la diffusion publique ; les autres points sont des dett
 
 | Point | Prévu au milestone |
 | --- | --- |
-| Polices lues depuis le dépôt, pas embarquées dans le binaire | 11 |
+| Polices lues depuis le dépôt, pas embarquées dans le binaire | fait (11) |
 | Toasts sans pile ni minuteur, seulement l'aspect | 9 |
 | Menus déroulants et champs de saisie absents (« à faire » dans l'atelier) | 5 |
 | Barre de titre jamais testée sous macOS et Linux | 11 |
-| Lecture simulée dans la barre de lecture | 4 |
-| Fins de ligne CRLF sous Windows : ajouter un `.gitattributes` | au besoin |
+| Lecture simulée dans la barre de lecture | fait (4) |
+| Fins de ligne CRLF sous Windows : ajouter un `.gitattributes` | fait |
+| Sorties audio fictives (le moteur n'énumère pas les périphériques) | à prévoir |
+| Barre de menus (icône de la zone de notification) | 11 |
 
 **Limites de GPUI rencontrées** : pas de dégradé radial ni de flou d'arrière-plan (contournés par des images calculées) ; les SVG n'héritent pas de la couleur du texte ; les vues ne se redessinent pas seules après `refresh_windows()` ; les éléments ne sont pas dans l'ordre de tabulation par défaut.

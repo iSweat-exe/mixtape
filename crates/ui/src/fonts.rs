@@ -1,4 +1,5 @@
-//! Chargement des polices de l'interface.
+//! Polices de l'interface : Inter et JetBrains Mono (licence OFL), embarquées
+//! dans le binaire. Un dossier de polices supplémentaire peut s'y ajouter.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -27,4 +28,22 @@ pub fn load_dir(dir: &Path, cx: &App) -> Result<usize, String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(count)
+}
+
+/// Polices livrées avec l'application.
+const EMBEDDED: &[&[u8]] = &[
+    include_bytes!("../../../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../../../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../../../assets/fonts/Inter-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/JetBrainsMono-Medium.ttf"),
+];
+
+/// Charge les polices embarquées. Renvoie leur nombre.
+pub fn load_embedded(cx: &App) -> Result<usize, String> {
+    cx.text_system()
+        .add_fonts(EMBEDDED.iter().map(|b| Cow::Borrowed(*b)).collect())
+        .map_err(|e| e.to_string())?;
+    Ok(EMBEDDED.len())
 }

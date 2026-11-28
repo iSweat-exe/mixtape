@@ -3,13 +3,13 @@
 
 use mixtape_core::ProviderId;
 use mixtape_ui::components::{Avatar, Cover, Icon, format_duration};
+use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use super::player_bar::provider_name;
-use super::{AppShell, Screen};
-use crate::demo::{self, PeerLink};
+use super::AppShell;
 use crate::settings::SoundCloudMode;
 
 /// Colonnes d'une grille `repeat(auto-fill, minmax(min, 1fr))` pour une largeur donnée.
@@ -133,7 +133,7 @@ impl AppShell {
             .border_color(c.text_primary.alpha(0.06))
             .cursor_pointer()
             .hover(move |s| s.bg(hover_bg))
-            .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Playlist(index), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
             .child(
                 div()
                     .relative()
@@ -164,7 +164,7 @@ impl AppShell {
                             .text_size(px(26.0))
                             .font_weight(FontWeight::BOLD)
                             .text_color(c.on_accent.hsla())
-                            .child(p.monogram),
+                            .child(p.monogram.clone()),
                     )
                     .child(
                         div()
@@ -190,24 +190,50 @@ impl AppShell {
                             .truncate()
                             .text_size(px(14.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(p.title),
+                            .child(p.title.clone()),
                     )
                     .child(
                         div()
                             .truncate()
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
-                            .child(p.card_meta),
+                            .child(p.card_meta.clone()),
                     ),
             )
     }
 
+    /// Ajouts récents des amis dans les playlists communes, du plus récent au plus ancien.
+    fn friend_adds(&self) -> Vec<(mixtape_core::TrackRef, String, u64)> {
+        let mut out: Vec<_> = self
+            .social
+            .friends
+            .iter()
+            .flat_map(|f| {
+                let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
+                f.added
+                    .iter()
+                    .map(move |a| (a.track.clone(), name.clone(), a.at_ms))
+            })
+            .collect();
+        out.sort_by_key(|(_, _, at)| std::cmp::Reverse(*at));
+        out.truncate(8);
+        out
+    }
+
     /// Ligne « Ajouté par vos amis » : colonnes 40 · 1fr · 132 · 110 · 48, écart 14.
-    fn friend_add_row(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement {
+    fn friend_add_row(
+        &self,
+        index: usize,
+        add: &(mixtape_core::TrackRef, String, u64),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let track = &self.demo_tracks[index];
+        let (track, who, at) = add;
+        let title = track.title.clone().unwrap_or_else(|| track.id.clone());
+        let (monogram, color) = super::ytmusic::placeholder(&title, &track.id);
         let hover = c.text_primary.alpha(0.05);
+        let play = track.clone();
         div()
             .id(("friend-add", index))
             .flex()
@@ -216,8 +242,14 @@ impl AppShell {
             .h(px(56.0))
             .px(px(12.0))
             .rounded(px(8.0))
+            .cursor_pointer()
             .hover(move |s| s.bg(hover))
-            .child(Cover::new(track.monogram, track.color).size(px(40.0)))
+            .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                if ev.click_count() >= 2 {
+                    this.play_track_ref(&play, cx);
+                }
+            }))
+            .child(Cover::new(monogram, color).size(px(40.0)))
             .child(
                 div()
                     .flex()
@@ -230,13 +262,13 @@ impl AppShell {
                             .truncate()
                             .text_size(px(14.0))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(track.title),
+                            .child(title),
                     )
                     .child(
                         div()
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
-                            .child(track.artist),
+                            .child(track.artist.clone().unwrap_or_default()),
                     ),
             )
             .child(
@@ -255,9 +287,10 @@ impl AppShell {
                 div()
                     .flex_none()
                     .w(px(110.0))
+                    .truncate()
                     .text_size(px(12.0))
                     .text_color(c.text_secondary.hsla())
-                    .child(format!("{} · {}", track.added_by, track.when)),
+                    .child(format!("{} · {}", who, super::social::short_when(*at))),
             )
             .child(
                 div()
@@ -268,7 +301,12 @@ impl AppShell {
                     .font_family(theme.typography.font_mono.clone())
                     .text_size(px(12.0))
                     .text_color(c.text_secondary.hsla())
-                    .child(format_duration(track.duration_ms)),
+                    .child(
+                        track
+                            .duration_ms
+                            .map(|d| format_duration(u64::from(d)))
+                            .unwrap_or_default(),
+                    ),
             )
     }
 
@@ -276,6 +314,17 @@ impl AppShell {
     fn peers_panel(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
+        let friends = self.social.friends.clone();
+        let unsent = self
+            .sharing
+            .service_handle()
+            .map(|s| s.node().unsent_edits())
+            .unwrap_or(0);
+        let (state, tone) = if unsent > 0 {
+            (t!("peers-pending", count = unsent), c.warning.hsla())
+        } else {
+            (t!("peers-synced"), c.success.hsla())
+        };
         div()
             .flex()
             .flex_col()
@@ -298,33 +347,38 @@ impl AppShell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(t!("peers-title")),
                     )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(c.success.hsla())
-                            .child(t!("peers-synced")),
-                    ),
+                    .child(div().text_size(px(12.0)).text_color(tone).child(state)),
             )
-            .children(demo::peers().into_iter().map(|p| {
-                let (link, dot) = match p.link {
-                    PeerLink::Direct => (t!("peer-direct"), c.success.hsla()),
-                    PeerLink::Relay => (t!("peer-relay"), c.warning.hsla()),
-                    PeerLink::SeenDaysAgo(days) => {
-                        (t!("peer-seen", days = days), c.text_secondary.alpha(0.6))
-                    }
+            .when(friends.is_empty(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(c.text_secondary.hsla())
+                        .child(t!("net-no-peers")),
+                )
+            })
+            .children(friends.into_iter().enumerate().map(|(i, f)| {
+                let (link, dot) = match f.link {
+                    Some(mixtape_sync::LinkKind::Direct) => (t!("peer-direct"), c.success.hsla()),
+                    Some(mixtape_sync::LinkKind::Relay) => (t!("peer-relay"), c.warning.hsla()),
+                    Some(mixtape_sync::LinkKind::Connecting) => (t!("net-connecting"), c.info.hsla()),
+                    _ => (t!("presence-offline"), c.text_secondary.alpha(0.6)),
                 };
-                let name = p.peer.name.clone();
+                let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
+                let user = f.user;
+                let hover = c.text_primary.alpha(0.05);
                 div()
+                    .id(("home-peer", i))
                     .flex()
                     .items_center()
                     .gap(px(10.0))
-                    .child(
-                        Avatar::new(mixtape_ui::components::Peer {
-                            online: None,
-                            ..p.peer
-                        })
-                        .diameter(30.0),
-                    )
+                    .rounded(px(8.0))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(hover))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.navigate(super::Screen::Friend(user), cx)
+                    }))
+                    .child(Avatar::new(super::sharing::peer_for(&name, &f.user, None)).diameter(30.0))
                     .child(
                         div()
                             .flex()
@@ -374,9 +428,14 @@ impl AppShell {
         let cards: Vec<AnyElement> = (0..self.playlists.len().min(6))
             .map(|i| self.playlist_card(i, cell, cx).into_any_element())
             .collect();
-        let rows: Vec<AnyElement> = (0..self.demo_tracks.len())
-            .map(|i| self.friend_add_row(i, cx).into_any_element())
+        let adds = self.friend_adds();
+        let rows: Vec<AnyElement> = adds
+            .iter()
+            .enumerate()
+            .map(|(i, a)| self.friend_add_row(i, a, cx).into_any_element())
             .collect();
+        let no_adds = rows.is_empty();
+        let no_playlists = self.playlists.is_empty();
         let peers = self.peers_panel(aside, cx).into_any_element();
         let theme = cx.theme();
         let c = &theme.colors;
@@ -400,7 +459,7 @@ impl AppShell {
                                 div()
                                     .text_size(px(28.0))
                                     .font_weight(FontWeight::BOLD)
-                                    .child(t!("greeting-evening", name = "iSweat")),
+                                    .child(self.greeting()),
                             )
                             .child(
                                 div()
@@ -410,6 +469,14 @@ impl AppShell {
                                     .child(t!("friends-online", count = online)),
                             ),
                     )
+                    .when(no_playlists, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(13.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(t!("home-no-playlists")),
+                        )
+                    })
                     .child(
                         div()
                             .grid()
@@ -438,6 +505,14 @@ impl AppShell {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(t!("home-added-by-friends")),
                             )
+                            .when(no_adds, |d| {
+                                d.child(
+                                    div()
+                                        .text_size(px(13.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(t!("home-no-adds")),
+                                )
+                            })
                             .children(rows),
                     )
                     .child(peers),

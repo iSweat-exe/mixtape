@@ -22,6 +22,17 @@ static SOUNDCLOUD: LazyLock<Arc<Image>> =
 static LOCAL: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/local.svg")));
 
+static FLAG_GB: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/flags/gb.svg")));
+
+/// Drapeau du Royaume-Uni (sélecteur de langue), en couleurs.
+pub fn flag_gb(width: f32) -> Img {
+    img(Arc::clone(&FLAG_GB))
+        .w(px(width))
+        .h(px(width / 2.0))
+        .flex_none()
+}
+
 /// Logo d'un service, à 14 px de haut comme dans la maquette.
 pub fn service_icon(provider: ProviderId) -> Img {
     service_icon_sized(provider, 14.0)

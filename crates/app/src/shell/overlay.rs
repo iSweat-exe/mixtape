@@ -7,7 +7,7 @@
 
 use std::rc::Rc;
 
-use mixtape_core::ProviderId;
+use mixtape_core::{ProviderId, TrackRef};
 use mixtape_ui::components::{Avatar, Cover, Menu, MenuItem, Peer, TextField, menu_surface};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -15,7 +15,8 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use super::{AppShell, Screen};
-use crate::demo::{self, OUTPUTS, PlaylistKind, RowState};
+use super::collection::{PlaylistKind, RowState};
+use crate::demo::OUTPUTS;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 
 /// Dialogue ouvert.
@@ -27,11 +28,8 @@ pub enum Modal {
     },
     AddToPlaylist {
         track: String,
+        tracks: Vec<TrackRef>,
         checked: Vec<bool>,
-    },
-    Share {
-        playlist: usize,
-        removed: Vec<usize>,
     },
     Palette {
         selected: usize,
@@ -64,6 +62,14 @@ pub enum Modal {
         shared_control: bool,
         playlist: Option<mixtape_sync::PlaylistId>,
     },
+    /// Import : pistes sans équivalent, avant de terminer.
+    ImportMissing,
+    /// Nouveautés, après une mise à jour.
+    WhatsNew {
+        slide: usize,
+    },
+    /// Raccourcis clavier (« ? »).
+    Shortcuts,
     /// Fiche ami › Inviter dans une playlist : choix d'une playlist dont on est propriétaire.
     InviteToPlaylist {
         user: mixtape_sync::PublicKey,
@@ -120,6 +126,8 @@ pub enum MenuAction {
     Pin,
     Leave,
     Delete,
+    Activity,
+    Conflicts,
     ViewProfile,
     SendPlaylist,
     Mute,
@@ -130,7 +138,6 @@ pub enum MenuAction {
     NewPlaylist,
     /// Ouvre le dialogue « Ajouter à une playlist » (plusieurs à la fois).
     ManagePlaylists,
-    SendTo(usize),
 }
 
 /// Une ligne de menu, avant rendu.
@@ -268,39 +275,14 @@ impl Inputs {
     }
 }
 
-/// Lien d'invitation d'une playlist (`mixtape://join/rd-7Kq2x9`).
-fn invite_link(monogram: &str, index: usize) -> String {
-    const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let mut seed = 0x9E37_79B9_u64.wrapping_mul(index as u64 + 7);
-    let code: String = (0..6)
-        .map(|_| {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            ALPHABET[(seed >> 33) as usize % ALPHABET.len()] as char
-        })
-        .collect();
-    let slug: String = monogram
-        .chars()
-        .flat_map(char::to_lowercase)
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
-    format!(
-        "mixtape://join/{}-{code}",
-        if slug.is_empty() { "pl" } else { &slug }
-    )
-}
-
-fn track_link(title: &str) -> String {
-    let slug: String = title
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() {
-                c.to_ascii_lowercase()
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    format!("mixtape://track/{}", slug.trim_matches('-'))
+/// Lien public d'une piste chez son service.
+pub(super) fn track_link(t: &TrackRef) -> String {
+    match t.provider {
+        ProviderId::Spotify => format!("https://open.spotify.com/track/{}", t.id),
+        ProviderId::YtMusic => format!("https://music.youtube.com/watch?v={}", t.id),
+        ProviderId::SoundCloud => format!("https://api.soundcloud.com/tracks/{}", t.id),
+        ProviderId::Local => t.title.clone().unwrap_or_else(|| t.id.clone()),
+    }
 }
 
 impl AppShell {
@@ -374,15 +356,6 @@ impl AppShell {
             .collect()
     }
 
-    fn palette_matches(&self, cx: &App) -> Vec<(usize, PlaylistChoice)> {
-        let q = self.inputs.palette.read(cx).value().to_lowercase();
-        self.playlist_choices()
-            .into_iter()
-            .filter(|(_, p)| !q.is_empty() && p.title.to_lowercase().contains(&q))
-            .take(5)
-            .collect()
-    }
-
     pub(super) fn modal_event(&mut self, ev: Event, window: &mut Window, cx: &mut Context<Self>) {
         let Some(modal) = self.modal.clone() else {
             return;
@@ -405,11 +378,22 @@ impl AppShell {
                     self.close_overlays(window, cx);
                 }
             }
-            (Modal::AddToPlaylist { track, mut checked }, Event::Toggle(i)) => {
+            (
+                Modal::AddToPlaylist {
+                    track,
+                    tracks,
+                    mut checked,
+                },
+                Event::Toggle(i),
+            ) => {
                 if let Some(b) = checked.get_mut(i) {
                     *b = !*b;
                 }
-                self.modal = Some(Modal::AddToPlaylist { track, checked });
+                self.modal = Some(Modal::AddToPlaylist {
+                    track,
+                    tracks,
+                    checked,
+                });
             }
             (Modal::AddToPlaylist { .. }, Event::Secondary) => {
                 self.open_modal(
@@ -421,57 +405,23 @@ impl AppShell {
                     cx,
                 );
             }
-            (Modal::AddToPlaylist { checked, .. }, Event::Confirm) => {
+            (Modal::AddToPlaylist { checked, tracks, .. }, Event::Confirm) => {
                 let choices = self.playlist_choices();
                 for (k, (index, _)) in choices.iter().enumerate() {
                     if checked.get(k).copied().unwrap_or(false) {
-                        self.playlists[*index].track_count += 1;
+                        self.add_tracks_to(*index, &tracks, cx);
                     }
                 }
                 self.close_overlays(window, cx);
-            }
-            (Modal::Share { .. }, Event::Copy(link)) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(link));
-            }
-            (
-                Modal::Share {
-                    playlist,
-                    mut removed,
-                },
-                Event::Remove(i),
-            ) => {
-                removed.push(i);
-                self.modal = Some(Modal::Share { playlist, removed });
             }
             (Modal::Palette { .. }, Event::Pick(i)) => {
                 self.modal = Some(Modal::Palette { selected: i });
                 self.modal_event(Event::Confirm, window, cx);
             }
             (Modal::Palette { selected }, Event::Confirm) => {
-                let matches = self.palette_matches(cx);
-                let query = self.inputs.palette.read(cx).value().to_string();
-                if let Some((index, _)) = matches.get(selected) {
-                    let index = *index;
-                    self.close_overlays(window, cx);
-                    self.navigate(Screen::Playlist(index), cx);
-                } else if selected == matches.len() {
-                    self.open_modal(
-                        Modal::NewPlaylist {
-                            color: 0,
-                            shared: true,
-                        },
-                        window,
-                        cx,
-                    );
-                    self.inputs
-                        .new_playlist
-                        .update(cx, |i, cx| i.set_value(query, window, cx));
-                } else {
-                    self.close_overlays(window, cx);
-                    self.open_search(window, cx);
-                    self.search
-                        .input
-                        .update(cx, |i, cx| i.set_value(query, window, cx));
+                let items = self.palette_items(cx);
+                if let Some(it) = items.get(selected.min(items.len().saturating_sub(1))) {
+                    self.run_palette(it.action.clone(), window, cx);
                 }
             }
             (Modal::Output, Event::Pick(i)) => self.output = i,
@@ -479,16 +429,8 @@ impl AppShell {
             (Modal::Delete { playlist, .. }, Event::Set(for_all)) => {
                 self.modal = Some(Modal::Delete { playlist, for_all });
             }
-            (Modal::Delete { playlist, .. }, Event::Confirm) => {
-                if playlist < self.playlists.len() {
-                    self.playlists.remove(playlist);
-                    self.pinned = self
-                        .pinned
-                        .iter()
-                        .filter(|&&p| p != playlist)
-                        .map(|&p| if p > playlist { p - 1 } else { p })
-                        .collect();
-                }
+            (Modal::Delete { playlist, for_all }, Event::Confirm) => {
+                self.delete_playlist(playlist, for_all, cx);
                 self.close_overlays(window, cx);
                 self.navigate(Screen::Library, cx);
             }
@@ -496,16 +438,17 @@ impl AppShell {
                 self.modal = Some(Modal::Replace { row, remember });
             }
             (Modal::Replace { row, remember }, Event::Confirm) => {
-                if let Some(r) = self.playlist_rows.get_mut(row) {
-                    r.state = RowState::Normal;
-                    r.provider = ProviderId::YtMusic;
-                }
-                let _ = remember;
+                let _ = (row, remember);
+                self.accept_pending_match(cx);
                 self.close_overlays(window, cx);
             }
             (Modal::Replace { .. }, Event::Secondary) => self.close_overlays(window, cx),
             (m @ (Modal::StartListen { .. } | Modal::InviteToPlaylist { .. }), ev) => {
                 self.social_modal_event(m, ev, window, cx);
+            }
+            (Modal::ImportMissing, ev) => self.import_modal_event(ev, window, cx),
+            (Modal::WhatsNew { .. }, Event::Pick(slide)) => {
+                self.modal = Some(Modal::WhatsNew { slide });
             }
             (m @ (Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. }), ev) => {
                 self.sharing_modal_event(m, ev, window, cx);
@@ -522,36 +465,15 @@ impl AppShell {
         shared: bool,
         cx: &mut Context<Self>,
     ) {
-        // Playlist partagée : un vrai document P2P (milestone 9).
-        if shared {
-            let _ = color;
-            self.create_shared_playlist(&name, cx);
-            return;
+        // Locale ou partagée, c'est un document du nœud : « locale » tant qu'on
+        // en est le seul membre ; « partagée » ouvre aussi l'invitation.
+        let _ = color;
+        self.create_shared_playlist(&name, cx);
+        if shared
+            && let Some(id) = self.playlists.iter().find(|p| p.title == name).map(|p| p.id)
+        {
+            self.pending_invite = Some(id);
         }
-        // Les playlists de démo ont des textes `'static` : le nom saisi vit
-        // aussi longtemps que l'application, comme une vraie playlist.
-        let title: &'static str = Box::leak(name.clone().into_boxed_str());
-        let monogram: &'static str = Box::leak(dialogs::monogram(&name).into_boxed_str());
-        let (kind, status, meta): (_, &'static str, &'static str) = if shared {
-            (PlaylistKind::Shared, "Hors ligne", "0 piste")
-        } else {
-            (PlaylistKind::Local, "Locale", "0 piste · locale")
-        };
-        self.playlists.push(demo::DemoPlaylist {
-            title,
-            status,
-            card_meta: meta,
-            monogram,
-            color: dialogs::SWATCHES[color % dialogs::SWATCHES.len()],
-            kind,
-            track_count: 0,
-            minutes: 0,
-            members: &["me"],
-            online: 0,
-            description: "",
-        });
-        let index = self.playlists.len() - 1;
-        self.navigate(Screen::Playlist(index), cx);
     }
 
     /// Couche des dialogues : voile, puis le dialogue centré.
@@ -567,7 +489,7 @@ impl AppShell {
                 dialogs::new_playlist(&self.inputs.new_playlist, *color, *shared, &emit, cx)
                     .into_any_element()
             }
-            Modal::AddToPlaylist { track, checked } => {
+            Modal::AddToPlaylist { track, checked, .. } => {
                 let choices: Vec<_> = self
                     .playlist_choices()
                     .into_iter()
@@ -583,59 +505,15 @@ impl AppShell {
                 )
                 .into_any_element()
             }
-            Modal::Share { playlist, removed } => {
-                let p = self.playlists.get(*playlist)?;
-                let members: Vec<dialogs::ShareMember> = p
-                    .members
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| !removed.contains(i))
-                    .map(|(i, name)| {
-                        let peer = demo::peer(name);
-                        let peer = if *name == "me" {
-                            Peer {
-                                name: t!("share-you", name = peer.name.to_string()).into(),
-                                ..peer
-                            }
-                        } else {
-                            peer
-                        };
-                        let role = if i == 0 && *name == "me" {
-                            t!("role-owner")
-                        } else {
-                            role_label(name)
-                        };
-                        (peer, role, *name != "me")
-                    })
-                    .collect();
-                dialogs::share_playlist(
-                    p.title,
-                    &invite_link(p.monogram, *playlist),
-                    &t!("share-expiry-7d"),
-                    &t!("role-editor"),
-                    &members,
-                    &emit,
-                    cx,
-                )
-                .into_any_element()
-            }
-            Modal::Palette { selected } => {
-                let matches: Vec<_> = self
-                    .palette_matches(cx)
-                    .into_iter()
-                    .map(|(_, c)| c)
-                    .collect();
-                dialogs::palette(&self.inputs.palette, &matches, *selected, &emit, cx)
-                    .into_any_element()
-            }
+            Modal::Palette { selected } => self.palette_dialog(*selected, &emit, cx),
             Modal::Output => {
                 dialogs::audio_output(&OUTPUTS, self.output, self.normalize, &emit, cx)
                     .into_any_element()
             }
             Modal::Delete { playlist, for_all } => {
                 let p = self.playlists.get(*playlist)?;
-                let others = p.members.iter().filter(|m| **m != "me").count();
-                dialogs::delete_playlist(p.title, others, *for_all, &emit, cx).into_any_element()
+                let others = p.members.iter().filter(|m| !m.me).count();
+                dialogs::delete_playlist(&p.title, others, *for_all, &emit, cx).into_any_element()
             }
             Modal::Replace { row, remember } => {
                 let r = self.playlist_rows.get(*row)?;
@@ -644,8 +522,8 @@ impl AppShell {
                 let original = dialogs::Version {
                     provider: r.provider,
                     note: t!("replace-premium"),
-                    title: r.title.to_owned(),
-                    artist: r.artist.to_owned(),
+                    title: r.title.clone(),
+                    artist: r.artist.clone(),
                     duration,
                 };
                 let score = match r.state {
@@ -663,6 +541,9 @@ impl AppShell {
             Modal::StartListen { .. } | Modal::InviteToPlaylist { .. } => {
                 self.social_dialog(&modal, &emit, cx)?
             }
+            Modal::ImportMissing => self.import_dialog(&emit, cx),
+            Modal::WhatsNew { slide } => self.whats_new_dialog(*slide, &emit, cx),
+            Modal::Shortcuts => self.shortcuts_dialog(&emit, cx),
             Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. } => {
                 self.sharing_dialog(&modal, &emit, cx)?
             }
@@ -716,7 +597,7 @@ impl AppShell {
             key @ ("up" | "down") => {
                 if let Some(Modal::Palette { selected }) = self.modal.clone() {
                     cx.stop_propagation();
-                    let total = self.palette_matches(cx).len() + 2;
+                    let total = self.palette_items(cx).len().max(1);
                     let next = if key == "down" {
                         (selected + 1) % total
                     } else {
@@ -756,18 +637,17 @@ impl AppShell {
 
     fn menu_specs(&self, target: MenuTarget) -> Vec<Spec> {
         use MenuAction::*;
-        let can_edit = true; // Vous êtes propriétaire des playlists de démo.
+        let can_edit = self
+            .open_playlist_index()
+            .and_then(|i| self.playlists.get(i))
+            .is_some_and(|p| p.can_edit());
         match target {
             MenuTarget::PlaylistRow(row) => {
                 let Some(r) = self.playlist_rows.get(row) else {
                     return Vec::new();
                 };
                 if matches!(r.state, RowState::NeedsPremium { .. }) && !self.spotify.can_stream() {
-                    let adder = if r.added_by == "me" {
-                        t!("you")
-                    } else {
-                        r.added_by.to_owned()
-                    };
+                    let adder = r.added_by.clone().unwrap_or_else(|| t!("you"));
                     return vec![
                         Spec::Notice(t!("menu-unavailable-notice")),
                         item(
@@ -878,13 +758,12 @@ impl AppShell {
                 let Some(p) = self.playlists.get(index) else {
                     return Vec::new();
                 };
-                let owner = p.members.first() == Some(&"me");
+                let owner = p.owner();
                 let online: Vec<&str> = p
                     .members
                     .iter()
-                    .copied()
-                    .filter(|m| *m != "me")
-                    .take(p.online as usize)
+                    .filter(|m| !m.me && m.online())
+                    .map(|m| m.name.as_str())
                     .collect();
                 let mut v = vec![
                     item(IconName::Play, t!("menu-play"), Play),
@@ -901,10 +780,8 @@ impl AppShell {
                 v.push(Spec::Separator);
                 if owner {
                     v.push(item(IconName::Edit, t!("menu-edit"), EditDetails));
-                    if p.kind == PlaylistKind::Shared {
-                        v.push(item(IconName::UserPlus, t!("menu-invite"), Invite));
-                        v.push(item(IconName::Link, t!("menu-copy-invite"), CopyInvite));
-                    }
+                    v.push(item(IconName::UserPlus, t!("menu-invite"), Invite));
+                    v.push(item(IconName::Link, t!("menu-copy-invite"), CopyInvite));
                 } else {
                     v.push(item(IconName::Users, t!("menu-members"), ViewMembers));
                     v.push(
@@ -913,6 +790,18 @@ impl AppShell {
                             .disabled(true),
                     );
                 }
+                v.push(item(IconName::List, t!("activity-title"), Activity));
+                let conflicts = self
+                    .sharing
+                    .playlists()
+                    .iter()
+                    .find(|v| v.id == p.id)
+                    .map_or(0, |v| v.rejections.len());
+                v.push(item(
+                    if conflicts > 0 { IconName::Warning } else { IconName::Check },
+                    t!("conflicts-button", count = conflicts),
+                    Conflicts,
+                ));
                 v.push(Spec::Separator);
                 v.push(
                     item(IconName::Pin, t!("menu-pin"), Pin).checked(self.pinned.contains(&index)),
@@ -928,17 +817,33 @@ impl AppShell {
                 v
             }
             MenuTarget::Friend(index) => {
-                let Some(m) = demo::members().into_iter().nth(index) else {
+                let Some(m) = self
+                    .open_playlist_index()
+                    .and_then(|i| self.playlists.get(i))
+                    .and_then(|p| p.members.get(index))
+                    .cloned()
+                else {
                     return Vec::new();
                 };
-                let peer = demo::peer(m.name);
-                let name = peer.name.to_string();
-                let online = matches!(m.link, Some(demo::PeerLink::Direct | demo::PeerLink::Relay));
-                let status = if online {
-                    t!("friend-online-on", service = "Spotify")
-                } else {
-                    t!("presence-offline")
+                let peer = super::sharing::peer_for(&m.name, &m.user, None);
+                let name = m.name.clone();
+                let online = m.online();
+                let friend = self.social.friends.iter().find(|f| f.user == m.user);
+                let service = friend
+                    .and_then(|f| f.providers.first())
+                    .and_then(|p| p.parse::<ProviderId>().ok())
+                    .map(super::player_bar::provider_name);
+                let status = match (online, service) {
+                    (true, Some(s)) => t!("friend-online-on", service = s),
+                    (true, None) => t!("net-online"),
+                    _ => t!("presence-offline"),
                 };
+                let playlist = self
+                    .open_playlist_index()
+                    .and_then(|i| self.playlists.get(i))
+                    .map(|p| p.title.clone())
+                    .unwrap_or_default();
+                let muted = self.social.muted.contains(&m.user);
                 vec![
                     Spec::Identity(peer.online(online), status),
                     item(IconName::User, t!("menu-profile"), ViewProfile),
@@ -947,7 +852,7 @@ impl AppShell {
                         t!("menu-listen-with", name = name.clone()),
                         SyncListen,
                     )
-                    .detail(t!("menu-listen-with-detail", playlist = "Mock 1"))
+                    .detail(t!("menu-listen-with-detail", playlist = playlist))
                     .disabled(!online),
                     item(IconName::Mail, t!("menu-send-playlist"), SendPlaylist),
                     item(
@@ -956,7 +861,7 @@ impl AppShell {
                         Open(Submenu::Playlists),
                     ),
                     Spec::Separator,
-                    item(IconName::Mute, t!("menu-mute"), Mute),
+                    item(IconName::Mute, t!("menu-mute"), Mute).checked(muted),
                     Spec::Separator,
                     item(IconName::Close, t!("menu-unfriend"), Unfriend).danger(),
                     item(IconName::Ban, t!("menu-block"), Block).danger(),
@@ -978,16 +883,7 @@ impl AppShell {
             .map(|p| item(IconName::External, super::provider_label(p), PlayOn(p)))
             .collect(),
             Submenu::Share => {
-                let mut v = vec![item(IconName::Link, t!("menu-copy-link"), CopyLink)];
-                v.push(Spec::Separator);
-                v.extend(demo::peers().into_iter().enumerate().map(|(i, p)| {
-                    item(
-                        IconName::Mail,
-                        t!("menu-send-to", name = p.peer.name.to_string()),
-                        SendTo(i),
-                    )
-                }));
-                v
+                vec![item(IconName::Link, t!("menu-copy-link"), CopyLink)]
             }
         }
     }
@@ -1117,19 +1013,12 @@ impl AppShell {
             }
             (MenuTarget::QueueRow(i), Remove) => self.remove_from_queue(i, cx),
             (MenuTarget::PlaylistRow(row), Remove) => {
-                if row < self.playlist_rows.len() {
-                    self.playlist_rows.remove(row);
-                }
+                self.remove_rows(vec![row], cx);
                 self.selected_rows.clear();
             }
             (MenuTarget::Selection, Remove) => {
-                let mut rows: Vec<usize> = self.selected_rows.iter().copied().collect();
-                rows.sort_unstable_by(|a, b| b.cmp(a));
-                for r in rows {
-                    if r < self.playlist_rows.len() {
-                        self.playlist_rows.remove(r);
-                    }
-                }
+                let rows: Vec<usize> = self.selected_rows.iter().copied().collect();
+                self.remove_rows(rows, cx);
                 self.selected_rows.clear();
             }
             (MenuTarget::Selection, MoveUp | MoveDown) => {
@@ -1146,7 +1035,7 @@ impl AppShell {
                     }
                     for r in &rows {
                         let to = if up { r - 1 } else { r + 1 };
-                        self.playlist_rows.swap(*r, to);
+                        self.move_row(*r, to, cx);
                     }
                     self.selected_rows = rows
                         .iter()
@@ -1155,8 +1044,9 @@ impl AppShell {
                 }
             }
             (MenuTarget::PlaylistRow(row), CopyLink) => {
-                let title = self.playlist_rows.get(row).map(|r| r.title).unwrap_or("");
-                cx.write_to_clipboard(ClipboardItem::new_string(track_link(title)));
+                if let Some(r) = self.playlist_rows.get(row) {
+                    cx.write_to_clipboard(ClipboardItem::new_string(track_link(&r.track)));
+                }
             }
             (MenuTarget::PlaylistRow(row), SearchEquivalent | PlayOn(_)) => {
                 self.open_modal(
@@ -1169,19 +1059,19 @@ impl AppShell {
                 );
             }
             (MenuTarget::PlaylistRow(row), ViewArtist) => {
-                let artist = self.playlist_rows.get(row).map(|r| r.artist).unwrap_or("");
+                let artist = self
+                    .playlist_rows
+                    .get(row)
+                    .map(|r| r.artist.clone())
+                    .unwrap_or_default();
                 self.open_search(window, cx);
                 self.search
                     .input
                     .update(cx, |i, cx| i.set_value(artist, window, cx));
             }
             (target, AddTo(index)) => {
-                if let Some(p) = self.playlists.get_mut(index) {
-                    p.track_count += match target {
-                        MenuTarget::Selection => self.selected_rows.len() as u32,
-                        _ => 1,
-                    };
-                }
+                let tracks = self.target_tracks(target);
+                self.add_tracks_to(index, &tracks, cx);
             }
             (
                 MenuTarget::PlaylistRow(_) | MenuTarget::Selection | MenuTarget::QueueRow(_),
@@ -1208,23 +1098,15 @@ impl AppShell {
                         .unwrap_or_default(),
                     _ => t!("menu-selected", count = self.selected_rows.len()),
                 };
-                self.add_to_playlist_dialog(label, window, cx);
+                let tracks = self.target_tracks(target);
+                self.add_to_playlist_dialog(label, tracks, window, cx);
             }
             (MenuTarget::Playlist(i), Invite) => {
-                self.open_modal(
-                    Modal::Share {
-                        playlist: i,
-                        removed: Vec::new(),
-                    },
-                    window,
-                    cx,
-                );
-            }
-            (MenuTarget::Playlist(i), CopyInvite) => {
-                if let Some(p) = self.playlists.get(i) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(invite_link(p.monogram, i)));
+                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                    self.open_share_link(id, window, cx);
                 }
             }
+            (MenuTarget::Playlist(i), CopyInvite) => self.copy_invite(i, cx),
             (MenuTarget::Playlist(i), Pin) => {
                 if !self.pinned.remove(&i) {
                     self.pinned.insert(i);
@@ -1250,11 +1132,60 @@ impl AppShell {
                     cx,
                 );
             }
-            (MenuTarget::Playlist(_) | MenuTarget::Friend(_), SyncListen) => {
-                self.open_start_listen(None, None, window, cx);
+            (MenuTarget::Friend(i), SyncListen) => {
+                let user = self.member_key(i);
+                let playlist = self.open_playlist_index().and_then(|i| self.playlists.get(i)).map(|p| p.id);
+                self.open_start_listen(user, playlist, window, cx);
             }
-            (MenuTarget::Playlist(i), Play | ViewMembers | EditDetails) => {
-                self.navigate(Screen::Playlist(i), cx);
+            (MenuTarget::Playlist(i), SyncListen) => {
+                let playlist = self.playlists.get(i).map(|p| p.id);
+                self.open_start_listen(None, playlist, window, cx);
+            }
+            (MenuTarget::Playlist(i), Play) => {
+                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                    self.play_shared(id, 0, cx);
+                }
+            }
+            (MenuTarget::Playlist(i), ViewMembers) => self.open_lib_playlist(i, cx),
+            (MenuTarget::Playlist(i), Activity) => {
+                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                    self.open_activity(id, cx);
+                }
+            }
+            (MenuTarget::Playlist(i), Conflicts) => {
+                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                    self.navigate(Screen::SharedConflicts(id), cx);
+                }
+            }
+            (MenuTarget::Playlist(i), EditDetails) => {
+                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                    self.open_edit_shared(id, window, cx);
+                }
+            }
+            (MenuTarget::Friend(i), ViewProfile) => {
+                if let Some(user) = self.member_key(i) {
+                    self.navigate(Screen::Friend(user), cx);
+                }
+            }
+            (MenuTarget::Friend(i), SendPlaylist) => {
+                if let Some(user) = self.member_key(i) {
+                    self.open_modal(Modal::InviteToPlaylist { user }, window, cx);
+                }
+            }
+            (MenuTarget::Friend(i), Mute) => {
+                if let Some(user) = self.member_key(i)
+                    && !self.social.muted.remove(&user)
+                {
+                    self.social.muted.insert(user);
+                }
+            }
+            (MenuTarget::Friend(i), Unfriend | Block) => {
+                if let Some(user) = self.member_key(i) {
+                    if action == Block {
+                        self.social.muted.insert(user);
+                    }
+                    self.remove_friend_pub(user, cx);
+                }
             }
             (MenuTarget::Playlist(_), Shuffle) => self.toggle_shuffle(cx),
             _ => {}
@@ -1541,6 +1472,7 @@ impl AppShell {
     pub(super) fn add_to_playlist_dialog(
         &mut self,
         track: String,
+        tracks: Vec<TrackRef>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1549,40 +1481,37 @@ impl AppShell {
         if let Some(first) = checked.first_mut() {
             *first = true;
         }
-        self.open_modal(Modal::AddToPlaylist { track, checked }, window, cx);
+        self.open_modal(
+            Modal::AddToPlaylist {
+                track,
+                tracks,
+                checked,
+            },
+            window,
+            cx,
+        );
     }
 }
 
-/// Rôle d'un membre de démo, accordé (« Éditrice », « Lecteur »).
-pub(super) fn role_label(name: &str) -> String {
-    demo::members()
-        .into_iter()
-        .find(|m| m.name == name)
-        .map_or_else(
-            || t!("role-editor"),
-            |m| match (m.role, m.feminine) {
-                (demo::Role::Owner, _) => t!("role-owner"),
-                (demo::Role::Editor, true) => t!("role-editor-f"),
-                (demo::Role::Editor, false) => t!("role-editor"),
-                (demo::Role::Reader, true) => t!("role-reader-f"),
-                (demo::Role::Reader, false) => t!("role-reader"),
-            },
-        )
+/// Libellé d'un rôle de membre.
+pub(super) fn role_label(role: mixtape_sync::Role) -> String {
+    super::sharing::role_name(role)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{invite_link, track_link};
+    use super::track_link;
+    use mixtape_core::{ProviderId, TrackRef};
 
     #[test]
     fn links() {
-        let link = invite_link("RD", 0);
-        assert!(link.starts_with("mixtape://join/rd-"), "{link}");
-        assert_eq!(link.len(), "mixtape://join/rd-".len() + 6);
-        assert_eq!(invite_link("RD", 0), link, "stable");
         assert_eq!(
-            track_link("Lumière de verre"),
-            "mixtape://track/lumière-de-verre"
+            track_link(&TrackRef::new(ProviderId::YtMusic, "abc")),
+            "https://music.youtube.com/watch?v=abc"
+        );
+        assert_eq!(
+            track_link(&TrackRef::new(ProviderId::Spotify, "x1")),
+            "https://open.spotify.com/track/x1"
         );
     }
 }
