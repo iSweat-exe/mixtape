@@ -22,6 +22,7 @@ pub struct IconButton {
     color: Option<Hsla>,
     active: bool,
     round: bool,
+    disabled: bool,
     on_click: Option<ClickHandler>,
 }
 
@@ -45,6 +46,7 @@ impl IconButton {
             color: None,
             active: false,
             round: false,
+            disabled: false,
             on_click: None,
         }
     }
@@ -63,6 +65,12 @@ impl IconButton {
     /// État activé (aléatoire, répétition…) : icône en accent.
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    /// Action indisponible : grisée, sans survol ni clic.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -98,6 +106,8 @@ impl RenderOnce for IconButton {
         };
         let hover_bg = c.text_primary.alpha(0.06);
         let label = self.label.clone();
+        let disabled = self.disabled;
+        let on_click = self.on_click.filter(|_| !disabled);
 
         div()
             .id(self.id)
@@ -109,12 +119,15 @@ impl RenderOnce for IconButton {
             .size(self.size)
             .rounded(radius)
             .text_color(base)
-            .cursor_pointer()
             .track_focus(&focus)
-            .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
-            .active(|s| s.opacity(0.8))
+            .when(disabled, |b| b.opacity(0.35).cursor_default())
+            .when(!disabled, |b| {
+                b.cursor_pointer()
+                    .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
+                    .active(|s| s.opacity(0.8))
+            })
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
-            .when_some(self.on_click, |b, h| b.on_click(h))
+            .when_some(on_click, |b, h| b.on_click(h))
             .child(Icon::new(self.icon).size(self.icon_size))
             .when(focused, |b| b.child(ring(radius, cx)))
     }

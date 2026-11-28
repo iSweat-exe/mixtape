@@ -21,6 +21,10 @@ use super::search::RemoteTrack;
 use super::{AppShell, Screen};
 use crate::library::placeholder;
 
+/// Score à partir duquel l'équivalent SoundCloud d'un titre refusé par
+/// YouTube est joué sans demander (titre et artiste presque identiques).
+const CLOSE_MATCH: f32 = 0.8;
+
 /// Contenu chargé en arrière-plan.
 #[derive(Debug, Clone)]
 pub enum View<T> {
@@ -186,14 +190,26 @@ impl AppShell {
             let Some(sc) = soundcloud.filter(|_| want.title.is_some()) else {
                 return Err(err);
             };
-            match futures::executor::block_on(matching::find_equivalent(sc.as_ref(), &want)) {
-                Ok(Match::Certain(c)) => c
+            // YouTube a déjà refusé : une correspondance très proche (titre et
+            // artiste, durée voisine) vaut mieux que rien du tout.
+            let found =
+                match futures::executor::block_on(matching::find_equivalent(sc.as_ref(), &want)) {
+                    Ok(Match::Certain(c)) => Some(*c),
+                    Ok(Match::Uncertain(options)) => options
+                        .into_iter()
+                        .next()
+                        .filter(|(_, score)| *score >= CLOSE_MATCH)
+                        .map(|(c, _)| c),
+                    _ => None,
+                };
+            match found {
+                Some(c) => c
                     .track
                     .id
                     .parse::<u64>()
                     .map_err(|_| err.clone())
                     .and_then(|id| sc.stream(id).map_err(|_| err.clone())),
-                _ => Err(err),
+                None => Err(err),
             }
         });
     }
@@ -400,6 +416,9 @@ impl AppShell {
         context: Option<QueueContext>,
         cx: &mut Context<Self>,
     ) {
+        if !self.can_pick_tracks() {
+            return;
+        }
         self.queue_context = context;
         let tracks: Vec<TrackRef> = ids
             .iter()
@@ -676,7 +695,7 @@ impl AppShell {
         let side = (cell - 24.0).max(40.0);
         let (monogram, color) = placeholder(title, title);
         let hover = c.text_primary.alpha(0.05);
-        let image = image.and_then(|u| self.artwork.get(u));
+        let image = image.and_then(|u| self.artwork.lookup(u));
         div()
             .id(id)
             .flex()
@@ -780,7 +799,7 @@ impl AppShell {
                 Cover::new(monogram, color)
                     .size(px(180.0))
                     .radius(px(if round { 90.0 } else { 12.0 }))
-                    .image(image.and_then(|u| self.artwork.get(u))),
+                    .image(image.and_then(|u| self.artwork.lookup(u))),
             )
             .child(
                 div()

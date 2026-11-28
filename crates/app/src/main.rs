@@ -8,6 +8,7 @@ mod library;
 mod likes;
 mod lyrics;
 mod notify;
+mod resume;
 mod settings;
 mod shell;
 mod update;

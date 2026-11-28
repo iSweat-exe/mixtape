@@ -221,3 +221,68 @@ async fn an_uninvited_peer_is_ignored() {
     assert_eq!(host.listening().unwrap().id, session);
     assert_eq!(host.listening().unwrap().participants.len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_host_hands_over_to_a_guest() {
+    let sacha = node("Sacha").await;
+    let ines = node("Inès").await;
+    let marc = node("Marc").await;
+    sacha
+        .start_listening("Relais", None, GuestRights::HOST_ONLY)
+        .await
+        .unwrap();
+    sacha.publish_playback(Some(playing("a", 10_000)), vec![track("b")]);
+    let link = sacha.listen_link(Duration::from_secs(600)).unwrap();
+    ines.join_listening_link(&link).await.unwrap();
+    marc.join_listening_link(&link).await.unwrap();
+    for n in [&sacha, &ines, &marc] {
+        eventually("trois participants", || {
+            n.listening().is_some_and(|v| v.participants.len() == 3)
+        })
+        .await;
+    }
+
+    // Un invité ne peut pas passer la main.
+    assert!(ines.transfer_host(marc.identity().user()).is_err());
+
+    // Sacha passe la main à Inès : tout le monde la reconnaît comme hôte.
+    let ines_user = ines.identity().user();
+    sacha.transfer_host(ines_user).unwrap();
+    eventually("Inès est l'hôte chez elle", || {
+        ines.listening()
+            .is_some_and(|v| v.am_host && v.my_rights.skip)
+    })
+    .await;
+    for n in [&sacha, &marc] {
+        eventually("Inès est l'hôte chez les autres", || {
+            n.listening()
+                .is_some_and(|v| v.host == ines_user && !v.am_host)
+        })
+        .await;
+    }
+    // Sacha reste dans la session, avec les droits des invités.
+    assert!(sacha.listening().unwrap().participants.len() == 3);
+    assert!(sacha.listen_command(Command::Pause).is_err());
+
+    // La nouvelle hôte pilote : sa piste parvient aux deux autres.
+    ines.publish_playback(Some(playing("c", 0)), vec![]);
+    for n in [&sacha, &marc] {
+        eventually("piste c de la nouvelle hôte", || {
+            n.listening()
+                .is_some_and(|v| v.now.as_ref().is_some_and(|s| s.track.0.id == "c"))
+        })
+        .await;
+    }
+    // Les participants restent là (pas d'expiration de l'ancien hôte).
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(marc.listening().unwrap().participants.len(), 3);
+
+    // Fin par la nouvelle hôte : fermée chez tout le monde.
+    ines.leave_listening();
+    for (name, n) in [("Sacha", &sacha), ("Marc", &marc)] {
+        eventually(&format!("session fermée chez {name}"), || {
+            n.listening().is_none()
+        })
+        .await;
+    }
+}

@@ -384,6 +384,10 @@ pub(crate) enum Msg {
     Leave,
     /// Fin de la session, par l'hôte.
     End,
+    /// L'hôte passe la main à ce participant, qui devient l'hôte de la session.
+    Handover {
+        to: PublicKey,
+    },
 }
 
 /// Message gossip signé par l'appareil de son auteur.

@@ -203,9 +203,25 @@ impl AppShell {
                 self.ensure_catalog(&t);
             }
         }
+        // Bandeaux de résultat : ils s'effacent seuls au bout de quelques secondes.
+        let [social_fade, sharing_fade] = &mut self.banner_fade;
+        if social_fade.expire(&mut self.social.message)
+            | sharing_fade.expire(&mut self.sharing.message)
+        {
+            cx.notify();
+        }
+        // Dernière piste du lancement précédent, en pause à sa position.
+        if let Some(saved) = self.restore.take() {
+            self.restore_session(saved, cx);
+        }
+        self.apply_resume_position();
+        self.save_resume(false);
         // Pochettes vues à l'écran mais pas encore en cache.
         for url in self.artwork.take_wanted() {
             self.ensure_artwork(&url, cx);
+        }
+        for (provider, id) in self.artwork.take_meta_wanted() {
+            self.resolve_artwork(provider, id, cx);
         }
         let Some(player) = self.player.clone() else {
             return;
@@ -305,6 +321,9 @@ impl AppShell {
     }
 
     pub(super) fn play_queue_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        if !self.can_pick_tracks() {
+            return;
+        }
         if self.queue.jump_to(index).is_some() {
             self.load_current(true, cx);
         }
@@ -313,6 +332,9 @@ impl AppShell {
     /// Lit un fichier de la bibliothèque : depuis la file s'il y est déjà, sinon
     /// ajouté juste après la piste en cours.
     pub(super) fn play_library_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        if !self.can_pick_tracks() {
+            return;
+        }
         let id = index.to_string();
         let existing = self
             .queue
@@ -558,5 +580,83 @@ impl AppShell {
     /// Enregistre les réglages ; un échec s'affiche en bandeau au lieu d'être ignoré.
     pub(super) fn persist_settings(&mut self) {
         self.settings_error = self.settings.save().err();
+    }
+
+    // ------------------------------------------------------------ Reprise
+
+    /// Remet en file la dernière piste jouée, chargée en pause ; la position
+    /// est rendue une fois le flux ouvert (voir [`Self::apply_resume_position`]).
+    fn restore_session(&mut self, saved: crate::resume::Resume, cx: &mut Context<Self>) {
+        self.resume_saved = Some(saved.clone());
+        let Some(mixtape_sync::Track(track)) = saved.track else {
+            return;
+        };
+        if self.queue.current().is_some() || !track.provider.is_shareable() {
+            return;
+        }
+        self.ensure_catalog(&track);
+        self.queue.add_to_queue(track.clone());
+        if self.queue.advance().is_some() {
+            self.resume_at = (saved.position_ms > 0).then_some((track, saved.position_ms));
+            self.load_current(false, cx);
+            cx.notify();
+        }
+    }
+
+    /// Piste reprise : saute à la position enregistrée dès que le moteur l'a
+    /// ouverte. Abandonné si l'utilisateur est passé à autre chose.
+    fn apply_resume_position(&mut self) {
+        let Some((track, ms)) = &self.resume_at else {
+            return;
+        };
+        if !self.queue.current().is_some_and(|c| c.same_track(track)) {
+            self.resume_at = None;
+            return;
+        }
+        let Some(status) = self.status.as_ref().filter(|_| self.resolving.is_none()) else {
+            return;
+        };
+        if !matches!(status.state, PlaybackState::Paused | PlaybackState::Playing) {
+            return;
+        }
+        let Some(player) = &self.player else { return };
+        // Jamais au-delà de la fin : la piste se terminerait aussitôt.
+        let end = status.duration.map_or(u64::MAX, |d| d.as_millis() as u64);
+        player.seek(Duration::from_millis((*ms).min(end.saturating_sub(2_000))));
+        self.resume_at = None;
+    }
+
+    /// Ce qu'il faut rendre au prochain lancement.
+    fn resume_state(&self) -> crate::resume::Resume {
+        let track = self.queue.current().and_then(|t| self.enrich(t));
+        let position_ms = match &self.resume_at {
+            // Position pas encore rendue : on garde celle enregistrée.
+            Some((_, ms)) => *ms,
+            None => self
+                .status
+                .as_ref()
+                .filter(|_| track.is_some() && self.resolving.is_none())
+                .map_or(0, |s| s.position.as_millis() as u64),
+        };
+        crate::resume::Resume {
+            volume: self.volume,
+            track: track.map(mixtape_sync::Track),
+            position_ms,
+        }
+    }
+
+    /// Écrit la reprise si elle a changé : toutes les 5 s au plus, ou tout de
+    /// suite (`now`, à la fermeture).
+    pub(super) fn save_resume(&mut self, now: bool) {
+        self.resume_ticks += 1;
+        if !now && self.resume_ticks < 25 {
+            return;
+        }
+        self.resume_ticks = 0;
+        let state = self.resume_state();
+        if self.resume_saved.as_ref() != Some(&state) {
+            crate::resume::save(&state);
+            self.resume_saved = Some(state);
+        }
     }
 }

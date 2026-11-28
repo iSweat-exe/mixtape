@@ -119,6 +119,9 @@ pub(crate) struct ListenState {
     playlist: Option<PlaylistId>,
     host: PublicKey,
     am_host: bool,
+    /// Hôtes précédents, après un passage de main : leurs invitations restent
+    /// valables et ils restent dans la session sans capacité.
+    past_hosts: Vec<PublicKey>,
     rights: GuestRights,
     my_cap: Option<SignedSessionCapability>,
     /// File d'envoi : les messages partent dans l'ordre où ils sont émis.
@@ -140,6 +143,8 @@ pub(crate) struct ListenState {
     first_track: Option<String>,
     neighbors: usize,
     pings: u32,
+    /// J'ai été l'hôte de cette session (et j'ai passé la main).
+    was_host: bool,
 }
 
 impl ListenState {
@@ -164,6 +169,7 @@ impl ListenState {
                 playlist,
                 host,
                 am_host,
+                past_hosts: Vec::new(),
                 rights,
                 my_cap,
                 outbox,
@@ -182,6 +188,7 @@ impl ListenState {
                 first_track: None,
                 neighbors: usize::from(!am_host),
                 pings: 0,
+                was_host: false,
             },
             rx,
             sender,
@@ -221,11 +228,46 @@ impl ListenState {
         // diffuse (signés) pour la session, qu'il peut changer à tout moment.
         if self.am_host {
             GuestRights::ALL
-        } else if self.my_cap.is_some() {
+        } else if self.my_cap.is_some() || self.was_host {
             self.rights
         } else {
             GuestRights::default()
         }
+    }
+
+    /// Nouvel hôte de la session : chacun le reconnaît, l'ancien reste comme
+    /// invité. L'horloge de référence change : les échantillons repartent de zéro.
+    fn hand_over(&mut self, to: PublicKey, me: PublicKey, now: u64) {
+        if to == self.host {
+            return;
+        }
+        let old = std::mem::replace(&mut self.host, to);
+        if !self.past_hosts.contains(&old) {
+            self.past_hosts.push(old);
+        }
+        self.was_host |= old == me;
+        self.am_host = to == me;
+        self.host_seen_ms = now;
+        self.samples.clear();
+        self.pings = 0;
+        self.clock = self.am_host.then_some((0, 0));
+        if self.am_host {
+            // Son premier état doit passer devant le dernier de l'ancien hôte.
+            self.seq += 1;
+        }
+    }
+
+    /// Capacité signée par l'hôte actuel ou par un hôte précédent.
+    fn verify_capability(
+        &self,
+        cap: &SignedSessionCapability,
+        user: &PublicKey,
+        now: u64,
+    ) -> Option<u64> {
+        std::iter::once(&self.host)
+            .chain(&self.past_hosts)
+            .any(|h| cap.verify(&self.id, h, user, now).is_ok())
+            .then_some(cap.capability.expires_at_ms)
     }
 
     fn state_msg(&self) -> Msg {
@@ -498,6 +540,32 @@ impl Node {
         self.inner.emit(Event::ListenChanged);
     }
 
+    /// Hôte : passe la main à un participant présent, qui pilote désormais la
+    /// lecture ; on reste dans la session comme invité.
+    pub fn transfer_host(&self, to: PublicKey) -> Result<()> {
+        {
+            let st = self.inner.lock();
+            let l = st
+                .listen
+                .as_ref()
+                .filter(|l| l.am_host)
+                .ok_or(Error::Forbidden("seul l'hôte passe la main"))?;
+            if !l.others.contains_key(to.as_bytes()) {
+                return Err(Error::Forbidden("ce participant n'est plus là"));
+            }
+        }
+        // Signé en tant qu'hôte, avant de le devenir plus.
+        self.inner.listen_send(Msg::Handover { to });
+        {
+            let mut st = self.inner.lock();
+            if let Some(l) = st.listen.as_mut() {
+                l.hand_over(to, self.inner.identity.user(), now_ms());
+            }
+        }
+        self.inner.emit(Event::ListenChanged);
+        Ok(())
+    }
+
     /// Quitte la session (l'hôte la termine pour tous).
     pub fn leave_listening(&self) {
         let am_host = match self.inner.lock().listen.as_ref() {
@@ -633,11 +701,11 @@ impl Inner {
                 }
             })
         };
-        st.tasks = vec![
-            reader.abort_handle(),
-            beat.abort_handle(),
-            writer.abort_handle(),
-        ];
+        // L'envoyeur n'est pas interrompu : il s'arrête de lui-même quand la
+        // session (et sa file) disparaît, après avoir envoyé le dernier message
+        // (« fin de session », « départ »), sinon perdu en route.
+        drop(writer);
+        st.tasks = vec![reader.abort_handle(), beat.abort_handle()];
         let first = if st.am_host {
             st.state_msg()
         } else {
@@ -775,16 +843,12 @@ impl Inner {
                     substitute,
                 } => {
                     // Admis : l'hôte, ou un invité dont la capacité est valable.
-                    let expires = if is_host {
+                    let expires = if is_host || l.past_hosts.contains(&user) {
                         Some(u64::MAX)
                     } else if let Some((_, s)) = l.others.get(user.as_bytes()) {
                         Some(s.expires_ms)
                     } else {
-                        capability.and_then(|c| {
-                            c.verify(&id, &l.host, &user, now)
-                                .ok()
-                                .map(|_| c.capability.expires_at_ms)
-                        })
+                        capability.and_then(|c| l.verify_capability(&c, &user, now))
                     };
                     if let Some(expires_ms) = expires.filter(|e| now < *e) {
                         let fresh = !l.others.contains_key(user.as_bytes());
@@ -808,6 +872,10 @@ impl Inner {
                         if fresh && l.am_host {
                             // Le nouvel arrivant reçoit l'état sans attendre le battement.
                             reply = Some(l.state_msg());
+                        } else if fresh && l.was_host {
+                            // Arrivé par une invitation de l'ancien hôte : il le prend
+                            // encore pour l'hôte, on lui redit à qui la main est passée.
+                            reply = Some(Msg::Handover { to: l.host });
                         }
                     }
                 }
@@ -858,6 +926,14 @@ impl Inner {
                     }
                 }
                 Msg::End if is_host => end = true,
+                Msg::Handover { to } if is_host => {
+                    l.hand_over(to, self.identity.user(), now);
+                    events.push(Event::ListenChanged);
+                    if l.am_host {
+                        // Premier état du nouvel hôte, sans attendre le battement.
+                        reply = Some(l.state_msg());
+                    }
+                }
                 _ => {}
             }
             if let Some((_, s)) = l.others.get_mut(user.as_bytes()) {

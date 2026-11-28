@@ -275,7 +275,20 @@ impl AppShell {
                     .p(px(12.0))
                     .rounded(px(8.0))
                     .overflow_hidden()
-                    .bg(p.color.hsla())
+                    // Couleur, bord et reflet du monogramme seulement sans image :
+                    // sous une pochette, ils dépassent en liseré coloré.
+                    .when(p.cover.is_none(), |d| {
+                        d.bg(p.color.hsla())
+                            .border_1()
+                            .border_color(white().opacity(0.10))
+                            .child(div().absolute().top_0().left_0().size_full().bg(
+                                linear_gradient(
+                                    180.0,
+                                    linear_color_stop(white().opacity(0.14), 0.0),
+                                    linear_color_stop(white().opacity(0.0), 0.55),
+                                ),
+                            ))
+                    })
                     .when_some(p.cover.clone(), |d, path| {
                         d.child(
                             img(path)
@@ -283,21 +296,10 @@ impl AppShell {
                                 .top_0()
                                 .left_0()
                                 .size_full()
+                                .rounded(px(8.0))
                                 .object_fit(ObjectFit::Cover),
                         )
                     })
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .size_full()
-                            .bg(linear_gradient(
-                                180.0,
-                                linear_color_stop(white().opacity(0.14), 0.0),
-                                linear_color_stop(white().opacity(0.0), 0.55),
-                            )),
-                    )
                     .when(p.cover.is_none(), |d| {
                         d.child(
                             div()

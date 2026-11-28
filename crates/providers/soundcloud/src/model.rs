@@ -7,6 +7,9 @@ use serde::Deserialize;
 pub struct User {
     #[serde(default)]
     pub username: String,
+    /// Avatar du compte : SoundCloud le montre à la place d'une pochette absente.
+    #[serde(default)]
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -89,9 +92,12 @@ impl Track {
     }
 
     /// Pochette en 500×500 (SoundCloud renvoie la taille `large`, 100×100).
+    /// Sans pochette propre, l'avatar du compte, comme sur SoundCloud.
     pub fn artwork(&self) -> Option<String> {
         self.artwork_url
             .as_ref()
+            .or_else(|| self.user.as_ref().and_then(|u| u.avatar_url.as_ref()))
+            .filter(|u| !u.contains("default_avatar"))
             .map(|u| u.replace("-large.", "-t500x500."))
     }
 
@@ -251,5 +257,20 @@ mod tests {
             t.best_stream().is_none(),
             "l'API officielle donne les flux à part"
         );
+    }
+
+    #[test]
+    fn artwork_falls_back_to_the_uploader_avatar() {
+        let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
+                        "user": { "username": "x", "avatar_url": "https://i1.sndcdn.com/avatars-1-large.jpg" } }"#;
+        let t: Track = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            t.artwork().as_deref(),
+            Some("https://i1.sndcdn.com/avatars-1-t500x500.jpg")
+        );
+        let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
+                        "user": { "username": "x", "avatar_url": "https://a1.sndcdn.com/images/default_avatar_large.png" } }"#;
+        let t: Track = serde_json::from_str(json).unwrap();
+        assert!(t.artwork().is_none(), "avatar par défaut : monogramme");
     }
 }

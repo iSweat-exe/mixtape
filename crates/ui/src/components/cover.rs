@@ -49,6 +49,7 @@ impl RenderOnce for Cover {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let font = f32::from(self.size) * 0.28;
+        let has_image = self.image.is_some();
         div()
             .relative()
             .flex()
@@ -58,25 +59,29 @@ impl RenderOnce for Cover {
             .size(self.size)
             .rounded(self.radius)
             .overflow_hidden()
-            .bg(self.color.hsla())
-            .border_1()
-            .border_color(white().opacity(0.10))
             .text_color(theme.colors.on_accent.hsla())
             .text_size(px(font))
             .font_weight(FontWeight::BOLD)
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .bg(linear_gradient(
-                        180.0,
-                        linear_color_stop(white().opacity(0.14), 0.0),
-                        linear_color_stop(white().opacity(0.0), 0.55),
-                    )),
-            )
-            .child(self.monogram)
+            // Monogramme seulement sans image : sinon sa couleur et son bord
+            // dépassent autour de la pochette (liseré coloré).
+            .when(!has_image, |d| {
+                d.bg(self.color.hsla())
+                    .border_1()
+                    .border_color(white().opacity(0.10))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full()
+                            .bg(linear_gradient(
+                                180.0,
+                                linear_color_stop(white().opacity(0.14), 0.0),
+                                linear_color_stop(white().opacity(0.0), 0.55),
+                            )),
+                    )
+                    .child(self.monogram)
+            })
             .when_some(self.image, |d, path| {
                 d.child(
                     img(path)

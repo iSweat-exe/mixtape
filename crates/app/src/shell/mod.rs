@@ -139,6 +139,13 @@ pub struct AppShell {
     likes: crate::likes::Likes,
     /// Fiches de catalogue créées pour les titres aimés (une fois au démarrage).
     likes_cataloged: bool,
+    /// Reprise lue au lancement, appliquée au premier battement.
+    restore: Option<crate::resume::Resume>,
+    /// Position où repartir une fois la piste reprise chargée.
+    resume_at: Option<(mixtape_core::TrackRef, u64)>,
+    /// Dernière reprise écrite sur disque, et battements depuis.
+    resume_saved: Option<crate::resume::Resume>,
+    resume_ticks: u32,
     /// Fichiers en cours d'analyse (étiquettes, durée).
     analyzing: usize,
     demo_tracks: Vec<DemoTrack>,
@@ -168,6 +175,8 @@ pub struct AppShell {
     sharing: sharing::Sharing,
     /// Écoute synchronisée, amis, activité et notifications.
     social: social::Social,
+    /// Effacement automatique des bandeaux de résultat (social, partage).
+    banner_fade: [Fade; 2],
     /// Import Spotify vers YouTube Music.
     import: import_page::ImportState,
     /// Accueil, Nouveautés, mise à jour, raccourcis.
@@ -241,6 +250,11 @@ impl AppShell {
         });
         let mut subscriptions = vec![appearance];
         subscriptions.extend(mixtape_ui::observe_design(cx));
+        // Fermeture : la reprise est écrite tout de suite (position exacte).
+        subscriptions.push(cx.on_app_quit(|shell, _| {
+            shell.save_resume(true);
+            async {}
+        }));
 
         // Lit l'état du moteur à intervalle régulier (position, fin de piste).
         let ticker = cx.spawn(async move |this, cx| {
@@ -287,7 +301,8 @@ impl AppShell {
         .detach();
         let inputs = Inputs::new(window, cx);
 
-        let volume = 0.7;
+        let restore = crate::resume::load();
+        let volume = restore.volume;
         let (player, audio_error) = match Player::new() {
             Ok(p) => {
                 p.set_volume(volume);
@@ -309,6 +324,10 @@ impl AppShell {
             volume,
             likes: crate::likes::Likes::load(),
             likes_cataloged: false,
+            restore: Some(restore),
+            resume_at: None,
+            resume_saved: None,
+            resume_ticks: 0,
             analyzing: 0,
             demo_tracks: demo::tracks(),
             playlists: Vec::new(),
@@ -324,6 +343,7 @@ impl AppShell {
             browse: BrowseState::default(),
             catalog: HashMap::new(),
             artwork: ArtworkCache::new(),
+            banner_fade: Default::default(),
             search,
             settings_tab: SettingsTab::Appearance,
             settings_form,
@@ -744,5 +764,61 @@ impl Render for AppShell {
                 .children(toasts)
                 .children(self.drop_overlay(cx)),
         }
+    }
+}
+
+/// Bandeau de résultat qui s'efface tout seul : 4 s pour une réussite,
+/// 8 s pour une erreur (le temps de la lire).
+#[derive(Debug, Default)]
+struct Fade {
+    shown: Option<(bool, String)>,
+    since: Option<std::time::Instant>,
+}
+
+impl Fade {
+    const OK: Duration = Duration::from_secs(4);
+    const ERROR: Duration = Duration::from_secs(8);
+
+    /// Efface `message` une fois son délai passé. Un nouveau message relance
+    /// le délai. Renvoie `true` quand il vient d'être effacé (à redessiner).
+    fn expire(&mut self, message: &mut Option<(bool, String)>) -> bool {
+        if *message != self.shown {
+            self.shown = message.clone();
+            self.since = Some(std::time::Instant::now());
+            return false;
+        }
+        let Some((ok, _)) = message else {
+            return false;
+        };
+        let ttl = if *ok { Self::OK } else { Self::ERROR };
+        if self.since.is_some_and(|t| t.elapsed() >= ttl) {
+            *message = None;
+            self.shown = None;
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod fade_tests {
+    use super::Fade;
+
+    #[test]
+    fn banner_disappears_after_its_delay() {
+        let mut fade = Fade::default();
+        let mut msg = Some((true, "Ajouté".to_owned()));
+        assert!(!fade.expire(&mut msg), "nouveau message : le délai démarre");
+        assert!(!fade.expire(&mut msg), "trop tôt");
+        fade.since = Some(std::time::Instant::now() - Fade::OK);
+        assert!(fade.expire(&mut msg));
+        assert_eq!(msg, None);
+        // Une erreur reste plus longtemps.
+        let mut err = Some((false, "Échec".to_owned()));
+        fade.expire(&mut err);
+        fade.since = Some(std::time::Instant::now() - Fade::OK);
+        assert!(!fade.expire(&mut err));
+        fade.since = Some(std::time::Instant::now() - Fade::ERROR);
+        assert!(fade.expire(&mut err));
     }
 }

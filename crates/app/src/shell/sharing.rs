@@ -48,7 +48,7 @@ pub struct Sharing {
     playlists: Vec<PlaylistView>,
     diag: Option<NetDiagnostics>,
     /// Résultat de la dernière action : (réussie, message).
-    message: Option<(bool, String)>,
+    pub(super) message: Option<(bool, String)>,
     busy: bool,
     generation: u64,
     ticks: u32,
@@ -340,6 +340,9 @@ impl AppShell {
 
     /// Lit la playlist partagée à partir de la piste `start`.
     pub(super) fn play_shared(&mut self, id: PlaylistId, start: usize, cx: &mut Context<Self>) {
+        if !self.can_pick_tracks() {
+            return;
+        }
         let Some(view) = self.sharing.view(&id).cloned() else {
             return;
         };

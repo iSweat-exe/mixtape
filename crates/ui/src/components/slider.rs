@@ -29,6 +29,8 @@ pub struct Slider {
     emphasized: bool,
     /// Poignée visible en permanence (barre de lecture), sinon au survol.
     thumb_always: bool,
+    /// Lecture seule : grisé, ni clic, ni glissement, ni clavier.
+    disabled: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -49,6 +51,7 @@ impl Slider {
             buffered: None,
             emphasized: false,
             thumb_always: false,
+            disabled: false,
             on_change: None,
         }
     }
@@ -67,6 +70,11 @@ impl Slider {
     /// Poignée toujours visible, avec son halo (barre de lecture de la maquette).
     pub fn thumb_always(mut self, always: bool) -> Self {
         self.thumb_always = always;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -103,7 +111,8 @@ impl RenderOnce for Slider {
         };
         let show_thumb = self.thumb_always || dragging;
         let accent = c.accent.hsla();
-        let on_change = self.on_change;
+        let disabled = self.disabled;
+        let on_change = self.on_change.filter(|_| !disabled);
 
         let track_h = if dragging { px(6.0) } else { px(4.0) };
         let thumb = if dragging { px(16.0) } else { px(12.0) };
@@ -117,7 +126,8 @@ impl RenderOnce for Slider {
             .items_center()
             .w_full()
             .h(px(16.0))
-            .cursor_pointer()
+            .when(disabled, |d| d.opacity(0.45).cursor_default())
+            .when(!disabled, |d| d.cursor_pointer())
             .track_focus(&focus)
             .when(focused, |d| d.child(ring(px(4.0), cx)))
             // Piste.
@@ -211,10 +221,10 @@ impl RenderOnce for Slider {
                 .absolute()
                 .size_full()
             })
-            .on_mouse_down(MouseButton::Left, {
+            .when(!disabled, |d| {
                 let state = state.clone();
                 let on_change = on_change.clone();
-                move |e, window, cx| {
+                d.on_mouse_down(MouseButton::Left, move |e, window, cx| {
                     let bounds = state.update(cx, |s, cx| {
                         s.dragging = true;
                         cx.notify();
@@ -224,7 +234,7 @@ impl RenderOnce for Slider {
                         h(&ratio(bounds, e.position.x), window, cx);
                     }
                     window.refresh();
-                }
+                })
             })
             .on_key_down(move |e, window, cx| {
                 let step = if e.keystroke.modifiers.shift {

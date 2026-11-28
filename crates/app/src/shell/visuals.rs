@@ -130,7 +130,10 @@ impl AppShell {
             .catalog
             .get(&track.id)
             .filter(|r| r.provider == track.provider)?;
-        crate::artwork::hires_url(remote.artwork_url.as_deref()?)
+        let url =
+            self.artwork
+                .url_for(remote.provider, &remote.id, remote.artwork_url.as_deref())?;
+        crate::artwork::hires_url(&url)
     }
 
     /// Pochette en cours en haute définition, une fois téléchargée ; sinon la

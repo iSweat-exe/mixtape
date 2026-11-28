@@ -1,5 +1,6 @@
 //! Recherche : état, requêtes au provider en arrière-plan, et écran de la maquette.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_core::{ProviderId, TrackRef};
@@ -280,26 +281,70 @@ impl AppShell {
         let Some((url, path)) = self.artwork.claim(url) else {
             return;
         };
+        let key = url.clone();
         let task = cx
             .background_executor()
             .spawn(async move { crate::artwork::download(&url, &path) });
         cx.spawn(async move |this, cx| {
-            if task.await.is_ok() {
-                let _ = this.update(cx, |_, cx| cx.notify());
-            }
+            let ok = task.await.is_ok();
+            let _ = this.update(cx, |shell, cx| {
+                shell.artwork.finished(&key, ok);
+                if ok {
+                    cx.notify();
+                }
+            });
         })
         .detach();
     }
 
     pub(super) fn artwork_for(&self, track: &RemoteTrack) -> Option<std::path::PathBuf> {
-        track
-            .artwork_url
-            .as_deref()
-            .and_then(|u| self.artwork.lookup(u))
+        self.artwork
+            .url_for(track.provider, &track.id, track.artwork_url.as_deref())
+            .and_then(|u| self.artwork.lookup(&u))
+    }
+
+    /// Piste reçue sans pochette (d'un ami, d'une playlist partagée) : sa
+    /// fiche est demandée au service, et l'adresse trouvée est retenue.
+    pub(super) fn resolve_artwork(
+        &mut self,
+        provider: ProviderId,
+        id: String,
+        cx: &mut Context<Self>,
+    ) {
+        let service: Arc<dyn mixtape_provider::Provider> = match provider {
+            ProviderId::SoundCloud if self.soundcloud.is_configured() => self.soundcloud.clone(),
+            ProviderId::Spotify => self.spotify.clone(),
+            _ => return,
+        };
+        let track = TrackRef::new(provider, id.clone());
+        let task = cx
+            .background_executor()
+            .spawn(async move { futures::executor::block_on(service.resolve(&track)) });
+        cx.spawn(async move |this, cx| {
+            let Some(url) = task.await.ok().and_then(|meta| meta.artwork_url) else {
+                return;
+            };
+            let _ = this.update(cx, |shell, cx| {
+                shell.artwork.remember(provider, &id, &url);
+                if let Some(r) = shell
+                    .catalog
+                    .get_mut(&id)
+                    .filter(|r| r.provider == provider && r.artwork_url.is_none())
+                {
+                    r.artwork_url = Some(url.clone());
+                }
+                shell.ensure_artwork(&url, cx);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Lit une piste de la recherche : ajoutée juste après la piste en cours.
     pub(super) fn play_remote(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.can_pick_tracks() {
+            return;
+        }
         let Some(track) = self.catalog.get(id).cloned() else {
             return;
         };
@@ -396,6 +441,8 @@ impl AppShell {
         let (id_row, id_play, id_add) = (track.id.clone(), track.id.clone(), track.id.clone());
         let id_menu = track.id.clone();
         let playable = track.playable;
+        // Invité sans droit de piloter : rien à lancer, seulement « + » pour proposer.
+        let pickable = playable && self.can_pick_tracks();
         let underline = c.text_primary.hsla();
         // Artiste et album ouvrent leur page quand le service la donne.
         let artist_link = track.artist_id.clone();
@@ -439,7 +486,7 @@ impl AppShell {
             .rounded(px(8.0))
             .hover(move |s| s.bg(hover))
             .when(!playable, |d| d.opacity(0.45))
-            .when(playable, |d| {
+            .when(pickable, |d| {
                 d.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.play_remote(&id_row, cx)))
             })
@@ -506,8 +553,8 @@ impl AppShell {
                     .bg(play_bg)
                     .text_color(c.accent.hsla())
                     .invisible()
-                    .group_hover(group.clone(), |s| s.visible())
-                    .when(playable, |d| {
+                    .when(pickable, |d| d.group_hover(group.clone(), |s| s.visible()))
+                    .when(pickable, |d| {
                         d.cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -537,6 +584,8 @@ impl AppShell {
         let id = track.id.clone();
         let id_menu = track.id.clone();
         let playable = track.playable;
+        // Invité sans droit de piloter : rien à lancer, seulement « + » pour proposer.
+        let pickable = playable && self.can_pick_tracks();
         let accent_hover = c.accent.mix(Color::WHITE, 0.14).hsla();
         div()
             .flex()
@@ -625,8 +674,8 @@ impl AppShell {
                                     .rounded_full()
                                     .bg(c.accent.hsla())
                                     .text_color(c.on_accent.hsla())
-                                    .when(!playable, |d| d.opacity(0.45))
-                                    .when(playable, |d| {
+                                    .when(!pickable, |d| d.opacity(0.45))
+                                    .when(pickable, |d| {
                                         d.cursor_pointer()
                                             .hover(move |s| s.bg(accent_hover))
                                             .on_click(cx.listener(move |this, _, _, cx| {

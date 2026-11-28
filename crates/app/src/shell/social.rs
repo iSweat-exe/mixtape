@@ -241,7 +241,7 @@ impl AppShell {
             .artwork_url
             .clone()
             .or_else(|| self.catalog.get(&t.id).and_then(|r| r.artwork_url.clone()))
-            .or_else(|| crate::artwork::url_of(t));
+            .or_else(|| self.artwork.url_for(t.provider, &t.id, None));
         Cover::new(monogram, color)
             .size(px(size))
             .radius(px(radius))
@@ -266,7 +266,9 @@ impl AppShell {
         if let Some(known) = self.catalog.get_mut(&t.id) {
             // Fiche connue sans pochette : celle du pair la complète.
             if known.artwork_url.is_none() {
-                known.artwork_url = crate::artwork::url_of(t);
+                known.artwork_url =
+                    self.artwork
+                        .url_for(t.provider, &t.id, t.artwork_url.as_deref());
             }
             return;
         }
@@ -276,7 +278,9 @@ impl AppShell {
             album: None,
             duration_ms: t.duration_ms,
             isrc: t.isrc.clone(),
-            artwork_url: crate::artwork::url_of(t),
+            artwork_url: self
+                .artwork
+                .url_for(t.provider, &t.id, t.artwork_url.as_deref()),
         };
         self.catalog
             .insert(t.id.clone(), RemoteTrack::from_meta(t, &meta));
@@ -326,7 +330,15 @@ impl AppShell {
         }
         let node = service.node();
         if dirty || self.social.listen.is_some() {
+            let was_host = self.social.listen.as_ref().map(|v| (v.id, v.am_host));
             self.social.listen = node.listening();
+            // Main passée à cet appareil : il reprend la file commune.
+            if let Some(view) = self.social.listen.clone()
+                && view.am_host
+                && was_host == Some((view.id, false))
+            {
+                self.become_host(&view, cx);
+            }
         }
         if dirty {
             self.social.friends = node.friends();
@@ -820,6 +832,19 @@ impl AppShell {
                                             s.node().resync(user);
                                         }
                                         cx.notify();
+                                    })),
+                            )
+                        })
+                        // Passage de main en un clic : l'invité devient l'hôte.
+                        .when(view.am_host && !p.is_me, |d| {
+                            let label_name = name.clone();
+                            d.child(
+                                Button::new(SharedString::from(format!("make-host-{}", p.user)))
+                                    .label(t!("listen-make-host"))
+                                    .size(ButtonSize::Small)
+                                    .variant(ButtonVariant::Secondary)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.transfer_host(user, label_name.clone(), cx);
                                     })),
                             )
                         })

@@ -11,6 +11,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use super::{AppShell, Layout, Screen};
+use mixtape_sync::Command;
 
 pub(super) fn provider_name(p: ProviderId) -> String {
     match p {
@@ -26,7 +27,8 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let playing = self.is_playing();
-        let enabled = self.player.is_some() && !self.queue.is_empty();
+        let enabled =
+            self.player.is_some() && !self.queue.is_empty() && !self.guest_denied(&Command::Pause);
         let label = SharedString::from(if playing {
             t!("player-pause")
         } else {
@@ -76,6 +78,9 @@ impl AppShell {
         let sage = Color::rgb(0x8F, 0xB8, 0xA8);
         let mono = theme.typography.font_mono.clone();
         let show_extras = layout == Layout::Wide;
+        // Invité sans droit de changer de piste : la file appartient à l'hôte,
+        // suivant, aléatoire et répétition sont grisés.
+        let deny_skip = self.guest_denied(&Command::Skip);
 
         let left = match &now {
             Some(now) => div()
@@ -195,12 +200,14 @@ impl AppShell {
                     .child(
                         IconButton::new("shuffle", IconName::Shuffle, t!("player-shuffle"))
                             .active(self.queue.shuffle())
+                            .disabled(deny_skip)
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_shuffle(cx))),
                     )
                     .child(
                         IconButton::new("prev", IconName::Previous, t!("player-previous"))
                             .size(px(40.0), px(20.0))
                             .color(c.text_primary.hsla())
+                            .disabled(self.guest_denied(&Command::Previous))
                             .on_click(cx.listener(|this, _, _, cx| this.previous(cx))),
                     )
                     .child(self.play_button(44.0, cx))
@@ -208,6 +215,7 @@ impl AppShell {
                         IconButton::new("next", IconName::Next, t!("player-next"))
                             .size(px(40.0), px(20.0))
                             .color(c.text_primary.hsla())
+                            .disabled(deny_skip)
                             .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
                     )
                     .child(
@@ -216,6 +224,7 @@ impl AppShell {
                             .child(
                                 IconButton::new("repeat", IconName::Repeat, self.repeat_label())
                                     .active(self.queue.repeat() != RepeatMode::Off)
+                                    .disabled(deny_skip)
                                     .on_click(cx.listener(|this, _, _, cx| this.cycle_repeat(cx))),
                             )
                             // Répétition d'une piste : petit « 1 » sur l'icône.
@@ -256,6 +265,7 @@ impl AppShell {
                             )
                             .emphasized(true)
                             .thumb_always(true)
+                            .disabled(self.guest_denied(&Command::Seek(0)))
                             .on_change(cx.listener(|this, v: &f32, _, cx| this.seek_ratio(*v, cx))),
                         ),
                     )
@@ -441,6 +451,7 @@ impl AppShell {
                 .child(
                     IconButton::new("next-mini", IconName::Next, t!("player-next"))
                         .color(c.text_primary.hsla())
+                        .disabled(self.guest_denied(&Command::Skip))
                         .round()
                         .on_click(cx.listener(|this, _, _, cx| this.next(cx))),
                 )

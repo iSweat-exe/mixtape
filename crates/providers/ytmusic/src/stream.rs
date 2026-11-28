@@ -185,20 +185,33 @@ pub fn open(
             ),
         }),
         // YouTube réclame une session pour prouver qu'on n'est pas un robot.
-        Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") => Err(Error::Other(
-            if cookies.is_some() {
+        Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") && !e.contains("your age") => {
+            Err(Error::Other(if cookies.is_some() {
                 "YouTube demande une vérification : reconnectez YouTube Music dans Réglages › Comptes".into()
             } else {
-                "YouTube demande une connexion : connectez YouTube Music dans Réglages › Comptes".into()
-            },
-        )),
+                "YouTube demande une connexion : connectez YouTube Music dans Réglages › Comptes"
+                    .into()
+            }))
+        }
+        // Vidéo réservée aux adultes : seule une session de compte majeur la lit.
+        Err(YtDlp::Failed(e)) if e.contains("age-restricted") || e.contains("confirm your age") => {
+            Err(Error::Other(if cookies.is_some() {
+                "Titre réservé aux adultes sur YouTube : le compte YouTube Music connecté                  n'est pas vérifié majeur (et aucun équivalent trouvé sur SoundCloud)"
+                    .into()
+            } else {
+                "Titre réservé aux adultes sur YouTube : connectez un compte YouTube Music                  majeur dans Réglages › Comptes (aucun équivalent trouvé sur SoundCloud)"
+                    .into()
+            }))
+        }
         // Plus aucun flux audio proposé : trop de requêtes depuis cette adresse,
         // ou flux réservé au lecteur officiel (« SABR »). Passager, le plus souvent.
-        Err(YtDlp::Failed(e)) if e.contains("Requested format is not available") => Err(Error::Other(
-            "YouTube ne fournit aucun flux audio pour ce titre en ce moment (trop de requêtes \
+        Err(YtDlp::Failed(e)) if e.contains("Requested format is not available") => {
+            Err(Error::Other(
+                "YouTube ne fournit aucun flux audio pour ce titre en ce moment (trop de requêtes \
              ou flux protégé) : réessayez plus tard"
-                .into(),
-        )),
+                    .into(),
+            ))
+        }
         Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp : {e}"))),
     }
 }
@@ -305,12 +318,16 @@ fn command() -> Command {
 fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
     let mut out = String::from("# Netscape HTTP Cookie File\n");
     for kv in cookies.0.split(';') {
-        let Some((name, value)) = kv.trim().split_once('=') else { continue };
+        let Some((name, value)) = kv.trim().split_once('=') else {
+            continue;
+        };
         if name.is_empty() || name.contains(['\t', '\n']) || value.contains(['\t', '\n']) {
             continue;
         }
         // Domaine, sous-domaines, chemin, HTTPS seulement, expiration, nom, valeur.
-        out.push_str(&format!(".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"));
+        out.push_str(&format!(
+            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"
+        ));
     }
     out
 }
@@ -323,7 +340,8 @@ impl CookieFile {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let path = std::env::temp_dir().join(format!("mixtape-ytdlp-{}-{nonce}.txt", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("mixtape-ytdlp-{}-{nonce}.txt", std::process::id()));
         std::fs::write(&path, netscape_cookies(cookies)).ok()?;
         Some(Self(path))
     }
@@ -406,7 +424,10 @@ mod tests {
         let text = netscape_cookies(&c);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "# Netscape HTTP Cookie File");
-        assert_eq!(lines[1], ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc");
+        assert_eq!(
+            lines[1],
+            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc"
+        );
         // La valeur garde ses « = » ; les morceaux sans nom sont ignorés.
         assert!(lines[2].ends_with("\t__Secure-3PSID\tx=y"));
         assert_eq!(lines.len(), 3);

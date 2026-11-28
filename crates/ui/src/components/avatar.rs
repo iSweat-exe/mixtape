@@ -90,11 +90,16 @@ impl Avatar {
 impl RenderOnce for Avatar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let (mut d, mut font, dot) = self.size.dims();
+        let (mut d, mut font, mut dot) = self.size.dims();
         if let Some(c) = self.custom {
             font *= c / d;
+            // Pastille proportionnelle : 11 px sur un avatar de 110 px se perdait.
+            dot = (dot * c / d).clamp(dot, 22.0);
             d = c;
         }
+        // Centre de la pastille sur le cercle, à 45° en bas à droite (et non
+        // dans le coin du carré, hors de l'avatar).
+        let inset = d * 0.5 * (1.0 - std::f32::consts::FRAC_1_SQRT_2) - dot * 0.5;
         let offline = self.peer.online == Some(false);
         div()
             .relative()
@@ -119,12 +124,13 @@ impl RenderOnce for Avatar {
                 a.child(
                     div()
                         .absolute()
-                        .right(px(-1.0))
-                        .bottom(px(-1.0))
+                        .right(px(inset))
+                        .bottom(px(inset))
                         .size(px(dot))
                         .rounded_full()
                         .bg(color.hsla())
-                        .border_2()
+                        .when(dot < 16.0, |d| d.border_2())
+                        .when(dot >= 16.0, |d| d.border_3())
                         .border_color(theme.colors.surface.hsla()),
                 )
             })

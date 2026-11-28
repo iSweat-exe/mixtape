@@ -74,6 +74,40 @@ impl AppShell {
         }
     }
 
+    /// Hôte : passe la main à un participant ; on reste dans la session.
+    pub(in crate::shell) fn transfer_host(
+        &mut self,
+        user: PublicKey,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(service) = self.node_service() else {
+            return;
+        };
+        let node = service.node();
+        self.social.message = Some(match node.transfer_host(user) {
+            Ok(()) => (true, t!("listen-new-host", name = name)),
+            Err(e) => (false, e.to_string()),
+        });
+        self.social.published = None;
+        self.social.listen = node.listening();
+        cx.notify();
+    }
+
+    /// La main vient de passer à cet appareil : la file commune (titres à
+    /// venir, votes compris) devient la nôtre, et l'état est publié aussitôt.
+    pub(super) fn become_host(&mut self, view: &ListenView, cx: &mut Context<Self>) {
+        self.queue.clear_upcoming();
+        for u in &view.upcoming {
+            self.ensure_catalog(&u.track);
+            self.queue.add_to_queue(u.track.clone());
+        }
+        self.social.published = None;
+        self.social.following = None;
+        self.social.message = Some((true, t!("listen-you-are-host")));
+        cx.notify();
+    }
+
     fn apply_votes(&mut self, view: &ListenView) {
         let Some(best) = view
             .upcoming
@@ -314,6 +348,21 @@ impl AppShell {
         cx.notify();
     }
 
+    /// Invité d'une session sans le droit de faire `cmd` : le contrôle
+    /// correspondant est grisé au lieu de répondre par une erreur.
+    pub(in crate::shell) fn guest_denied(&self, cmd: &Command) -> bool {
+        self.social
+            .listen
+            .as_ref()
+            .is_some_and(|v| !v.am_host && !v.my_rights.allows(cmd))
+    }
+
+    /// Peut-on choisir ce qui joue ? Non pour un invité d'une session sans le
+    /// droit de piloter : il peut seulement proposer des titres (« + »).
+    pub(in crate::shell) fn can_pick_tracks(&self) -> bool {
+        !self.guest_denied(&Command::Skip)
+    }
+
     /// Chez un invité, les boutons du lecteur deviennent des demandes à l'hôte.
     /// Renvoie `true` si l'action est prise en charge (envoyée ou refusée).
     pub(in crate::shell) fn listen_intercept(
@@ -328,8 +377,11 @@ impl AppShell {
             return false;
         };
         if !view.my_rights.allows(&cmd) {
-            self.social.message = Some((false, t!("listen-no-right")));
-        } else if let Err(e) = service.node().listen_command(cmd) {
+            // Les commandes interdites sont grisées : un raccourci clavier
+            // qui passe quand même est ignoré, sans message d'erreur.
+            return true;
+        }
+        if let Err(e) = service.node().listen_command(cmd) {
             self.social.message = Some((false, e.to_string()));
         }
         cx.notify();
