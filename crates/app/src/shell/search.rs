@@ -66,6 +66,7 @@ impl RemoteTrack {
             title: Some(self.title.clone()),
             artist: Some(self.artist.clone()),
             duration_ms: u32::try_from(self.duration_ms).ok(),
+            artwork_url: self.artwork_url.clone(),
         }
     }
 }
@@ -294,11 +295,11 @@ impl AppShell {
         track
             .artwork_url
             .as_deref()
-            .and_then(|u| self.artwork.get(u))
+            .and_then(|u| self.artwork.lookup(u))
     }
 
     /// Lit une piste de la recherche : ajoutée juste après la piste en cours.
-    fn play_remote(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(super) fn play_remote(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(track) = self.catalog.get(id).cloned() else {
             return;
         };
@@ -317,15 +318,9 @@ impl AppShell {
         }
     }
 
-    fn enqueue_remote(&mut self, id: &str, cx: &mut Context<Self>) {
-        if let Some(track) = self.catalog.get(id) {
-            let start = self.queue.current().is_none();
-            // « Ajouter à la file » : lue avant la suite de la playlist en cours.
-            self.queue.add_to_queue(track.track_ref());
-            if start && self.queue.advance().is_some() {
-                self.load_current(true, cx);
-            }
-            cx.notify();
+    pub(super) fn enqueue_remote(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(track) = self.catalog.get(id).map(RemoteTrack::track_ref) {
+            self.queue_tracks(vec![track], false, cx);
         }
     }
 
@@ -399,6 +394,7 @@ impl AppShell {
         let hover = c.text_primary.alpha(0.05);
         let play_bg = c.surface_raised.mix(c.text_primary, 0.04).hsla();
         let (id_row, id_play, id_add) = (track.id.clone(), track.id.clone(), track.id.clone());
+        let id_menu = track.id.clone();
         let playable = track.playable;
         let underline = c.text_primary.hsla();
         // Artiste et album ouvrent leur page quand le service la donne.
@@ -447,6 +443,13 @@ impl AppShell {
                 d.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.play_remote(&id_row, cx)))
             })
+            // Clic droit : lire, file d'attente, ajouter à une playlist…
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    this.open_remote_menu(id_menu.clone(), ev.position, window, cx);
+                }),
+            )
             .child(
                 Cover::new(track.monogram.clone(), track.color)
                     .size(px(40.0))
@@ -532,6 +535,7 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let id = track.id.clone();
+        let id_menu = track.id.clone();
         let playable = track.playable;
         let accent_hover = c.accent.mix(Color::WHITE, 0.14).hsla();
         div()
@@ -556,6 +560,12 @@ impl AppShell {
                     .bg(c.surface_raised.alpha(0.72))
                     .border_1()
                     .border_color(c.text_primary.alpha(0.06))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                            this.open_remote_menu(id_menu.clone(), ev.position, window, cx);
+                        }),
+                    )
                     .child(
                         Cover::new(track.monogram.clone(), track.color)
                             .size(px(112.0))
@@ -972,11 +982,21 @@ impl AppShell {
                     yt_album_cards
                 };
 
-                let count = |p: mixtape_core::ProviderId| tracks.iter().filter(|t| t.provider == p).count();
+                let count =
+                    |p: mixtape_core::ProviderId| tracks.iter().filter(|t| t.provider == p).count();
                 let counts = [
-                    (mixtape_core::ProviderId::Spotify, count(mixtape_core::ProviderId::Spotify)),
-                    (mixtape_core::ProviderId::YtMusic, count(mixtape_core::ProviderId::YtMusic)),
-                    (mixtape_core::ProviderId::SoundCloud, count(mixtape_core::ProviderId::SoundCloud)),
+                    (
+                        mixtape_core::ProviderId::Spotify,
+                        count(mixtape_core::ProviderId::Spotify),
+                    ),
+                    (
+                        mixtape_core::ProviderId::YtMusic,
+                        count(mixtape_core::ProviderId::YtMusic),
+                    ),
+                    (
+                        mixtape_core::ProviderId::SoundCloud,
+                        count(mixtape_core::ProviderId::SoundCloud),
+                    ),
                 ];
                 let empty = self.search_empty(counts, cx);
                 let theme = cx.theme();

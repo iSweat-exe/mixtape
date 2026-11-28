@@ -5,6 +5,7 @@ mod demo;
 mod dialogs;
 mod fullscreen;
 mod library;
+mod likes;
 mod lyrics;
 mod notify;
 mod settings;

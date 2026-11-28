@@ -14,7 +14,9 @@
 use std::path::PathBuf;
 
 use mixtape_core::ProviderId;
-use mixtape_provider::import::{Decision, Found, FoundKind, ImportJob, Step, delay, decide, parse_export};
+use mixtape_provider::import::{
+    Decision, Found, FoundKind, ImportJob, Step, decide, delay, parse_export,
+};
 use mixtape_provider::matching::{Candidate, query_for};
 use mixtape_provider::{Item, Kind, Provider};
 use mixtape_sync::PlaylistId;
@@ -65,7 +67,8 @@ impl ImportState {
         let link = cx.new(|cx| {
             InputState::new(window, cx).placeholder("https://open.spotify.com/playlist/…")
         });
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t!("import-search-placeholder")));
+        let query =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t!("import-search-placeholder")));
         Self {
             // Interrompu pendant la correspondance : on reprendra.
             running: job.step == Step::Matching,
@@ -105,7 +108,8 @@ fn kind_label(k: FoundKind) -> String {
 }
 
 fn dur(ms: Option<u32>) -> String {
-    ms.map(|d| format_duration(u64::from(d))).unwrap_or_else(|| "–".into())
+    ms.map(|d| format_duration(u64::from(d)))
+        .unwrap_or_else(|| "–".into())
 }
 
 /// Candidats YouTube Music d'une recherche.
@@ -196,11 +200,14 @@ impl AppShell {
                                 spotify_id: t.id,
                             })
                             .collect();
-                        shell.import.job.add(vec![mixtape_provider::import::SourcePlaylist {
-                            name,
-                            liked: false,
-                            tracks,
-                        }]);
+                        shell
+                            .import
+                            .job
+                            .add(vec![mixtape_provider::import::SourcePlaylist {
+                                name,
+                                liked: false,
+                                tracks,
+                            }]);
                         shell.import.save();
                     }
                     Err(e) => shell.import.message = Some((false, e.to_string())),
@@ -233,7 +240,9 @@ impl AppShell {
             cx.notify();
             return;
         };
-        let Some(item) = self.import.job.item(at).cloned() else { return };
+        let Some(item) = self.import.job.item(at).cloned() else {
+            return;
+        };
         let Some(query) = query_for(&item.source.want()) else {
             self.import.job.record(at, Ok(Decision::NotFound));
             self.import.save();
@@ -270,7 +279,9 @@ impl AppShell {
     /// Recherche manuelle (« Chercher autrement… ») pour une piste.
     fn import_search(&mut self, at: (usize, usize), cx: &mut Context<Self>) {
         let query = self.import.query.read(cx).value().trim().to_owned();
-        let Some(item) = self.import.job.item(at).cloned() else { return };
+        let Some(item) = self.import.job.item(at).cloned() else {
+            return;
+        };
         if query.is_empty() {
             return;
         }
@@ -289,6 +300,7 @@ impl AppShell {
                         artists: c.meta.artists.clone(),
                         album: c.meta.album.clone(),
                         duration_ms: c.meta.duration_ms,
+                        artwork_url: c.meta.artwork_url.clone(),
                         score: s,
                     });
                 }
@@ -341,7 +353,10 @@ impl AppShell {
             return false;
         };
         match key {
-            "1" | "2" | "3" => self.import.job.choose(at, key.parse::<usize>().unwrap_or(1) - 1),
+            "1" | "2" | "3" => self
+                .import
+                .job
+                .choose(at, key.parse::<usize>().unwrap_or(1) - 1),
             "enter" => self.import.job.confirm(at),
             "s" => self.import.job.skip(at),
             _ => return false,
@@ -374,6 +389,7 @@ impl AppShell {
         }
         let mut created = Vec::new();
         let mut youtube = Vec::new();
+        let mut covers = Vec::new();
         for (pi, p) in self.import.job.playlists.iter().enumerate() {
             if !p.selected {
                 continue;
@@ -387,7 +403,14 @@ impl AppShell {
             };
             let tracks = self.import.job.result_tracks(pi, ProviderId::YtMusic);
             match service.node().create_imported(&name, ORIGIN, &tracks) {
-                Ok(id) => created.push((id, name.clone())),
+                Ok(id) => {
+                    created.push((id, name.clone()));
+                    let urls: Vec<String> = tracks
+                        .iter()
+                        .filter_map(|(t, _)| crate::artwork::url_of(t))
+                        .collect();
+                    covers.push((id, urls));
+                }
                 Err(e) => self.import.message = Some((false, e.to_string())),
             }
             let ids: Vec<String> = tracks
@@ -410,12 +433,16 @@ impl AppShell {
                 let result = task.await;
                 let _ = this.update(cx, |shell, cx| {
                     if let Err(e) = result {
-                        shell.import.message = Some((false, t!("import-youtube-failed", error = e)));
+                        shell.import.message =
+                            Some((false, t!("import-youtube-failed", error = e)));
                     }
                     cx.notify();
                 });
             })
             .detach();
+        }
+        for (id, urls) in covers {
+            self.set_mosaic_cover(id, urls, cx);
         }
         self.import.created = created;
         self.import.job.step = Step::Done;
@@ -446,7 +473,12 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn import_modal_event(&mut self, ev: Event, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn import_modal_event(
+        &mut self,
+        ev: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let missing: Vec<(usize, usize)> = self
             .import
             .job
@@ -485,8 +517,15 @@ impl AppShell {
         cx.notify();
     }
 
-    fn open_import_search(&mut self, at: (usize, usize), window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.import.job.item(at) else { return };
+    fn open_import_search(
+        &mut self,
+        at: (usize, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(item) = self.import.job.item(at) else {
+            return;
+        };
         let q = format!("{} {}", item.source.title, item.source.artist);
         self.import.searching = Some(at);
         self.import.job.step = Step::Review;
@@ -507,10 +546,14 @@ impl AppShell {
         let total = self.import.job.counts().total;
         DialogFrame::new("dlg-import-missing")
             .title(t!("import-missing-title", count = missing.len()))
-            .subtitle(t!("import-missing-body", found = total - missing.len(), total = total))
+            .subtitle(t!(
+                "import-missing-body",
+                found = total - missing.len(),
+                total = total
+            ))
             .on_close(t!("dialog-close"), on(Event::Close))
-            .child(
-                div().flex().flex_col().gap(px(6.0)).children(missing.iter().take(8).enumerate().map(|(i, s)| {
+            .child(div().flex().flex_col().gap(px(6.0)).children(
+                missing.iter().take(8).enumerate().map(|(i, s)| {
                     div()
                         .flex()
                         .items_center()
@@ -524,8 +567,20 @@ impl AppShell {
                                 .flex_col()
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().truncate().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(s.title.clone()))
-                                .child(div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(s.artist.clone())),
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(s.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(s.artist.clone()),
+                                ),
                         )
                         .child(
                             Button::new(("missing-search", i))
@@ -541,8 +596,8 @@ impl AppShell {
                                 .variant(ButtonVariant::Ghost)
                                 .on_click(on(Event::Remove(i))),
                         )
-                })),
-            )
+                }),
+            ))
             .footer(
                 Button::new("missing-finish")
                     .label(t!("import-finish"))
@@ -575,8 +630,15 @@ impl AppShell {
                 .px(px(10.0))
                 .rounded(px(14.0))
                 .text_size(px(12.0))
-                .when(on, |d| d.bg(c.accent.hsla()).text_color(c.on_accent.hsla()).font_weight(FontWeight::SEMIBOLD))
-                .when(!on, |d| d.bg(c.surface_raised.hsla()).text_color(c.text_secondary.hsla()))
+                .when(on, |d| {
+                    d.bg(c.accent.hsla())
+                        .text_color(c.on_accent.hsla())
+                        .font_weight(FontWeight::SEMIBOLD)
+                })
+                .when(!on, |d| {
+                    d.bg(c.surface_raised.hsla())
+                        .text_color(c.text_secondary.hsla())
+                })
                 .child(label)
         };
         let step = job.step;
@@ -591,22 +653,45 @@ impl AppShell {
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
-                    .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(c.text_secondary.hsla()).child(t!("import-eyebrow").to_uppercase()))
-                    .child(div().text_size(px(28.0)).font_weight(FontWeight::BOLD).child(title))
-                    .child(div().max_w(px(640.0)).text_size(px(14.0)).text_color(c.text_secondary.hsla()).child(t!("import-intro"))),
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("import-eyebrow").to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(28.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .max_w(px(640.0))
+                            .text_size(px(14.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("import-intro")),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .gap(px(6.0))
                     .child(step_chip(0, t!("import-step-files"), step == Step::Files))
-                    .child(step_chip(1, t!("import-step-matching"), step == Step::Matching))
+                    .child(step_chip(
+                        1,
+                        t!("import-step-matching"),
+                        step == Step::Matching,
+                    ))
                     .child(step_chip(2, t!("import-step-review"), step == Step::Review))
                     .child(step_chip(3, t!("import-step-done"), step == Step::Done)),
             );
-        let message = self.import.message.clone().map(|(ok, text)| {
-            Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-        });
+        let message = self
+            .import
+            .message
+            .clone()
+            .map(|(ok, text)| Banner::new(if ok { Tone::Success } else { Tone::Danger }, text));
         let body: AnyElement = match step {
             Step::Files => self.import_files_step(cx),
             Step::Done => self.import_done_step(cx),
@@ -632,9 +717,24 @@ impl AppShell {
             .py(px(32.0))
             .border_dashed()
             .border_color(c.text_primary.alpha(0.18))
-            .child(Icon::new(IconName::Import).size(px(28.0)).color(c.accent.hsla()))
-            .child(div().text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-drop-title")))
-            .child(div().max_w(px(520.0)).text_size(px(13.0)).text_color(c.text_secondary.hsla()).child(t!("import-drop-body")))
+            .child(
+                Icon::new(IconName::Import)
+                    .size(px(28.0))
+                    .color(c.accent.hsla()),
+            )
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("import-drop-title")),
+            )
+            .child(
+                div()
+                    .max_w(px(520.0))
+                    .text_size(px(13.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("import-drop-body")),
+            )
             .child(
                 Button::new("import-choose")
                     .label(t!("import-choose"))
@@ -643,13 +743,22 @@ impl AppShell {
                     .on_click(cx.listener(|this, _, _, cx| this.pick_import_files(cx))),
             );
         let link = card(cx)
-            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-link-title")))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("import-link-title")),
+            )
             .child(note(t!("import-link-body"), cx))
             .child(
                 div()
                     .flex()
                     .gap(px(10.0))
-                    .child(div().flex_1().child(TextField::new(&self.import.link).icon(IconName::Link)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(TextField::new(&self.import.link).icon(IconName::Link)),
+                    )
                     .child(
                         Button::new("import-link-go")
                             .label(t!("import-link-go"))
@@ -659,10 +768,21 @@ impl AppShell {
             );
         let lists = card(cx)
             .gap(px(8.0))
-            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-found", count = job.playlists.len())))
-            .when(job.playlists.is_empty(), |d| d.child(note(t!("import-found-none"), cx)))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("import-found", count = job.playlists.len())),
+            )
+            .when(job.playlists.is_empty(), |d| {
+                d.child(note(t!("import-found-none"), cx))
+            })
             .children(job.playlists.iter().enumerate().map(|(i, p)| {
-                let name = if p.liked { t!("import-liked-name") } else { p.name.clone() };
+                let name = if p.liked {
+                    t!("import-liked-name")
+                } else {
+                    p.name.clone()
+                };
                 let on = p.selected;
                 div()
                     .id(("import-pl", i))
@@ -726,7 +846,12 @@ impl AppShell {
         let c = cx.theme().colors.clone();
         let to_youtube = self.import.job.to_youtube;
         let signed_in = self.ytmusic.is_signed_in();
-        let option = |i: usize, on: bool, title: String, body: String, enabled: bool, cx: &mut Context<Self>| {
+        let option = |i: usize,
+                      on: bool,
+                      title: String,
+                      body: String,
+                      enabled: bool,
+                      cx: &mut Context<Self>| {
             div()
                 .id(("import-dest", i))
                 .flex()
@@ -734,7 +859,11 @@ impl AppShell {
                 .p(px(12.0))
                 .rounded(px(10.0))
                 .border_1()
-                .border_color(if on { c.accent.hsla() } else { c.text_primary.alpha(0.07) })
+                .border_color(if on {
+                    c.accent.hsla()
+                } else {
+                    c.text_primary.alpha(0.07)
+                })
                 .when(!enabled, |d| d.opacity(0.5))
                 .when(enabled, |d| d.cursor_pointer())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -750,31 +879,64 @@ impl AppShell {
                         .size(px(16.0))
                         .rounded_full()
                         .border_1()
-                        .border_color(if on { c.accent.hsla() } else { c.text_secondary.alpha(0.6) })
+                        .border_color(if on {
+                            c.accent.hsla()
+                        } else {
+                            c.text_secondary.alpha(0.6)
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
-                        .when(on, |d| d.child(div().size(px(8.0)).rounded_full().bg(c.accent.hsla()))),
+                        .when(on, |d| {
+                            d.child(div().size(px(8.0)).rounded_full().bg(c.accent.hsla()))
+                        }),
                 )
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(px(3.0))
-                        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(title))
-                        .child(div().text_size(px(12.0)).line_height(relative(1.45)).text_color(c.text_secondary.hsla()).child(body)),
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .line_height(relative(1.45))
+                                .text_color(c.text_secondary.hsla())
+                                .child(body),
+                        ),
                 )
         };
         card(cx)
             .gap(px(10.0))
             .p(px(16.0))
-            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-destination")))
-            .child(option(0, !to_youtube, t!("import-dest-mixtape"), t!("import-dest-mixtape-body"), true, cx))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("import-destination")),
+            )
+            .child(option(
+                0,
+                !to_youtube,
+                t!("import-dest-mixtape"),
+                t!("import-dest-mixtape-body"),
+                true,
+                cx,
+            ))
             .child(option(
                 1,
                 to_youtube,
                 t!("import-dest-youtube"),
-                if signed_in { t!("import-dest-youtube-body") } else { t!("import-dest-youtube-signin") },
+                if signed_in {
+                    t!("import-dest-youtube-body")
+                } else {
+                    t!("import-dest-youtube-signin")
+                },
                 signed_in,
                 cx,
             ))
@@ -794,12 +956,21 @@ impl AppShell {
                     .flex_wrap()
                     .justify_between()
                     .gap(px(12.0))
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(format!(
-                        "{} · {} / {}",
-                        if self.import.running { t!("import-matching") } else { t!("import-matched") },
-                        counts.done,
-                        counts.total
-                    )))
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!(
+                                "{} · {} / {}",
+                                if self.import.running {
+                                    t!("import-matching")
+                                } else {
+                                    t!("import-matched")
+                                },
+                                counts.done,
+                                counts.total
+                            )),
+                    )
                     .child(note(t!("import-matching-note"), cx)),
             )
             .child(
@@ -809,17 +980,50 @@ impl AppShell {
                     .rounded(px(4.0))
                     .overflow_hidden()
                     .bg(c.text_primary.alpha(0.1))
-                    .child(div().h_full().bg(c.success.hsla()).w(relative(counts.auto as f32 / total)))
-                    .child(div().h_full().bg(c.warning.hsla()).w(relative(counts.review as f32 / total)))
-                    .child(div().h_full().bg(c.danger.hsla()).w(relative(counts.not_found as f32 / total))),
+                    .child(
+                        div()
+                            .h_full()
+                            .bg(c.success.hsla())
+                            .w(relative(counts.auto as f32 / total)),
+                    )
+                    .child(
+                        div()
+                            .h_full()
+                            .bg(c.warning.hsla())
+                            .w(relative(counts.review as f32 / total)),
+                    )
+                    .child(
+                        div()
+                            .h_full()
+                            .bg(c.danger.hsla())
+                            .w(relative(counts.not_found as f32 / total)),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .gap(px(12.0))
-                    .child(self.import_stat(t!("import-auto"), counts.auto, c.success.hsla(), false, cx))
-                    .child(self.import_stat(t!("import-review"), counts.review, c.warning.hsla(), true, cx))
-                    .child(self.import_stat(t!("import-not-found"), counts.not_found, c.danger.hsla(), false, cx)),
+                    .child(self.import_stat(
+                        t!("import-auto"),
+                        counts.auto,
+                        c.success.hsla(),
+                        false,
+                        cx,
+                    ))
+                    .child(self.import_stat(
+                        t!("import-review"),
+                        counts.review,
+                        c.warning.hsla(),
+                        true,
+                        cx,
+                    ))
+                    .child(self.import_stat(
+                        t!("import-not-found"),
+                        counts.not_found,
+                        c.danger.hsla(),
+                        false,
+                        cx,
+                    )),
             );
 
         let reviews = job.reviews();
@@ -836,7 +1040,12 @@ impl AppShell {
                     .flex()
                     .justify_between()
                     .items_center()
-                    .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-review-count", count = reviews.len())))
+                    .child(
+                        div()
+                            .text_size(px(18.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("import-review-count", count = reviews.len())),
+                    )
                     .child(note(t!("import-keys"), cx)),
             );
         if let Some(at) = searching {
@@ -844,7 +1053,11 @@ impl AppShell {
         }
         if reviews.is_empty() && searching.is_none() {
             list = list.child(note(
-                if self.import.running { t!("import-review-wait") } else { t!("import-review-none") },
+                if self.import.running {
+                    t!("import-review-wait")
+                } else {
+                    t!("import-review-none")
+                },
                 cx,
             ));
         }
@@ -864,15 +1077,29 @@ impl AppShell {
                 card(cx)
                     .gap(px(10.0))
                     .p(px(16.0))
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-missing", count = missing.len())))
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("import-missing", count = missing.len())),
+                    )
                     .children(missing.iter().take(8).map(|s| {
                         div()
                             .flex()
                             .justify_between()
                             .gap(px(8.0))
                             .text_size(px(12.0))
-                            .child(div().truncate().child(format!("{} · {}", s.title, s.artist)))
-                            .child(div().flex_none().text_color(c.text_secondary.hsla()).child(dur(s.duration_ms)))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .child(format!("{} · {}", s.title, s.artist)),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(dur(s.duration_ms)),
+                            )
                     }))
                     .child(note(t!("import-missing-note"), cx)),
             )
@@ -896,7 +1123,15 @@ impl AppShell {
             .flex_col()
             .gap(px(22.0))
             .child(progress)
-            .child(div().flex().flex_wrap().items_start().gap(px(24.0)).child(list).child(aside))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(px(24.0))
+                    .child(list)
+                    .child(aside),
+            )
             .into_any_element()
     }
 
@@ -913,10 +1148,20 @@ impl AppShell {
             .bg(c.surface.hsla())
             .when(framed && value > 0, |d| d.border_1().border_color(color))
             .child(div().text_size(px(12.0)).text_color(color).child(label))
-            .child(div().text_size(px(24.0)).font_weight(FontWeight::BOLD).child(value.to_string()))
+            .child(
+                div()
+                    .text_size(px(24.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(value.to_string()),
+            )
     }
 
-    fn import_review_card(&self, n: usize, at: (usize, usize), cx: &mut Context<Self>) -> AnyElement {
+    fn import_review_card(
+        &self,
+        n: usize,
+        at: (usize, usize),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let Some(item) = self.import.job.item(at).cloned() else {
             return div().into_any_element();
@@ -934,7 +1179,11 @@ impl AppShell {
                 (Some(a), Some(b)) => a.abs_diff(b) <= 2000,
                 _ => false,
             };
-            let score_color = if f.score >= 0.7 { c.warning.hsla() } else { c.text_secondary.hsla() };
+            let score_color = if f.score >= 0.7 {
+                c.warning.hsla()
+            } else {
+                c.text_secondary.hsla()
+            };
             div()
                 .id(SharedString::from(format!("import-cand-{n}-{k}")))
                 .flex()
@@ -961,16 +1210,28 @@ impl AppShell {
                         .items_center()
                         .justify_center()
                         .border_1()
-                        .border_color(if playing { c.accent.hsla() } else { c.text_primary.alpha(0.2) })
+                        .border_color(if playing {
+                            c.accent.hsla()
+                        } else {
+                            c.text_primary.alpha(0.2)
+                        })
                         .when(playing, |d| d.bg(c.accent.hsla()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.import_preview(&found, cx);
                         }))
                         .child(
-                            Icon::new(if playing { IconName::Pause } else { IconName::Play })
-                                .size(px(12.0))
-                                .color(if playing { c.on_accent.hsla() } else { c.text_primary.hsla() }),
+                            Icon::new(if playing {
+                                IconName::Pause
+                            } else {
+                                IconName::Play
+                            })
+                            .size(px(12.0))
+                            .color(if playing {
+                                c.on_accent.hsla()
+                            } else {
+                                c.text_primary.hsla()
+                            }),
                         ),
                 )
                 .child(
@@ -979,11 +1240,17 @@ impl AppShell {
                         .flex_none()
                         .rounded_full()
                         .border_1()
-                        .border_color(if checked { c.accent.hsla() } else { c.text_secondary.alpha(0.6) })
+                        .border_color(if checked {
+                            c.accent.hsla()
+                        } else {
+                            c.text_secondary.alpha(0.6)
+                        })
                         .flex()
                         .items_center()
                         .justify_center()
-                        .when(checked, |d| d.child(div().size(px(8.0)).rounded_full().bg(c.accent.hsla()))),
+                        .when(checked, |d| {
+                            d.child(div().size(px(8.0)).rounded_full().bg(c.accent.hsla()))
+                        }),
                 )
                 .child(
                     div()
@@ -1000,7 +1267,11 @@ impl AppShell {
                         .text_right()
                         .font_family(cx.theme().typography.font_mono.clone())
                         .text_size(px(12.0))
-                        .text_color(if dur_ok { c.success.hsla() } else { c.text_secondary.hsla() })
+                        .text_color(if dur_ok {
+                            c.success.hsla()
+                        } else {
+                            c.text_secondary.hsla()
+                        })
                         .child(dur(f.duration_ms)),
                 )
                 .child(
@@ -1027,7 +1298,12 @@ impl AppShell {
                     .py(px(12.0))
                     .bg(c.surface_raised.hsla())
                     .child(icons::service_icon(ProviderId::Spotify))
-                    .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child("Spotify"))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child("Spotify"),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -1040,9 +1316,21 @@ impl AppShell {
                                 None => format!("{} · {}", s.title, s.artist),
                             }),
                     )
-                    .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(dur(s.duration_ms))),
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(dur(s.duration_ms)),
+                    ),
             )
-            .child(div().flex().flex_col().gap(px(4.0)).p(px(8.0)).children(rows))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .p(px(8.0))
+                    .children(rows),
+            )
             .child(
                 div()
                     .flex()
@@ -1066,7 +1354,9 @@ impl AppShell {
                             .label(t!("import-search-other"))
                             .size(ButtonSize::Small)
                             .variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(move |this, _, window, cx| this.open_import_search(at, window, cx))),
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_import_search(at, window, cx)
+                            })),
                     )
                     .child(
                         Button::new(("import-confirm", n))
@@ -1088,20 +1378,31 @@ impl AppShell {
         };
         card(cx)
             .gap(px(10.0))
-            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!(
-                "import-search-for",
-                title = item.source.title.clone(),
-                artist = item.source.artist.clone()
-            )))
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!(
+                        "import-search-for",
+                        title = item.source.title.clone(),
+                        artist = item.source.artist.clone()
+                    )),
+            )
             .child(
                 div()
                     .flex()
                     .gap(px(10.0))
-                    .child(div().flex_1().child(TextField::new(&self.import.query).icon(IconName::Search)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(TextField::new(&self.import.query).icon(IconName::Search)),
+                    )
                     .child(
                         Button::new("import-search-go")
                             .label(t!("import-search"))
-                            .on_click(cx.listener(move |this, _, _, cx| this.import_search(at, cx))),
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.import_search(at, cx)),
+                            ),
                     )
                     .child(
                         Button::new("import-search-cancel")
@@ -1121,10 +1422,23 @@ impl AppShell {
         card(cx)
             .gap(px(14.0))
             .max_w(px(720.0))
-            .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-done-title")))
-            .child(div().text_size(px(14.0)).child(t!("import-partial", done = counts.auto, total = counts.total)))
+            .child(
+                div()
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("import-done-title")),
+            )
+            .child(div().text_size(px(14.0)).child(t!(
+                "import-partial",
+                done = counts.auto,
+                total = counts.total
+            )))
             .child(note(
-                t!("import-done-body", found = counts.auto, missing = counts.not_found),
+                t!(
+                    "import-done-body",
+                    found = counts.auto,
+                    missing = counts.not_found
+                ),
                 cx,
             ))
             .when(counts.not_found > 0, |d| {
@@ -1151,14 +1465,22 @@ impl AppShell {
                         ),
                 )
             })
-            .children(self.import.created.iter().enumerate().map(|(i, (id, name))| {
-                let id = *id;
-                Button::new(("import-open", i))
-                    .label(name.clone())
-                    .icon(IconName::List)
-                    .variant(ButtonVariant::Secondary)
-                    .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Shared(id), cx)))
-            }))
+            .children(
+                self.import
+                    .created
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (id, name))| {
+                        let id = *id;
+                        Button::new(("import-open", i))
+                            .label(name.clone())
+                            .icon(IconName::List)
+                            .variant(ButtonVariant::Secondary)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.navigate(Screen::Shared(id), cx)
+                            }))
+                    }),
+            )
             .child(
                 Button::new("import-again")
                     .label(t!("import-again"))

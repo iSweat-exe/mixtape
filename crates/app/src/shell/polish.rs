@@ -81,8 +81,16 @@ fn norm(s: &str) -> String {
 
 /// Raccourcis de la maquette « Raccourcis clavier » : (groupe, action, touches).
 fn shortcut_table() -> Vec<(String, Vec<(String, String)>)> {
-    let ctrl = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
-    let alt = if cfg!(target_os = "macos") { "⌥" } else { "Alt" };
+    let ctrl = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
+    let alt = if cfg!(target_os = "macos") {
+        "⌥"
+    } else {
+        "Alt"
+    };
     let k = |a: &str, b: String| (t!(a), b);
     vec![
         (
@@ -141,11 +149,18 @@ impl AppShell {
 
     /// Vérifie le flux de mises à jour (au lancement, puis toutes les 6 h).
     pub(super) fn check_update(&mut self, cx: &mut Context<Self>) {
-        let Some(url) = update::feed_url() else { return };
-        if !matches!(self.polish.update, UpdateState::Idle | UpdateState::Failed(_)) {
+        let Some(url) = update::feed_url() else {
+            return;
+        };
+        if !matches!(
+            self.polish.update,
+            UpdateState::Idle | UpdateState::Failed(_)
+        ) {
             return;
         }
-        let task = cx.background_executor().spawn(async move { update::check(url) });
+        let task = cx
+            .background_executor()
+            .spawn(async move { update::check(url) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
@@ -159,13 +174,12 @@ impl AppShell {
     }
 
     fn download_update(&mut self, cx: &mut Context<Self>) {
-        let UpdateState::Available(release) = self.polish.update.clone() else { return };
+        let UpdateState::Available(release) = self.polish.update.clone() else {
+            return;
+        };
         let progress = Arc::new(Progress::default());
-        self.polish.update = UpdateState::Downloading(
-            release.clone(),
-            progress.clone(),
-            std::time::Instant::now(),
-        );
+        self.polish.update =
+            UpdateState::Downloading(release.clone(), progress.clone(), std::time::Instant::now());
         let r = release.clone();
         let task = cx
             .background_executor()
@@ -185,7 +199,9 @@ impl AppShell {
     }
 
     fn install_update(&mut self, now: bool, cx: &mut Context<Self>) {
-        let UpdateState::Ready(_, path) = self.polish.update.clone() else { return };
+        let UpdateState::Ready(_, path) = self.polish.update.clone() else {
+            return;
+        };
         if now {
             match update::install(&path) {
                 Ok(()) => cx.quit(),
@@ -216,7 +232,11 @@ impl AppShell {
                 .bg(c.surface_raised.alpha(0.9))
                 .border_1()
                 .border_color(c.accent.alpha(0.3))
-                .child(Icon::new(IconName::Import).size(px(20.0)).color(c.accent.hsla()))
+                .child(
+                    Icon::new(IconName::Import)
+                        .size(px(20.0))
+                        .color(c.accent.hsla()),
+                )
                 .child(
                     div()
                         .flex()
@@ -224,7 +244,12 @@ impl AppShell {
                         .gap(px(4.0))
                         .flex_1()
                         .min_w(px(240.0))
-                        .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(
+                            div()
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
                         .child(body),
                 )
                 .children(actions)
@@ -267,7 +292,8 @@ impl AppShell {
                 let total = p.total.load(Ordering::SeqCst).max(1);
                 let ratio = (done as f32 / total as f32).clamp(0.0, 1.0);
                 let elapsed = started.elapsed().as_secs_f32().max(0.5);
-                let remaining = ((total - done.min(total)) as f32 / (done as f32 / elapsed).max(1.0)) as u64;
+                let remaining =
+                    ((total - done.min(total)) as f32 / (done as f32 / elapsed).max(1.0)) as u64;
                 Some(card(
                     t!("update-downloading", version = r.version.clone()),
                     div()
@@ -280,7 +306,13 @@ impl AppShell {
                                 .h(px(6.0))
                                 .rounded(px(3.0))
                                 .bg(c.text_primary.alpha(0.1))
-                                .child(div().h_full().rounded(px(3.0)).bg(c.accent.hsla()).w(relative(ratio))),
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded(px(3.0))
+                                        .bg(c.accent.hsla())
+                                        .w(relative(ratio)),
+                                ),
                         )
                         .child(
                             div()
@@ -340,7 +372,13 @@ impl AppShell {
 
     /// Pseudo choisi à l'étape 1 : enregistré, et le partage redémarre avec.
     fn save_onboarding_name(&mut self, cx: &mut Context<Self>) {
-        let name = self.sharing.pseudo_input().read(cx).value().trim().to_owned();
+        let name = self
+            .sharing
+            .pseudo_input()
+            .read(cx)
+            .value()
+            .trim()
+            .to_owned();
         if name != self.settings.network.pseudo {
             self.settings.network.pseudo = name;
             self.persist_settings();
@@ -366,9 +404,19 @@ impl AppShell {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(Icon::new(IconName::Check).size(px(16.0)).color(c.accent.hsla())),
+                        .child(
+                            Icon::new(IconName::Check)
+                                .size(px(16.0))
+                                .color(c.accent.hsla()),
+                        ),
                 )
-                .child(div().text_size(px(15.0)).line_height(relative(1.5)).text_color(c.text_secondary.hsla()).child(text))
+                .child(
+                    div()
+                        .text_size(px(15.0))
+                        .line_height(relative(1.5))
+                        .text_color(c.text_secondary.hsla())
+                        .child(text),
+                )
         };
         let left = div()
             .flex()
@@ -386,7 +434,13 @@ impl AppShell {
                     .flex_col()
                     .gap(px(28.0))
                     .max_w(px(520.0))
-                    .child(div().text_size(px(52.0)).line_height(relative(1.05)).font_weight(FontWeight::BOLD).child(t!("ob-headline")))
+                    .child(
+                        div()
+                            .text_size(px(52.0))
+                            .line_height(relative(1.05))
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("ob-headline")),
+                    )
                     .child(check(t!("ob-point-accounts")))
                     .child(check(t!("ob-point-sync")))
                     .child(check(t!("ob-point-private"))),
@@ -399,17 +453,22 @@ impl AppShell {
             );
 
         let bar = |on: bool| {
-            div()
-                .flex_1()
-                .h(px(4.0))
-                .rounded(px(2.0))
-                .bg(if on { c.accent.hsla() } else { c.text_primary.alpha(0.12) })
+            div().flex_1().h(px(4.0)).rounded(px(2.0)).bg(if on {
+                c.accent.hsla()
+            } else {
+                c.text_primary.alpha(0.12)
+            })
         };
         let content: AnyElement = match step {
             0 => {
                 let chosen = self.settings.app.color;
                 let name = self.my_name();
-                let initial = name.chars().next().unwrap_or('?').to_uppercase().to_string();
+                let initial = name
+                    .chars()
+                    .next()
+                    .unwrap_or('?')
+                    .to_uppercase()
+                    .to_string();
                 let color = color_u32(AVATAR_COLORS[chosen % AVATAR_COLORS.len()]);
                 div()
                     .flex()
@@ -434,31 +493,58 @@ impl AppShell {
                                     .text_color(c.surface.hsla())
                                     .child(initial),
                             )
-                            .child(div().text_size(px(13.0)).line_height(relative(1.5)).text_color(c.text_secondary.hsla()).child(t!("ob-name-note"))),
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .line_height(relative(1.5))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(t!("ob-name-note")),
+                            ),
                     )
-                    .child(div().text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).child(t!("ob-name-label")))
-                    .child(TextField::new(self.sharing.pseudo_input()))
-                    .child(div().text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).child(t!("ob-color")))
-                    .child(div().flex().gap(px(8.0)).children(AVATAR_COLORS.iter().enumerate().map(|(i, rgb)| {
-                        let on = i == chosen;
+                    .child(
                         div()
-                            .id(("ob-color", i))
-                            .size(px(44.0))
-                            .rounded_full()
-                            .border_3()
-                            .border_color(if on { c.text_primary.hsla() } else { transparent_black() })
-                            .bg(color_u32(*rgb).hsla())
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.settings.app.color = i;
-                                this.persist_settings();
-                                cx.notify();
-                            }))
-                    })))
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("ob-name-label")),
+                    )
+                    .child(TextField::new(self.sharing.pseudo_input()))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("ob-color")),
+                    )
+                    .child(div().flex().gap(px(8.0)).children(
+                        AVATAR_COLORS.iter().enumerate().map(|(i, rgb)| {
+                            let on = i == chosen;
+                            div()
+                                .id(("ob-color", i))
+                                .size(px(44.0))
+                                .rounded_full()
+                                .border_3()
+                                .border_color(if on {
+                                    c.text_primary.hsla()
+                                } else {
+                                    transparent_black()
+                                })
+                                .bg(color_u32(*rgb).hsla())
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.settings.app.color = i;
+                                    this.persist_settings();
+                                    cx.notify();
+                                }))
+                        }),
+                    ))
                     .into_any_element()
             }
             1 => {
-                let row = |id: &'static str, provider: ProviderId, name: &str, sub: String, ready: bool, cx: &mut Context<Self>| {
+                let row = |id: &'static str,
+                           provider: ProviderId,
+                           name: &str,
+                           sub: String,
+                           ready: bool,
+                           cx: &mut Context<Self>| {
                     div()
                         .flex()
                         .items_center()
@@ -466,17 +552,41 @@ impl AppShell {
                         .p(px(14.0))
                         .rounded(px(12.0))
                         .border_2()
-                        .border_color(if ready { c.success.alpha(0.5) } else { c.text_primary.alpha(0.08) })
+                        .border_color(if ready {
+                            c.success.alpha(0.5)
+                        } else {
+                            c.text_primary.alpha(0.08)
+                        })
                         .when(ready, |d| d.bg(c.success.alpha(0.05)))
-                        .child(div().size(px(40.0)).flex_none().rounded(px(10.0)).bg(c.text_primary.alpha(0.06)).flex().items_center().justify_center().child(icons::service_icon_sized(provider, 20.0)))
+                        .child(
+                            div()
+                                .size(px(40.0))
+                                .flex_none()
+                                .rounded(px(10.0))
+                                .bg(c.text_primary.alpha(0.06))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icons::service_icon_sized(provider, 20.0)),
+                        )
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.0))
                                 .flex_1()
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(name.to_owned()))
-                                .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(sub)),
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(name.to_owned()),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(sub),
+                                ),
                         )
                         .child(if ready {
                             div()
@@ -486,11 +596,19 @@ impl AppShell {
                                 .text_size(px(12.0))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(c.success.hsla())
-                                .child(Icon::new(IconName::Check).size(px(14.0)).color(c.success.hsla()))
+                                .child(
+                                    Icon::new(IconName::Check)
+                                        .size(px(14.0))
+                                        .color(c.success.hsla()),
+                                )
                                 .child(t!("ob-ready"))
                                 .into_any_element()
                         } else if provider == ProviderId::SoundCloud {
-                            div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(t!("ob-enabled")).into_any_element()
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(t!("ob-enabled"))
+                                .into_any_element()
                         } else {
                             Button::new(id)
                                 .label(t!("ob-connect"))
@@ -509,13 +627,43 @@ impl AppShell {
                     .flex()
                     .flex_col()
                     .gap(px(10.0))
-                    .child(row("ob-spotify", ProviderId::Spotify, "Spotify", t!("ob-spotify-sub"), sp, cx))
-                    .child(row("ob-yt", ProviderId::YtMusic, "YouTube Music", if yt { t!("ob-connected") } else { t!("ob-yt-sub") }, yt, cx))
-                    .child(row("ob-sc", ProviderId::SoundCloud, "SoundCloud", t!("ob-sc-sub"), false, cx))
+                    .child(row(
+                        "ob-spotify",
+                        ProviderId::Spotify,
+                        "Spotify",
+                        t!("ob-spotify-sub"),
+                        sp,
+                        cx,
+                    ))
+                    .child(row(
+                        "ob-yt",
+                        ProviderId::YtMusic,
+                        "YouTube Music",
+                        if yt {
+                            t!("ob-connected")
+                        } else {
+                            t!("ob-yt-sub")
+                        },
+                        yt,
+                        cx,
+                    ))
+                    .child(row(
+                        "ob-sc",
+                        ProviderId::SoundCloud,
+                        "SoundCloud",
+                        t!("ob-sc-sub"),
+                        false,
+                        cx,
+                    ))
                     .into_any_element()
             }
             _ => {
-                let choice = |i: usize, icon: IconName, title: String, body: String, button: String, cx: &mut Context<Self>| {
+                let choice = |i: usize,
+                              icon: IconName,
+                              title: String,
+                              body: String,
+                              button: String,
+                              cx: &mut Context<Self>| {
                     div()
                         .flex()
                         .items_center()
@@ -524,15 +672,35 @@ impl AppShell {
                         .rounded(px(12.0))
                         .border_2()
                         .border_color(c.text_primary.alpha(0.08))
-                        .child(div().size(px(40.0)).flex_none().rounded(px(10.0)).bg(c.accent.alpha(0.14)).flex().items_center().justify_center().child(Icon::new(icon).size(px(18.0)).color(c.accent.hsla())))
+                        .child(
+                            div()
+                                .size(px(40.0))
+                                .flex_none()
+                                .rounded(px(10.0))
+                                .bg(c.accent.alpha(0.14))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(Icon::new(icon).size(px(18.0)).color(c.accent.hsla())),
+                        )
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.0))
                                 .flex_1()
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title))
-                                .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(body)),
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(title),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(body),
+                                ),
                         )
                         .child(
                             Button::new(("ob-start", i))
@@ -542,7 +710,14 @@ impl AppShell {
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.finish_onboarding(cx);
                                     match i {
-                                        0 => this.open_modal(Modal::NewPlaylist { color: 0, shared: false }, window, cx),
+                                        0 => this.open_modal(
+                                            Modal::NewPlaylist {
+                                                color: 0,
+                                                shared: false,
+                                            },
+                                            window,
+                                            cx,
+                                        ),
                                         1 => this.open_join(window, cx),
                                         _ => this.navigate(Screen::Import, cx),
                                     }
@@ -553,9 +728,30 @@ impl AppShell {
                     .flex()
                     .flex_col()
                     .gap(px(10.0))
-                    .child(choice(0, IconName::Plus, t!("ob-create"), t!("ob-create-body"), t!("ob-create-button"), cx))
-                    .child(choice(1, IconName::Link, t!("ob-join"), t!("ob-join-body"), t!("ob-join-button"), cx))
-                    .child(choice(2, IconName::Import, t!("ob-import"), t!("ob-import-body"), t!("ob-import-button"), cx))
+                    .child(choice(
+                        0,
+                        IconName::Plus,
+                        t!("ob-create"),
+                        t!("ob-create-body"),
+                        t!("ob-create-button"),
+                        cx,
+                    ))
+                    .child(choice(
+                        1,
+                        IconName::Link,
+                        t!("ob-join"),
+                        t!("ob-join-body"),
+                        t!("ob-join-button"),
+                        cx,
+                    ))
+                    .child(choice(
+                        2,
+                        IconName::Import,
+                        t!("ob-import"),
+                        t!("ob-import-body"),
+                        t!("ob-import-button"),
+                        cx,
+                    ))
                     .into_any_element()
             }
         };
@@ -586,26 +782,52 @@ impl AppShell {
                             .flex()
                             .justify_between()
                             .items_center()
-                            .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(c.text_secondary.hsla()).child(t!("ob-step", n = step + 1).to_uppercase()))
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(t!("ob-step", n = step + 1).to_uppercase()),
+                            )
                             .child(
                                 div()
                                     .id("ob-skip")
                                     .text_size(px(12.0))
                                     .text_color(c.text_secondary.hsla())
                                     .cursor_pointer()
-                                    .on_click(cx.listener(|this, _, _, cx| this.finish_onboarding(cx)))
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.finish_onboarding(cx)),
+                                    )
                                     .child(t!("ob-skip")),
                             ),
                     )
-                    .child(div().flex().gap(px(6.0)).child(bar(true)).child(bar(step >= 1)).child(bar(step >= 2))),
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.0))
+                            .child(bar(true))
+                            .child(bar(step >= 1))
+                            .child(bar(step >= 2)),
+                    ),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
-                    .child(div().text_size(px(24.0)).font_weight(FontWeight::BOLD).child(title))
-                    .child(div().text_size(px(13.0)).line_height(relative(1.5)).text_color(c.text_secondary.hsla()).child(sub)),
+                    .child(
+                        div()
+                            .text_size(px(24.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .line_height(relative(1.5))
+                            .text_color(c.text_secondary.hsla())
+                            .child(sub),
+                    ),
             )
             .child(content)
             .child(
@@ -619,7 +841,8 @@ impl AppShell {
                             .label(t!("ob-back"))
                             .variant(ButtonVariant::Secondary)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.polish.onboarding_step = this.polish.onboarding_step.saturating_sub(1);
+                                this.polish.onboarding_step =
+                                    this.polish.onboarding_step.saturating_sub(1);
                                 cx.notify();
                             }))
                             .into_any_element()
@@ -628,7 +851,11 @@ impl AppShell {
                     })
                     .child(
                         Button::new("ob-next")
-                            .label(if step >= 2 { t!("ob-finish") } else { t!("ob-continue") })
+                            .label(if step >= 2 {
+                                t!("ob-finish")
+                            } else {
+                                t!("ob-continue")
+                            })
                             .icon(IconName::ChevronRight)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if step == 0 {
@@ -679,16 +906,36 @@ impl AppShell {
         }
     }
 
-    pub(super) fn whats_new_dialog(&self, slide: usize, emit: &Emit, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn whats_new_dialog(
+        &self,
+        slide: usize,
+        emit: &Emit,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let on = |ev: Event| {
             let emit = emit.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| emit(ev.clone(), window, cx)
         };
         let c = cx.theme().colors.clone();
         let slides = [
-            (t!("wn-1-title"), t!("wn-1-body"), [t!("wn-1-a"), t!("wn-1-b"), t!("wn-1-c")], IconName::Headphones),
-            (t!("wn-2-title"), t!("wn-2-body"), [t!("wn-2-a"), t!("wn-2-b"), t!("wn-2-c")], IconName::Users),
-            (t!("wn-3-title"), t!("wn-3-body"), [t!("wn-3-a"), t!("wn-3-b"), t!("wn-3-c")], IconName::Import),
+            (
+                t!("wn-1-title"),
+                t!("wn-1-body"),
+                [t!("wn-1-a"), t!("wn-1-b"), t!("wn-1-c")],
+                IconName::Headphones,
+            ),
+            (
+                t!("wn-2-title"),
+                t!("wn-2-body"),
+                [t!("wn-2-a"), t!("wn-2-b"), t!("wn-2-c")],
+                IconName::Users,
+            ),
+            (
+                t!("wn-3-title"),
+                t!("wn-3-body"),
+                [t!("wn-3-a"), t!("wn-3-b"), t!("wn-3-c")],
+                IconName::Import,
+            ),
         ];
         let i = slide.min(slides.len() - 1);
         let last = i == slides.len() - 1;
@@ -706,27 +953,57 @@ impl AppShell {
                     .justify_center()
                     .child(Icon::new(icon).size(px(48.0)).color(c.accent.hsla())),
             )
-            .child(div().text_size(px(22.0)).font_weight(FontWeight::BOLD).child(title))
-            .child(div().text_size(px(14.0)).line_height(relative(1.5)).text_color(c.text_secondary.hsla()).child(body))
-            .child(div().flex().flex_col().gap(px(8.0)).children(points.into_iter().map(|p| {
+            .child(
+                div()
+                    .text_size(px(22.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title),
+            )
+            .child(
+                div()
+                    .text_size(px(14.0))
+                    .line_height(relative(1.5))
+                    .text_color(c.text_secondary.hsla())
+                    .child(body),
+            )
+            .child(
                 div()
                     .flex()
-                    .items_center()
-                    .gap(px(10.0))
-                    .text_size(px(13.0))
-                    .child(Icon::new(IconName::Check).size(px(14.0)).color(c.accent.hsla()))
-                    .child(p)
-            })))
-            .child(div().flex().gap(px(6.0)).children((0..slides.len()).map(|k| {
+                    .flex_col()
+                    .gap(px(8.0))
+                    .children(points.into_iter().map(|p| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.0))
+                            .text_size(px(13.0))
+                            .child(
+                                Icon::new(IconName::Check)
+                                    .size(px(14.0))
+                                    .color(c.accent.hsla()),
+                            )
+                            .child(p)
+                    })),
+            )
+            .child(
                 div()
-                    .id(("wn-dot", k))
-                    .h(px(8.0))
-                    .w(px(if k == i { 24.0 } else { 8.0 }))
-                    .rounded(px(4.0))
-                    .bg(if k == i { c.accent.hsla() } else { c.text_primary.alpha(0.2) })
-                    .cursor_pointer()
-                    .on_click(on(Event::Pick(k)))
-            })))
+                    .flex()
+                    .gap(px(6.0))
+                    .children((0..slides.len()).map(|k| {
+                        div()
+                            .id(("wn-dot", k))
+                            .h(px(8.0))
+                            .w(px(if k == i { 24.0 } else { 8.0 }))
+                            .rounded(px(4.0))
+                            .bg(if k == i {
+                                c.accent.hsla()
+                            } else {
+                                c.text_primary.alpha(0.2)
+                            })
+                            .cursor_pointer()
+                            .on_click(on(Event::Pick(k)))
+                    })),
+            )
             .when(i > 0, |d| {
                 d.footer(
                     Button::new("wn-prev")
@@ -738,7 +1015,11 @@ impl AppShell {
             .footer(
                 Button::new("wn-next")
                     .label(if last { t!("wn-go") } else { t!("wn-next") })
-                    .on_click(on(if last { Event::Close } else { Event::Pick(i + 1) })),
+                    .on_click(on(if last {
+                        Event::Close
+                    } else {
+                        Event::Pick(i + 1)
+                    })),
             )
             .into_any_element()
     }
@@ -747,15 +1028,65 @@ impl AppShell {
 
     pub(super) fn palette_items(&self, cx: &App) -> Vec<PaletteItem> {
         let q = norm(self.inputs.palette.read(cx).value().as_ref());
-        let ctrl = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+        let ctrl = if cfg!(target_os = "macos") {
+            "⌘"
+        } else {
+            "Ctrl"
+        };
         let light = cx.theme().kind == mixtape_theme::ThemeKind::Light;
         let mut out = vec![
-            PaletteItem { group: 0, icon: IconName::Plus, label: t!("palette-new-playlist"), sub: String::new(), hint: format!("{ctrl} N"), action: PaletteAction::NewPlaylist },
-            PaletteItem { group: 0, icon: IconName::Import, label: t!("nav-import"), sub: String::new(), hint: format!("{ctrl} I"), action: PaletteAction::Import },
-            PaletteItem { group: 0, icon: IconName::Link, label: t!("palette-invite"), sub: String::new(), hint: String::new(), action: PaletteAction::Invite },
-            PaletteItem { group: 0, icon: IconName::Globe, label: t!("palette-diagnostics"), sub: String::new(), hint: String::new(), action: PaletteAction::Diagnostics },
-            PaletteItem { group: 0, icon: IconName::Eye, label: if light { t!("palette-dark") } else { t!("palette-light") }, sub: String::new(), hint: String::new(), action: PaletteAction::ToggleTheme },
-            PaletteItem { group: 0, icon: IconName::Grid, label: t!("palette-shortcuts"), sub: String::new(), hint: "?".into(), action: PaletteAction::Shortcuts },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Plus,
+                label: t!("palette-new-playlist"),
+                sub: String::new(),
+                hint: format!("{ctrl} N"),
+                action: PaletteAction::NewPlaylist,
+            },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Import,
+                label: t!("nav-import"),
+                sub: String::new(),
+                hint: format!("{ctrl} I"),
+                action: PaletteAction::Import,
+            },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Link,
+                label: t!("palette-invite"),
+                sub: String::new(),
+                hint: String::new(),
+                action: PaletteAction::Invite,
+            },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Globe,
+                label: t!("palette-diagnostics"),
+                sub: String::new(),
+                hint: String::new(),
+                action: PaletteAction::Diagnostics,
+            },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Eye,
+                label: if light {
+                    t!("palette-dark")
+                } else {
+                    t!("palette-light")
+                },
+                sub: String::new(),
+                hint: String::new(),
+                action: PaletteAction::ToggleTheme,
+            },
+            PaletteItem {
+                group: 0,
+                icon: IconName::Grid,
+                label: t!("palette-shortcuts"),
+                sub: String::new(),
+                hint: "?".into(),
+                action: PaletteAction::Shortcuts,
+            },
         ];
         for p in &self.playlists {
             out.push(PaletteItem {
@@ -763,7 +1094,11 @@ impl AppShell {
                 icon: IconName::List,
                 label: p.title.clone(),
                 sub: if p.online > 0 {
-                    format!("{} · {}", t!("friend-tracks", count = p.track_count), t!("lib-online", count = p.online))
+                    format!(
+                        "{} · {}",
+                        t!("friend-tracks", count = p.track_count),
+                        t!("lib-online", count = p.online)
+                    )
                 } else {
                     t!("friend-tracks", count = p.track_count)
                 },
@@ -777,7 +1112,9 @@ impl AppShell {
                 if seen.len() >= 6 {
                     break;
                 }
-                if (norm(&r.title).contains(&q) || norm(&r.artist).contains(&q)) && seen.insert(r.id.clone()) {
+                if (norm(&r.title).contains(&q) || norm(&r.artist).contains(&q))
+                    && seen.insert(r.id.clone())
+                {
                     out.push(PaletteItem {
                         group: 2,
                         icon: IconName::Album,
@@ -794,7 +1131,11 @@ impl AppShell {
                 group: 3,
                 icon: IconName::User,
                 label: super::widgets::person(f.pseudo.as_deref(), &f.user),
-                sub: if f.online() { t!("net-online") } else { t!("net-offline") },
+                sub: if f.online() {
+                    t!("net-online")
+                } else {
+                    t!("net-offline")
+                },
                 hint: t!("palette-kind-friend"),
                 action: PaletteAction::Friend(f.user),
             });
@@ -819,10 +1160,22 @@ impl AppShell {
         items
     }
 
-    pub(super) fn run_palette(&mut self, action: PaletteAction, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run_palette(
+        &mut self,
+        action: PaletteAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_overlays(window, cx);
         match action {
-            PaletteAction::NewPlaylist => self.open_modal(Modal::NewPlaylist { color: 0, shared: false }, window, cx),
+            PaletteAction::NewPlaylist => self.open_modal(
+                Modal::NewPlaylist {
+                    color: 0,
+                    shared: false,
+                },
+                window,
+                cx,
+            ),
             PaletteAction::Import => self.navigate(Screen::Import, cx),
             PaletteAction::Invite => self.invite_shortcut(window, cx),
             PaletteAction::Diagnostics => {
@@ -844,7 +1197,12 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn palette_dialog(&self, selected: usize, emit: &Emit, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn palette_dialog(
+        &self,
+        selected: usize,
+        emit: &Emit,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let theme = cx.theme();
         let c = theme.colors.clone();
         let mono = theme.typography.font_mono.clone();
@@ -869,8 +1227,19 @@ impl AppShell {
                 .text_color(c.text_secondary.hsla())
                 .child(text)
         };
-        let groups = [t!("palette-commands"), t!("palette-playlists"), t!("palette-tracks"), t!("palette-friends")];
-        let mut list = div().id("palette-list").flex().flex_col().max_h(px(400.0)).overflow_y_scroll().p(px(8.0));
+        let groups = [
+            t!("palette-commands"),
+            t!("palette-playlists"),
+            t!("palette-tracks"),
+            t!("palette-friends"),
+        ];
+        let mut list = div()
+            .id("palette-list")
+            .flex()
+            .flex_col()
+            .max_h(px(400.0))
+            .overflow_y_scroll()
+            .p(px(8.0));
         let mut last_group = None;
         for (i, it) in items.iter().enumerate() {
             if last_group != Some(it.group) {
@@ -898,7 +1267,11 @@ impl AppShell {
                     .px(px(10.0))
                     .rounded(px(10.0))
                     .cursor_pointer()
-                    .when(on, |d| d.bg(c.accent.alpha(0.1)).border_1().border_color(c.accent.alpha(0.25)))
+                    .when(on, |d| {
+                        d.bg(c.accent.alpha(0.1))
+                            .border_1()
+                            .border_color(c.accent.alpha(0.25))
+                    })
                     .on_click(move |_, window, cx| emit(Event::Pick(i), window, cx))
                     .child(
                         div()
@@ -907,8 +1280,16 @@ impl AppShell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(if on { c.accent.alpha(0.16) } else { c.text_primary.alpha(0.06) })
-                            .child(Icon::new(it.icon).size(px(16.0)).color(if on { c.accent.hsla() } else { c.text_secondary.hsla() })),
+                            .bg(if on {
+                                c.accent.alpha(0.16)
+                            } else {
+                                c.text_primary.alpha(0.06)
+                            })
+                            .child(Icon::new(it.icon).size(px(16.0)).color(if on {
+                                c.accent.hsla()
+                            } else {
+                                c.text_secondary.hsla()
+                            })),
                     )
                     .child(
                         div()
@@ -916,10 +1297,29 @@ impl AppShell {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(it.label.clone()))
-                            .when(!it.sub.is_empty(), |d| d.child(div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(it.sub.clone()))),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(14.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(it.label.clone()),
+                            )
+                            .when(!it.sub.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(it.sub.clone()),
+                                )
+                            }),
                     )
-                    .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(it.hint.clone()))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(it.hint.clone()),
+                    )
                     .when(on, |d| d.child(kbd(t!("key-enter")))),
             );
         }
@@ -931,11 +1331,25 @@ impl AppShell {
                     .items_center()
                     .gap(px(6.0))
                     .py(px(40.0))
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("palette-none", query = q.clone())))
-                    .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(t!("palette-none-body"))),
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("palette-none", query = q.clone())),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("palette-none-body")),
+                    ),
             );
         }
-        let ctrl = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
+        let ctrl = if cfg!(target_os = "macos") {
+            "⌘"
+        } else {
+            "Ctrl"
+        };
         div()
             .w(px(640.0))
             .rounded(px(16.0))
@@ -953,7 +1367,11 @@ impl AppShell {
                     .px(px(18.0))
                     .border_b_1()
                     .border_color(c.text_primary.alpha(0.07))
-                    .child(div().flex_1().child(TextField::new(&self.inputs.palette).icon(IconName::Search)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(TextField::new(&self.inputs.palette).icon(IconName::Search)),
+                    )
                     .child(kbd(t!("key-escape"))),
             )
             .child(list)
@@ -968,9 +1386,33 @@ impl AppShell {
                     .border_color(c.text_primary.alpha(0.07))
                     .text_size(px(11.0))
                     .text_color(c.text_secondary.hsla())
-                    .child(div().flex().items_center().gap(px(6.0)).child(kbd("↑".into())).child(kbd("↓".into())).child(t!("palette-navigate")))
-                    .child(div().flex().items_center().gap(px(6.0)).child(kbd(t!("key-enter"))).child(t!("palette-open")))
-                    .child(div().flex().items_center().gap(px(6.0)).ml_auto().child(kbd(ctrl.into())).child(kbd("K".into())).child(t!("palette-close"))),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(kbd("↑".into()))
+                            .child(kbd("↓".into()))
+                            .child(t!("palette-navigate")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(kbd(t!("key-enter")))
+                            .child(t!("palette-open")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .ml_auto()
+                            .child(kbd(ctrl.into()))
+                            .child(kbd("K".into()))
+                            .child(t!("palette-close")),
+                    ),
             )
             .into_any_element()
     }
@@ -1001,7 +1443,9 @@ impl AppShell {
                     .children(groups.into_iter().map(|(name, rows)| {
                         let rows: Vec<_> = rows
                             .into_iter()
-                            .filter(|(a, k)| q.is_empty() || norm(a).contains(&q) || norm(k).contains(&q))
+                            .filter(|(a, k)| {
+                                q.is_empty() || norm(a).contains(&q) || norm(k).contains(&q)
+                            })
                             .collect();
                         div()
                             .flex()
@@ -1009,7 +1453,13 @@ impl AppShell {
                             .gap(px(6.0))
                             .w(px(390.0))
                             .when(!rows.is_empty(), |d| {
-                                d.child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(c.text_secondary.hsla()).child(name.to_uppercase()))
+                                d.child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(name.to_uppercase()),
+                                )
                             })
                             .children(rows.into_iter().map(|(action, keys)| {
                                 div()
@@ -1019,28 +1469,25 @@ impl AppShell {
                                     .h(px(32.0))
                                     .text_size(px(13.0))
                                     .child(action)
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .gap(px(4.0))
-                                            .children(keys.split(' ').map(|k| {
-                                                div()
-                                                    .min_w(px(22.0))
-                                                    .h(px(22.0))
-                                                    .px(px(6.0))
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .rounded(px(5.0))
-                                                    .border_1()
-                                                    .border_b_2()
-                                                    .border_color(c.text_primary.alpha(0.14))
-                                                    .bg(c.text_primary.alpha(0.05))
-                                                    .font_family(mono.clone())
-                                                    .text_size(px(11.0))
-                                                    .child(k.to_owned())
-                                            })),
-                                    )
+                                    .child(div().flex().gap(px(4.0)).children(keys.split(' ').map(
+                                        |k| {
+                                            div()
+                                                .min_w(px(22.0))
+                                                .h(px(22.0))
+                                                .px(px(6.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded(px(5.0))
+                                                .border_1()
+                                                .border_b_2()
+                                                .border_color(c.text_primary.alpha(0.14))
+                                                .bg(c.text_primary.alpha(0.05))
+                                                .font_family(mono.clone())
+                                                .text_size(px(11.0))
+                                                .child(k.to_owned())
+                                        },
+                                    )))
                             }))
                     })),
             )
@@ -1056,14 +1503,25 @@ impl AppShell {
             .map(|p| p.id);
         match target {
             Some(id) => self.open_share_link(id, window, cx),
-            None => self.open_modal(Modal::NewPlaylist { color: 0, shared: true }, window, cx),
+            None => self.open_modal(
+                Modal::NewPlaylist {
+                    color: 0,
+                    shared: true,
+                },
+                window,
+                cx,
+            ),
         }
     }
 
     /// Annule ma dernière modification annulable de la playlist ouverte.
     fn undo_last(&mut self, cx: &mut Context<Self>) {
-        let Screen::Shared(id) = self.screen else { return };
-        let Some(s) = self.sharing.service_handle() else { return };
+        let Screen::Shared(id) = self.screen else {
+            return;
+        };
+        let Some(s) = self.sharing.service_handle() else {
+            return;
+        };
         let me = s.node().identity().user();
         if let Some(a) = s
             .node()
@@ -1083,7 +1541,12 @@ impl AppShell {
     }
 
     /// Raccourcis globaux. Renvoie `true` si la touche est prise.
-    pub(super) fn shortcut(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn shortcut(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let k = &ev.keystroke;
         let m = k.modifiers;
         let ctrl = m.control || m.platform;
@@ -1099,7 +1562,14 @@ impl AppShell {
                 ("left", _) => self.previous(cx),
                 ("f", _) => self.open_search(window, cx),
                 (",", _) => self.navigate(Screen::Settings, cx),
-                ("n", _) => self.open_modal(Modal::NewPlaylist { color: 0, shared: false }, window, cx),
+                ("n", _) => self.open_modal(
+                    Modal::NewPlaylist {
+                        color: 0,
+                        shared: false,
+                    },
+                    window,
+                    cx,
+                ),
                 ("i", _) => self.invite_shortcut(window, cx),
                 ("z", _) => self.undo_last(cx),
                 ("m", _) => self.toggle_mini_player(cx),
@@ -1107,7 +1577,9 @@ impl AppShell {
                     self.sidebar_collapsed = !self.sidebar_collapsed;
                     cx.notify();
                 }
-                ("a", _) if matches!(self.screen, Screen::Shared(_)) && !self.typing(window, cx) => {
+                ("a", _)
+                    if matches!(self.screen, Screen::Shared(_)) && !self.typing(window, cx) =>
+                {
                     self.selected_rows = (0..self.playlist_rows.len()).collect();
                     cx.notify();
                 }
@@ -1127,7 +1599,9 @@ impl AppShell {
                     rows.sort_unstable();
                     let up = key == "up";
                     let len = self.playlist_rows.len();
-                    if (up && rows.first() == Some(&0)) || (!up && rows.last().map(|r| r + 1) >= Some(len)) {
+                    if (up && rows.first() == Some(&0))
+                        || (!up && rows.last().map(|r| r + 1) >= Some(len))
+                    {
                         return true;
                     }
                     if !up {
@@ -1136,7 +1610,10 @@ impl AppShell {
                     for r in &rows {
                         self.move_row(*r, if up { r - 1 } else { r + 1 }, cx);
                     }
-                    self.selected_rows = rows.iter().map(|r| if up { r - 1 } else { r + 1 }).collect();
+                    self.selected_rows = rows
+                        .iter()
+                        .map(|r| if up { r - 1 } else { r + 1 })
+                        .collect();
                 }
                 _ => return false,
             }
@@ -1188,7 +1665,12 @@ impl AppShell {
                 };
                 let tracks = match target {
                     Some(t) => self.target_tracks(t),
-                    None => self.queue.current().and_then(|t| self.enrich(t)).into_iter().collect(),
+                    None => self
+                        .queue
+                        .current()
+                        .and_then(|t| self.enrich(t))
+                        .into_iter()
+                        .collect(),
                 };
                 if tracks.is_empty() {
                     return false;

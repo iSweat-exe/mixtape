@@ -215,7 +215,11 @@ pub fn yt_dlp_available() -> bool {
 fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
     // Les sorties sont lues à part : un tuyau plein bloquerait le processus.
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
@@ -226,8 +230,18 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
             buf
         })
     };
-    let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-    let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let out = drain(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let err = drain(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
     let deadline = std::time::Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -236,7 +250,10 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
         if std::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "yt-dlp ne répond plus"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "yt-dlp ne répond plus",
+            ));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
@@ -265,15 +282,15 @@ fn yt_dlp(video_id: &str) -> std::result::Result<AudioSource, YtDlp> {
     let url = format!("https://music.youtube.com/watch?v={video_id}");
     let mut cmd = command();
     cmd.args([
-            "--no-warnings",
-            "--no-playlist",
-            "-f",
-            "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
-            "--print",
-            "urls",
-            "--",
-            &url,
-        ]);
+        "--no-warnings",
+        "--no-playlist",
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
+        "--print",
+        "urls",
+        "--",
+        &url,
+    ]);
     let output = output_within(cmd, YT_DLP_TIMEOUT).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => YtDlp::Missing,
         _ => YtDlp::Failed(e.to_string()),

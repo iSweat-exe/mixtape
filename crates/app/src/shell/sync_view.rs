@@ -10,16 +10,18 @@
 
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_sync::{Activity, ActivityKind, JournalKind, PlaylistId};
-use mixtape_ui::components::{Avatar, Banner, Button, ButtonSize, ButtonVariant, DialogFrame, EmptyState, Tone};
+use mixtape_ui::components::{
+    Avatar, Banner, Button, ButtonSize, ButtonVariant, DialogFrame, EmptyState, Tone,
+};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
+use super::AppShell;
 use super::collection::activity_action;
 use super::overlay::Modal;
 use super::widgets::{ago, card, heading, note, peer_for, person};
-use super::AppShell;
 use crate::dialogs::{Emit, Event};
 
 use mixtape_core::now_ms;
@@ -52,7 +54,9 @@ fn find_conflicts(
 ) -> Vec<Conflict> {
     let mut out = Vec::new();
     for r in activity {
-        let ActivityKind::Removed(removed) = &r.kind else { continue };
+        let ActivityKind::Removed(removed) = &r.kind else {
+            continue;
+        };
         for t in removed {
             let moved = activity.iter().find_map(|m| match &m.kind {
                 ActivityKind::Moved { track, from, to }
@@ -106,13 +110,21 @@ impl AppShell {
         if let Some((from, to)) = self.social.last_offline {
             return (from, Some((from, to)));
         }
-        let seen = self.settings.app.seen.get(&id.to_string()).copied().unwrap_or(0);
+        let seen = self
+            .settings
+            .app
+            .seen
+            .get(&id.to_string())
+            .copied()
+            .unwrap_or(0);
         (seen, None)
     }
 
     /// Conflits encore ouverts d'une playlist partagée.
     pub(super) fn conflicts_of(&self, id: &PlaylistId) -> Vec<Conflict> {
-        let Some(s) = self.sharing.service_handle() else { return Vec::new() };
+        let Some(s) = self.sharing.service_handle() else {
+            return Vec::new();
+        };
         let activity = s.node().activity(id);
         let tracks: Vec<TrackRef> = self
             .sharing
@@ -121,11 +133,19 @@ impl AppShell {
             .find(|p| &p.id == id)
             .map(|p| p.tracks.iter().map(|t| t.track.clone()).collect())
             .unwrap_or_default();
-        find_conflicts(id, &activity, &tracks, |key| self.social.resolved.contains(key))
+        find_conflicts(id, &activity, &tracks, |key| {
+            self.social.resolved.contains(key)
+        })
     }
 
     /// Tranche un conflit : `keep` garde le titre, sinon le retire.
-    fn resolve_conflict(&mut self, id: PlaylistId, c: Conflict, keep: bool, cx: &mut Context<Self>) {
+    fn resolve_conflict(
+        &mut self,
+        id: PlaylistId,
+        c: Conflict,
+        keep: bool,
+        cx: &mut Context<Self>,
+    ) {
         let position = self
             .sharing
             .playlists()
@@ -135,7 +155,12 @@ impl AppShell {
         match (keep, position) {
             (false, Some(pos)) => self.shared_edit(cx, |n| n.remove_track(&id, pos)),
             (true, None) => {
-                let len = self.sharing.playlists().iter().find(|p| p.id == id).map_or(0, |p| p.tracks.len());
+                let len = self
+                    .sharing
+                    .playlists()
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map_or(0, |p| p.tracks.len());
                 let to = c.to.min(len);
                 let track = c.track.clone();
                 self.shared_edit(cx, |n| n.insert_track(&id, to, &track));
@@ -154,16 +179,36 @@ impl AppShell {
         }
         let ids: Vec<PlaylistId> = self.sharing.playlists().iter().map(|p| p.id).collect();
         for id in ids {
-            if let Some(c) = self.conflicts_of(&id).into_iter().find(|c| !self.social.announced.contains(&c.key)) {
+            if let Some(c) = self
+                .conflicts_of(&id)
+                .into_iter()
+                .find(|c| !self.social.announced.contains(&c.key))
+            {
                 self.social.announced.insert(c.key.clone());
-                self.open_modal(Modal::Merged { playlist: id, key: c.key }, window, cx);
+                self.open_modal(
+                    Modal::Merged {
+                        playlist: id,
+                        key: c.key,
+                    },
+                    window,
+                    cx,
+                );
                 return;
             }
         }
     }
 
-    pub(super) fn merged_dialog(&self, playlist: PlaylistId, key: &str, emit: &Emit, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let c = self.conflicts_of(&playlist).into_iter().find(|c| c.key == key)?;
+    pub(super) fn merged_dialog(
+        &self,
+        playlist: PlaylistId,
+        key: &str,
+        emit: &Emit,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let c = self
+            .conflicts_of(&playlist)
+            .into_iter()
+            .find(|c| c.key == key)?;
         let on = |ev: Event| {
             let emit = emit.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| emit(ev.clone(), window, cx)
@@ -177,9 +222,24 @@ impl AppShell {
                 .p(px(12.0))
                 .rounded(px(10.0))
                 .bg(col.surface.alpha(0.6))
-                .child(div().text_size(px(12.0)).text_color(col.text_secondary.hsla()).child(who))
-                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(what))
-                .child(div().text_size(px(12.0)).text_color(col.text_secondary.hsla()).child(detail))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(col.text_secondary.hsla())
+                        .child(who),
+                )
+                .child(
+                    div()
+                        .text_size(px(14.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(what),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(col.text_secondary.hsla())
+                        .child(detail),
+                )
         };
         let name = title(&c.track);
         Some(
@@ -187,8 +247,16 @@ impl AppShell {
                 .title(t!("merged-title"))
                 .subtitle(t!("merged-eyebrow"))
                 .on_close(t!("dialog-close"), on(Event::Close))
-                .child(row(c.moved_by.clone(), t!("merged-moved", title = name.clone()), t!("merged-position", from = c.from + 1, to = c.to + 1)))
-                .child(row(c.removed_by.clone(), t!("merged-removed", title = name.clone()), ago(c.at_ms)))
+                .child(row(
+                    c.moved_by.clone(),
+                    t!("merged-moved", title = name.clone()),
+                    t!("merged-position", from = c.from + 1, to = c.to + 1),
+                ))
+                .child(row(
+                    c.removed_by.clone(),
+                    t!("merged-removed", title = name.clone()),
+                    ago(c.at_ms),
+                ))
                 .child(note(
                     if c.present {
                         t!("merged-result-kept", title = name.clone())
@@ -207,13 +275,27 @@ impl AppShell {
                         .variant(ButtonVariant::Secondary)
                         .on_click(on(Event::Secondary)),
                 )
-                .footer(Button::new("merged-keep").label(t!("merged-keep")).on_click(on(Event::Confirm)))
+                .footer(
+                    Button::new("merged-keep")
+                        .label(t!("merged-keep"))
+                        .on_click(on(Event::Confirm)),
+                )
                 .into_any_element(),
         )
     }
 
-    pub(super) fn merged_event(&mut self, playlist: PlaylistId, key: String, ev: Event, window: &mut Window, cx: &mut Context<Self>) {
-        let c = self.conflicts_of(&playlist).into_iter().find(|c| c.key == key);
+    pub(super) fn merged_event(
+        &mut self,
+        playlist: PlaylistId,
+        key: String,
+        ev: Event,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let c = self
+            .conflicts_of(&playlist)
+            .into_iter()
+            .find(|c| c.key == key);
         match (ev, c) {
             (Event::Secondary, Some(c)) => {
                 let keep = !c.present;
@@ -230,7 +312,13 @@ impl AppShell {
 
     /// Écran « Ce qui a changé pendant votre absence » (et refus éventuels).
     pub(super) fn changes_page(&self, id: PlaylistId, cx: &mut Context<Self>) -> AnyElement {
-        let Some(view) = self.sharing.playlists().iter().find(|p| p.id == id).cloned() else {
+        let Some(view) = self
+            .sharing
+            .playlists()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+        else {
             return EmptyState::new(IconName::Users, t!("shared-missing")).into_any_element();
         };
         let c = cx.theme().colors.clone();
@@ -239,8 +327,17 @@ impl AppShell {
         let conflicts = self.conflicts_of(&id);
         let clock = |ms: u64| super::widgets::short_when(ms);
         let intro = match offline {
-            Some((from, to)) => t!("changes-offline", from = clock(from), to = clock(to), count = conflicts.len()),
-            None if since > 0 => t!("changes-since", when = clock(since), count = conflicts.len()),
+            Some((from, to)) => t!(
+                "changes-offline",
+                from = clock(from),
+                to = clock(to),
+                count = conflicts.len()
+            ),
+            None if since > 0 => t!(
+                "changes-since",
+                when = clock(since),
+                count = conflicts.len()
+            ),
             None => t!("changes-all", count = conflicts.len()),
         };
         let can_edit = view.my_role.is_some_and(mixtape_sync::Role::can_edit);
@@ -261,18 +358,34 @@ impl AppShell {
                         .flex()
                         .items_center()
                         .gap(px(12.0))
-                        .child(super::social::track_cover(&k.track, 40.0, 8.0))
+                        .child(self.track_cover(&k.track, 40.0, 8.0))
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .flex_1()
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title(&k.track)))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(title(&k.track)),
+                                )
                                 .child(note(t!("changes-conflict-sub"), cx)),
                         ),
                 )
-                .child(note(t!("merged-moved-by", name = k.moved_by.clone(), from = k.from + 1, to = k.to + 1), cx))
-                .child(note(t!("merged-removed-by", name = k.removed_by.clone()), cx))
+                .child(note(
+                    t!(
+                        "merged-moved-by",
+                        name = k.moved_by.clone(),
+                        from = k.from + 1,
+                        to = k.to + 1
+                    ),
+                    cx,
+                ))
+                .child(note(
+                    t!("merged-removed-by", name = k.removed_by.clone()),
+                    cx,
+                ))
                 .child(note(t!("changes-sync-note", names = others.join(", ")), cx))
                 .child(
                     div()
@@ -283,7 +396,9 @@ impl AppShell {
                                 .label(t!("changes-keep", title = title(&k.track)))
                                 .size(ButtonSize::Small)
                                 .disabled(!can_edit)
-                                .on_click(cx.listener(move |this, _, _, cx| this.resolve_conflict(id, keep.clone(), true, cx))),
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.resolve_conflict(id, keep.clone(), true, cx)
+                                })),
                         )
                         .child(
                             Button::new(("conflict-remove", i))
@@ -291,7 +406,9 @@ impl AppShell {
                                 .size(ButtonSize::Small)
                                 .variant(ButtonVariant::Secondary)
                                 .disabled(!can_edit)
-                                .on_click(cx.listener(move |this, _, _, cx| this.resolve_conflict(id, drop_it.clone(), false, cx))),
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.resolve_conflict(id, drop_it.clone(), false, cx)
+                                })),
                         ),
                 )
         });
@@ -304,7 +421,9 @@ impl AppShell {
                     .child(heading(t!("changes-merged")))
                     .child(note(changes.len().to_string(), cx)),
             )
-            .when(changes.is_empty(), |d| d.child(note(t!("changes-none"), cx)))
+            .when(changes.is_empty(), |d| {
+                d.child(note(t!("changes-none"), cx))
+            })
             .children(changes.iter().take(20).enumerate().map(|(i, a)| {
                 let who = person(a.author_pseudo.as_deref(), &a.author);
                 let aid = a.id.clone();
@@ -322,7 +441,11 @@ impl AppShell {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_size(px(13.0)).child(format!("{who} {}", activity_action(a, false))))
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .child(format!("{who} {}", activity_action(a, false))),
+                            )
                             .child(note(format!("{who} · {}", clock(a.at_ms)), cx)),
                     )
                     .when(a.undo.is_some() && can_edit, |d| {
@@ -345,9 +468,8 @@ impl AppShell {
             .service_handle()
             .map(|s| s.node().versions(&id))
             .unwrap_or_default();
-        let history = card(cx)
-            .child(heading(t!("changes-history")))
-            .children(versions.iter().take(8).enumerate().map(|(i, v)| {
+        let history = card(cx).child(heading(t!("changes-history"))).children(
+            versions.iter().take(8).enumerate().map(|(i, v)| {
                 let vid = v.id.clone();
                 let who = person(v.author_pseudo.as_deref(), &v.author);
                 div()
@@ -360,8 +482,20 @@ impl AppShell {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(format!("{} · {}", clock(v.at_ms), who)))
-                            .child(note(t!("changes-version", title = v.title.clone(), count = v.track_count), cx)),
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(format!("{} · {}", clock(v.at_ms), who)),
+                            )
+                            .child(note(
+                                t!(
+                                    "changes-version",
+                                    title = v.title.clone(),
+                                    count = v.track_count
+                                ),
+                                cx,
+                            )),
                     )
                     .when(i > 0 && can_edit, |d| {
                         d.child(
@@ -375,7 +509,8 @@ impl AppShell {
                                 })),
                         )
                     })
-            }));
+            }),
+        );
 
         div()
             .flex()
@@ -386,9 +521,19 @@ impl AppShell {
                 div()
                     .text_size(px(12.0))
                     .text_color(c.text_secondary.hsla())
-                    .child(format!("{} / {} / {}", t!("crumb-playlists"), view.title, t!("changes-crumb"))),
+                    .child(format!(
+                        "{} / {} / {}",
+                        t!("crumb-playlists"),
+                        view.title,
+                        t!("changes-crumb")
+                    )),
             )
-            .child(div().text_size(px(28.0)).font_weight(FontWeight::BOLD).child(t!("changes-title")))
+            .child(
+                div()
+                    .text_size(px(28.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(t!("changes-title")),
+            )
             .child(note(intro, cx))
             .children(conflict_cards)
             .child(merged)
@@ -411,10 +556,22 @@ impl AppShell {
         let diag = self.sharing.diag_ref().cloned();
         let connected = diag
             .as_ref()
-            .map(|d| d.peers.iter().filter(|p| matches!(p.link, mixtape_sync::LinkKind::Direct | mixtape_sync::LinkKind::Relay)).count())
+            .map(|d| {
+                d.peers
+                    .iter()
+                    .filter(|p| {
+                        matches!(
+                            p.link,
+                            mixtape_sync::LinkKind::Direct | mixtape_sync::LinkKind::Relay
+                        )
+                    })
+                    .count()
+            })
             .unwrap_or(0);
         let total = diag.as_ref().map(|d| d.peers.len()).unwrap_or(0);
-        let relay_ok = diag.as_ref().is_some_and(|d| d.home_relays.iter().any(|(_, ok)| *ok));
+        let relay_ok = diag
+            .as_ref()
+            .is_some_and(|d| d.home_relays.iter().any(|(_, ok)| *ok));
         let online = diag.as_ref().is_some_and(|d| d.online);
         let (title, tone) = if !online {
             (t!("diag-offline"), Tone::Warning)
@@ -432,20 +589,53 @@ impl AppShell {
                 .p(px(14.0))
                 .rounded(px(10.0))
                 .bg(cx.theme().colors.surface.alpha(0.6))
-                .child(div().text_size(px(12.0)).text_color(cx.theme().colors.text_secondary.hsla()).child(label))
-                .child(div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child(value))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(cx.theme().colors.text_secondary.hsla())
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(value),
+                )
         };
         card(cx)
-            .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(format!("{} / {}", t!("nav-settings"), t!("net-diagnostic"))))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(format!("{} / {}", t!("nav-settings"), t!("net-diagnostic"))),
+            )
             .child(note(t!("diag-intro"), cx))
-            .child(Banner::new(tone, title).description(t!("diag-summary", connected = connected, total = total)))
+            .child(Banner::new(tone, title).description(t!(
+                "diag-summary",
+                connected = connected,
+                total = total
+            )))
             .child(
                 div()
                     .flex()
                     .gap(px(10.0))
-                    .child(stat(t!("net-home-relay"), if relay_ok { t!("net-connected") } else { t!("net-not-connected") }, cx))
+                    .child(stat(
+                        t!("net-home-relay"),
+                        if relay_ok {
+                            t!("net-connected")
+                        } else {
+                            t!("net-not-connected")
+                        },
+                        cx,
+                    ))
                     .child(stat(t!("diag-peers"), format!("{connected} / {total}"), cx))
-                    .child(stat(t!("net-direct"), diag.as_ref().map(|d| d.direct_addrs.len().to_string()).unwrap_or_default(), cx)),
+                    .child(stat(
+                        t!("net-direct"),
+                        diag.as_ref()
+                            .map(|d| d.direct_addrs.len().to_string())
+                            .unwrap_or_default(),
+                        cx,
+                    )),
             )
             .child(
                 Button::new("diag-run")
@@ -503,7 +693,12 @@ impl AppShell {
                     .gap(px(10.0))
                     .py(px(6.0))
                     .child(icons::service_icon(p))
-                    .child(div().flex_1().text_size(px(13.0)).child(super::player_bar::provider_name(p)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(13.0))
+                            .child(super::player_bar::provider_name(p)),
+                    )
                     .child(div().text_size(px(12.0)).text_color(color).child(state))
             }))
             .into_any_element()
@@ -530,13 +725,25 @@ impl AppShell {
                             t!("journal-connected", who = who.clone())
                         }
                     }
-                    JournalKind::Disconnected { who } => t!("journal-disconnected", who = who.clone()),
-                    JournalKind::Failed { who, error } => t!("journal-failed", who = who.clone(), error = error.clone()),
-                    JournalKind::Refused { reason } => t!("journal-refused", reason = reason.clone()),
-                    JournalKind::Joined { who, playlist } => t!("journal-joined", who = who.clone(), playlist = playlist.clone()),
+                    JournalKind::Disconnected { who } => {
+                        t!("journal-disconnected", who = who.clone())
+                    }
+                    JournalKind::Failed { who, error } => {
+                        t!("journal-failed", who = who.clone(), error = error.clone())
+                    }
+                    JournalKind::Refused { reason } => {
+                        t!("journal-refused", reason = reason.clone())
+                    }
+                    JournalKind::Joined { who, playlist } => t!(
+                        "journal-joined",
+                        who = who.clone(),
+                        playlist = playlist.clone()
+                    ),
                     JournalKind::Online(true) => t!("journal-online"),
                     JournalKind::Online(false) => t!("journal-offline"),
-                    JournalKind::Error { message } => t!("journal-error", message = message.clone()),
+                    JournalKind::Error { message } => {
+                        t!("journal-error", message = message.clone())
+                    }
                 };
                 (super::widgets::short_when(e.at_ms), text)
             })
@@ -560,14 +767,22 @@ impl AppShell {
                             })),
                     ),
             )
-            .when(lines.is_empty(), |d| d.child(note(t!("diag-journal-empty"), cx)))
+            .when(lines.is_empty(), |d| {
+                d.child(note(t!("diag-journal-empty"), cx))
+            })
             .children(lines.into_iter().map(|(time, msg)| {
                 div()
                     .flex()
                     .gap(px(12.0))
                     .font_family(mono.clone())
                     .text_size(px(12.0))
-                    .child(div().w(px(48.0)).flex_none().text_color(c.text_secondary.hsla()).child(time))
+                    .child(
+                        div()
+                            .w(px(48.0))
+                            .flex_none()
+                            .text_color(c.text_secondary.hsla())
+                            .child(time),
+                    )
                     .child(div().flex_1().child(msg))
             }))
             .into_any_element()
@@ -582,12 +797,19 @@ impl AppShell {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_conflicts, CONFLICT_WINDOW_MS};
+    use super::{CONFLICT_WINDOW_MS, find_conflicts};
     use mixtape_core::{ProviderId, TrackRef};
     use mixtape_sync::{Activity, ActivityKind, Identity, PlaylistId, PublicKey};
 
     fn act(id: &str, author: PublicKey, at_ms: u64, kind: ActivityKind) -> Activity {
-        Activity { id: id.into(), author, author_pseudo: Some(id.into()), at_ms, kind, undo: None }
+        Activity {
+            id: id.into(),
+            author,
+            author_pseudo: Some(id.into()),
+            at_ms,
+            kind,
+            undo: None,
+        }
     }
 
     #[test]
@@ -596,17 +818,48 @@ mod tests {
         let pl = PlaylistId::new(a);
         let t = TrackRef::new(ProviderId::YtMusic, "x");
         let other = TrackRef::new(ProviderId::YtMusic, "y");
-        let moved = |who, at| act("m", who, at, ActivityKind::Moved { track: t.clone(), from: 1, to: 4 });
+        let moved = |who, at| {
+            act(
+                "m",
+                who,
+                at,
+                ActivityKind::Moved {
+                    track: t.clone(),
+                    from: 1,
+                    to: 4,
+                },
+            )
+        };
         let removed = act("r", a, 1_000, ActivityKind::Removed(vec![t.clone()]));
 
-        let found = find_conflicts(&pl, &[removed.clone(), moved(b, 2_000)], std::slice::from_ref(&t), |_| false);
+        let found = find_conflicts(
+            &pl,
+            &[removed.clone(), moved(b, 2_000)],
+            std::slice::from_ref(&t),
+            |_| false,
+        );
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].from, found[0].to, found[0].present), (1, 4, true));
         // Le titre n'est plus là : c'est le retrait qui l'a emporté.
-        assert!(!find_conflicts(&pl, &[removed.clone(), moved(b, 2_000)], &[other], |_| false)[0].present);
+        assert!(
+            !find_conflicts(&pl, &[removed.clone(), moved(b, 2_000)], &[other], |_| {
+                false
+            })[0]
+                .present
+        );
         // Même auteur, trop éloigné dans le temps, ou déjà tranché : pas de conflit.
-        assert!(find_conflicts(&pl, &[removed.clone(), moved(a, 2_000)], &[], |_| false).is_empty());
-        assert!(find_conflicts(&pl, &[removed.clone(), moved(b, 1_000 + CONFLICT_WINDOW_MS)], &[], |_| false).is_empty());
+        assert!(
+            find_conflicts(&pl, &[removed.clone(), moved(a, 2_000)], &[], |_| false).is_empty()
+        );
+        assert!(
+            find_conflicts(
+                &pl,
+                &[removed.clone(), moved(b, 1_000 + CONFLICT_WINDOW_MS)],
+                &[],
+                |_| false
+            )
+            .is_empty()
+        );
         assert!(find_conflicts(&pl, &[removed, moved(b, 2_000)], &[], |_| true).is_empty());
     }
 }

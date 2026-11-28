@@ -3,28 +3,37 @@
 
 use super::*;
 
+/// Délai avant de relancer la piste de l'hôte chez un invité qui s'en est écarté.
+const REFOLLOW_MS: u64 = 3000;
+
 impl AppShell {
     // ── Écoute synchronisée : hôte ────────────────────────────────────────
 
     pub(super) fn host_publish(&mut self, view: &ListenView, cx: &mut Context<Self>) {
-        let Some(service) = self.node_service() else { return };
+        let Some(service) = self.node_service() else {
+            return;
+        };
         // Votes : le titre le plus demandé passe en tête des prochains.
         self.apply_votes(view);
         let now = now_ms();
         let np = self.now_playing();
-        let state = self.queue.current().and_then(|t| self.enrich(t)).map(|track| {
-            let duration = np.as_ref().map(|n| n.duration_ms).unwrap_or(0);
-            let mut track = track;
-            if duration > 0 {
-                track.duration_ms = Some(duration as u32);
-            }
-            PlaybackState {
-                track: Track(track),
-                playing: self.is_playing() && self.resolving.is_none(),
-                position_ms: np.as_ref().map(|n| n.position_ms).unwrap_or(0),
-                at_ms: now,
-            }
-        });
+        let state = self
+            .queue
+            .current()
+            .and_then(|t| self.enrich(t))
+            .map(|track| {
+                let duration = np.as_ref().map(|n| n.duration_ms).unwrap_or(0);
+                let mut track = track;
+                if duration > 0 {
+                    track.duration_ms = Some(duration as u32);
+                }
+                PlaybackState {
+                    track: Track(track),
+                    playing: self.is_playing() && self.resolving.is_none(),
+                    position_ms: np.as_ref().map(|n| n.position_ms).unwrap_or(0),
+                    at_ms: now,
+                }
+            });
         let upcoming: Vec<TrackRef> = self
             .queue
             .upcoming()
@@ -48,6 +57,16 @@ impl AppShell {
                     }
             }
         };
+        // Fichier local chez l'hôte : rien à partager, les invités l'apprennent.
+        if state.is_none()
+            && self
+                .queue
+                .current()
+                .is_some_and(|t| !t.provider.is_shareable())
+            && self.social.message.is_none()
+        {
+            self.social.message = Some((false, t!("listen-local-only")));
+        }
         if changed {
             service.node().publish_playback(state.clone(), upcoming);
             self.social.published = Some((state, keys));
@@ -67,11 +86,15 @@ impl AppShell {
             return;
         };
         let upcoming: Vec<usize> = self.queue.upcoming().collect();
-        let Some(&first) = upcoming.first() else { return };
-        let from = upcoming
-            .iter()
-            .copied()
-            .find(|&i| self.queue.tracks().get(i).is_some_and(|t| track_key(t) == best));
+        let Some(&first) = upcoming.first() else {
+            return;
+        };
+        let from = upcoming.iter().copied().find(|&i| {
+            self.queue
+                .tracks()
+                .get(i)
+                .is_some_and(|t| track_key(t) == best)
+        });
         if let Some(from) = from
             && from != first
         {
@@ -95,10 +118,19 @@ impl AppShell {
                 }
             }
             Command::Skip => self.next(cx),
+            Command::Previous => self.previous(cx),
+            Command::Seek(ms) => self.seek_to(Duration::from_millis(ms), cx),
+            Command::Play(track) => {
+                if track.0.provider.is_shareable() {
+                    self.ensure_catalog(&track.0);
+                    self.play_collection(std::slice::from_ref(&track.0.id), 0, None, cx);
+                }
+            }
             Command::Add(track) => {
                 if track.0.provider.is_shareable() {
                     self.ensure_catalog(&track.0);
-                    self.queue.add_to_queue(track.0);
+                    // File vide : le titre proposé démarre aussitôt.
+                    self.queue_tracks(vec![track.0], false, cx);
                 }
             }
             Command::Vote(_) => {}
@@ -109,7 +141,9 @@ impl AppShell {
     // ── Écoute synchronisée : invité ──────────────────────────────────────
 
     pub(super) fn guest_follow(&mut self, view: &ListenView, cx: &mut Context<Self>) {
-        let Some(service) = self.node_service() else { return };
+        let Some(service) = self.node_service() else {
+            return;
+        };
         let node = service.node();
         let Some(state) = view.now.clone() else {
             node.report_listen_status(ListenStatus::Paused, None, None, false);
@@ -119,10 +153,18 @@ impl AppShell {
         let key = track_key(host);
         let same = self.queue.current().is_some_and(|t| t.same_track(host));
         if !same {
-            if self.social.following.as_deref() != Some(&key) {
+            // Nouvelle piste de l'hôte, ou l'invité s'en est écarté (titre lancé
+            // ici, demande refusée…) : on y revient, sans relancer en boucle.
+            let now = now_ms();
+            if self.social.following.as_deref() != Some(&key)
+                || now.saturating_sub(self.social.followed_at) > REFOLLOW_MS
+            {
                 self.ensure_catalog(host);
+                self.social.applying_host = true;
                 self.play_collection(std::slice::from_ref(&host.id), 0, None, cx);
+                self.social.applying_host = false;
                 self.social.following = Some(key);
+                self.social.followed_at = now;
                 self.social.last_seek_ms = 0;
                 self.social.seeks.clear();
             }
@@ -154,7 +196,9 @@ impl AppShell {
                 player.pause();
             }
         }
-        let Some(expected) = view.expected_position_ms() else { return };
+        let Some(expected) = view.expected_position_ms() else {
+            return;
+        };
         let local = np.as_ref().map(|n| n.position_ms).unwrap_or(0);
         let force = std::mem::take(&mut self.social.resync);
         let step = catch_up(
@@ -167,18 +211,122 @@ impl AppShell {
             &mut self.social.seeks,
         );
         if let Some(target) = step.seek_to {
+            self.social.applying_host = true;
             self.seek_to(Duration::from_millis(target), cx);
+            self.social.applying_host = false;
         }
         node.report_listen_status(step.status, Some(step.drift), provider_s, substitute);
     }
 
+    /// Invité qui agit lui-même (pas en suivant l'hôte) : ses actions sont des
+    /// demandes à l'hôte.
+    fn guest_acting(&self) -> bool {
+        !self.social.applying_host && self.social.listen.as_ref().is_some_and(|v| !v.am_host)
+    }
+
+    /// Invité : la piste choisie ici (clic sur un titre, file, précédent…) est
+    /// demandée à l'hôte au lieu d'être lue seule. Si l'hôte refuse, l'invité
+    /// revient sur sa piste au battement suivant.
+    pub(in crate::shell) fn guest_wants_track(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.guest_acting() {
+            return false;
+        }
+        let Some(view) = self.social.listen.clone() else {
+            return false;
+        };
+        let Some(current) = self.queue.current().cloned() else {
+            return false;
+        };
+        if view
+            .now
+            .as_ref()
+            .is_some_and(|s| s.track.0.same_track(&current))
+        {
+            return false;
+        }
+        match self.enrich(&current) {
+            // Sans le droit de piloter, le titre est proposé (ajouté à la suite).
+            Some(track) if view.my_rights.skip => {
+                self.listen_intercept(Command::Play(Track(track)), cx);
+            }
+            Some(track) => {
+                if self.listen_intercept(Command::Add(Track(track)), cx) && view.my_rights.add {
+                    self.social.message = Some((true, t!("listen-proposed")));
+                }
+            }
+            None => {
+                self.social.message = Some((false, t!("listen-local-only")));
+                cx.notify();
+            }
+        }
+        // Retour immédiat sur la piste de l'hôte en attendant sa réponse.
+        self.social.followed_at = 0;
+        true
+    }
+
+    /// Invité : un saut dans la piste est demandé à l'hôte.
+    pub(in crate::shell) fn guest_seek(
+        &mut self,
+        position: Duration,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.guest_acting() {
+            return false;
+        }
+        self.listen_intercept(Command::Seek(position.as_millis() as u64), cx);
+        // Recalage sur l'hôte, qu'il ait accepté ou non.
+        self.social.resync = true;
+        true
+    }
+
+    /// Ajoute à la file (`next` : juste après la piste en cours). Invité d'une
+    /// session : chaque titre est proposé à l'hôte, qui tient la file commune.
+    pub(in crate::shell) fn queue_tracks(
+        &mut self,
+        tracks: Vec<TrackRef>,
+        next: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.guest_acting() {
+            let shareable: Vec<TrackRef> = tracks.iter().filter_map(|t| self.enrich(t)).collect();
+            if shareable.is_empty() {
+                self.social.message = Some((false, t!("listen-local-only")));
+            }
+            for t in shareable {
+                self.listen_intercept(Command::Add(Track(t)), cx);
+            }
+            cx.notify();
+            return;
+        }
+        let start = self.queue.current().is_none();
+        if next {
+            for t in tracks.into_iter().rev() {
+                self.queue.insert_next(t);
+            }
+        } else {
+            for t in tracks {
+                self.queue.add_to_queue(t);
+            }
+        }
+        if start && self.queue.advance().is_some() {
+            self.load_current(true, cx);
+        }
+        cx.notify();
+    }
+
     /// Chez un invité, les boutons du lecteur deviennent des demandes à l'hôte.
     /// Renvoie `true` si l'action est prise en charge (envoyée ou refusée).
-    pub(in crate::shell) fn listen_intercept(&mut self, cmd: Command, cx: &mut Context<Self>) -> bool {
+    pub(in crate::shell) fn listen_intercept(
+        &mut self,
+        cmd: Command,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(view) = self.social.listen.clone().filter(|v| !v.am_host) else {
             return false;
         };
-        let Some(service) = self.node_service() else { return false };
+        let Some(service) = self.node_service() else {
+            return false;
+        };
         if !view.my_rights.allows(&cmd) {
             self.social.message = Some((false, t!("listen-no-right")));
         } else if let Err(e) = service.node().listen_command(cmd) {
@@ -213,7 +361,9 @@ fn catch_up(
 ) -> CatchUp {
     let drift = local as i64 - expected as i64;
     let mut seek_to = None;
-    if (force || drift.abs() > DRIFT_SEEK_MS) && now.saturating_sub(*last_seek_ms) > SEEK_COOLDOWN_MS {
+    if (force || drift.abs() > DRIFT_SEEK_MS)
+        && now.saturating_sub(*last_seek_ms) > SEEK_COOLDOWN_MS
+    {
         // Un peu d'avance : le temps que le moteur reprenne après le saut.
         seek_to = Some(if playing { expected + 120 } else { expected });
         *last_seek_ms = now;
@@ -227,19 +377,30 @@ fn catch_up(
     } else {
         ListenStatus::Listening
     };
-    CatchUp { drift, seek_to, status }
+    CatchUp {
+        drift,
+        seek_to,
+        status,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{catch_up, CatchUp, SEEK_COOLDOWN_MS};
+    use super::{CatchUp, SEEK_COOLDOWN_MS, catch_up};
     use mixtape_sync::ListenStatus;
 
     #[test]
     fn small_drift_is_left_alone() {
         let (mut last, mut seeks) = (0, Vec::new());
         let r = catch_up(10_000, 10_200, true, false, 100_000, &mut last, &mut seeks);
-        assert_eq!(r, CatchUp { drift: 200, seek_to: None, status: ListenStatus::Listening });
+        assert_eq!(
+            r,
+            CatchUp {
+                drift: 200,
+                seek_to: None,
+                status: ListenStatus::Listening
+            }
+        );
     }
 
     #[test]
@@ -251,7 +412,15 @@ mod tests {
         let r = catch_up(10_000, 12_000, true, false, 101_000, &mut last, &mut seeks);
         assert_eq!(r.seek_to, None);
         // En pause : saut exact, statut « en pause ».
-        let r = catch_up(10_000, 12_000, false, false, 100_001 + SEEK_COOLDOWN_MS, &mut last, &mut seeks);
+        let r = catch_up(
+            10_000,
+            12_000,
+            false,
+            false,
+            100_001 + SEEK_COOLDOWN_MS,
+            &mut last,
+            &mut seeks,
+        );
         assert_eq!((r.seek_to, r.status), (Some(10_000), ListenStatus::Paused));
     }
 

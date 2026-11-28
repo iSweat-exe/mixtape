@@ -56,6 +56,7 @@ friends-online = { $count ->
 }
 home-added-by-friends = Ajouté par vos amis
 player-like = Ajouter aux titres aimés
+like-local-unsupported = Les fichiers locaux ne peuvent pas encore être aimés.
 player-shuffle = Aléatoire
 player-previous = Piste précédente
 player-play = Lecture
@@ -734,6 +735,8 @@ listen-missing-equivalent = Version équivalente
 listen-leave = Quitter la session
 listen-end = Terminer la session
 listen-no-right = L’hôte n’a pas accordé ce droit.
+listen-local-only = Les fichiers locaux ne peuvent pas être partagés dans la session.
+listen-proposed = Proposé à l’hôte : ajouté à la suite.
 listen-invite-offline = { $count ->
     [one] 1 ami est hors ligne et n’a pas reçu l’invitation : envoyez-lui le lien.
    *[other] { $count } amis sont hors ligne et n’ont pas reçu l’invitation : envoyez-leur le lien.

@@ -107,6 +107,44 @@ impl AppShell {
         })
     }
 
+    /// La piste en cours est-elle aimée ?
+    pub(super) fn is_liked(&self) -> bool {
+        self.queue.current().is_some_and(|t| self.likes.contains(t))
+    }
+
+    /// Cœur du lecteur : aime la piste en cours (avec ses métadonnées et sa
+    /// pochette), ou n'aime plus.
+    pub(super) fn toggle_like(&mut self, cx: &mut Context<Self>) {
+        let Some(current) = self.queue.current().cloned() else {
+            return;
+        };
+        let Some(track) = self.enrich(&current) else {
+            self.playback_error = Some(t!("like-local-unsupported"));
+            cx.notify();
+            return;
+        };
+        self.ensure_catalog(&track);
+        if let Err(e) = self.likes.toggle(track) {
+            self.settings_error = Some(e);
+        }
+        cx.notify();
+    }
+
+    /// Identifiants des titres aimés : ceux d'ici d'abord, puis YouTube Music
+    /// et Spotify, sans doublon.
+    pub(super) fn liked_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.likes.tracks().iter().map(|t| t.id.clone()).collect();
+        if let Some(super::ytmusic::View::Ready(lib)) = &self.browse.library {
+            ids.extend(lib.liked.iter().map(|s| s.video_id.clone()));
+        }
+        if let Some(super::ytmusic::View::Ready(lib)) = &self.spotify_state.library {
+            ids.extend(lib.liked.iter().cloned());
+        }
+        let mut seen = std::collections::HashSet::new();
+        ids.retain(|id| seen.insert(id.clone()));
+        ids
+    }
+
     pub(super) fn is_playing(&self) -> bool {
         self.resolving.is_some()
             || matches!(
@@ -158,6 +196,17 @@ impl AppShell {
         }
         self.sync_visuals(cx);
         self.sharing_tick(cx);
+        // Titres aimés : fiches au catalogue pour les lire et les afficher.
+        if !self.likes_cataloged {
+            self.likes_cataloged = true;
+            for t in self.likes.tracks().to_vec() {
+                self.ensure_catalog(&t);
+            }
+        }
+        // Pochettes vues à l'écran mais pas encore en cache.
+        for url in self.artwork.take_wanted() {
+            self.ensure_artwork(&url, cx);
+        }
         let Some(player) = self.player.clone() else {
             return;
         };
@@ -187,11 +236,13 @@ impl AppShell {
 
     /// Envoie la piste en cours de la file au moteur.
     pub(super) fn load_current(&mut self, autoplay: bool, cx: &mut Context<Self>) {
+        if self.guest_wants_track(cx) {
+            return;
+        }
         let (Some(player), Some(track)) = (self.player.clone(), self.queue.current().cloned())
         else {
             return;
         };
-        self.liked = false;
         self.playback_error = None;
         self.resolve_generation += 1;
         let generation = self.resolve_generation;
@@ -317,6 +368,9 @@ impl AppShell {
 
     /// Comme les lecteurs habituels : retour au début d'abord, puis piste précédente.
     pub(super) fn previous(&mut self, cx: &mut Context<Self>) {
+        if self.listen_intercept(mixtape_sync::Command::Previous, cx) {
+            return;
+        }
         let position = self.status.as_ref().map_or(Duration::ZERO, |s| s.position);
         if position > Duration::from_secs(3) {
             self.seek_to(Duration::ZERO, cx);
@@ -333,6 +387,9 @@ impl AppShell {
     }
 
     pub(super) fn seek_to(&mut self, position: Duration, cx: &mut Context<Self>) {
+        if self.guest_seek(position, cx) {
+            return;
+        }
         if let Some(player) = &self.player {
             player.seek(position);
             // Affichage immédiat, avant que le moteur confirme.
@@ -402,9 +459,10 @@ impl AppShell {
     /// Ajoute des fichiers (ou dossiers) : analyse en arrière-plan, puis file de lecture.
     pub fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         // Fichiers JSON : export de données Spotify, pour l'import.
-        let (json, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths
-            .into_iter()
-            .partition(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")));
+        let (json, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        });
         if !json.is_empty() {
             self.import_files(json, cx);
         }
@@ -483,12 +541,14 @@ impl AppShell {
         if let Some(e) = &self.settings_error {
             out.push(
                 Banner::new(Tone::Warning, t!("sc-save-failed", error = e.clone()))
-                    .action(Button::new("settings-error-close").label(t!("dialog-close")).on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.settings_error = None;
-                            cx.notify();
-                        }),
-                    ))
+                    .action(
+                        Button::new("settings-error-close")
+                            .label(t!("dialog-close"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.settings_error = None;
+                                cx.notify();
+                            })),
+                    )
                     .into_any_element(),
             );
         }

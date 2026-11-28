@@ -114,6 +114,7 @@ pub(crate) fn track_ref_from_value(v: &LoroValue) -> Option<TrackRef> {
     track.isrc = s("isrc");
     track.title = s("title");
     track.artist = s("artist");
+    track.artwork_url = s("artwork_url");
     track.duration_ms = match map.get("duration_ms") {
         Some(LoroValue::I64(n)) => Some(*n as u32),
         _ => None,
@@ -228,7 +229,9 @@ impl SharedPlaylist {
                         pseudo: self.pseudo_of(to),
                     },
                 ),
-                AclBody::RevokeLinks { at_ms, .. } => (e.signer, *at_ms, ActivityKind::LinksRevoked),
+                AclBody::RevokeLinks { at_ms, .. } => {
+                    (e.signer, *at_ms, ActivityKind::LinksRevoked)
+                }
                 AclBody::SetRole {
                     user, role, at_ms, ..
                 } => (
@@ -384,7 +387,8 @@ impl SharedPlaylist {
                     .map_err(|e| crate::Error::Loro(e.to_string()))?;
             }
             let list = doc.get_movable_list(TRACKS);
-            let keys: std::collections::HashSet<&str> = target.iter().map(|t| t.key.as_str()).collect();
+            let keys: std::collections::HashSet<&str> =
+                target.iter().map(|t| t.key.as_str()).collect();
             // 1. Retirer ce qui n'existait pas dans la version.
             for i in (0..list.len()).rev() {
                 if let Some(ValueOrContainer::Container(loro::Container::Map(m))) = list.get(i)
@@ -396,7 +400,9 @@ impl SharedPlaylist {
             // 2. Remettre l'ordre, en recréant les pistes retirées depuis.
             for (i, t) in target.iter().enumerate() {
                 let at = (0..list.len()).find(|&k| match list.get(k) {
-                    Some(ValueOrContainer::Container(loro::Container::Map(m))) => m.id().to_string() == t.key,
+                    Some(ValueOrContainer::Container(loro::Container::Map(m))) => {
+                        m.id().to_string() == t.key
+                    }
                     _ => false,
                 });
                 match at {
@@ -404,7 +410,11 @@ impl SharedPlaylist {
                     Some(_) => {}
                     None => {
                         let map = list.insert_container(i.min(list.len()), loro::LoroMap::new())?;
-                        crate::playlist::write_track(&map, &t.track, t.added_by.as_deref().unwrap_or(&me))?;
+                        crate::playlist::write_track(
+                            &map,
+                            &t.track,
+                            t.added_by.as_deref().unwrap_or(&me),
+                        )?;
                     }
                 }
             }
@@ -472,6 +482,19 @@ mod tests {
         let mut t = TrackRef::new(ProviderId::YtMusic, id);
         t.title = Some(id.into());
         t
+    }
+
+    #[test]
+    fn artwork_travels_with_tracks() {
+        let me = Identity::generate();
+        let (mut pl, _, _) = SharedPlaylist::create(me, "Pochettes", None).unwrap();
+        let mut t = track("a");
+        t.artwork_url = Some("https://i.ytimg.com/vi/a/hqdefault.jpg".into());
+        pl.push_track(&t).unwrap();
+        pl.push_track(&track("b")).unwrap();
+        let tracks = pl.tracks();
+        assert_eq!(tracks[0].track.artwork_url, t.artwork_url);
+        assert_eq!(tracks[1].track.artwork_url, None);
     }
 
     #[test]

@@ -242,6 +242,7 @@ mod tests {
             title: Some(title.into()),
             artist: Some(artist.into()),
             duration_ms: Some(secs * 1000),
+            artwork_url: None,
         }
     }
 

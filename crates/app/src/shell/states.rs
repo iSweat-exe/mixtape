@@ -18,18 +18,37 @@ impl AppShell {
     /// Playlist vide : le lien d'invitation est déjà prêt.
     pub(super) fn empty_playlist(&self, id: PlaylistId, cx: &mut Context<Self>) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let owner = self.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.owner());
-        let can_edit = self.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.can_edit());
+        let owner = self
+            .playlists
+            .iter()
+            .find(|p| p.id == id)
+            .is_some_and(|p| p.owner());
+        let can_edit = self
+            .playlists
+            .iter()
+            .find(|p| p.id == id)
+            .is_some_and(|p| p.can_edit());
         card(cx)
             .items_center()
             .gap(px(12.0))
             .py(px(28.0))
-            .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(t!("pl-empty-title")))
-            .child(div().max_w(px(460.0)).text_size(px(13.0)).text_color(c.text_secondary.hsla()).child(if can_edit {
-                t!("pl-empty-body")
-            } else {
-                t!("shared-empty-reader")
-            }))
+            .child(
+                div()
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("pl-empty-title")),
+            )
+            .child(
+                div()
+                    .max_w(px(460.0))
+                    .text_size(px(13.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(if can_edit {
+                        t!("pl-empty-body")
+                    } else {
+                        t!("shared-empty-reader")
+                    }),
+            )
             .child(
                 div()
                     .flex()
@@ -39,7 +58,9 @@ impl AppShell {
                             Button::new("pl-empty-add")
                                 .label(t!("pl-empty-add"))
                                 .icon(IconName::Search)
-                                .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.open_search(window, cx)),
+                                ),
                         )
                     })
                     .when(owner, |d| {
@@ -48,7 +69,9 @@ impl AppShell {
                                 .label(t!("pl-empty-invite"))
                                 .icon(IconName::UserPlus)
                                 .variant(ButtonVariant::Secondary)
-                                .on_click(cx.listener(move |this, _, window, cx| this.open_share_link(id, window, cx))),
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_share_link(id, window, cx)
+                                })),
                         )
                     }),
             )
@@ -62,8 +85,19 @@ impl AppShell {
             .w(px(width))
             .flex_none()
             .gap(px(10.0))
-            .child(div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child(t!("home-nobody-title")))
-            .child(div().text_size(px(13.0)).line_height(relative(1.5)).text_color(c.text_secondary.hsla()).child(t!("home-nobody-body")))
+            .child(
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("home-nobody-title")),
+            )
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .line_height(relative(1.5))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("home-nobody-body")),
+            )
             .child(
                 div()
                     .flex()
@@ -76,7 +110,14 @@ impl AppShell {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 match this.playlists.iter().find(|p| p.owner()).map(|p| p.id) {
                                     Some(id) => this.open_share_link(id, window, cx),
-                                    None => this.open_modal(Modal::NewPlaylist { color: 0, shared: true }, window, cx),
+                                    None => this.open_modal(
+                                        Modal::NewPlaylist {
+                                            color: 0,
+                                            shared: true,
+                                        },
+                                        window,
+                                        cx,
+                                    ),
                                 }
                             })),
                     )
@@ -109,7 +150,14 @@ impl AppShell {
                             .label(t!("ob-create"))
                             .icon(IconName::Plus)
                             .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_modal(Modal::NewPlaylist { color: 0, shared: false }, window, cx)
+                                this.open_modal(
+                                    Modal::NewPlaylist {
+                                        color: 0,
+                                        shared: false,
+                                    },
+                                    window,
+                                    cx,
+                                )
                             })),
                     ),
             )
@@ -131,8 +179,18 @@ impl AppShell {
         let current = self.now_playing().map(|n| n.title).unwrap_or_default();
         card(cx)
             .gap(px(8.0))
-            .child(div().text_size(px(15.0)).font_weight(FontWeight::SEMIBOLD).child(t!("queue-nothing-title")))
-            .child(div().text_size(px(13.0)).text_color(c.text_secondary.hsla()).child(t!("queue-nothing-body", title = current)))
+            .child(
+                div()
+                    .text_size(px(15.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("queue-nothing-title")),
+            )
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("queue-nothing-body", title = current)),
+            )
             .child(
                 div()
                     .flex()
@@ -169,7 +227,11 @@ impl AppShell {
     }
 
     /// Recherche sans résultat : nombre par service et « Effacer la recherche ».
-    pub(super) fn search_empty(&self, counts: [(ProviderId, usize); 3], cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn search_empty(
+        &self,
+        counts: [(ProviderId, usize); 3],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let q = self.search.input.read(cx).value().to_string();
         div()
@@ -178,8 +240,18 @@ impl AppShell {
             .items_center()
             .gap(px(10.0))
             .py(px(28.0))
-            .child(div().text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).child(t!("palette-none", query = q)))
-            .child(div().text_size(px(13.0)).text_color(c.text_secondary.hsla()).child(t!("search-empty-body")))
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("palette-none", query = q)),
+            )
+            .child(
+                div()
+                    .text_size(px(13.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("search-empty-body")),
+            )
             .child(
                 div()
                     .flex()
@@ -226,12 +298,26 @@ impl AppShell {
         // Mes modifications pas encore parties, toutes playlists confondues.
         let mut pending = Vec::new();
         for p in self.sharing.playlists() {
-            let Some(since) = node.unsent_since(&p.id) else { continue };
+            let Some(since) = node.unsent_since(&p.id) else {
+                continue;
+            };
             for a in node.activity(&p.id) {
                 if a.author == me && a.at_ms >= since {
                     let (sign, text) = match &a.kind {
-                        ActivityKind::Added(t) => ("+", t!("offline-added", title = t.first().and_then(|t| t.title.clone()).unwrap_or_default())),
-                        ActivityKind::Removed(t) => ("−", t!("offline-removed", title = t.first().and_then(|t| t.title.clone()).unwrap_or_default())),
+                        ActivityKind::Added(t) => (
+                            "+",
+                            t!(
+                                "offline-added",
+                                title = t.first().and_then(|t| t.title.clone()).unwrap_or_default()
+                            ),
+                        ),
+                        ActivityKind::Removed(t) => (
+                            "−",
+                            t!(
+                                "offline-removed",
+                                title = t.first().and_then(|t| t.title.clone()).unwrap_or_default()
+                            ),
+                        ),
                         ActivityKind::Moved { .. } => ("↕", t!("offline-moved")),
                         _ => ("·", super::collection::activity_action(&a, true)),
                     };
@@ -258,7 +344,12 @@ impl AppShell {
                         .px(px(12.0))
                         .text_size(px(12.0))
                         .text_color(c.text_secondary.hsla())
-                        .children(pending.into_iter().take(6).map(|p| div().child(format!("{p} · {}", t!("offline-pending"))))),
+                        .children(
+                            pending
+                                .into_iter()
+                                .take(6)
+                                .map(|p| div().child(format!("{p} · {}", t!("offline-pending")))),
+                        ),
                 )
                 .into_any_element()
         })

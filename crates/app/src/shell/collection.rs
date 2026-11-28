@@ -79,7 +79,9 @@ impl LibPlaylist {
 pub enum RowState {
     Normal,
     /// Titre Spotify sans Premium : équivalent incertain trouvé ailleurs (score en %).
-    NeedsPremium { score: u8 },
+    NeedsPremium {
+        score: u8,
+    },
     /// Ajoutée hors ligne, pas encore envoyée aux pairs.
     PendingOffline,
 }
@@ -132,7 +134,11 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
             None => t!("activity-revoked", name = person(pseudo.as_deref(), user)),
         },
         ActivityKind::Added(tracks) if tracks.len() == 1 => {
-            format!("{} « {} »", t!("activity-added-one", you = you), title(&tracks[0]))
+            format!(
+                "{} « {} »",
+                t!("activity-added-one", you = you),
+                title(&tracks[0])
+            )
         }
         ActivityKind::Added(tracks) => t!("activity-added", count = tracks.len(), you = you),
         ActivityKind::Removed(tracks) => format!(
@@ -150,14 +156,20 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
                 t!("activity-moved-to", position = to + 1)
             }
         ),
-        ActivityKind::Renamed { new, .. } => format!("{} « {new} »", t!("activity-renamed", you = you)),
+        ActivityKind::Renamed { new, .. } => {
+            format!("{} « {new} »", t!("activity-renamed", you = you))
+        }
         ActivityKind::DescriptionChanged => t!("activity-description", you = you),
         ActivityKind::OwnerChanged { to, pseudo } => {
             t!("activity-owner", name = person(pseudo.as_deref(), to))
         }
         ActivityKind::LinksRevoked => t!("activity-links-revoked"),
         ActivityKind::ListenedTogether { title, .. } => {
-            format!("{} « {title} » {}", t!("activity-listened"), t!("activity-with-you"))
+            format!(
+                "{} « {title} » {}",
+                t!("activity-listened"),
+                t!("activity-with-you")
+            )
         }
     }
 }
@@ -213,8 +225,16 @@ impl AppShell {
                 .map(|t| u64::from(t.track.duration_ms.unwrap_or(0)))
                 .sum();
             let (monogram, color) = super::widgets::playlist_cover(v);
-            let color = v.settings.color.map(super::polish::color_u32).unwrap_or(color);
-            let cover = v.settings.cover.as_deref().and_then(super::manage::cover_path);
+            let color = v
+                .settings
+                .color
+                .map(super::polish::color_u32)
+                .unwrap_or(color);
+            let cover = v
+                .settings
+                .cover
+                .as_deref()
+                .and_then(super::manage::cover_path);
             let status = match kind {
                 PlaylistKind::Shared if online > 0 => t!("lib-online", count = online),
                 PlaylistKind::Shared => t!("lib-offline"),
@@ -261,7 +281,13 @@ impl AppShell {
         let super::Screen::Shared(id) = self.screen else {
             return;
         };
-        let Some(view) = self.sharing.playlists().iter().find(|p| p.id == id).cloned() else {
+        let Some(view) = self
+            .sharing
+            .playlists()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+        else {
             self.playlist_rows.clear();
             self.history.clear();
             return;
@@ -273,10 +299,12 @@ impl AppShell {
             .service_handle()
             .and_then(|s| s.node().unsent_since(&id));
         // Correspondance incertaine en attente : la ligne propose « Utiliser ».
-        let pending = self
-            .pending_match
-            .as_ref()
-            .map(|m| (m.original.to_string(), m.options.first().map(|(_, s)| (s * 100.0) as u8)));
+        let pending = self.pending_match.as_ref().map(|m| {
+            (
+                m.original.to_string(),
+                m.options.first().map(|(_, s)| (s * 100.0) as u8),
+            )
+        });
         self.playlist_rows = view
             .tracks
             .iter()
@@ -285,7 +313,9 @@ impl AppShell {
                 let mine = e.added_by.is_some() && e.added_by == me;
                 let state = match &pending {
                     Some((key, Some(score)))
-                        if *key == t.to_string() && t.provider == ProviderId::Spotify && !premium =>
+                        if *key == t.to_string()
+                            && t.provider == ProviderId::Spotify
+                            && !premium =>
                     {
                         RowState::NeedsPremium { score: *score }
                     }
@@ -370,6 +400,12 @@ impl AppShell {
                 .and_then(|t| self.enrich(t))
                 .into_iter()
                 .collect(),
+            MenuTarget::Remote => self
+                .menu_remote
+                .as_ref()
+                .and_then(|id| self.catalog.get(id))
+                .map(|t| vec![t.track_ref()])
+                .unwrap_or_default(),
             _ => Vec::new(),
         }
     }
@@ -493,7 +529,8 @@ impl AppShell {
             .service_handle()
             .is_some_and(|s| s.node().is_online());
         let color = super::polish::color_u32(
-            super::polish::AVATAR_COLORS[self.settings.app.color % super::polish::AVATAR_COLORS.len()],
+            super::polish::AVATAR_COLORS
+                [self.settings.app.color % super::polish::AVATAR_COLORS.len()],
         );
         mixtape_ui::components::Peer::new(name, color).online(online)
     }

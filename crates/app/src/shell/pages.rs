@@ -47,7 +47,6 @@ impl AppShell {
     }
 }
 
-
 /// Aperçu affiché sous le curseur pendant un glissement.
 pub(super) struct DragGhost(pub SharedString);
 

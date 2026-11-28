@@ -17,8 +17,8 @@ use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, icons};
 
 use super::search::RemoteTrack;
 use super::ytmusic::{OpenTarget, QueueContext, View};
-use crate::library::placeholder;
 use super::{AppShell, Screen};
+use crate::library::placeholder;
 use crate::settings::{self, Settings};
 
 /// Bibliothèque du compte : playlists, et titres likés (identifiants du catalogue).

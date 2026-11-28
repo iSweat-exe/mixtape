@@ -220,9 +220,17 @@ async fn friends_playlists_are_offered_and_links_can_be_revoked() {
     let mut settings = ines.playlist(&friends).unwrap().settings;
     settings.visibility = mixtape_sync::Visibility::Friends;
     ines.set_settings(&friends, &settings).unwrap();
-    ines.offer(&friends, bob.identity().user(), Role::Editor).unwrap();
-    eventually("Bob reçoit l'offre", || bob.offers().iter().any(|o| o.playlist == friends)).await;
-    let offer = bob.offers().into_iter().find(|o| o.playlist == friends).unwrap();
+    ines.offer(&friends, bob.identity().user(), Role::Editor)
+        .unwrap();
+    eventually("Bob reçoit l'offre", || {
+        bob.offers().iter().any(|o| o.playlist == friends)
+    })
+    .await;
+    let offer = bob
+        .offers()
+        .into_iter()
+        .find(|o| o.playlist == friends)
+        .unwrap();
     assert_eq!(bob.join(&offer.to_link()).await.unwrap(), friends);
 
     // Révocation : le lien émis avant ne fait plus entrer personne ; Bob reste.
@@ -231,7 +239,13 @@ async fn friends_playlists_are_offered_and_links_can_be_revoked() {
     assert_eq!(ines.active_links(&shared), 0);
     let carol = node("Carol", None, None).await;
     assert!(carol.join(&link).await.is_err(), "lien révoqué");
-    assert!(ines.playlist(&shared).unwrap().members.iter().any(|m| m.user == bob.identity().user()));
+    assert!(
+        ines.playlist(&shared)
+            .unwrap()
+            .members
+            .iter()
+            .any(|m| m.user == bob.identity().user())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -254,7 +268,11 @@ async fn failed_rejoin_keeps_the_local_copy_and_long_histories_arrive() {
     bob.set_online(false).await;
     bob.set_online(true).await;
     assert!(bob.join(&link).await.is_err());
-    assert_eq!(ids(&bob, &id).len(), 600, "la copie locale n'est pas effacée");
+    assert_eq!(
+        ids(&bob, &id).len(),
+        600,
+        "la copie locale n'est pas effacée"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

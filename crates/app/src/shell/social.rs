@@ -88,6 +88,11 @@ pub struct Social {
     published: Option<(Option<PlaybackState>, Vec<String>)>,
     /// Invité : piste demandée au moteur pour suivre l'hôte.
     following: Option<String>,
+    /// Quand l'invité a relancé la piste de l'hôte pour la dernière fois.
+    followed_at: u64,
+    /// Vrai pendant que l'invité applique l'état de l'hôte : ces lectures et
+    /// sauts-là ne sont pas des demandes à renvoyer à l'hôte.
+    applying_host: bool,
     last_seek_ms: u64,
     seeks: Vec<u64>,
     resync: bool,
@@ -121,14 +126,6 @@ fn track_key(t: &TrackRef) -> String {
 
 fn track_title(t: &TrackRef) -> String {
     t.title.clone().unwrap_or_else(|| t.id.clone())
-}
-
-pub(super) fn track_cover(t: &TrackRef, size: f32, radius: f32) -> Cover {
-    let title = track_title(t);
-    let (_, color) = crate::library::placeholder(&title, &t.id);
-    Cover::new(crate::library::monogram(&title), color)
-        .size(px(size))
-        .radius(px(radius))
 }
 
 fn provider_of(id: &str) -> Option<ProviderId> {
@@ -180,11 +177,14 @@ fn crumbs(parts: Vec<String>, cx: &App) -> Div {
         .children(parts.into_iter().enumerate().flat_map(|(i, p)| {
             let sep = (i > 0).then(|| div().child("/").into_any_element());
             let text = if i == last {
-                div().text_color(cx.theme().colors.text_primary.hsla()).child(p)
+                div()
+                    .text_color(cx.theme().colors.text_primary.hsla())
+                    .child(p)
             } else {
                 div().child(p)
             };
-            sep.into_iter().chain(std::iter::once(text.into_any_element()))
+            sep.into_iter()
+                .chain(std::iter::once(text.into_any_element()))
         }))
 }
 
@@ -225,14 +225,49 @@ impl AppShell {
             t.artist = Some(r.artist.clone());
             t.duration_ms = Some(r.duration_ms as u32);
             t.isrc = r.isrc.clone();
+            if r.artwork_url.is_some() {
+                t.artwork_url = r.artwork_url.clone();
+            }
         }
         Some(t)
     }
 
     /// Fait connaître une piste reçue d'un pair au catalogue (pour la jouer).
+    /// Pochette d'une piste reçue (sinon monogramme et couleur stables).
+    pub(in crate::shell) fn track_cover(&self, t: &TrackRef, size: f32, radius: f32) -> Cover {
+        let title = track_title(t);
+        let (monogram, color) = crate::library::placeholder(&title, &t.id);
+        let url = t
+            .artwork_url
+            .clone()
+            .or_else(|| self.catalog.get(&t.id).and_then(|r| r.artwork_url.clone()))
+            .or_else(|| crate::artwork::url_of(t));
+        Cover::new(monogram, color)
+            .size(px(size))
+            .radius(px(radius))
+            .image(url.and_then(|u| self.artwork.lookup(&u)))
+    }
+
+    /// Pochette choisie d'une playlist partagée, si elle en a une.
+    pub(in crate::shell) fn playlist_cover_image(
+        &self,
+        id: &PlaylistId,
+    ) -> Option<std::path::PathBuf> {
+        self.sharing
+            .playlists()
+            .iter()
+            .find(|p| &p.id == id)
+            .and_then(|p| p.settings.cover.as_deref())
+            .and_then(super::manage::cover_path)
+    }
+
     /// Piste connue seulement par sa référence : fiche minimale au catalogue.
     pub(super) fn ensure_catalog(&mut self, t: &TrackRef) {
-        if self.catalog.contains_key(&t.id) {
+        if let Some(known) = self.catalog.get_mut(&t.id) {
+            // Fiche connue sans pochette : celle du pair la complète.
+            if known.artwork_url.is_none() {
+                known.artwork_url = crate::artwork::url_of(t);
+            }
             return;
         }
         let meta = TrackMeta {
@@ -241,7 +276,7 @@ impl AppShell {
             album: None,
             duration_ms: t.duration_ms,
             isrc: t.isrc.clone(),
-            artwork_url: None,
+            artwork_url: crate::artwork::url_of(t),
         };
         self.catalog
             .insert(t.id.clone(), RemoteTrack::from_meta(t, &meta));
@@ -331,7 +366,9 @@ impl AppShell {
         playlist: Option<PlaylistId>,
         cx: &mut Context<Self>,
     ) {
-        let Some(service) = self.node_service() else { return };
+        let Some(service) = self.node_service() else {
+            return;
+        };
         let title = playlist
             .and_then(|id| self.sharing.playlists().iter().find(|p| p.id == id))
             .map(|p| p.title.clone())
@@ -375,7 +412,9 @@ impl AppShell {
     }
 
     pub(super) fn join_listening(&mut self, invite: ListenInvite, cx: &mut Context<Self>) {
-        let Some(service) = self.node_service() else { return };
+        let Some(service) = self.node_service() else {
+            return;
+        };
         self.social.toasts.retain(|i| i.session != invite.session);
         let task = cx
             .background_executor()
@@ -544,7 +583,7 @@ impl AppShell {
         let can_skip = view.am_host || view.my_rights.skip;
 
         let cover: AnyElement = match &track {
-            Some(t) => track_cover(t, 200.0, 16.0).into_any_element(),
+            Some(t) => self.track_cover(t, 200.0, 16.0).into_any_element(),
             None => Cover::new("♪", c.accent)
                 .size(px(200.0))
                 .radius(px(16.0))
@@ -591,7 +630,11 @@ impl AppShell {
                         if this.social.listen.as_ref().is_some_and(|v| v.am_host) {
                             this.toggle_play(cx);
                         } else {
-                            let cmd = if playing { Command::Pause } else { Command::Resume };
+                            let cmd = if playing {
+                                Command::Pause
+                            } else {
+                                Command::Resume
+                            };
                             this.listen_intercept(cmd, cx);
                         }
                     }))
@@ -658,18 +701,19 @@ impl AppShell {
                     .flex_1()
                     .min_w(px(280.0))
                     .child(
-                        div()
-                            .flex()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .h(px(26.0))
-                                    .px(px(10.0))
-                                    .rounded(px(13.0))
-                                    .bg(tone_color(sync_tone, cx).opacity(0.1))
-                                    .child(dot_label(sync_text, sync_tone, cx).font_weight(FontWeight::MEDIUM)),
-                            ),
+                        div().flex().child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .h(px(26.0))
+                                .px(px(10.0))
+                                .rounded(px(13.0))
+                                .bg(tone_color(sync_tone, cx).opacity(0.1))
+                                .child(
+                                    dot_label(sync_text, sync_tone, cx)
+                                        .font_weight(FontWeight::MEDIUM),
+                                ),
+                        ),
                     )
                     .child(
                         div()
@@ -681,13 +725,23 @@ impl AppShell {
                                     .text_size(px(30.0))
                                     .font_weight(FontWeight::BOLD)
                                     .truncate()
-                                    .child(track.as_ref().map(track_title).unwrap_or_else(|| t!("listen-waiting"))),
+                                    .child(
+                                        track
+                                            .as_ref()
+                                            .map(track_title)
+                                            .unwrap_or_else(|| t!("listen-waiting")),
+                                    ),
                             )
                             .child(
                                 div()
                                     .text_size(px(15.0))
                                     .text_color(c.text_secondary.hsla())
-                                    .child(track.as_ref().and_then(|t| t.artist.clone()).unwrap_or_default()),
+                                    .child(
+                                        track
+                                            .as_ref()
+                                            .and_then(|t| t.artist.clone())
+                                            .unwrap_or_default(),
+                                    ),
                             ),
                     )
                     .child(progress)
@@ -781,7 +835,10 @@ impl AppShell {
                     .flex()
                     .justify_between()
                     .items_center()
-                    .child(heading(t!("listen-participants", count = view.participants.len())).text_size(px(14.0)))
+                    .child(
+                        heading(t!("listen-participants", count = view.participants.len()))
+                            .text_size(px(14.0)),
+                    )
                     .when(view.am_host, |d| {
                         d.child(
                             Button::new("listen-invite")
@@ -808,7 +865,9 @@ impl AppShell {
                     .child(heading(t!("listen-upcoming")).text_size(px(14.0)))
                     .child(note(t!("listen-vote"), cx)),
             )
-            .when(view.upcoming.is_empty(), |d| d.child(note(t!("listen-upcoming-empty"), cx)))
+            .when(view.upcoming.is_empty(), |d| {
+                d.child(note(t!("listen-upcoming-empty"), cx))
+            })
             .children(view.upcoming.iter().enumerate().map(|(i, u)| {
                 let t = u.track.clone();
                 let active = u.voted_by_me;
@@ -817,15 +876,27 @@ impl AppShell {
                     .items_center()
                     .gap(px(10.0))
                     .h(px(48.0))
-                    .child(track_cover(&u.track, 36.0, 6.0))
+                    .child(self.track_cover(&u.track, 36.0, 6.0))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(track_title(&u.track)))
-                            .child(div().truncate().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(u.track.artist.clone().unwrap_or_default())),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(track_title(&u.track)),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(11.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(u.track.artist.clone().unwrap_or_default()),
+                            ),
                     )
                     .child(
                         div()
@@ -837,14 +908,26 @@ impl AppShell {
                             .px(px(10.0))
                             .rounded(px(14.0))
                             .text_size(px(12.0))
-                            .bg(if active { c.accent.alpha(0.12) } else { c.text_primary.alpha(0.06) })
-                            .text_color(if active { c.accent.hsla() } else { c.text_secondary.hsla() })
+                            .bg(if active {
+                                c.accent.alpha(0.12)
+                            } else {
+                                c.text_primary.alpha(0.06)
+                            })
+                            .text_color(if active {
+                                c.accent.hsla()
+                            } else {
+                                c.text_secondary.hsla()
+                            })
                             .when(can_vote, |d| d.cursor_pointer())
                             .on_click(cx.listener(move |this, _, _, cx| this.vote(&t, cx)))
                             .child(
                                 mixtape_ui::components::Icon::new(IconName::Heart)
                                     .size(px(12.0))
-                                    .color(if active { c.accent.hsla() } else { c.text_secondary.hsla() }),
+                                    .color(if active {
+                                        c.accent.hsla()
+                                    } else {
+                                        c.text_secondary.hsla()
+                                    }),
                             )
                             .child(u.votes.to_string()),
                     )
@@ -857,7 +940,11 @@ impl AppShell {
                 .text_size(px(13.0))
                 .text_color(cx.theme().colors.text_secondary.hsla())
                 .child(label)
-                .child(div().text_color(cx.theme().colors.text_secondary.hsla()).child(value))
+                .child(
+                    div()
+                        .text_color(cx.theme().colors.text_secondary.hsla())
+                        .child(value),
+                )
         };
         let shared = view.rights.pause && view.rights.skip;
         let settings_card = card(cx)
@@ -880,22 +967,38 @@ impl AppShell {
                     }))
                     .child(setting_row(
                         t!("listen-who-controls"),
-                        if shared { t!("listen-control-all") } else { t!("listen-control-host") },
+                        if shared {
+                            t!("listen-control-all")
+                        } else {
+                            t!("listen-control-host")
+                        },
                         cx,
                     ))
                     .into_any_element()
             } else {
                 setting_row(
                     t!("listen-who-controls"),
-                    if shared { t!("listen-control-all") } else { t!("listen-control-host") },
+                    if shared {
+                        t!("listen-control-all")
+                    } else {
+                        t!("listen-control-host")
+                    },
                     cx,
                 )
                 .into_any_element()
             })
-            .child(setting_row(t!("listen-missing"), t!("listen-missing-equivalent"), cx))
+            .child(setting_row(
+                t!("listen-missing"),
+                t!("listen-missing-equivalent"),
+                cx,
+            ))
             .child(
                 Button::new("listen-leave")
-                    .label(if view.am_host { t!("listen-end") } else { t!("listen-leave") })
+                    .label(if view.am_host {
+                        t!("listen-end")
+                    } else {
+                        t!("listen-leave")
+                    })
                     .variant(ButtonVariant::Danger)
                     .full_width()
                     .on_click(cx.listener(|this, _, _, cx| this.leave_listening(cx))),
@@ -982,21 +1085,30 @@ impl AppShell {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("notif-listen-title", name = name)))
+                            .child(
+                                div()
+                                    .text_size(px(14.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(t!("notif-listen-title", name = name)),
+                            )
                             .child(note(t!("notif-listen-body", title = inv.title.clone()), cx)),
                     )
                     .child(
                         Button::new(("inv-join", i))
                             .label(t!("invite-join"))
                             .size(ButtonSize::Small)
-                            .on_click(cx.listener(move |this, _, _, cx| this.join_listening(join.clone(), cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.join_listening(join.clone(), cx)
+                            })),
                     )
                     .child(
                         Button::new(("inv-ignore", i))
                             .label(t!("notif-ignore"))
                             .size(ButtonSize::Small)
                             .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(move |this, _, _, cx| this.decline_listening(&decline, cx))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.decline_listening(&decline, cx)
+                            })),
                     )
             }))
             .into_any_element()
@@ -1005,7 +1117,13 @@ impl AppShell {
     // ── Écran Activité de la playlist ─────────────────────────────────────
 
     pub(super) fn activity_page(&self, id: PlaylistId, cx: &mut Context<Self>) -> AnyElement {
-        let Some(view) = self.sharing.playlists().iter().find(|p| p.id == id).cloned() else {
+        let Some(view) = self
+            .sharing
+            .playlists()
+            .iter()
+            .find(|p| p.id == id)
+            .cloned()
+        else {
             return EmptyState::new(IconName::Users, t!("shared-missing")).into_any_element();
         };
         let theme = cx.theme();
@@ -1129,36 +1247,75 @@ impl AppShell {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(if mine {
-                            t!("activity-you-suffix", name = name.clone())
-                        } else {
-                            name.clone()
-                        }))
-                        .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(status)),
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(if mine {
+                                    t!("activity-you-suffix", name = name.clone())
+                                } else {
+                                    name.clone()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(status),
+                        ),
                 )
-                .child(mono(counts.get(m.user.as_bytes()).copied().unwrap_or(0).to_string(), cx).text_size(px(12.0)))
+                .child(
+                    mono(
+                        counts
+                            .get(m.user.as_bytes())
+                            .copied()
+                            .unwrap_or(0)
+                            .to_string(),
+                        cx,
+                    )
+                    .text_size(px(12.0)),
+                )
         });
         let aside = card(cx)
             .gap(px(14.0))
             .p(px(18.0))
             .child(heading(t!("share-members", count = view.members.len())).text_size(px(14.0)))
             .children(members)
-            .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(t!("activity-adds-by")));
+            .child(
+                div()
+                    .text_size(px(11.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("activity-adds-by")),
+            );
 
         div()
             .flex()
             .flex_col()
             .gap(px(24.0))
-            .child(crumbs(vec![t!("crumb-playlists"), view.title.clone(), t!("activity-title")], cx))
-            .children(self.social.message.clone().map(|(ok, text)| {
-                Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-            }))
+            .child(crumbs(
+                vec![
+                    t!("crumb-playlists"),
+                    view.title.clone(),
+                    t!("activity-title"),
+                ],
+                cx,
+            ))
+            .children(
+                self.social.message.clone().map(|(ok, text)| {
+                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
+                }),
+            )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
-                    .child(div().text_size(px(28.0)).font_weight(FontWeight::BOLD).child(t!("activity-title")))
+                    .child(
+                        div()
+                            .text_size(px(28.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("activity-title")),
+                    )
                     .child(
                         div()
                             .max_w(px(620.0))
@@ -1208,12 +1365,20 @@ impl AppShell {
         let mut detail: Option<AnyElement> = None;
         let mut chips: Vec<AnyElement> = Vec::new();
         match &a.kind {
-            ActivityKind::Created => sentence = sentence.child(plain(t!("activity-created", you = mine.to_string()))),
-            ActivityKind::Joined => sentence = sentence.child(plain(t!("activity-joined", you = mine.to_string()))),
+            ActivityKind::Created => {
+                sentence = sentence.child(plain(t!("activity-created", you = mine.to_string())))
+            }
+            ActivityKind::Joined => {
+                sentence = sentence.child(plain(t!("activity-joined", you = mine.to_string())))
+            }
             ActivityKind::RoleChanged { user, pseudo, role } => {
                 let target = person(pseudo.as_deref(), user);
                 sentence = sentence.child(plain(match role {
-                    Some(r) => t!("activity-role", name = target, role = super::widgets::role_name(*r)),
+                    Some(r) => t!(
+                        "activity-role",
+                        name = target,
+                        role = super::widgets::role_name(*r)
+                    ),
                     None => t!("activity-revoked", name = target),
                 }));
             }
@@ -1221,7 +1386,11 @@ impl AppShell {
                 sentence = sentence.child(plain(if tracks.len() == 1 {
                     t!("activity-added-one", you = mine.to_string())
                 } else {
-                    t!("activity-added", count = tracks.len(), you = mine.to_string())
+                    t!(
+                        "activity-added",
+                        count = tracks.len(),
+                        you = mine.to_string()
+                    )
                 }));
                 chips = tracks
                     .iter()
@@ -1236,13 +1405,23 @@ impl AppShell {
                             .py(px(6.0))
                             .rounded(px(10.0))
                             .bg(c.surface.alpha(0.6))
-                            .child(track_cover(t, 32.0, 6.0))
+                            .child(self.track_cover(t, 32.0, 6.0))
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .child(div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).child(track_title(t)))
-                                    .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(t.artist.clone().unwrap_or_default())),
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(track_title(t)),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(11.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(t.artist.clone().unwrap_or_default()),
+                                    ),
                             )
                             .into_any_element()
                     })
@@ -1251,7 +1430,13 @@ impl AppShell {
             ActivityKind::Removed(tracks) => {
                 sentence = sentence
                     .child(plain(t!("activity-removed", you = mine.to_string())))
-                    .child(bold(tracks.iter().map(track_title).collect::<Vec<_>>().join(", ")));
+                    .child(bold(
+                        tracks
+                            .iter()
+                            .map(track_title)
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    ));
             }
             ActivityKind::Moved { track, to, .. } => {
                 sentence = sentence
@@ -1267,21 +1452,29 @@ impl AppShell {
                 sentence = sentence
                     .child(plain(t!("activity-renamed", you = mine.to_string())))
                     .child(bold(new.clone()));
-                detail = Some(note(t!("activity-old-name", name = old.clone()), cx).into_any_element());
+                detail =
+                    Some(note(t!("activity-old-name", name = old.clone()), cx).into_any_element());
             }
             ActivityKind::DescriptionChanged => {
                 sentence = sentence.child(plain(t!("activity-description", you = mine.to_string())))
             }
             ActivityKind::OwnerChanged { to, pseudo } => {
-                sentence = sentence.child(plain(t!("activity-owner", name = person(pseudo.as_deref(), to))))
+                sentence = sentence.child(plain(t!(
+                    "activity-owner",
+                    name = person(pseudo.as_deref(), to)
+                )))
             }
-            ActivityKind::LinksRevoked => sentence = sentence.child(plain(t!("activity-links-revoked"))),
+            ActivityKind::LinksRevoked => {
+                sentence = sentence.child(plain(t!("activity-links-revoked")))
+            }
             ActivityKind::ListenedTogether { title, minutes } => {
                 sentence = sentence
                     .child(plain(t!("activity-listened")))
                     .child(bold(title.clone()))
                     .child(plain(t!("activity-with-you")));
-                detail = Some(note(t!("activity-listen-detail", minutes = *minutes), cx).into_any_element());
+                detail = Some(
+                    note(t!("activity-listen-detail", minutes = *minutes), cx).into_any_element(),
+                );
             }
         }
         let undo = a.undo.is_some() && can_edit;
@@ -1292,7 +1485,14 @@ impl AppShell {
             .py(px(14.0))
             .border_t_1()
             .border_color(c.text_primary.alpha(0.05))
-            .child(Avatar::new(peer_for(&person(a.author_pseudo.as_deref(), &a.author), &a.author, None)).diameter(32.0))
+            .child(
+                Avatar::new(peer_for(
+                    &person(a.author_pseudo.as_deref(), &a.author),
+                    &a.author,
+                    None,
+                ))
+                .diameter(32.0),
+            )
             .child(
                 div()
                     .flex()
@@ -1306,7 +1506,13 @@ impl AppShell {
                             .justify_between()
                             .gap(px(12.0))
                             .child(sentence)
-                            .child(div().flex_none().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(clock(a.at_ms))),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(12.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(clock(a.at_ms)),
+                            ),
                     )
                     .children(chips)
                     .children(detail),
@@ -1318,7 +1524,9 @@ impl AppShell {
                         .icon(IconName::Undo)
                         .size(ButtonSize::Small)
                         .variant(ButtonVariant::Secondary)
-                        .on_click(cx.listener(move |this, _, _, cx| this.undo_activity(id, activity_id.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.undo_activity(id, activity_id.clone(), cx)
+                        })),
                 )
             })
     }
@@ -1354,16 +1562,37 @@ impl AppShell {
                         .gap(px(12.0))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover))
-                        .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Friend(user), cx)))
-                        .child(Avatar::new(peer_for(&name, &f.user, Some(f.online()))).diameter(40.0))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.navigate(Screen::Friend(user), cx)
+                        }))
+                        .child(
+                            Avatar::new(peer_for(&name, &f.user, Some(f.online()))).diameter(40.0),
+                        )
                         .child(
                             div()
                                 .flex()
                                 .flex_col()
                                 .min_w_0()
-                                .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(name))
-                                .child(div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(status))
-                                .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(t!("friend-common", count = f.playlists.len()))),
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(name),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(status),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(t!("friend-common", count = f.playlists.len())),
+                                ),
                         )
                 }))
                 .into_any_element()
@@ -1372,7 +1601,12 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(20.0))
-            .child(div().text_size(px(28.0)).font_weight(FontWeight::BOLD).child(t!("nav-friends")))
+            .child(
+                div()
+                    .text_size(px(28.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child(t!("nav-friends")),
+            )
             .child(note(t!("friends-intro"), cx))
             .child(list)
             .into_any_element()
@@ -1429,9 +1663,18 @@ impl AppShell {
                             .flex()
                             .items_center()
                             .gap(px(12.0))
-                            .child(div().text_size(px(30.0)).font_weight(FontWeight::BOLD).child(name.clone()))
+                            .child(
+                                div()
+                                    .text_size(px(30.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(name.clone()),
+                            )
                             .child(dot_label(
-                                if online { t!("net-online") } else { t!("net-offline") },
+                                if online {
+                                    t!("net-online")
+                                } else {
+                                    t!("net-offline")
+                                },
                                 if online { Tone::Success } else { Tone::Neutral },
                                 cx,
                             )),
@@ -1443,27 +1686,32 @@ impl AppShell {
                             .gap(px(8.0))
                             .text_size(px(13.0))
                             .text_color(c.text_secondary.hsla())
-                            .child(mixtape_ui::components::Icon::new(IconName::Headphones).size(px(14.0)).color(c.accent.hsla()))
-                            .child(t!("friend-now", title = track_title(t), artist = t.artist.clone().unwrap_or_default()))
+                            .child(
+                                mixtape_ui::components::Icon::new(IconName::Headphones)
+                                    .size(px(14.0))
+                                    .color(c.accent.hsla()),
+                            )
+                            .child(t!(
+                                "friend-now",
+                                title = track_title(t),
+                                artist = t.artist.clone().unwrap_or_default()
+                            ))
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(8.0))
-                            .children(f.providers.iter().filter_map(|p| provider_of(p)).map(|p| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.0))
-                                    .h(px(26.0))
-                                    .px(px(10.0))
-                                    .rounded(px(13.0))
-                                    .bg(c.text_primary.alpha(0.06))
-                                    .text_size(px(12.0))
-                                    .child(icons::service_icon(p))
-                                    .child(provider_name(p))
-                            })),
-                    )
+                    .child(div().flex().gap(px(8.0)).children(
+                        f.providers.iter().filter_map(|p| provider_of(p)).map(|p| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .h(px(26.0))
+                                .px(px(10.0))
+                                .rounded(px(13.0))
+                                .bg(c.text_primary.alpha(0.06))
+                                .text_size(px(12.0))
+                                .child(icons::service_icon(p))
+                                .child(provider_name(p))
+                        }),
+                    ))
                     .child(
                         div()
                             .flex()
@@ -1485,7 +1733,11 @@ impl AppShell {
                                     .icon(IconName::UserPlus)
                                     .variant(ButtonVariant::Secondary)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.open_modal(Modal::InviteToPlaylist { user }, window, cx)
+                                        this.open_modal(
+                                            Modal::InviteToPlaylist { user },
+                                            window,
+                                            cx,
+                                        )
                                     })),
                             ),
                     ),
@@ -1497,66 +1749,112 @@ impl AppShell {
                 .p(px(18.0))
                 .flex_1()
                 .min_w(px(160.0))
-                .child(div().text_size(px(26.0)).font_weight(FontWeight::BOLD).child(value))
-                .child(div().text_size(px(12.0)).text_color(cx.theme().colors.text_secondary.hsla()).child(label))
+                .child(
+                    div()
+                        .text_size(px(26.0))
+                        .font_weight(FontWeight::BOLD)
+                        .child(value),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(cx.theme().colors.text_secondary.hsla())
+                        .child(label),
+                )
         };
         let stats = div()
             .flex()
             .flex_wrap()
             .gap(px(14.0))
-            .child(stat(f.playlists.len().to_string(), t!("friend-stat-playlists"), cx))
-            .child(stat(f.added.len().to_string(), t!("friend-stat-added", name = name.clone()), cx))
-            .child(stat(format!("{common_pct} %"), t!("friend-stat-common"), cx))
-            .child(stat(f.listens_this_week.to_string(), t!("friend-stat-listens"), cx));
+            .child(stat(
+                f.playlists.len().to_string(),
+                t!("friend-stat-playlists"),
+                cx,
+            ))
+            .child(stat(
+                f.added.len().to_string(),
+                t!("friend-stat-added", name = name.clone()),
+                cx,
+            ))
+            .child(stat(
+                format!("{common_pct} %"),
+                t!("friend-stat-common"),
+                cx,
+            ))
+            .child(stat(
+                f.listens_this_week.to_string(),
+                t!("friend-stat-listens"),
+                cx,
+            ));
 
         let playlists = card(cx)
             .gap(px(12.0))
             .p(px(18.0))
             .child(heading(t!("friend-playlists")).text_size(px(14.0)))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(12.0))
-                    .children(f.playlists.iter().enumerate().map(|(i, p)| {
-                        let id = p.id;
-                        let (mono_text, color) = crate::library::placeholder(&p.title, &p.id.to_string());
-                        let peers: Vec<Peer> = p
-                            .members
-                            .iter()
-                            .map(|(u, ps)| peer_for(&person(ps.as_deref(), u), u, None))
-                            .collect();
-                        let hover = c.text_primary.alpha(0.05);
-                        div()
-                            .id(("friend-pl", i))
-                            .flex()
-                            .items_center()
-                            .gap(px(12.0))
-                            .w(px(250.0))
-                            .p(px(10.0))
-                            .rounded(px(12.0))
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(hover))
-                            .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Shared(id), cx)))
-                            .child(Cover::new(mono_text, color).size(px(48.0)).radius(px(8.0)))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(4.0))
-                                    .min_w_0()
-                                    .child(div().truncate().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(p.title.clone()))
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(8.0))
-                                            .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(t!("friend-tracks", count = p.track_count)))
-                                            .child(mixtape_ui::components::PresenceStack::new(peers).max(4)),
-                                    ),
-                            )
-                    })),
-            );
+            .child(div().flex().flex_wrap().gap(px(12.0)).children(
+                f.playlists.iter().enumerate().map(|(i, p)| {
+                    let id = p.id;
+                    let (mono_text, color) =
+                        crate::library::placeholder(&p.title, &p.id.to_string());
+                    let peers: Vec<Peer> = p
+                        .members
+                        .iter()
+                        .map(|(u, ps)| peer_for(&person(ps.as_deref(), u), u, None))
+                        .collect();
+                    let hover = c.text_primary.alpha(0.05);
+                    div()
+                        .id(("friend-pl", i))
+                        .flex()
+                        .items_center()
+                        .gap(px(12.0))
+                        .w(px(250.0))
+                        .p(px(10.0))
+                        .rounded(px(12.0))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.navigate(Screen::Shared(id), cx)
+                            }),
+                        )
+                        .child(
+                            Cover::new(mono_text, color)
+                                .size(px(48.0))
+                                .radius(px(8.0))
+                                .image(self.playlist_cover_image(&id)),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(4.0))
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(p.title.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.0))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .text_color(c.text_secondary.hsla())
+                                                .child(t!("friend-tracks", count = p.track_count)),
+                                        )
+                                        .child(
+                                            mixtape_ui::components::PresenceStack::new(peers)
+                                                .max(4),
+                                        ),
+                                ),
+                        )
+                }),
+            ));
 
         let recent: Vec<_> = f
             .added
@@ -1577,29 +1875,55 @@ impl AppShell {
                     .child(heading(t!("friend-recent", name = name.clone())).text_size(px(14.0)))
                     .child(note(t!("friend-recent-window"), cx)),
             )
-            .when(recent.is_empty(), |d| d.child(note(t!("friend-recent-empty"), cx)))
+            .when(recent.is_empty(), |d| {
+                d.child(note(t!("friend-recent-empty"), cx))
+            })
             .children(recent.iter().enumerate().map(|(i, a)| {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(12.0))
                     .h(px(52.0))
-                    .child(div().w(px(20.0)).text_size(px(12.0)).text_color(c.text_secondary.hsla()).child((i + 1).to_string()))
-                    .child(track_cover(&a.track, 36.0, 6.0))
+                    .child(
+                        div()
+                            .w(px(20.0))
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child((i + 1).to_string()),
+                    )
+                    .child(self.track_cover(&a.track, 36.0, 6.0))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).child(track_title(&a.track)))
-                            .child(div().truncate().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(format!(
-                                "{} · {}",
-                                a.track.artist.clone().unwrap_or_default(),
-                                a.playlist_title
-                            ))),
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(track_title(&a.track)),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(11.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(format!(
+                                        "{} · {}",
+                                        a.track.artist.clone().unwrap_or_default(),
+                                        a.playlist_title
+                                    )),
+                            ),
                     )
-                    .child(mono(a.track.duration_ms.map(|d| format_duration(u64::from(d))).unwrap_or_default(), cx))
+                    .child(mono(
+                        a.track
+                            .duration_ms
+                            .map(|d| format_duration(u64::from(d)))
+                            .unwrap_or_default(),
+                        cx,
+                    ))
             }));
 
         let danger = card(cx)
@@ -1616,7 +1940,12 @@ impl AppShell {
                     .gap(px(4.0))
                     .flex_1()
                     .min_w(px(240.0))
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(t!("friend-remove-title", name = name.clone())))
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t!("friend-remove-title", name = name.clone())),
+                    )
                     .child(note(t!("friend-remove-body"), cx)),
             )
             .child(
@@ -1631,9 +1960,11 @@ impl AppShell {
             .flex_col()
             .gap(px(24.0))
             .child(crumbs(vec![t!("nav-friends"), name], cx))
-            .children(self.social.message.clone().map(|(ok, text)| {
-                Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-            }))
+            .children(
+                self.social.message.clone().map(|(ok, text)| {
+                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
+                }),
+            )
             .child(header)
             .child(stats)
             .child(playlists)
@@ -1714,7 +2045,12 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn social_dialog(&self, modal: &Modal, emit: &Emit, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn social_dialog(
+        &self,
+        modal: &Modal,
+        emit: &Emit,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let on = |ev: Event| {
             let emit = emit.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| emit(ev.clone(), window, cx)
@@ -1745,25 +2081,45 @@ impl AppShell {
                         .py(px(10.0))
                         .rounded(px(10.0))
                         .border_1()
-                        .border_color(if on_sel { c.accent.alpha(0.4) } else { c.text_primary.alpha(0.08) })
+                        .border_color(if on_sel {
+                            c.accent.alpha(0.4)
+                        } else {
+                            c.text_primary.alpha(0.08)
+                        })
                         .when(on_sel, |d| d.bg(c.accent.alpha(0.06)))
                         .when(!online, |d| d.opacity(0.5))
-                        .when(online, |d| d.cursor_pointer().on_click(on(Event::Toggle(i))))
+                        .when(online, |d| {
+                            d.cursor_pointer().on_click(on(Event::Toggle(i)))
+                        })
                         .child(Avatar::new(peer_for(&name, &f.user, Some(online))).diameter(32.0))
-                        .child(div().flex_1().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(name))
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(name),
+                        )
                         .child(dot_label(status, tone, cx))
                         .child(
                             div()
                                 .size(px(18.0))
                                 .rounded(px(5.0))
                                 .border_1()
-                                .border_color(if on_sel { c.accent.hsla() } else { c.text_primary.alpha(0.25) })
+                                .border_color(if on_sel {
+                                    c.accent.hsla()
+                                } else {
+                                    c.text_primary.alpha(0.25)
+                                })
                                 .when(on_sel, |d| d.bg(c.accent.hsla()))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .when(on_sel, |d| {
-                                    d.child(mixtape_ui::components::Icon::new(IconName::Check).size(px(12.0)).color(c.surface.hsla()))
+                                    d.child(
+                                        mixtape_ui::components::Icon::new(IconName::Check)
+                                            .size(px(12.0))
+                                            .color(c.surface.hsla()),
+                                    )
                                 }),
                         )
                 });
@@ -1779,7 +2135,9 @@ impl AppShell {
                                 .text_color(c.text_secondary.hsla())
                                 .child(t!("listen-start-eyebrow").to_uppercase()),
                         )
-                        .when(self.social.friends.is_empty(), |d| d.child(note(t!("listen-no-friends"), cx)))
+                        .when(self.social.friends.is_empty(), |d| {
+                            d.child(note(t!("listen-no-friends"), cx))
+                        })
                         .child(div().flex().flex_col().gap(px(8.0)).children(rows))
                         .child(
                             Switch::new("listen-shared", *shared_control)
@@ -1825,29 +2183,46 @@ impl AppShell {
                         .title(t!("friend-invite-title", name = name))
                         .on_close(t!("dialog-close"), on(Event::Close))
                         .child(note(t!("friend-invite-body"), cx))
-                        .when(owned.is_empty(), |d| d.child(note(t!("friend-invite-none"), cx)))
-                        .child(div().flex().flex_col().gap(px(4.0)).children(owned.iter().enumerate().map(|(i, p)| {
-                            let (mono_text, color) = playlist_cover(p);
-                            let hover = c.text_primary.alpha(0.05);
-                            div()
-                                .id(("invite-pl", i))
-                                .flex()
-                                .items_center()
-                                .gap(px(12.0))
-                                .p(px(8.0))
-                                .rounded(px(10.0))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(hover))
-                                .on_click(on(Event::Pick(i)))
-                                .child(Cover::new(mono_text, color).size(px(40.0)).radius(px(8.0)))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(p.title.clone()))
-                                        .child(note(t!("friend-tracks", count = p.tracks.len()), cx)),
-                                )
-                        })))
+                        .when(owned.is_empty(), |d| {
+                            d.child(note(t!("friend-invite-none"), cx))
+                        })
+                        .child(div().flex().flex_col().gap(px(4.0)).children(
+                            owned.iter().enumerate().map(|(i, p)| {
+                                let (mono_text, color) = playlist_cover(p);
+                                let hover = c.text_primary.alpha(0.05);
+                                div()
+                                    .id(("invite-pl", i))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(12.0))
+                                    .p(px(8.0))
+                                    .rounded(px(10.0))
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover))
+                                    .on_click(on(Event::Pick(i)))
+                                    .child(
+                                        Cover::new(mono_text, color)
+                                            .size(px(40.0))
+                                            .radius(px(8.0))
+                                            .image(self.playlist_cover_image(&p.id)),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .text_size(px(14.0))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .child(p.title.clone()),
+                                            )
+                                            .child(note(
+                                                t!("friend-tracks", count = p.tracks.len()),
+                                                cx,
+                                            )),
+                                    )
+                            }),
+                        ))
                         .footer(
                             Button::new("invite-pl-close")
                                 .label(t!("dialog-close"))
@@ -1893,7 +2268,9 @@ impl AppShell {
                         .border_1()
                         .border_color(c.text_primary.alpha(0.1))
                         .shadow_lg()
-                        .child(Avatar::new(peer_for(&name, &inv.host_user, Some(true))).diameter(36.0))
+                        .child(
+                            Avatar::new(peer_for(&name, &inv.host_user, Some(true))).diameter(36.0),
+                        )
                         .child(
                             div()
                                 .flex()
@@ -1901,8 +2278,18 @@ impl AppShell {
                                 .gap(px(6.0))
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t!("notif-listen-title", name = name)))
-                                .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(t!("notif-listen-body", title = inv.title.clone())))
+                                .child(
+                                    div()
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(t!("notif-listen-title", name = name)),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(t!("notif-listen-body", title = inv.title.clone())),
+                                )
                                 .child(
                                     div()
                                         .flex()
@@ -1912,27 +2299,35 @@ impl AppShell {
                                             Button::new(("toast-join", i))
                                                 .label(t!("invite-join"))
                                                 .size(ButtonSize::Small)
-                                                .on_click(cx.listener(move |this, _, _, cx| this.join_listening(join.clone(), cx))),
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.join_listening(join.clone(), cx)
+                                                })),
                                         )
                                         .child(
                                             Button::new(("toast-ignore", i))
                                                 .label(t!("notif-ignore"))
                                                 .size(ButtonSize::Small)
                                                 .variant(ButtonVariant::Ghost)
-                                                .on_click(cx.listener(move |this, _, _, cx| this.decline_listening(&decline, cx))),
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.decline_listening(&decline, cx)
+                                                })),
                                         ),
                                 ),
                         )
                         .child(
-                            IconButton::new(("toast-close", i), IconName::Close, t!("dialog-close"))
-                                .size(px(24.0), px(12.0))
-                                .on_click(cx.listener({
-                                    let session = inv.session;
-                                    move |this, _, _, cx| {
-                                        this.social.toasts.retain(|t| t.session != session);
-                                        cx.notify();
-                                    }
-                                })),
+                            IconButton::new(
+                                ("toast-close", i),
+                                IconName::Close,
+                                t!("dialog-close"),
+                            )
+                            .size(px(24.0), px(12.0))
+                            .on_click(cx.listener({
+                                let session = inv.session;
+                                move |this, _, _, cx| {
+                                    this.social.toasts.retain(|t| t.session != session);
+                                    cx.notify();
+                                }
+                            })),
                         )
                 }))
                 .into_any_element(),
@@ -1966,12 +2361,48 @@ impl AppShell {
             .flex_1()
             .min_w(px(340.0))
             .child(heading(t!("notif-when")))
-            .child(row(0, n.friend_joined, t!("notif-pref-joined"), t!("notif-pref-joined-desc"), cx))
-            .child(row(1, n.new_tracks, t!("notif-pref-added"), t!("notif-pref-added-desc"), cx))
-            .child(row(2, n.listen_invites, t!("notif-pref-listen"), t!("notif-pref-listen-desc"), cx))
-            .child(row(3, n.conflicts, t!("notif-pref-conflict"), t!("notif-pref-conflict-desc"), cx))
-            .child(row(4, n.connection_lost, t!("notif-pref-offline"), t!("notif-pref-offline-desc"), cx))
-            .child(row(5, n.quiet_while_playing, t!("notif-pref-quiet"), t!("notif-pref-quiet-desc"), cx));
+            .child(row(
+                0,
+                n.friend_joined,
+                t!("notif-pref-joined"),
+                t!("notif-pref-joined-desc"),
+                cx,
+            ))
+            .child(row(
+                1,
+                n.new_tracks,
+                t!("notif-pref-added"),
+                t!("notif-pref-added-desc"),
+                cx,
+            ))
+            .child(row(
+                2,
+                n.listen_invites,
+                t!("notif-pref-listen"),
+                t!("notif-pref-listen-desc"),
+                cx,
+            ))
+            .child(row(
+                3,
+                n.conflicts,
+                t!("notif-pref-conflict"),
+                t!("notif-pref-conflict-desc"),
+                cx,
+            ))
+            .child(row(
+                4,
+                n.connection_lost,
+                t!("notif-pref-offline"),
+                t!("notif-pref-offline-desc"),
+                cx,
+            ))
+            .child(row(
+                5,
+                n.quiet_while_playing,
+                t!("notif-pref-quiet"),
+                t!("notif-pref-quiet-desc"),
+                cx,
+            ));
         let recent = &self.social.recent;
         let preview = card(cx)
             .flex_1()
@@ -1984,10 +2415,14 @@ impl AppShell {
                     .child(heading(t!("notif-preview")))
                     .child(note(t!("notif-preview-count", count = recent.len()), cx)),
             )
-            .when(recent.is_empty(), |d| d.child(note(t!("notif-preview-empty"), cx)))
+            .when(recent.is_empty(), |d| {
+                d.child(note(t!("notif-preview-empty"), cx))
+            })
             .children(recent.iter().map(|s| {
                 let avatar: AnyElement = match &s.who {
-                    Some((name, key)) => Avatar::new(peer_for(name, key, None)).diameter(32.0).into_any_element(),
+                    Some((name, key)) => Avatar::new(peer_for(name, key, None))
+                        .diameter(32.0)
+                        .into_any_element(),
                     None => div()
                         .size(px(32.0))
                         .rounded_full()
@@ -1995,7 +2430,11 @@ impl AppShell {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(mixtape_ui::components::Icon::new(IconName::Warning).size(px(16.0)).color(c.warning.hsla()))
+                        .child(
+                            mixtape_ui::components::Icon::new(IconName::Warning)
+                                .size(px(16.0))
+                                .color(c.warning.hsla()),
+                        )
                         .into_any_element(),
                 };
                 div()
@@ -2017,10 +2456,26 @@ impl AppShell {
                                     .flex()
                                     .justify_between()
                                     .gap(px(8.0))
-                                    .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(s.title.clone()))
-                                    .child(div().flex_none().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(super::widgets::ago(s.at_ms))),
+                                    .child(
+                                        div()
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(s.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_size(px(11.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(super::widgets::ago(s.at_ms)),
+                                    ),
                             )
-                            .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(s.body.clone())),
+                            .child(
+                                div()
+                                    .text_size(px(12.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(s.body.clone()),
+                            ),
                     )
             }));
         div()
@@ -2032,11 +2487,30 @@ impl AppShell {
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
-                    .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(c.text_secondary.hsla()).child(t!("notif-eyebrow").to_uppercase()))
-                    .child(div().text_size(px(22.0)).font_weight(FontWeight::BOLD).child(t!("notif-title")))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("notif-eyebrow").to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(22.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("notif-title")),
+                    )
                     .child(div().max_w(px(620.0)).child(note(t!("notif-intro"), cx))),
             )
-            .child(div().flex().flex_wrap().items_start().gap(px(20.0)).child(prefs).child(preview))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(px(20.0))
+                    .child(prefs)
+                    .child(preview),
+            )
             .into_any_element()
     }
 

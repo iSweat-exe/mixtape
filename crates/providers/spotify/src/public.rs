@@ -106,7 +106,12 @@ pub fn parse_playlist_embed(html: &str) -> Option<(String, Vec<PublicTrack>)> {
             let artists = t
                 .get("subtitle")
                 .and_then(Value::as_str)
-                .map(|s| s.split(',').map(|a| a.trim().to_owned()).filter(|a| !a.is_empty()).collect())
+                .map(|s| {
+                    s.split(',')
+                        .map(|a| a.trim().to_owned())
+                        .filter(|a| !a.is_empty())
+                        .collect()
+                })
                 .unwrap_or_default();
             let id = t
                 .get("uri")
@@ -173,6 +178,7 @@ pub fn track_ref(id: &str, meta: &TrackMeta) -> TrackRef {
         title: Some(meta.title.clone()),
         artist: Some(meta.artists.join(", ")),
         duration_ms: meta.duration_ms,
+        artwork_url: meta.artwork_url.clone(),
     }
 }
 
@@ -213,7 +219,10 @@ mod tests {
     #[test]
     fn playlist_embed() {
         let id = "37i9dQZF1DXcBWIGoYBM5M";
-        assert_eq!(playlist_id(&format!("https://open.spotify.com/playlist/{id}?si=x")).as_deref(), Some(id));
+        assert_eq!(
+            playlist_id(&format!("https://open.spotify.com/playlist/{id}?si=x")).as_deref(),
+            Some(id)
+        );
         let html = r#"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":
           {"name":"Route","trackList":[{"uri":"spotify:track:abc","title":"Septembre","subtitle":"Clair, Obscur","duration":192000}]}}}}}}</script>"#;
         let (name, tracks) = parse_playlist_embed(html).unwrap();

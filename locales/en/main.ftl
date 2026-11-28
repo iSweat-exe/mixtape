@@ -56,6 +56,7 @@ friends-online = { $count ->
 }
 home-added-by-friends = Added by your friends
 player-like = Add to liked tracks
+like-local-unsupported = Local files can't be added to liked tracks yet.
 player-shuffle = Shuffle
 player-previous = Previous track
 player-play = Play
@@ -734,6 +735,8 @@ listen-missing-equivalent = Equivalent version
 listen-leave = Leave the session
 listen-end = End the session
 listen-no-right = The host hasn't allowed this.
+listen-local-only = Local files can't be shared in the session.
+listen-proposed = Suggested to the host: added to up next.
 listen-invite-offline = { $count ->
     [one] 1 friend is offline and didn't get the invitation: send them the link.
    *[other] { $count } friends are offline and didn't get the invitation: send them the link.

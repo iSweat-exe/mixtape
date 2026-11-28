@@ -106,6 +106,7 @@ impl Track {
             title: Some(self.title.clone()),
             artist: Some(self.artist()),
             duration_ms: u32::try_from(self.duration).ok(),
+            artwork_url: self.artwork(),
         }
     }
 

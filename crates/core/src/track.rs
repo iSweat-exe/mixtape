@@ -74,6 +74,9 @@ pub struct TrackRef {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub duration_ms: Option<u32>,
+    /// Pochette, quand le service la donne : voyage avec la piste (playlists
+    /// partagées, écoute à plusieurs) pour que les pairs l'affichent aussi.
+    pub artwork_url: Option<String>,
 }
 
 impl TrackRef {
@@ -85,6 +88,7 @@ impl TrackRef {
             title: None,
             artist: None,
             duration_ms: None,
+            artwork_url: None,
         }
     }
 

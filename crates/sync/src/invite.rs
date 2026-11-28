@@ -8,8 +8,8 @@
 use iroh::EndpointAddr;
 use serde::{Deserialize, Serialize};
 
-use crate::acl::{PlaylistId, SignedCapability};
 use crate::Result;
+use crate::acl::{PlaylistId, SignedCapability};
 
 pub const SCHEME: &str = "mixtape://join/";
 

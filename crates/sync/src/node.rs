@@ -26,9 +26,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use iroh::address_lookup::MemoryLookup;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
-use iroh::address_lookup::MemoryLookup;
 use iroh::{Endpoint, EndpointAddr, PublicKey, Watcher};
 use iroh_gossip::Gossip;
 use mixtape_core::TrackRef;
@@ -40,9 +40,9 @@ use crate::config::{NetworkConfig, RelayChoice};
 use crate::invite::Invite;
 use crate::keys::{DeviceCert, Identity};
 use crate::listen::{Command, ListenInvite};
+use crate::playlist::{PlaylistView, SharedPlaylist};
 use crate::session::ListenState;
 use crate::social::{Presence, SocialLog};
-use crate::playlist::{PlaylistView, SharedPlaylist};
 use crate::store::Store;
 use crate::update::SignedUpdate;
 use crate::{Error, Result, now_ms};
@@ -107,14 +107,29 @@ pub struct JournalEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JournalKind {
-    Connected { who: String, relay: bool },
-    Disconnected { who: String },
-    Failed { who: String, error: String },
-    Refused { reason: String },
-    Joined { who: String, playlist: String },
+    Connected {
+        who: String,
+        relay: bool,
+    },
+    Disconnected {
+        who: String,
+    },
+    Failed {
+        who: String,
+        error: String,
+    },
+    Refused {
+        reason: String,
+    },
+    Joined {
+        who: String,
+        playlist: String,
+    },
     Online(bool),
     /// Erreur locale (écriture sur disque, message illisible).
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 const JOURNAL_MAX: usize = 200;
@@ -465,7 +480,11 @@ impl Node {
         Ok(id)
     }
 
-    pub fn push_tracks(&self, id: &PlaylistId, tracks: &[(TrackRef, Option<String>)]) -> Result<()> {
+    pub fn push_tracks(
+        &self,
+        id: &PlaylistId,
+        tracks: &[(TrackRef, Option<String>)],
+    ) -> Result<()> {
         self.edit(id, |pl| {
             let refs: Vec<TrackRef> = tracks.iter().map(|(t, _)| t.clone()).collect();
             pl.check_add(&refs)?;
@@ -545,7 +564,13 @@ impl Node {
 
     /// Diffuse une entrée du journal aux pairs connectés et prévient l'interface.
     fn publish_acl(&self, id: &PlaylistId, entry: AclEntry) {
-        self.inner.broadcast(id, None, Frame::Acl { entries: vec![entry] });
+        self.inner.broadcast(
+            id,
+            None,
+            Frame::Acl {
+                entries: vec![entry],
+            },
+        );
         self.inner.emit(Event::PlaylistChanged(*id));
     }
 
@@ -584,7 +609,11 @@ impl Node {
         Ok(())
     }
 
-    pub fn set_settings(&self, id: &PlaylistId, settings: &crate::playlist::PlaylistSettings) -> Result<()> {
+    pub fn set_settings(
+        &self,
+        id: &PlaylistId,
+        settings: &crate::playlist::PlaylistSettings,
+    ) -> Result<()> {
         self.edit(id, |pl| pl.set_settings(settings))
     }
 
@@ -843,7 +872,10 @@ impl Inner {
         if st.journal.len() >= JOURNAL_MAX {
             st.journal.pop_front();
         }
-        st.journal.push_back(JournalEntry { at_ms: now_ms(), kind });
+        st.journal.push_back(JournalEntry {
+            at_ms: now_ms(),
+            kind,
+        });
     }
 
     /// Nom à montrer pour un appareil d'une playlist.
@@ -985,8 +1017,12 @@ impl Inner {
             let Some(entry) = st.playlists.get_mut(id) else {
                 return;
             };
-            let devices: HashSet<[u8; 32]> =
-                entry.pl.devices().iter().map(|(d, _)| *d.as_bytes()).collect();
+            let devices: HashSet<[u8; 32]> = entry
+                .pl
+                .devices()
+                .iter()
+                .map(|(d, _)| *d.as_bytes())
+                .collect();
             for addr in addrs {
                 if addr.id == me || addr.is_empty() || !devices.contains(addr.id.as_bytes()) {
                     continue;
@@ -1190,10 +1226,15 @@ impl Inner {
                     Some(AclEntry {
                         body: AclBody::Join { pseudo, .. },
                         ..
-                    }) => pseudo.clone().unwrap_or_else(|| cert.user.fmt_short().to_string()),
+                    }) => pseudo
+                        .clone()
+                        .unwrap_or_else(|| cert.user.fmt_short().to_string()),
                     _ => String::new(),
                 };
-                self.log(JournalKind::Joined { who, playlist: title });
+                self.log(JournalKind::Joined {
+                    who,
+                    playlist: title,
+                });
             }
             Ok(_) => {}
         }
@@ -1325,7 +1366,11 @@ impl Inner {
             if !addrs.is_empty() {
                 let _ = tx.send(Frame::Peers { addrs });
             }
-            let presence = self.my_presence.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let presence = self
+                .my_presence
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
             let _ = tx.send(Frame::Presence { presence });
             if let Some(old) = st.sessions.insert(
                 key,
@@ -1560,7 +1605,11 @@ mod tests {
         // Transmise par quelqu'un d'autre que l'émetteur : refusée.
         assert!(!offer_acceptable(&ok, &mallory.public(), 0));
         // Expirée : refusée.
-        assert!(!offer_acceptable(&invite(&owner, &owner, 10), &owner.public(), 20));
+        assert!(!offer_acceptable(
+            &invite(&owner, &owner, 10),
+            &owner.public(),
+            20
+        ));
         // Capacité trafiquée : refusée.
         let mut forged = ok.clone();
         forged.capability.capability.role = Role::Reader;

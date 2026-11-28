@@ -97,8 +97,9 @@ impl GuestRights {
 
     pub fn allows(&self, cmd: &Command) -> bool {
         match cmd {
-            Command::Pause | Command::Resume => self.pause,
-            Command::Skip => self.skip,
+            // Lecture, pause et position : le même droit de contrôle.
+            Command::Pause | Command::Resume | Command::Seek(_) => self.pause,
+            Command::Skip | Command::Previous | Command::Play(_) => self.skip,
             Command::Add(_) | Command::Vote(_) => self.add,
         }
     }
@@ -129,6 +130,8 @@ struct TrackRepr {
     artist: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     duration_ms: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artwork_url: Option<String>,
 }
 
 impl Serialize for Track {
@@ -141,6 +144,7 @@ impl Serialize for Track {
             title: t.title.clone(),
             artist: t.artist.clone(),
             duration_ms: t.duration_ms,
+            artwork_url: t.artwork_url.clone(),
         }
         .serialize(s)
     }
@@ -156,6 +160,7 @@ impl<'de> Deserialize<'de> for Track {
         let mut t = TrackRef::new(provider, r.id);
         t.isrc = r.isrc;
         t.title = r.title;
+        t.artwork_url = r.artwork_url;
         t.artist = r.artist;
         t.duration_ms = r.duration_ms;
         Ok(Self(t))
@@ -211,19 +216,30 @@ impl SignedSessionCapability {
     }
 
     /// Signature de l'hôte attendu, session, invité désigné et expiration.
-    pub fn verify(&self, session: &SessionId, host: &PublicKey, user: &PublicKey, now_ms: u64) -> Result<()> {
+    pub fn verify(
+        &self,
+        session: &SessionId,
+        host: &PublicKey,
+        user: &PublicKey,
+        now_ms: u64,
+    ) -> Result<()> {
         let c = &self.capability;
         if &c.session != session || &c.host != host {
             return Err(Error::BadInvite("capacité d'une autre session".into()));
         }
         if c.guest.is_some_and(|g| &g != user) {
-            return Err(Error::BadInvite("invitation destinée à quelqu'un d'autre".into()));
+            return Err(Error::BadInvite(
+                "invitation destinée à quelqu'un d'autre".into(),
+            ));
         }
         if now_ms >= c.expires_at_ms {
             return Err(Error::InviteExpired);
         }
         c.host
-            .verify(&codec::signing_bytes("listen-capability", c), &self.signature)
+            .verify(
+                &codec::signing_bytes("listen-capability", c),
+                &self.signature,
+            )
             .map_err(|_| Error::BadSignature)
     }
 }
@@ -296,6 +312,12 @@ pub enum Command {
     Pause,
     Resume,
     Skip,
+    /// Piste précédente (ou retour au début, comme le bouton du lecteur).
+    Previous,
+    /// Aller à cette position de la piste en cours, en ms.
+    Seek(u64),
+    /// Lire ce titre maintenant.
+    Play(Track),
     /// Proposer un titre (ajouté à la suite par l'hôte).
     Add(Track),
     /// Voter pour un des prochains titres (clé de [`track_key`]) ; revoter retire le vote.
@@ -439,6 +461,47 @@ impl Envelope {
 mod tests {
     use super::*;
     use crate::keys::Identity;
+
+    #[test]
+    fn new_commands_follow_the_rights() {
+        let t = Track(TrackRef::new(ProviderId::YtMusic, "x"));
+        let only = GuestRights::HOST_ONLY;
+        // Hôte seul : on propose et on vote, on ne pilote pas.
+        assert!(!only.allows(&Command::Seek(1000)));
+        assert!(!only.allows(&Command::Play(t.clone())));
+        assert!(!only.allows(&Command::Previous));
+        assert!(only.allows(&Command::Add(t.clone())));
+        let all = GuestRights::ALL;
+        for cmd in [
+            Command::Seek(5),
+            Command::Play(t.clone()),
+            Command::Previous,
+            Command::Pause,
+        ] {
+            assert!(all.allows(&cmd), "{cmd:?}");
+        }
+        // Pause sans saut : la position suit le droit de pause, la piste celui de saut.
+        let pause_only = GuestRights {
+            pause: true,
+            skip: false,
+            add: false,
+        };
+        assert!(pause_only.allows(&Command::Seek(5)));
+        assert!(!pause_only.allows(&Command::Play(t)));
+    }
+
+    #[test]
+    fn tracks_keep_their_artwork_on_the_wire() {
+        let mut t = TrackRef::new(ProviderId::SoundCloud, "42");
+        t.title = Some("Titre".into());
+        t.artwork_url = Some("https://i1.sndcdn.com/a-t500x500.jpg".into());
+        let json = serde_json::to_string(&Command::Play(Track(t.clone()))).unwrap();
+        let back: Command = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, Command::Play(Track(t)));
+        // Message d'un pair plus ancien, sans pochette : toujours lisible.
+        let old: Track = serde_json::from_str(r#"{"provider":"ytmusic","id":"v"}"#).unwrap();
+        assert_eq!(old.0.artwork_url, None);
+    }
 
     #[test]
     fn capability_checks_host_guest_and_expiry() {

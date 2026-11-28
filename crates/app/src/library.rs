@@ -58,7 +58,10 @@ pub fn placeholder(title: &str, seed: &str) -> (String, Color) {
         .bytes()
         .fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
     let rgb = COVER_COLORS[(hash % COVER_COLORS.len() as u64) as usize];
-    (monogram(title), Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
+    (
+        monogram(title),
+        Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
+    )
 }
 
 /// Deux premières initiales du titre (« Lumière de verre » → « LV »).
@@ -96,7 +99,10 @@ pub fn collect_audio_files(paths: &[PathBuf]) -> Vec<PathBuf> {
 
 fn collect_into(paths: &[PathBuf], depth: usize, out: &mut Vec<PathBuf>) {
     for path in paths {
-        let link = depth > 0 && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink());
+        let link = depth > 0
+            && path
+                .symlink_metadata()
+                .is_ok_and(|m| m.file_type().is_symlink());
         if path.is_dir() {
             if link || depth >= MAX_DEPTH {
                 continue;

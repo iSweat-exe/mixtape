@@ -34,6 +34,9 @@ fn worker() -> Option<&'static Mutex<Sender<Note>>> {
 
 pub fn show(title: String, body: String) {
     if let Some(tx) = worker() {
-        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send((title, body));
+        let _ = tx
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .send((title, body));
     }
 }

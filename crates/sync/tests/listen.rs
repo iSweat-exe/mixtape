@@ -96,23 +96,29 @@ async fn three_devices_follow_the_same_playback() {
 
     // Tous les trois voient la même piste et les trois participants.
     for (name, n) in [("Sacha", &sacha), ("Inès", &ines), ("Marc", &marc)] {
-        eventually(&format!("{name} voit trois participants et la piste a"), || {
-            n.listening().is_some_and(|v| {
-                v.participants.len() == 3
-                    && v.now.as_ref().is_some_and(|s| s.track.0.id == "a")
-            })
-        })
+        eventually(
+            &format!("{name} voit trois participants et la piste a"),
+            || {
+                n.listening().is_some_and(|v| {
+                    v.participants.len() == 3 && v.now.as_ref().is_some_and(|s| s.track.0.id == "a")
+                })
+            },
+        )
         .await;
     }
     // Horloge mesurée et position attendue cohérente (même machine : écart faible).
     eventually("Marc a mesuré l'horloge de l'hôte", || {
-        marc.listening()
-            .is_some_and(|v| v.clock_offset_ms.is_some_and(|o| o.abs() < 200) && v.expected_position_ms().is_some())
+        marc.listening().is_some_and(|v| {
+            v.clock_offset_ms.is_some_and(|o| o.abs() < 200) && v.expected_position_ms().is_some()
+        })
     })
     .await;
     let host_pos = sacha.listening().unwrap().expected_position_ms().unwrap();
     let marc_pos = marc.listening().unwrap().expected_position_ms().unwrap();
-    assert!(host_pos.abs_diff(marc_pos) < 500, "{host_pos} vs {marc_pos}");
+    assert!(
+        host_pos.abs_diff(marc_pos) < 500,
+        "{host_pos} vs {marc_pos}"
+    );
 
     // L'hôte passe à la piste suivante : les invités suivent.
     sacha.publish_playback(Some(playing("b", 0)), vec![track("c")]);
@@ -125,12 +131,7 @@ async fn three_devices_follow_the_same_playback() {
     }
 
     // Statut d'un invité visible chez les autres.
-    marc.report_listen_status(
-        ListenStatus::Buffering,
-        None,
-        Some("ytmusic".into()),
-        true,
-    );
+    marc.report_listen_status(ListenStatus::Buffering, None, Some("ytmusic".into()), true);
     eventually("Inès voit Marc en mémoire tampon", || {
         ines.listening().is_some_and(|v| {
             v.participants
@@ -142,7 +143,8 @@ async fn three_devices_follow_the_same_playback() {
 
     // Droits : « hôte seulement » interdit la pause, autorise le vote.
     assert!(marc.listen_command(Command::Pause).is_err());
-    marc.listen_command(Command::Vote("ytmusic:c".into())).unwrap();
+    marc.listen_command(Command::Vote("ytmusic:c".into()))
+        .unwrap();
     eventually("le vote de Marc est compté partout", || {
         ines.listening()
             .is_some_and(|v| v.upcoming.first().is_some_and(|u| u.votes == 1))
@@ -172,6 +174,29 @@ async fn three_devices_follow_the_same_playback() {
         }
     };
     assert_eq!(from, ines.identity().user());
+
+    // Saut dans la piste et choix d'un titre : ils parviennent aussi à l'hôte.
+    ines.listen_command(Command::Seek(42_000)).unwrap();
+    ines.listen_command(Command::Play(Track(track("d"))))
+        .unwrap();
+    let (mut seek, mut play) = (false, false);
+    while !(seek && play) {
+        match tokio::time::timeout(Duration::from_secs(10), host_events.recv())
+            .await
+            .expect("commandes reçues")
+            .unwrap()
+        {
+            Event::ListenCommand {
+                cmd: Command::Seek(42_000),
+                ..
+            } => seek = true,
+            Event::ListenCommand {
+                cmd: Command::Play(t),
+                ..
+            } if t.0.id == "d" => play = true,
+            _ => continue,
+        }
+    }
 
     // L'hôte termine : la session se ferme chez tout le monde.
     sacha.leave_listening();

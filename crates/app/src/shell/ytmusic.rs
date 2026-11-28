@@ -18,8 +18,8 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 use mixtape_ytmusic::{AlbumPage, ArtistPage, Library, Song, YtMusic};
 
 use super::search::RemoteTrack;
-use crate::library::placeholder;
 use super::{AppShell, Screen};
+use crate::library::placeholder;
 
 /// Contenu chargé en arrière-plan.
 #[derive(Debug, Clone)]
@@ -96,7 +96,10 @@ impl RemoteTrack {
             artist: meta.artists.join(", "),
             album: meta.album.clone(),
             duration_ms: u64::from(meta.duration_ms.unwrap_or(0)),
-            artwork_url: meta.artwork_url.clone(),
+            artwork_url: meta
+                .artwork_url
+                .clone()
+                .or_else(|| track.artwork_url.clone()),
             monogram,
             color,
             playable: true,

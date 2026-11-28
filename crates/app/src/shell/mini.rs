@@ -81,7 +81,13 @@ impl Render for MiniPlayer {
             .social
             .listen
             .as_ref()
-            .map(|v| v.participants.iter().filter(|p| !p.is_me).cloned().collect())
+            .map(|v| {
+                v.participants
+                    .iter()
+                    .filter(|p| !p.is_me)
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default();
         let upcoming: Vec<(String, String, String, mixtape_theme::Color, u64)> = s
             .queue
@@ -89,7 +95,15 @@ impl Render for MiniPlayer {
             .take(3)
             .filter_map(|i| s.queue.tracks().get(i))
             .filter_map(|t| s.display(t))
-            .map(|d| (d.title.clone(), d.artist.clone(), d.monogram.clone(), d.color, d.duration_ms))
+            .map(|d| {
+                (
+                    d.title.clone(),
+                    d.artist.clone(),
+                    d.monogram.clone(),
+                    d.color,
+                    d.duration_ms,
+                )
+            })
             .collect();
         let extended = self.extended;
         let target = if extended { EXTENDED } else { COMPACT };
@@ -106,7 +120,14 @@ impl Render for MiniPlayer {
                 n.position_ms,
                 n.duration_ms,
             ),
-            None => (t!("player-nothing"), String::new(), "♪".into(), c.accent, 0, 0),
+            None => (
+                t!("player-nothing"),
+                String::new(),
+                "♪".into(),
+                c.accent,
+                0,
+                0,
+            ),
         };
         let names: Vec<String> = listeners
             .iter()
@@ -115,9 +136,17 @@ impl Render for MiniPlayer {
         let subtitle = if names.is_empty() {
             artist.clone()
         } else {
-            t!("mini-with", artist = artist.clone(), names = names.join(", "))
+            t!(
+                "mini-with",
+                artist = artist.clone(),
+                names = names.join(", ")
+            )
         };
-        let ratio = if dur > 0 { (pos as f32 / dur as f32).clamp(0.0, 1.0) } else { 0.0 };
+        let ratio = if dur > 0 {
+            (pos as f32 / dur as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let button = |id: &'static str, icon: IconName, size_px: f32, primary: bool| {
             div()
                 .id(id)
@@ -130,11 +159,11 @@ impl Render for MiniPlayer {
                 .cursor_pointer()
                 .when(primary, |d| d.bg(c.text_primary.hsla()))
                 .when(!primary, |d| d.hover(|s| s.bg(white().opacity(0.06))))
-                .child(
-                    Icon::new(icon)
-                        .size(px(size_px * 0.45))
-                        .color(if primary { c.surface.hsla() } else { c.text_primary.hsla() }),
-                )
+                .child(Icon::new(icon).size(px(size_px * 0.45)).color(if primary {
+                    c.surface.hsla()
+                } else {
+                    c.text_primary.hsla()
+                }))
         };
         let top = div()
             .flex()
@@ -148,21 +177,57 @@ impl Render for MiniPlayer {
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.0))
-                    .child(div().truncate().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(subtitle)),
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(12.0))
+                            .text_color(c.text_secondary.hsla())
+                            .child(subtitle),
+                    ),
             )
-            .child(button("mini-prev", IconName::Previous, 32.0, false).on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.previous(cx)))))
             .child(
-                button("mini-play", if playing { IconName::Pause } else { IconName::Play }, 40.0, true)
-                    .on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.toggle_play(cx)))),
+                button("mini-prev", IconName::Previous, 32.0, false)
+                    .on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.previous(cx)))),
             )
-            .child(button("mini-next", IconName::Next, 32.0, false).on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.next(cx)))))
             .child(
-                button("mini-expand", if extended { IconName::ChevronDown } else { IconName::ChevronUp }, 28.0, false)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.extended = !this.extended;
-                        cx.notify();
-                    })),
+                button(
+                    "mini-play",
+                    if playing {
+                        IconName::Pause
+                    } else {
+                        IconName::Play
+                    },
+                    40.0,
+                    true,
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.toggle_play(cx)))),
+            )
+            .child(
+                button("mini-next", IconName::Next, 32.0, false)
+                    .on_click(cx.listener(|this, _, _, cx| this.act(cx, |s, cx| s.next(cx)))),
+            )
+            .child(
+                button(
+                    "mini-expand",
+                    if extended {
+                        IconName::ChevronDown
+                    } else {
+                        IconName::ChevronUp
+                    },
+                    28.0,
+                    false,
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.extended = !this.extended;
+                    cx.notify();
+                })),
             );
         let progress = div()
             .flex()
@@ -178,7 +243,13 @@ impl Render for MiniPlayer {
                     .h(px(3.0))
                     .rounded(px(2.0))
                     .bg(c.text_primary.alpha(0.12))
-                    .child(div().h_full().rounded(px(2.0)).bg(c.accent.hsla()).w(relative(ratio))),
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded(px(2.0))
+                            .bg(c.accent.hsla())
+                            .w(relative(ratio)),
+                    ),
             )
             .child(format_duration(dur));
 
@@ -225,23 +296,38 @@ impl Render for MiniPlayer {
                         .text_color(c.text_secondary.hsla())
                         .child(t!("mini-next").to_uppercase()),
                 )
-                .children(upcoming.into_iter().map(|(title, artist, mono_text, col, ms)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.0))
-                        .child(Cover::new(mono_text, col).size(px(32.0)).radius(px(6.0)))
-                        .child(
+                .children(
+                    upcoming
+                        .into_iter()
+                        .map(|(title, artist, mono_text, col, ms)| {
                             div()
                                 .flex()
-                                .flex_col()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().truncate().text_size(px(13.0)).child(title))
-                                .child(div().truncate().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(artist)),
-                        )
-                        .child(div().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(format_duration(ms)))
-                }))
+                                .items_center()
+                                .gap(px(10.0))
+                                .child(Cover::new(mono_text, col).size(px(32.0)).radius(px(6.0)))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(div().truncate().text_size(px(13.0)).child(title))
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .text_size(px(11.0))
+                                                .text_color(c.text_secondary.hsla())
+                                                .child(artist),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(format_duration(ms)),
+                                )
+                        }),
+                )
                 .child(
                     div()
                         .id("mini-open")
@@ -259,4 +345,3 @@ impl Render for MiniPlayer {
             .into_any_element()
     }
 }
-

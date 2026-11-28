@@ -4,10 +4,18 @@
 use super::*;
 
 impl AppShell {
-    pub(in crate::shell) fn notify(&mut self, who: Option<(String, PublicKey)>, title: String, body: String) {
+    pub(in crate::shell) fn notify(
+        &mut self,
+        who: Option<(String, PublicKey)>,
+        title: String,
+        body: String,
+    ) {
         let prefs = self.settings.notifications.clone();
         let now = now_ms();
-        if who.as_ref().is_some_and(|(_, user)| self.social.muted.contains(user)) {
+        if who
+            .as_ref()
+            .is_some_and(|(_, user)| self.social.muted.contains(user))
+        {
             return;
         }
         let key = match &who {
@@ -34,7 +42,12 @@ impl AppShell {
     }
 
     pub(super) fn on_listen_invite(&mut self, invite: ListenInvite, cx: &mut Context<Self>) {
-        if !self.social.toasts.iter().any(|i| i.session == invite.session) {
+        if !self
+            .social
+            .toasts
+            .iter()
+            .any(|i| i.session == invite.session)
+        {
             self.social.toasts.push(invite.clone());
         }
         if self.settings.notifications.listen_invites {
@@ -53,7 +66,9 @@ impl AppShell {
 
     /// Repère les nouveautés d'une playlist (arrivées, ajouts) pour les notifier.
     pub(super) fn check_activity(&mut self, id: PlaylistId) {
-        let Some(service) = self.node_service() else { return };
+        let Some(service) = self.node_service() else {
+            return;
+        };
         let me = service.node().identity().user();
         let items = service.node().activity(&id);
         let current: HashSet<String> = items.iter().map(|a| a.id.clone()).collect();
@@ -68,7 +83,11 @@ impl AppShell {
             .unwrap_or_default();
         let prefs = self.settings.notifications.clone();
         let fresh: Vec<Activity> = match &previous {
-            Some(prev) => items.iter().filter(|a| !prev.contains(&a.id)).cloned().collect(),
+            Some(prev) => items
+                .iter()
+                .filter(|a| !prev.contains(&a.id))
+                .cloned()
+                .collect(),
             None => Vec::new(),
         };
         if matches!(self.screen, Screen::SharedActivity(s) if s == id) {
@@ -84,8 +103,14 @@ impl AppShell {
                 ActivityKind::Joined if prefs.friend_joined => {
                     let today = Local::now();
                     let (year, day) = (today.year(), today.ordinal());
-                    self.social.joined_today.retain(|k| (k.1, k.2) == (year, day));
-                    if self.social.joined_today.insert((a.author.to_string(), year, day)) {
+                    self.social
+                        .joined_today
+                        .retain(|k| (k.1, k.2) == (year, day));
+                    if self
+                        .social
+                        .joined_today
+                        .insert((a.author.to_string(), year, day))
+                    {
                         self.notify(
                             Some((name.clone(), a.author)),
                             t!("notif-joined-title", name = name, playlist = title.clone()),
@@ -134,7 +159,12 @@ impl AppShell {
                 [a] => a.clone(),
                 [a, b] => t!("notif-two", a = a.clone(), b = b.clone()),
                 [a, b, rest @ ..] => {
-                    t!("notif-many", a = a.clone(), b = b.clone(), count = rest.len())
+                    t!(
+                        "notif-many",
+                        a = a.clone(),
+                        b = b.clone(),
+                        count = rest.len()
+                    )
                 }
             };
             self.notify(
@@ -146,11 +176,7 @@ impl AppShell {
     }
 
     pub(super) fn check_connection(&mut self, node: &mixtape_sync::Node) {
-        let known = self
-            .sharing
-            .playlists()
-            .iter()
-            .any(|p| p.devices.len() > 1);
+        let known = self.sharing.playlists().iter().any(|p| p.devices.len() > 1);
         let connected = node.connected_devices() > 0;
         let now = now_ms();
         if connected || !known || !node.is_online() {
@@ -192,7 +218,7 @@ fn throttled(last: &mut HashMap<String, u64>, key: String, now: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{throttled, PER_FRIEND_MS};
+    use super::{PER_FRIEND_MS, throttled};
     use std::collections::HashMap;
 
     #[test]

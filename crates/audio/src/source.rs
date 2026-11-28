@@ -278,7 +278,9 @@ struct Finish(std::sync::Weak<(Mutex<Download>, Condvar)>);
 
 impl Finish {
     fn done(&self, error: Option<String>) {
-        let Some(shared) = self.0.upgrade() else { return };
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
         let (lock, cvar) = &*shared;
         let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
         if !dl.done {
@@ -468,7 +470,8 @@ mod tests {
     #[test]
     fn a_failed_download_wakes_the_reader() {
         // Port fermé : la connexion échoue, la lecture rend une erreur au lieu d'attendre.
-        let mut s = StreamSource::spawn(None, None, vec!["http://127.0.0.1:9/x".into()], Vec::new());
+        let mut s =
+            StreamSource::spawn(None, None, vec!["http://127.0.0.1:9/x".into()], Vec::new());
         let mut buf = [0u8; 8];
         assert!(s.read(&mut buf).is_err());
     }

@@ -40,8 +40,16 @@ mod tests {
         atomic_write(&path, b"un").unwrap();
         atomic_write(&path, b"deux").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"deux");
-        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
-        assert_eq!(names.len(), 1, "pas de fichier temporaire oublié : {names:?}");
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(
+            names.len(),
+            1,
+            "pas de fichier temporaire oublié : {names:?}"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

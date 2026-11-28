@@ -154,11 +154,7 @@ pub(crate) fn build_friends<'a>(
             .filter(|l| now_ms.saturating_sub(l.started_ms) < WEEK_MS && l.users.contains(&f.user))
             .count() as u32;
     }
-    out.sort_by(|a, b| {
-        b.online()
-            .cmp(&a.online())
-            .then(a.pseudo.cmp(&b.pseudo))
-    });
+    out.sort_by(|a, b| b.online().cmp(&a.online()).then(a.pseudo.cmp(&b.pseudo)));
     out
 }
 
@@ -168,7 +164,6 @@ use crate::node::{Event, Frame, Node, link_of};
 use crate::{Result, now_ms};
 
 impl Node {
-
     /// Ce que j'écoute et mes services, annoncés aux amis connectés.
     pub fn set_presence(&self, listening: Option<TrackRef>, providers: Vec<String>) {
         let presence = Presence {
@@ -177,7 +172,11 @@ impl Node {
             providers,
         };
         {
-            let mut mine = self.inner.my_presence.lock().unwrap_or_else(|e| e.into_inner());
+            let mut mine = self
+                .inner
+                .my_presence
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if *mine == presence {
                 return;
             }
@@ -231,5 +230,4 @@ impl Node {
         self.inner.emit(Event::FriendsChanged);
         Ok(())
     }
-
 }

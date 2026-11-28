@@ -70,3 +70,12 @@ missing_debug_implementations = "warn"
 [workspace.lints.clippy]
 dbg_macro = "warn"
 todo = "warn"
+
+# GPUI non optimisé est plusieurs fois plus lent au rendu : les dépendances sont
+# compilées optimisées même en développement (le code du projet reste rapide à
+# recompiler).
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

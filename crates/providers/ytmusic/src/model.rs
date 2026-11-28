@@ -43,6 +43,7 @@ impl Song {
             title: Some(self.title.clone()),
             artist: Some(self.artist()),
             duration_ms: self.duration_ms,
+            artwork_url: self.thumbnail.clone(),
         }
     }
 

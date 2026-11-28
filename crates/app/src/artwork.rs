@@ -1,5 +1,6 @@
 //! Pochettes téléchargées une fois, puis gardées dans le dossier de cache.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::PathBuf;
@@ -13,6 +14,10 @@ pub struct ArtworkCache {
     dir: Option<PathBuf>,
     /// Adresses en cours de téléchargement ou en échec (pas de nouvel essai).
     requested: HashSet<String>,
+    /// Adresses déjà présentes sur le disque : plus d'appel système à chaque rendu.
+    present: RefCell<HashSet<String>>,
+    /// Pochettes demandées par l'affichage, téléchargées au prochain battement.
+    wanted: RefCell<Vec<String>>,
 }
 
 impl ArtworkCache {
@@ -20,6 +25,8 @@ impl ArtworkCache {
         Self {
             dir: dirs::cache_dir().map(|d| d.join("mixtape").join("artwork")),
             requested: HashSet::new(),
+            present: RefCell::default(),
+            wanted: RefCell::default(),
         }
     }
 
@@ -36,7 +43,32 @@ impl ArtworkCache {
 
     /// Chemin local si la pochette est déjà en cache.
     pub fn get(&self, url: &str) -> Option<PathBuf> {
-        self.path_for(url).filter(|p| p.is_file())
+        let path = self.path_for(url)?;
+        if self.present.borrow().contains(url) {
+            return Some(path);
+        }
+        path.is_file().then(|| {
+            self.present.borrow_mut().insert(url.to_owned());
+            path
+        })
+    }
+
+    /// Comme [`Self::get`], et sinon note la pochette à télécharger : tout ce
+    /// qui s'affiche finit par avoir sa pochette, d'où que vienne la piste.
+    pub fn lookup(&self, url: &str) -> Option<PathBuf> {
+        let found = self.get(url);
+        if found.is_none() && !self.requested.contains(url) {
+            let mut wanted = self.wanted.borrow_mut();
+            if !wanted.iter().any(|u| u == url) {
+                wanted.push(url.to_owned());
+            }
+        }
+        found
+    }
+
+    /// Pochettes demandées depuis le dernier appel.
+    pub fn take_wanted(&self) -> Vec<String> {
+        std::mem::take(&mut *self.wanted.borrow_mut())
     }
 
     /// Adresse à télécharger, si elle n'est ni en cache ni déjà demandée.
@@ -47,6 +79,16 @@ impl ArtworkCache {
         }
         self.path_for(url).map(|p| (url.to_owned(), p))
     }
+}
+
+/// Pochette d'une piste : celle qu'elle porte, sinon la miniature YouTube
+/// déduite de l'identifiant (pistes reçues d'un pair ou importées avant que
+/// les pochettes voyagent avec les pistes).
+pub fn url_of(t: &mixtape_core::TrackRef) -> Option<String> {
+    t.artwork_url.clone().or_else(|| {
+        (t.provider == mixtape_core::ProviderId::YtMusic && !t.id.is_empty())
+            .then(|| format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", t.id))
+    })
 }
 
 /// Adresse de la même pochette en haute définition, quand le service permet de
@@ -72,6 +114,28 @@ pub fn hires_url(url: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Octets d'une image en ligne (bloquant), taille bornée.
+pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    if !url.starts_with("https://") {
+        return Err("adresse non sécurisée".into());
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into();
+    let mut bytes = Vec::new();
+    agent
+        .get(url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_body()
+        .into_reader()
+        .take(MAX_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
 }
 
 /// Télécharge une pochette vers `path` (bloquant). Écrit d'abord un fichier
@@ -113,6 +177,8 @@ mod tests {
         let mut cache = ArtworkCache {
             dir: Some(std::env::temp_dir().join("mixtape-artwork-test")),
             requested: HashSet::new(),
+            present: RefCell::default(),
+            wanted: RefCell::default(),
         };
         let url = "https://i1.sndcdn.com/artworks-x-t500x500.jpg";
         let (u, p) = cache.claim(url).unwrap();
@@ -141,5 +207,34 @@ mod tests {
             Some("https://i1.sndcdn.com/artworks-1-t500x500.jpg")
         );
         assert_eq!(hires_url("https://i.scdn.co/image/ab67"), None);
+    }
+
+    #[test]
+    fn display_requests_missing_artwork_once() {
+        let cache = ArtworkCache {
+            dir: Some(std::env::temp_dir().join("mixtape-artwork-lookup")),
+            requested: HashSet::new(),
+            present: RefCell::default(),
+            wanted: RefCell::default(),
+        };
+        let url = "https://i.ytimg.com/vi/absent/hqdefault.jpg";
+        assert!(cache.lookup(url).is_none());
+        assert!(cache.lookup(url).is_none());
+        assert_eq!(cache.take_wanted(), [url]);
+        assert!(cache.take_wanted().is_empty());
+    }
+
+    #[test]
+    fn youtube_tracks_get_a_thumbnail() {
+        use mixtape_core::{ProviderId, TrackRef};
+        let yt = TrackRef::new(ProviderId::YtMusic, "abc");
+        assert_eq!(
+            url_of(&yt).as_deref(),
+            Some("https://i.ytimg.com/vi/abc/hqdefault.jpg")
+        );
+        let mut sc = TrackRef::new(ProviderId::SoundCloud, "1");
+        assert_eq!(url_of(&sc), None);
+        sc.artwork_url = Some("https://x/y.jpg".into());
+        assert_eq!(url_of(&sc).as_deref(), Some("https://x/y.jpg"));
     }
 }

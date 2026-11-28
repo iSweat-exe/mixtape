@@ -1,29 +1,29 @@
 //! Structure de l'application : barre de titre, barre latérale, zone centrale,
 //! barre de lecture, et leurs variantes selon la largeur de la fenêtre.
 
+mod collection;
+mod dragdrop;
 mod home;
+mod import_page;
 mod library_page;
+mod manage;
+mod mini;
 mod narrow;
 mod overlay;
 mod pages;
 mod playback;
 mod player_bar;
 mod playlist_page;
+mod polish;
 mod queue_page;
 mod search;
 mod settings_page;
-mod collection;
-mod dragdrop;
-mod import_page;
-mod manage;
+mod sharing;
+mod sidebar;
+mod social;
+mod spotify;
 mod states;
 mod sync_view;
-mod mini;
-mod polish;
-mod sharing;
-mod social;
-mod sidebar;
-mod spotify;
 mod visuals;
 mod widgets;
 mod ytmusic;
@@ -45,11 +45,11 @@ use mixtape_ytmusic::YtMusic;
 
 use crate::artwork::ArtworkCache;
 use crate::demo::{self, DemoTrack};
-use collection::{HistoryEvent, LibPlaylist, PlaylistRow};
 use crate::fullscreen::{self, FullTab, FullView, LyricsView, PlayerEvent};
 use crate::library::LocalTrack;
 use crate::settings::BackgroundChoice;
 use crate::settings::Settings;
+use collection::{HistoryEvent, LibPlaylist, PlaylistRow};
 
 pub use search::RemoteTrack;
 pub use sharing::is_invite_link;
@@ -135,7 +135,10 @@ pub struct AppShell {
     /// Identifiant du dernier chargement envoyé au moteur.
     current_load: u64,
     volume: f32,
-    liked: bool,
+    /// Titres aimés depuis Mixtape (cœur du lecteur).
+    likes: crate::likes::Likes,
+    /// Fiches de catalogue créées pour les titres aimés (une fois au démarrage).
+    likes_cataloged: bool,
     /// Fichiers en cours d'analyse (étiquettes, durée).
     analyzing: usize,
     demo_tracks: Vec<DemoTrack>,
@@ -193,6 +196,8 @@ pub struct AppShell {
     modal: Option<Modal>,
     /// Menu contextuel ouvert.
     menu: Option<MenuState>,
+    /// Piste d'un service visée par le menu `MenuTarget::Remote` (clé du catalogue).
+    menu_remote: Option<String>,
     /// Focus des couches (menus, dialogues sans champ) pour le clavier.
     overlay_focus: FocusHandle,
     inputs: Inputs,
@@ -302,7 +307,8 @@ impl AppShell {
             status: None,
             current_load: 0,
             volume,
-            liked: false,
+            likes: crate::likes::Likes::load(),
+            likes_cataloged: false,
             analyzing: 0,
             demo_tracks: demo::tracks(),
             playlists: Vec::new(),
@@ -338,6 +344,7 @@ impl AppShell {
             main_width: 1136.0,
             modal: None,
             menu: None,
+            menu_remote: None,
             overlay_focus: cx.focus_handle(),
             inputs,
             full_player: None,
@@ -450,7 +457,7 @@ impl AppShell {
                     position_ms: n.position_ms,
                     duration_ms: n.duration_ms,
                     playing: n.playing,
-                    liked: self.liked,
+                    liked: self.is_liked(),
                     shuffle: self.queue.shuffle(),
                     repeat: self.queue.repeat() != mixtape_core::RepeatMode::Off,
                     lyrics_credit: Some("LRCLIB".into()),
@@ -475,34 +482,32 @@ impl AppShell {
                         .into(),
                 }
             }
-            None => {
-                FullView {
-                    title: mixtape_ui::i18n::t!("player-nothing"),
-                    artist: String::new(),
-                    album: None,
-                    provider: mixtape_core::ProviderId::YtMusic,
-                    fallback_from: None,
-                    monogram: "♪".into(),
-                    color: mixtape_theme::Color::rgb(0xF0, 0xA2, 0x3B),
-                    image: None,
-                    position_ms: 0,
-                    duration_ms: 0,
-                    playing: false,
-                    liked: false,
-                    shuffle: self.queue.shuffle(),
-                    repeat: false,
-                    lyrics_credit: None,
-                    lyrics: LyricsView::Missing,
-                    upcoming,
-                    session,
-                    still: self.settings.appearance.reduce_motion,
-                    backdrop: backdrop.clone(),
-                    cover_size,
-                    top_inset: mixtape_ui::chrome::Platform::current()
-                        .titlebar_height()
-                        .into(),
-                }
-            }
+            None => FullView {
+                title: mixtape_ui::i18n::t!("player-nothing"),
+                artist: String::new(),
+                album: None,
+                provider: mixtape_core::ProviderId::YtMusic,
+                fallback_from: None,
+                monogram: "♪".into(),
+                color: mixtape_theme::Color::rgb(0xF0, 0xA2, 0x3B),
+                image: None,
+                position_ms: 0,
+                duration_ms: 0,
+                playing: false,
+                liked: false,
+                shuffle: self.queue.shuffle(),
+                repeat: false,
+                lyrics_credit: None,
+                lyrics: LyricsView::Missing,
+                upcoming,
+                session,
+                still: self.settings.appearance.reduce_motion,
+                backdrop: backdrop.clone(),
+                cover_size,
+                top_inset: mixtape_ui::chrome::Platform::current()
+                    .titlebar_height()
+                    .into(),
+            },
         }
     }
 
@@ -516,7 +521,7 @@ impl AppShell {
             PlayerEvent::Next => self.next(cx),
             PlayerEvent::Shuffle => self.toggle_shuffle(cx),
             PlayerEvent::Repeat => self.cycle_repeat(cx),
-            PlayerEvent::Like => self.liked = !self.liked,
+            PlayerEvent::Like => self.toggle_like(cx),
             PlayerEvent::PlayQueue(i) => self.play_queue_index(i, cx),
             PlayerEvent::SeekMs(ms) => self.seek_to(Duration::from_millis(ms), cx),
         }
@@ -648,10 +653,12 @@ impl Render for AppShell {
             .text_size(px(theme.typography.size_md))
             // Fichiers ou dossiers déposés sur la fenêtre : ajoutés à la file.
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_2().border_color(accent))
-            .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
-                this.drag.file_over = Some(std::time::Instant::now());
-                cx.notify();
-            }))
+            .on_drag_move(
+                cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
+                    this.drag.file_over = Some(std::time::Instant::now());
+                    cx.notify();
+                }),
+            )
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.drag.file_over = None;
                 this.add_paths(paths.paths().to_vec(), cx);

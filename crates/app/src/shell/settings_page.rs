@@ -5,8 +5,8 @@ use std::sync::Arc;
 use mixtape_soundcloud::SoundCloud;
 use mixtape_theme::{BackgroundKind, Origin, ThemeChoice, ThemeKind};
 use mixtape_ui::components::{
-    Badge, Banner, Button, ButtonSize, ButtonVariant, Equalizer, Icon, Slider, Switch,
-    Tabs, TextField, Tone,
+    Badge, Banner, Button, ButtonSize, ButtonVariant, Equalizer, Icon, Slider, Switch, Tabs,
+    TextField, Tone,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -159,7 +159,10 @@ impl AppShell {
                     .tab(t!("settings-tab-language"), tab(SettingsTab::Language))
                     .tab(t!("settings-tab-accounts"), tab(SettingsTab::Accounts))
                     .tab(t!("settings-tab-network"), tab(SettingsTab::Network))
-                    .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications)),
+                    .tab(
+                        t!("settings-tab-notifications"),
+                        tab(SettingsTab::Notifications),
+                    ),
             )
             .child(content)
     }
@@ -1331,7 +1334,6 @@ fn theme_preview(t: &mixtape_theme::Theme) -> Div {
         .child(div().size(px(19.0)).rounded_full().bg(c.accent.hsla()))
 }
 
-
 /// Draws a compact flag.
 ///
 /// Simple flags are built with GPUI elements.
@@ -1351,24 +1353,9 @@ fn flag(code: &str) -> Div {
     match code {
         // France: blue, white, red vertical tricolor.
         "fr" => base
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .bg(color(0x002395)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .bg(color(0xFFFFFF)),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .h_full()
-                    .bg(color(0xED2939)),
-            ),
+            .child(div().flex_1().h_full().bg(color(0x002395)))
+            .child(div().flex_1().h_full().bg(color(0xFFFFFF)))
+            .child(div().flex_1().h_full().bg(color(0xED2939))),
 
         // United Kingdom: accurate Union Jack SVG.
         "en" => base.child(mixtape_ui::icons::flag_gb(22.0)),

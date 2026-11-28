@@ -149,11 +149,8 @@ impl AppShell {
                 )
                 .child(
                     IconButton::new("like", IconName::Heart, t!("player-like"))
-                        .active(self.liked)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.liked = !this.liked;
-                            cx.notify();
-                        })),
+                        .active(self.is_liked())
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
                 ),
             None => div()
                 .flex()
@@ -313,9 +310,23 @@ impl AppShell {
                         .hover(|s| s.bg(gpui::white().opacity(0.05)))
                         .when(in_session, |d| d.border_color(c.accent.alpha(0.5)))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.navigate(if in_session { Screen::Listen } else { Screen::Friends }, cx)
+                            this.navigate(
+                                if in_session {
+                                    Screen::Listen
+                                } else {
+                                    Screen::Friends
+                                },
+                                cx,
+                            )
                         }))
-                        .child(Icon::new(if in_session { IconName::Headphones } else { IconName::Users }).size(px(15.0)))
+                        .child(
+                            Icon::new(if in_session {
+                                IconName::Headphones
+                            } else {
+                                IconName::Users
+                            })
+                            .size(px(15.0)),
+                        )
                         .child(t!("player-session", count = online.len())),
                 )
                 .child(

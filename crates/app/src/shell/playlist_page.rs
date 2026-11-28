@@ -12,9 +12,9 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, glow, icons};
 
 use super::AppShell;
+use super::collection::{PlaylistKind, RowState};
 use super::library_page::hours;
 use super::overlay::{MenuTarget, Modal, role_label};
-use super::collection::{PlaylistKind, RowState};
 use mixtape_sync::LinkKind;
 
 const COL_NUM: f32 = 36.0;
@@ -197,9 +197,9 @@ impl AppShell {
                 this.play_shared(id, 0, cx);
             })))
             .when(owner, |d| {
-                d.child(invite.on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_share_link(id, window, cx)
-                })))
+                d.child(invite.on_click(
+                    cx.listener(move |this, _, window, cx| this.open_share_link(id, window, cx)),
+                ))
             })
             .when(shared, |d| {
                 d.child(together.on_click(cx.listener(move |this, _, window, cx| {
@@ -262,7 +262,11 @@ impl AppShell {
             let (a, b) = (anchor.min(row), anchor.max(row));
             self.selected_rows = (a..=b).collect();
         } else {
+            // Clic simple : lecture de la playlist à partir de ce titre.
             self.selected_rows.clear();
+            if let super::Screen::Shared(id) = self.screen {
+                self.play_shared(id, row, cx);
+            }
         }
         cx.notify();
     }
@@ -276,6 +280,9 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let mono = theme.typography.font_mono.clone();
+        // Calculés une fois par rendu, pas une fois par ligne.
+        let you = t!("you");
+        let hover = c.text_primary.alpha(0.04);
         let header = div()
             .flex()
             .items_center()
@@ -308,8 +315,7 @@ impl AppShell {
                 let unavailable = matches!(r.state, RowState::NeedsPremium { .. }) && !premium;
                 let pending = r.state == RowState::PendingOffline;
                 let selected = self.selected_rows.contains(&i);
-                let hover = c.text_primary.alpha(0.04);
-                let added = r.added_by.clone().unwrap_or_else(|| t!("you"));
+                let added = r.added_by.clone().unwrap_or_else(|| you.clone());
                 // Titre Spotify lu ailleurs faute de Premium.
                 let read_via = r.provider == ProviderId::Spotify && !premium && !unavailable;
                 let num: AnyElement = if selecting {
@@ -422,11 +428,12 @@ impl AppShell {
                         )
                     });
                 let dragged = {
-                    let rows: Vec<usize> = if self.selected_rows.contains(&i) && self.selected_rows.len() > 1 {
-                        self.selected_rows.iter().copied().collect()
-                    } else {
-                        vec![i]
-                    };
+                    let rows: Vec<usize> =
+                        if self.selected_rows.contains(&i) && self.selected_rows.len() > 1 {
+                            self.selected_rows.iter().copied().collect()
+                        } else {
+                            vec![i]
+                        };
                     let tracks: Vec<_> = rows
                         .iter()
                         .filter_map(|r| self.playlist_rows.get(*r))
@@ -441,7 +448,9 @@ impl AppShell {
                 };
                 div()
                     .id(("pl-row", i))
-                    .on_drag(dragged, |d, _, _, cx| cx.new(|_| super::pages::DragGhost(d.label.clone())))
+                    .on_drag(dragged, |d, _, _, cx| {
+                        cx.new(|_| super::pages::DragGhost(d.label.clone()))
+                    })
                     .flex()
                     .items_center()
                     .gap(px(14.0))
@@ -710,9 +719,7 @@ impl AppShell {
                             .text_color(c.text_secondary.hsla())
                             .child(e.when.clone()),
                     )
-                    .child(
-                        Avatar::new(peer).diameter(24.0),
-                    )
+                    .child(Avatar::new(peer).diameter(24.0))
                     .child(
                         div()
                             .flex_1()
@@ -746,7 +753,11 @@ impl AppShell {
             }))
     }
 
-    pub(super) fn playlist_page(&self, id: mixtape_sync::PlaylistId, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn playlist_page(
+        &self,
+        id: mixtape_sync::PlaylistId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(index) = self.playlists.iter().position(|p| p.id == id) else {
             return mixtape_ui::components::EmptyState::new(IconName::Users, t!("shared-missing"))
                 .into_any_element();

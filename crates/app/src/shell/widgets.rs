@@ -92,7 +92,14 @@ pub(super) fn kv(label: String, value: impl IntoElement, cx: &App) -> Div {
         .gap(px(12.0))
         .min_h(px(28.0))
         .child(field_label(label, cx).w(px(180.0)).flex_none())
-        .child(div().flex().items_center().gap(px(8.0)).min_w_0().child(value))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .min_w_0()
+                .child(value),
+        )
 }
 
 // ── Dates ─────────────────────────────────────────────────────────────────
@@ -136,7 +143,9 @@ pub(super) fn ago(ms: u64) -> String {
 
 /// Heure aujourd'hui, « hier », sinon la date courte.
 pub(super) fn short_when(ms: u64) -> String {
-    let Some(d) = local(ms) else { return String::new() };
+    let Some(d) = local(ms) else {
+        return String::new();
+    };
     match day_of(&d, Local::now().date_naive()) {
         Day::Today => d.format("%H:%M").to_string(),
         Day::Yesterday => t!("activity-yesterday").to_lowercase(),
@@ -146,12 +155,16 @@ pub(super) fn short_when(ms: u64) -> String {
 
 /// « 18:02 ».
 pub(super) fn clock(ms: u64) -> String {
-    local(ms).map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
+    local(ms)
+        .map(|d| d.format("%H:%M").to_string())
+        .unwrap_or_default()
 }
 
 /// Section du fil : Aujourd'hui, Hier, ou la date.
 pub(super) fn day_label(ms: u64) -> String {
-    let Some(d) = local(ms) else { return String::new() };
+    let Some(d) = local(ms) else {
+        return String::new();
+    };
     match day_of(&d, Local::now().date_naive()) {
         Day::Today => t!("activity-today"),
         Day::Yesterday => t!("activity-yesterday"),
@@ -166,12 +179,18 @@ mod tests {
 
     #[test]
     fn days_are_relative_to_today() {
-        let noon = Local.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).single().unwrap();
+        let noon = Local
+            .with_ymd_and_hms(2026, 3, 1, 12, 0, 0)
+            .single()
+            .unwrap();
         let today = noon.date_naive();
         let at = |d: chrono::DateTime<Local>| local(d.timestamp_millis() as u64).unwrap();
         assert_eq!(day_of(&at(noon), today), Day::Today);
         // Changement de mois : le 28 février est « hier » le 1er mars.
-        assert_eq!(day_of(&at(noon - Duration::hours(24)), today), Day::Yesterday);
+        assert_eq!(
+            day_of(&at(noon - Duration::hours(24)), today),
+            Day::Yesterday
+        );
         assert_eq!(day_of(&at(noon - Duration::hours(48)), today), Day::Earlier);
         assert_eq!(day_of(&at(noon + Duration::hours(24)), today), Day::Earlier);
     }

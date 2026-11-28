@@ -52,11 +52,11 @@ impl RenderOnce for Icon {
             .flex_none()
             .text_color(color);
         if self.spin {
-            icon.with_animation(
-                "icon-spin",
-                Animation::new(Duration::from_millis(900)).repeat(),
-                |s, t| s.with_transformation(Transformation::rotate(percentage(t))),
-            )
+            // Rotation faite par le GPU : pas de rendu de la vue à chaque image.
+            icon.with_timed_transformation(TimedTransformation::rotation(
+                Duration::from_millis(900),
+                Transformation::default(),
+            ))
             .into_any_element()
         } else {
             icon.into_any_element()

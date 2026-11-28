@@ -2,14 +2,14 @@
 //! bibliothèque des fichiers locaux.
 
 use mixtape_core::ProviderId;
-use mixtape_ui::components::{Avatar, Cover, Icon, format_duration};
+use mixtape_ui::components::{Avatar, Icon, format_duration};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
-use super::player_bar::provider_name;
 use super::AppShell;
+use super::player_bar::provider_name;
 use crate::settings::SoundCloudMode;
 
 /// Colonnes d'une grille `repeat(auto-fill, minmax(min, 1fr))` pour une largeur donnée.
@@ -145,6 +145,16 @@ impl AppShell {
                     .rounded(px(8.0))
                     .overflow_hidden()
                     .bg(p.color.hsla())
+                    .when_some(p.cover.clone(), |d, path| {
+                        d.child(
+                            img(path)
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .size_full()
+                                .object_fit(ObjectFit::Cover),
+                        )
+                    })
                     .border_1()
                     .border_color(white().opacity(0.10))
                     .child(
@@ -159,13 +169,15 @@ impl AppShell {
                                 linear_color_stop(white().opacity(0.0), 0.55),
                             )),
                     )
-                    .child(
-                        div()
-                            .text_size(px(26.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(c.on_accent.hsla())
-                            .child(p.monogram.clone()),
-                    )
+                    .when(p.cover.is_none(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(26.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(c.on_accent.hsla())
+                                .child(p.monogram.clone()),
+                        )
+                    })
                     .child(
                         div()
                             .flex()
@@ -231,7 +243,6 @@ impl AppShell {
         let c = &theme.colors;
         let (track, who, at) = add;
         let title = track.title.clone().unwrap_or_else(|| track.id.clone());
-        let (monogram, color) = crate::library::placeholder(&title, &track.id);
         let hover = c.text_primary.alpha(0.05);
         let play = track.clone();
         div()
@@ -249,7 +260,7 @@ impl AppShell {
                     this.play_track_ref(&play, cx);
                 }
             }))
-            .child(Cover::new(monogram, color).size(px(40.0)))
+            .child(self.track_cover(track, 40.0, 6.0))
             .child(
                 div()
                     .flex()
@@ -361,7 +372,9 @@ impl AppShell {
                 let (link, dot) = match f.link {
                     Some(mixtape_sync::LinkKind::Direct) => (t!("peer-direct"), c.success.hsla()),
                     Some(mixtape_sync::LinkKind::Relay) => (t!("peer-relay"), c.warning.hsla()),
-                    Some(mixtape_sync::LinkKind::Connecting) => (t!("net-connecting"), c.info.hsla()),
+                    Some(mixtape_sync::LinkKind::Connecting) => {
+                        (t!("net-connecting"), c.info.hsla())
+                    }
                     _ => (t!("presence-offline"), c.text_secondary.alpha(0.6)),
                 };
                 let name = super::widgets::person(f.pseudo.as_deref(), &f.user);
@@ -378,7 +391,9 @@ impl AppShell {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.navigate(super::Screen::Friend(user), cx)
                     }))
-                    .child(Avatar::new(super::widgets::peer_for(&name, &f.user, None)).diameter(30.0))
+                    .child(
+                        Avatar::new(super::widgets::peer_for(&name, &f.user, None)).diameter(30.0),
+                    )
                     .child(
                         div()
                             .flex()

@@ -413,7 +413,9 @@ impl SharedPlaylist {
     pub fn check_add(&self, tracks: &[TrackRef]) -> Result<()> {
         let st = self.settings();
         if self.my_role() == Some(Role::Editor) && !st.editors_can_add {
-            return Err(Error::Forbidden("le propriétaire n'autorise pas les ajouts"));
+            return Err(Error::Forbidden(
+                "le propriétaire n'autorise pas les ajouts",
+            ));
         }
         if !st.allow_duplicates && tracks.iter().any(|t| self.contains(t)) {
             return Err(Error::Forbidden("titre déjà dans la playlist"));
@@ -524,7 +526,9 @@ impl SharedPlaylist {
     /// Transfère la propriété à un membre (propriétaire seulement).
     pub fn transfer(&mut self, to: PublicKey) -> Result<AclEntry> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire transfère la playlist"));
+            return Err(Error::Forbidden(
+                "seul le propriétaire transfère la playlist",
+            ));
         }
         if self.acl.role(&to).is_none() {
             return Err(Error::Forbidden("le destinataire doit être membre"));
@@ -680,8 +684,10 @@ impl SharedPlaylist {
                 self.move_track(from, (*to).min(len.saturating_sub(1)))
             }
             Undo::Remove(keys) => {
-                let mut positions: Vec<usize> =
-                    keys.iter().filter_map(|k| self.position_of_key(k)).collect();
+                let mut positions: Vec<usize> = keys
+                    .iter()
+                    .filter_map(|k| self.position_of_key(k))
+                    .collect();
                 if positions.is_empty() {
                     return Err(Error::OutOfRange);
                 }
@@ -820,7 +826,6 @@ impl SharedPlaylist {
     pub fn pseudo_of(&self, user: &PublicKey) -> Option<String> {
         self.acl.pseudo(user).map(str::to_owned)
     }
-
 }
 
 pub(crate) fn write_track(map: &LoroMap, track: &TrackRef, me: &str) -> Result<()> {
@@ -837,6 +842,9 @@ pub(crate) fn write_track(map: &LoroMap, track: &TrackRef, me: &str) -> Result<(
     }
     if let Some(d) = track.duration_ms {
         map.insert("duration_ms", d as i64)?;
+    }
+    if let Some(a) = &track.artwork_url {
+        map.insert("artwork_url", a.as_str())?;
     }
     map.insert("added_by", me)?;
     map.insert("added_at", now_ms() as i64)?;

@@ -459,63 +459,65 @@ impl AppShell {
                     )
                     .child(div().size(px(8.0)).rounded_full().bg(dot))
             }))
-            .when(view.is_some(), |d| d.child(
-                div()
-                    .id("shared-control")
-                    .flex()
-                    .items_start()
-                    .gap(px(10.0))
-                    .pt(px(14.0))
-                    .border_t_1()
-                    .border_color(c.text_primary.alpha(0.07))
-                    .when(am_host, |d| d.cursor_pointer())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if am_host && let Some(s) = this.sharing.service_handle() {
-                            s.node().set_listen_rights(if shared {
-                                mixtape_sync::GuestRights::HOST_ONLY
-                            } else {
-                                mixtape_sync::GuestRights::ALL
-                            });
-                        }
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .mt(px(1.0))
-                            .size(px(16.0))
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(check_border)
-                            .bg(check_bg)
-                            .text_color(c.on_accent.hsla())
-                            .when(shared, |d| {
-                                d.child(Icon::new(IconName::Check).size(px(12.0)))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(3.0))
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(t!("session-shared")),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(12.0))
-                                    .line_height(relative(1.45))
-                                    .text_color(c.text_secondary.hsla())
-                                    .child(t!("session-shared-body")),
-                            ),
-                    ),
-            ))
+            .when(view.is_some(), |d| {
+                d.child(
+                    div()
+                        .id("shared-control")
+                        .flex()
+                        .items_start()
+                        .gap(px(10.0))
+                        .pt(px(14.0))
+                        .border_t_1()
+                        .border_color(c.text_primary.alpha(0.07))
+                        .when(am_host, |d| d.cursor_pointer())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if am_host && let Some(s) = this.sharing.service_handle() {
+                                s.node().set_listen_rights(if shared {
+                                    mixtape_sync::GuestRights::HOST_ONLY
+                                } else {
+                                    mixtape_sync::GuestRights::ALL
+                                });
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .mt(px(1.0))
+                                .size(px(16.0))
+                                .rounded(px(4.0))
+                                .border_1()
+                                .border_color(check_border)
+                                .bg(check_bg)
+                                .text_color(c.on_accent.hsla())
+                                .when(shared, |d| {
+                                    d.child(Icon::new(IconName::Check).size(px(12.0)))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(3.0))
+                                .child(
+                                    div()
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(t!("session-shared")),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .line_height(relative(1.45))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(t!("session-shared-body")),
+                                ),
+                        ),
+                )
+            })
             .when(view.is_some(), |d| {
                 d.child(
                     Button::new("session-open")
@@ -523,7 +525,9 @@ impl AppShell {
                         .icon(IconName::Headphones)
                         .variant(ButtonVariant::Secondary)
                         .full_width()
-                        .on_click(cx.listener(|this, _, _, cx| this.navigate(super::Screen::Listen, cx))),
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.navigate(super::Screen::Listen, cx)),
+                        ),
                 )
                 .child(
                     Button::new("session-leave")

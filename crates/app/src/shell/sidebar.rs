@@ -149,13 +149,15 @@ impl AppShell {
                     .min_h_0()
                     .gap(px(2.0))
                     .overflow_y_scroll()
-                    .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<super::dragdrop::DraggedTracks>, _, cx| {
-                        let n = ev.drag(cx).tracks.len();
-                        if this.drag.count != n {
-                            this.drag.count = n;
-                            cx.notify();
-                        }
-                    }))
+                    .on_drag_move(cx.listener(
+                        |this, ev: &DragMoveEvent<super::dragdrop::DraggedTracks>, _, cx| {
+                            let n = ev.drag(cx).tracks.len();
+                            if this.drag.count != n {
+                                this.drag.count = n;
+                                cx.notify();
+                            }
+                        },
+                    ))
                     .children(self.playlists.iter().enumerate().map(|(i, p)| {
                         let active = current == Screen::Shared(p.id);
                         let can_edit = p.can_edit();
@@ -172,18 +174,28 @@ impl AppShell {
                             .relative()
                             .when(can_edit, |d| {
                                 d.drag_over::<super::dragdrop::DraggedTracks>(move |s, _, _, _| {
-                                    s.border_1().border_color(accent.hsla()).bg(accent.alpha(0.1))
+                                    s.border_1()
+                                        .border_color(accent.hsla())
+                                        .bg(accent.alpha(0.1))
                                 })
-                                .on_drop(cx.listener(move |this, d: &super::dragdrop::DraggedTracks, _, cx| {
-                                    this.add_tracks_to(i, &d.tracks, cx);
-                                }))
+                                .on_drop(cx.listener(
+                                    move |this, d: &super::dragdrop::DraggedTracks, _, cx| {
+                                        this.add_tracks_to(i, &d.tracks, cx);
+                                    },
+                                ))
                                 .drag_over::<super::pages::DraggedRow>(move |s, _, _, _| {
-                                    s.border_1().border_color(accent.hsla()).bg(accent.alpha(0.1))
+                                    s.border_1()
+                                        .border_color(accent.hsla())
+                                        .bg(accent.alpha(0.1))
                                 })
-                                .on_drop(cx.listener(move |this, d: &super::pages::DraggedRow, _, cx| {
-                                    let tracks = this.target_tracks(super::overlay::MenuTarget::QueueRow(d.index));
-                                    this.add_tracks_to(i, &tracks, cx);
-                                }))
+                                .on_drop(cx.listener(
+                                    move |this, d: &super::pages::DraggedRow, _, cx| {
+                                        let tracks = this.target_tracks(
+                                            super::overlay::MenuTarget::QueueRow(d.index),
+                                        );
+                                        this.add_tracks_to(i, &tracks, cx);
+                                    },
+                                ))
                             })
                             .when(!can_edit, |d| {
                                 d.drag_over::<super::dragdrop::DraggedTracks>(|s, _, _, _| {
@@ -200,9 +212,16 @@ impl AppShell {
                                     .rounded(px(6.0))
                                     .bg(c.surface_raised.hsla())
                                     .text_size(px(11.0))
-                                    .text_color(if can_edit { c.accent.hsla() } else { c.text_secondary.hsla() })
+                                    .text_color(if can_edit {
+                                        c.accent.hsla()
+                                    } else {
+                                        c.text_secondary.hsla()
+                                    })
                                     .invisible()
-                                    .group_drag_over::<super::dragdrop::DraggedTracks>(group.clone(), |s| s.visible())
+                                    .group_drag_over::<super::dragdrop::DraggedTracks>(
+                                        group.clone(),
+                                        |s| s.visible(),
+                                    )
                                     .child(drop_label),
                             )
                             .flex()
@@ -214,9 +233,9 @@ impl AppShell {
                             .cursor_pointer()
                             .when(active, |d| d.bg(active_bg))
                             .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_lib_playlist(i, cx)
-                            }))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)),
+                            )
                             .on_mouse_down(
                                 MouseButton::Right,
                                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -229,7 +248,11 @@ impl AppShell {
                                     )
                                 }),
                             )
-                            .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)).image(p.cover.clone()))
+                            .child(
+                                Cover::new(p.monogram.clone(), p.color)
+                                    .size(px(32.0))
+                                    .image(p.cover.clone()),
+                            )
                             .child(
                                 div()
                                     .flex()
@@ -386,10 +409,12 @@ impl AppShell {
                     .when(current == Screen::Shared(p.id), |d| d.bg(active_bg))
                     .hover(move |s| s.bg(hover_bg))
                     .tooltip(move |_, cx| tooltip(tip.clone(), cx))
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)),
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)))
+                    .child(
+                        Cover::new(p.monogram.clone(), p.color)
+                            .size(px(32.0))
+                            .image(p.cover.clone()),
                     )
-                    .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)).image(p.cover.clone()))
             }));
 
         let import_tip = SharedString::from(t!("nav-import"));

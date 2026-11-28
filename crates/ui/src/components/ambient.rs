@@ -1,9 +1,6 @@
-use std::f32::consts::TAU;
-use std::time::Duration;
-
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use mixtape_theme::{BackgroundKind, BackgroundMotion, Color};
+use mixtape_theme::{BackgroundKind, Color};
 
 use crate::{ActiveTheme, glow};
 
@@ -89,20 +86,8 @@ impl RenderOnce for Ambient {
                     .bottom(px(-420.0))
                     .left(px(-120.0)),
             );
-        let halos = if theme.background.motion == BackgroundMotion::Full && !self.still {
-            halos
-                .with_animation(
-                    "ambient-drift",
-                    Animation::new(Duration::from_secs(18)).repeat(),
-                    |el, t| {
-                        let s = (1.0 - (t * TAU).cos()) / 2.0;
-                        el.left(px(-40.0 * s)).top(px(30.0 * s))
-                    },
-                )
-                .into_any_element()
-        } else {
-            halos.into_any_element()
-        };
+        // Pas de dérive animée : une animation de mise en page redessine toute la
+        // fenêtre à chaque image, ce qui fait ramer le défilement des longues listes.
         div()
             .absolute()
             .top_0()

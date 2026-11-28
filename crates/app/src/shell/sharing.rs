@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_sync::{
-    DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey,
-    RejectReason, RelayChoice, Role, Service,
+    DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey, RejectReason,
+    RelayChoice, Role, Service,
 };
 use mixtape_ui::components::{
     Avatar, Badge, Banner, Button, ButtonSize, ButtonVariant, Cover, DialogFrame, EmptyState,
@@ -25,7 +25,10 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use super::overlay::Modal;
-use super::widgets::{ago, card, field_label, heading, kv, mono, note, peer_for, person, playlist_cover, role_name, short};
+use super::widgets::{
+    ago, card, field_label, heading, kv, mono, note, peer_for, person, playlist_cover, role_name,
+    short,
+};
 use super::{AppShell, Screen};
 use crate::dialogs::{Emit, Event};
 
@@ -53,6 +56,8 @@ pub struct Sharing {
     pending_link: Option<String>,
     /// Lien à proposer dans le dialogue Rejoindre tant que le champ est vide.
     queued_link: Option<String>,
+    /// Playlists importées dont la pochette a déjà été tentée.
+    covers_tried: std::collections::HashSet<PlaylistId>,
     relay: Entity<InputState>,
     dns: Entity<InputState>,
     pseudo: Entity<InputState>,
@@ -106,6 +111,7 @@ impl Sharing {
             ticks: 0,
             pending_link: None,
             queued_link: None,
+            covers_tried: Default::default(),
             relay,
             dns,
             pseudo,
@@ -187,7 +193,9 @@ impl AppShell {
         self.sharing.diag = None;
         // L'arrêt de l'ancien nœud ferme ses connexions : pas sur le fil de l'interface.
         if let Some(old) = self.sharing.service.take() {
-            cx.background_executor().spawn(async move { drop(old) }).detach();
+            cx.background_executor()
+                .spawn(async move { drop(old) })
+                .detach();
         }
         let config = self.settings.network.config();
         let pseudo = self.settings.network.pseudo();
@@ -252,6 +260,7 @@ impl AppShell {
         let dirty = service.take_dirty();
         if dirty || periodic {
             self.refresh_sharing();
+            self.backfill_covers(cx);
             cx.notify();
         }
         self.social_tick(dirty, cx);
@@ -260,11 +269,42 @@ impl AppShell {
         if self.ticks.is_multiple_of(6 * 3600 * 5) {
             self.check_update(cx);
         }
-        if matches!(self.polish.update, super::polish::UpdateState::Downloading(..)) {
+        if matches!(
+            self.polish.update,
+            super::polish::UpdateState::Downloading(..)
+        ) {
             cx.notify();
         }
         // Import interrompu : la correspondance reprend toute seule.
         self.import_step(cx);
+    }
+
+    /// Playlist importée sans pochette, que je peux modifier : mosaïque de ses
+    /// premières pochettes (une tentative par playlist et par lancement).
+    fn backfill_covers(&mut self, cx: &mut Context<Self>) {
+        let todo: Vec<(PlaylistId, Vec<String>)> = self
+            .sharing
+            .playlists
+            .iter()
+            .filter(|p| {
+                p.origin.is_some()
+                    && p.settings.cover.is_none()
+                    && p.my_role.is_some_and(Role::can_edit)
+                    && !self.sharing.covers_tried.contains(&p.id)
+            })
+            .map(|p| {
+                let urls = p
+                    .tracks
+                    .iter()
+                    .filter_map(|e| crate::artwork::url_of(&e.track))
+                    .collect();
+                (p.id, urls)
+            })
+            .collect();
+        for (id, urls) in todo {
+            self.sharing.covers_tried.insert(id);
+            self.set_mosaic_cover(id, urls, cx);
+        }
     }
 
     fn service(&mut self, cx: &mut Context<Self>) -> Option<Arc<Service>> {
@@ -291,14 +331,18 @@ impl AppShell {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mixtape_sync::Node) -> mixtape_sync::Result<()>,
     ) {
-        let Some(service) = self.service(cx) else { return };
+        let Some(service) = self.service(cx) else {
+            return;
+        };
         let result = f(service.node());
         self.report(result, cx);
     }
 
     /// Lit la playlist partagée à partir de la piste `start`.
     pub(super) fn play_shared(&mut self, id: PlaylistId, start: usize, cx: &mut Context<Self>) {
-        let Some(view) = self.sharing.view(&id).cloned() else { return };
+        let Some(view) = self.sharing.view(&id).cloned() else {
+            return;
+        };
         let mut ids = Vec::new();
         for entry in &view.tracks {
             let t = &entry.track;
@@ -311,7 +355,9 @@ impl AppShell {
     fn set_offline(&mut self, offline: bool, cx: &mut Context<Self>) {
         self.settings.network.offline = offline;
         self.persist_settings();
-        let Some(service) = self.service(cx) else { return };
+        let Some(service) = self.service(cx) else {
+            return;
+        };
         self.sharing.busy = true;
         cx.notify();
         let task = cx
@@ -333,7 +379,9 @@ impl AppShell {
     }
 
     pub(super) fn sync_now(&mut self, cx: &mut Context<Self>) {
-        let Some(service) = self.service(cx) else { return };
+        let Some(service) = self.service(cx) else {
+            return;
+        };
         self.sharing.busy = true;
         cx.notify();
         let task = cx
@@ -359,8 +407,15 @@ impl AppShell {
         self.sharing.message = Some((ok, text));
     }
 
-    pub(super) fn join_shared(&mut self, link: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(service) = self.service(cx) else { return };
+    pub(super) fn join_shared(
+        &mut self,
+        link: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(service) = self.service(cx) else {
+            return;
+        };
         self.sharing.busy = true;
         self.sharing.message = None;
         cx.notify();
@@ -416,10 +471,21 @@ impl AppShell {
 
     // ── Dialogues ─────────────────────────────────────────────────────────
 
-    pub(super) fn open_share_link(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_share_link(
+        &mut self,
+        id: PlaylistId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.sharing.message = None;
         self.open_modal(
-            Modal::ShareLink { id, role: Role::Editor, single_use: false, link: None, expiry: 1 },
+            Modal::ShareLink {
+                id,
+                role: Role::Editor,
+                single_use: false,
+                link: None,
+                expiry: 1,
+            },
             window,
             cx,
         );
@@ -427,7 +493,14 @@ impl AppShell {
     }
 
     /// (Re)génère le lien du dialogue d'invitation pour ces options.
-    fn share_link(&mut self, id: PlaylistId, role: Role, single_use: bool, expiry: u8, cx: &mut Context<Self>) {
+    fn share_link(
+        &mut self,
+        id: PlaylistId,
+        role: Role,
+        single_use: bool,
+        expiry: u8,
+        cx: &mut Context<Self>,
+    ) {
         let ttl = match expiry {
             0 => Duration::from_secs(24 * 3600),
             1 => INVITE_TTL,
@@ -439,7 +512,13 @@ impl AppShell {
             .service
             .as_ref()
             .and_then(|s| s.node().invite(&id, role, ttl, single_use).ok());
-        self.modal = Some(Modal::ShareLink { id, role, single_use, link, expiry });
+        self.modal = Some(Modal::ShareLink {
+            id,
+            role,
+            single_use,
+            link,
+            expiry,
+        });
         cx.notify();
     }
 
@@ -461,7 +540,16 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         match (modal, ev) {
-            (Modal::ShareLink { id, role, single_use, expiry, .. }, Event::Pick(i)) => {
+            (
+                Modal::ShareLink {
+                    id,
+                    role,
+                    single_use,
+                    expiry,
+                    ..
+                },
+                Event::Pick(i),
+            ) => {
                 let (role, expiry) = if i >= 10 {
                     (role, (i - 10) as u8)
                 } else {
@@ -469,14 +557,28 @@ impl AppShell {
                 };
                 self.share_link(id, role, single_use, expiry, cx);
             }
-            (Modal::ShareLink { id, role, expiry, .. }, Event::Set(single_use)) => {
+            (
+                Modal::ShareLink {
+                    id, role, expiry, ..
+                },
+                Event::Set(single_use),
+            ) => {
                 self.share_link(id, role, single_use, expiry, cx);
             }
             (Modal::ShareLink { .. }, Event::Copy(link)) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(link));
                 self.sharing.message = Some((true, t!("share-copied")));
             }
-            (Modal::ShareLink { id, role, single_use, expiry, .. }, Event::Secondary) => {
+            (
+                Modal::ShareLink {
+                    id,
+                    role,
+                    single_use,
+                    expiry,
+                    ..
+                },
+                Event::Secondary,
+            ) => {
                 self.shared_edit(cx, |n| n.revoke_links(&id));
                 if self.sharing.message.is_none() {
                     self.sharing.message = Some((true, t!("invite-revoked")));
@@ -487,7 +589,9 @@ impl AppShell {
             (Modal::JoinLink, Event::Confirm) => {
                 let link = self.join_text(cx);
                 if let Ok(invite) = mixtape_sync::ListenInvite::parse(&link)
-                    && link.trim_start().starts_with(mixtape_sync::listen::LISTEN_SCHEME)
+                    && link
+                        .trim_start()
+                        .starts_with(mixtape_sync::listen::LISTEN_SCHEME)
                 {
                     self.close_overlays(window, cx);
                     self.join_listening(invite, cx);
@@ -500,17 +604,30 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn sharing_dialog(&self, modal: &Modal, emit: &Emit, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn sharing_dialog(
+        &self,
+        modal: &Modal,
+        emit: &Emit,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let on = |ev: Event| {
             let emit = emit.clone();
             move |_: &ClickEvent, window: &mut Window, cx: &mut App| emit(ev.clone(), window, cx)
         };
-        let message = self.sharing.message.clone().map(|(ok, text)| {
-            Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-        });
+        let message = self
+            .sharing
+            .message
+            .clone()
+            .map(|(ok, text)| Banner::new(if ok { Tone::Success } else { Tone::Danger }, text));
         let c = cx.theme().colors.clone();
         match modal {
-            Modal::ShareLink { id, role, single_use, link, expiry } => {
+            Modal::ShareLink {
+                id,
+                role,
+                single_use,
+                link,
+                expiry,
+            } => {
                 let view = self.sharing.view(id)?;
                 let owner = view.my_role == Some(Role::Owner);
                 let active = self
@@ -530,12 +647,26 @@ impl AppShell {
                         .p(px(12.0))
                         .rounded(px(10.0))
                         .border_1()
-                        .border_color(if on_it { c.accent.hsla() } else { c.text_primary.alpha(0.08) })
+                        .border_color(if on_it {
+                            c.accent.hsla()
+                        } else {
+                            c.text_primary.alpha(0.08)
+                        })
                         .when(on_it, |d| d.bg(c.accent.alpha(0.06)))
                         .cursor_pointer()
                         .on_click(on(Event::Pick(i)))
-                        .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title))
-                        .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(body))
+                        .child(
+                            div()
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(body),
+                        )
                 };
                 let expiry_chip = |i: u8, label: String| {
                     let on_it = *expiry == i;
@@ -549,8 +680,14 @@ impl AppShell {
                         .text_size(px(13.0))
                         .cursor_pointer()
                         .border_1()
-                        .border_color(if on_it { c.accent.hsla() } else { c.text_primary.alpha(0.1) })
-                        .when(on_it, |d| d.bg(c.accent.alpha(0.08)).font_weight(FontWeight::SEMIBOLD))
+                        .border_color(if on_it {
+                            c.accent.hsla()
+                        } else {
+                            c.text_primary.alpha(0.1)
+                        })
+                        .when(on_it, |d| {
+                            d.bg(c.accent.alpha(0.08)).font_weight(FontWeight::SEMIBOLD)
+                        })
                         .on_click(on(Event::Pick(10 + i as usize)))
                         .child(label)
                 };
@@ -597,7 +734,15 @@ impl AppShell {
                                         .flex()
                                         .flex_col()
                                         .gap(px(4.0))
-                                        .child(div().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(t!("invite-dialog-title", title = view.title.clone())))
+                                        .child(
+                                            div()
+                                                .text_size(px(18.0))
+                                                .font_weight(FontWeight::BOLD)
+                                                .child(t!(
+                                                    "invite-dialog-title",
+                                                    title = view.title.clone()
+                                                )),
+                                        )
                                         .child(note(t!("invite-dialog-body"), cx)),
                                 ),
                         )
@@ -606,8 +751,18 @@ impl AppShell {
                             div()
                                 .flex()
                                 .gap(px(10.0))
-                                .child(role_card(0, role_name(Role::Editor), t!("invite-role-editor"), *role == Role::Editor))
-                                .child(role_card(1, role_name(Role::Reader), t!("invite-role-reader"), *role == Role::Reader)),
+                                .child(role_card(
+                                    0,
+                                    role_name(Role::Editor),
+                                    t!("invite-role-editor"),
+                                    *role == Role::Editor,
+                                ))
+                                .child(role_card(
+                                    1,
+                                    role_name(Role::Reader),
+                                    t!("invite-role-reader"),
+                                    *role == Role::Reader,
+                                )),
                         )
                         .child(field_label(t!("invite-expires"), cx))
                         .child(
@@ -648,7 +803,8 @@ impl AppShell {
                 } else {
                     match Invite::parse(&text) {
                         Ok(inv) => {
-                            let (mono_text, color) = crate::library::placeholder(&inv.title, &inv.playlist.to_string());
+                            let (mono_text, color) =
+                                crate::library::placeholder(&inv.title, &inv.playlist.to_string());
                             let expired = inv.capability.is_expired(now_ms());
                             div()
                                 .flex()
@@ -661,11 +817,17 @@ impl AppShell {
                                         .flex_col()
                                         .gap(px(4.0))
                                         .child(
-                                            div().text_size(px(17.0)).font_weight(FontWeight::BOLD).child(t!(
-                                                "invite-title",
-                                                name = inv.inviter.clone().unwrap_or_else(|| short(&inv.playlist.owner)),
-                                                playlist = inv.title.clone()
-                                            )),
+                                            div()
+                                                .text_size(px(17.0))
+                                                .font_weight(FontWeight::BOLD)
+                                                .child(t!(
+                                                    "invite-title",
+                                                    name =
+                                                        inv.inviter.clone().unwrap_or_else(|| {
+                                                            short(&inv.playlist.owner)
+                                                        }),
+                                                    playlist = inv.title.clone()
+                                                )),
                                         )
                                         .child(note(
                                             t!(
@@ -676,7 +838,9 @@ impl AppShell {
                                             cx,
                                         ))
                                         .when(expired, |d| {
-                                            d.child(Badge::new(t!("join-expired")).tone(Tone::Danger))
+                                            d.child(
+                                                Badge::new(t!("join-expired")).tone(Tone::Danger),
+                                            )
                                         }),
                                 )
                                 .into_any_element()
@@ -727,9 +891,9 @@ impl AppShell {
     pub(super) fn sharing_status_banner(&self) -> Option<Banner> {
         match &self.sharing.state {
             ServiceState::Starting => Some(Banner::new(Tone::Info, t!("share-starting"))),
-            ServiceState::Failed(e) => Some(
-                Banner::new(Tone::Danger, t!("share-failed-title")).description(e.clone()),
-            ),
+            ServiceState::Failed(e) => {
+                Some(Banner::new(Tone::Danger, t!("share-failed-title")).description(e.clone()))
+            }
             ServiceState::Ready => None,
         }
     }
@@ -761,11 +925,16 @@ impl AppShell {
                                 .flex_col()
                                 .flex_1()
                                 .min_w_0()
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(t!(
-                                    "conflict-row",
-                                    name = name.clone(),
-                                    count = r.operations
-                                )))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(t!(
+                                            "conflict-row",
+                                            name = name.clone(),
+                                            count = r.operations
+                                        )),
+                                )
                                 .child(note(reason_text(r.reason), cx)),
                         )
                         .child(mono(short(&r.device), cx))
@@ -778,17 +947,17 @@ impl AppShell {
             .gap(px(20.0))
             .max_w(px(820.0))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        Button::new("conflicts-back")
-                            .label(view.title.clone())
-                            .icon(IconName::ChevronRight)
-                            .variant(ButtonVariant::Ghost)
-                            .on_click(cx.listener(move |this, _, _, cx| this.navigate(Screen::Shared(id), cx))),
-                    ),
+                div().flex().items_center().gap(px(12.0)).child(
+                    Button::new("conflicts-back")
+                        .label(view.title.clone())
+                        .icon(IconName::ChevronRight)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.navigate(Screen::Shared(id), cx)
+                            }),
+                        ),
+                ),
             )
             .child(
                 div()
@@ -854,7 +1023,11 @@ impl AppShell {
                     .children(s.message.clone().map(|(ok, text)| {
                         div()
                             .text_size(px(13.0))
-                            .text_color(if ok { c.success.hsla() } else { c.danger.hsla() })
+                            .text_color(if ok {
+                                c.success.hsla()
+                            } else {
+                                c.danger.hsla()
+                            })
                             .child(text)
                     })),
             );
@@ -862,7 +1035,9 @@ impl AppShell {
         let state_badge = match &s.state {
             ServiceState::Starting => Badge::new(t!("net-starting")).tone(Tone::Info).dot(),
             ServiceState::Failed(_) => Badge::new(t!("net-failed")).tone(Tone::Danger).dot(),
-            ServiceState::Ready if self.settings.network.offline => Badge::new(t!("net-offline")).dot(),
+            ServiceState::Ready if self.settings.network.offline => {
+                Badge::new(t!("net-offline")).dot()
+            }
             ServiceState::Ready => Badge::new(t!("net-online")).tone(Tone::Success).dot(),
         };
         let offline = self.settings.network.offline;
@@ -877,7 +1052,9 @@ impl AppShell {
                     .child(state_badge),
             )
             .children(match &s.state {
-                ServiceState::Failed(e) => Some(Banner::new(Tone::Danger, t!("share-failed-title")).description(e.clone())),
+                ServiceState::Failed(e) => {
+                    Some(Banner::new(Tone::Danger, t!("share-failed-title")).description(e.clone()))
+                }
                 _ => None,
             })
             .child(
@@ -892,7 +1069,9 @@ impl AppShell {
             let copy = |id: &'static str, value: String| {
                 IconButton::new(id, IconName::Copy, t!("share-copy"))
                     .size(px(24.0), px(13.0))
-                    .on_click(move |_, _, cx: &mut App| cx.write_to_clipboard(ClipboardItem::new_string(value.clone())))
+                    .on_click(move |_, _, cx: &mut App| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(value.clone()))
+                    })
             };
             let relay_label = match &d.relay {
                 RelayChoice::Default => t!("net-relay-default"),
@@ -923,20 +1102,38 @@ impl AppShell {
             let addrs = if d.direct_addrs.is_empty() {
                 t!("net-none")
             } else {
-                d.direct_addrs.iter().map(ToString::to_string).collect::<Vec<_>>().join("  ·  ")
+                d.direct_addrs
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("  ·  ")
             };
             diag_card = diag_card
                 .child(kv(
                     t!("net-device"),
-                    div().flex().items_center().gap(px(6.0)).child(mono(short(&d.device), cx)).child(copy("net-copy-device", d.device.to_z32())),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(mono(short(&d.device), cx))
+                        .child(copy("net-copy-device", d.device.to_z32())),
                     cx,
                 ))
                 .child(kv(
                     t!("net-user"),
-                    div().flex().items_center().gap(px(6.0)).child(mono(short(&d.user), cx)).child(copy("net-copy-user", d.user.to_z32())),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(mono(short(&d.user), cx))
+                        .child(copy("net-copy-user", d.user.to_z32())),
                     cx,
                 ))
-                .child(kv(t!("net-relay"), div().text_size(px(13.0)).child(relay_label), cx))
+                .child(kv(
+                    t!("net-relay"),
+                    div().text_size(px(13.0)).child(relay_label),
+                    cx,
+                ))
                 .child(kv(t!("net-home-relay"), home, cx))
                 .child(kv(
                     t!("net-dns"),
@@ -966,17 +1163,49 @@ impl AppShell {
                                     .flex()
                                     .items_center()
                                     .gap(px(10.0))
-                                    .child(Avatar::new(peer_for(&name, &p.user, None)).diameter(24.0))
-                                    .child(div().w(px(130.0)).truncate().text_size(px(13.0)).child(name.clone()))
-                                    .child(div().flex_1().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(p.playlist_title.clone()))
+                                    .child(
+                                        Avatar::new(peer_for(&name, &p.user, None)).diameter(24.0),
+                                    )
+                                    .child(
+                                        div()
+                                            .w(px(130.0))
+                                            .truncate()
+                                            .text_size(px(13.0))
+                                            .child(name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .truncate()
+                                            .text_size(px(12.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(p.playlist_title.clone()),
+                                    )
                                     .child(mono(short(&p.device), cx))
-                                    .child(div().w(px(64.0)).text_size(px(12.0)).child(p.rtt_ms.map(|r| format!("{r} ms")).unwrap_or_default()))
-                                    .child(div().w(px(110.0)).text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(p.last_sync_ms.map(ago).unwrap_or_default()))
+                                    .child(div().w(px(64.0)).text_size(px(12.0)).child(
+                                        p.rtt_ms.map(|r| format!("{r} ms")).unwrap_or_default(),
+                                    ))
+                                    .child(
+                                        div()
+                                            .w(px(110.0))
+                                            .text_size(px(12.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(p.last_sync_ms.map(ago).unwrap_or_default()),
+                                    )
                                     .child(link_badge(p.link)),
                             )
-                            .children(p.last_error.clone().filter(|_| p.link == LinkKind::Offline).map(|e| {
-                                div().pl(px(34.0)).text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(e)
-                            }))
+                            .children(
+                                p.last_error
+                                    .clone()
+                                    .filter(|_| p.link == LinkKind::Offline)
+                                    .map(|e| {
+                                        div()
+                                            .pl(px(34.0))
+                                            .text_size(px(11.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(e)
+                                    }),
+                            )
                     }))
                     .into_any_element()
             };

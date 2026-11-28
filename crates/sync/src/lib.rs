@@ -34,25 +34,25 @@ pub mod social;
 pub mod store;
 pub mod update;
 
-pub use activity::{Activity, ActivityKind, Undo, Version};
 pub use acl::{AclEntry, Capability, Member, PlaylistId, Role, SignedCapability};
+pub use activity::{Activity, ActivityKind, Undo, Version};
 pub use config::{DnsChoice, NetworkConfig, RelayChoice};
 pub use error::{Error, Result};
 pub use invite::Invite;
+/// Clé publique ed25519 (appareil ou utilisateur).
+pub use iroh::PublicKey;
 pub use keys::{DeviceCert, Identity, KeyStore, MemoryKeyStore, OsKeyStore};
 pub use listen::{
     Command, GuestRights, ListenInvite, ListenStatus, PlaybackState, SessionId, Track, Upcoming,
 };
 pub use node::{Event, JournalEntry, JournalKind, LinkKind, NetDiagnostics, Node, PeerStatus};
-pub use session::{ListenView, Participant, UpcomingView};
 pub use playlist::{
     PlaylistSettings, PlaylistView, RejectReason, Rejection, SharedPlaylist, TrackEntry, Visibility,
 };
 pub use service::Service;
+pub use session::{ListenView, Participant, UpcomingView};
 pub use social::{AddedTrack, CommonPlaylist, Friend, ListenRecord, Presence};
 pub use store::Store;
 pub use update::SignedUpdate;
-/// Clé publique ed25519 (appareil ou utilisateur).
-pub use iroh::PublicKey;
 
 pub(crate) use mixtape_core::now_ms;

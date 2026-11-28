@@ -69,7 +69,11 @@ pub fn newer(a: &str, b: &str) -> bool {
         let v = v.split('+').next().unwrap_or(v);
         let (core, pre) = v.split_once('-').map_or((v, None), |(c, p)| (c, Some(p)));
         let mut n = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
-        let num = [n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0)];
+        let num = [
+            n.next().unwrap_or(0),
+            n.next().unwrap_or(0),
+            n.next().unwrap_or(0),
+        ];
         (num, pre.is_none(), pre.unwrap_or("").to_owned())
     };
     parse(a) > parse(b)
@@ -136,7 +140,10 @@ pub fn download(release: &Release, progress: Arc<Progress>) -> Result<PathBuf, S
         .timeout_per_read(Some(Duration::from_secs(30)))
         .build()
         .into();
-    let mut response = agent.get(&release.asset.url).call().map_err(|e| e.to_string())?;
+    let mut response = agent
+        .get(&release.asset.url)
+        .call()
+        .map_err(|e| e.to_string())?;
     let total = response
         .headers()
         .get("content-length")
@@ -190,9 +197,9 @@ pub fn install(path: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        let current = std::env::var_os("APPIMAGE")
-            .map(PathBuf::from)
-            .ok_or("installation hors AppImage : mettez à jour par votre gestionnaire de paquets")?;
+        let current = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or(
+            "installation hors AppImage : mettez à jour par votre gestionnaire de paquets",
+        )?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
             .map_err(|e| e.to_string())?;

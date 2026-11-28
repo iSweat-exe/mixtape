@@ -42,6 +42,7 @@ impl SourceTrack {
             title: Some(self.title.clone()),
             artist: Some(self.artist.clone()),
             duration_ms: self.duration_ms,
+            artwork_url: None,
         }
     }
 
@@ -65,9 +66,8 @@ pub struct SourcePlaylist {
 pub fn parse_export(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let s = |x: &serde_json::Value, k: &str| x.get(k).and_then(|v| v.as_str()).map(str::to_owned);
-    let id_of = |uri: Option<String>| {
-        uri.and_then(|u| u.strip_prefix("spotify:track:").map(str::to_owned))
-    };
+    let id_of =
+        |uri: Option<String>| uri.and_then(|u| u.strip_prefix("spotify:track:").map(str::to_owned));
     let mut out = Vec::new();
     // Playlist1.json : { "playlists": [ { "name", "items": [ { "track": {…} } ] } ] }
     if let Some(lists) = v.get("playlists").and_then(|p| p.as_array()) {
@@ -133,6 +133,9 @@ pub struct Found {
     pub album: Option<String>,
     #[serde(default)]
     pub duration_ms: Option<u32>,
+    /// Pochette chez le service cible.
+    #[serde(default)]
+    pub artwork_url: Option<String>,
     /// Score de 0 à 1.
     pub score: f32,
 }
@@ -145,6 +148,7 @@ impl Found {
             artists: c.meta.artists.clone(),
             album: c.meta.album.clone(),
             duration_ms: c.meta.duration_ms,
+            artwork_url: c.meta.artwork_url.clone(),
             score,
         }
     }
@@ -158,6 +162,7 @@ impl Found {
             title: Some(self.title.clone()),
             artist: Some(self.artists.join(", ")),
             duration_ms: self.duration_ms,
+            artwork_url: self.artwork_url.clone(),
         }
     }
 
@@ -201,11 +206,18 @@ pub enum FoundKind {
 pub enum Decision {
     Pending,
     /// Correspondance sûre, prise sans demander.
-    Auto { found: Found },
+    Auto {
+        found: Found,
+    },
     /// Candidats proches : l'utilisateur choisit (`choice` dans `options`).
-    Review { options: Vec<Found>, choice: usize },
+    Review {
+        options: Vec<Found>,
+        choice: usize,
+    },
     /// Choix confirmé par l'utilisateur.
-    Confirmed { found: Found },
+    Confirmed {
+        found: Found,
+    },
     NotFound,
     /// Écartée par l'utilisateur.
     Skipped,
@@ -377,18 +389,27 @@ impl ImportJob {
 
     /// Prochaine piste à chercher : (playlist, piste).
     pub fn next_pending(&self) -> Option<(usize, usize)> {
-        self.playlists.iter().enumerate().filter(|(_, p)| p.selected).find_map(|(pi, p)| {
-            p.items
-                .iter()
-                .position(|it| it.decision == Decision::Pending)
-                .map(|ii| (pi, ii))
-        })
+        self.playlists
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.selected)
+            .find_map(|(pi, p)| {
+                p.items
+                    .iter()
+                    .position(|it| it.decision == Decision::Pending)
+                    .map(|ii| (pi, ii))
+            })
     }
 
     /// Pistes à confirmer, dans l'ordre : (playlist, piste).
     pub fn reviews(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
-        for (pi, p) in self.playlists.iter().enumerate().filter(|(_, p)| p.selected) {
+        for (pi, p) in self
+            .playlists
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.selected)
+        {
             for (ii, it) in p.items.iter().enumerate() {
                 if matches!(it.decision, Decision::Review { .. }) {
                     out.push((pi, ii));
@@ -552,7 +573,10 @@ mod tests {
         ));
         // Proche seulement : à confirmer.
         assert!(matches!(
-            decide(&s, &[cand("b", "Les sentiments (Live)", "Pomme", Some(260))]),
+            decide(
+                &s,
+                &[cand("b", "Les sentiments (Live)", "Pomme", Some(260))]
+            ),
             Decision::Review { .. }
         ));
         // Rien de proche : introuvable.
@@ -571,7 +595,10 @@ mod tests {
             tracks: vec![source("A", "X"), source("B", "Y")],
         }]);
         assert_eq!(job.next_pending(), Some((0, 0)));
-        job.record((0, 0), Ok(decide(&source("A", "X"), &[cand("ya", "A", "X", None)])));
+        job.record(
+            (0, 0),
+            Ok(decide(&source("A", "X"), &[cand("ya", "A", "X", None)])),
+        );
         // Échec réseau : la piste reste à chercher, avec un délai croissant.
         job.record((0, 1), Err(()));
         assert_eq!(job.next_pending(), Some((0, 1)));

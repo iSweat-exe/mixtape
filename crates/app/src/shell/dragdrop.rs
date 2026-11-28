@@ -63,7 +63,12 @@ pub fn parse_m3u(text: &str, base: &std::path::Path) -> (Vec<TrackRef>, Vec<Path
         }
         if let Some(rest) = line.strip_prefix("#EXTINF:") {
             let (dur, name) = rest.split_once(',').unwrap_or((rest, ""));
-            let secs = dur.trim().parse::<i64>().ok().filter(|s| *s > 0).map(|s| s as u32 * 1000);
+            let secs = dur
+                .trim()
+                .parse::<i64>()
+                .ok()
+                .filter(|s| *s > 0)
+                .map(|s| s as u32 * 1000);
             let (artist, title) = match name.split_once(" - ") {
                 Some((a, t)) => (Some(a.trim().to_owned()), Some(t.trim().to_owned())),
                 None => (None, Some(name.trim().to_owned()).filter(|n| !n.is_empty())),
@@ -95,7 +100,9 @@ impl AppShell {
     pub(super) fn import_m3u(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let mut local = Vec::new();
         for path in paths {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let base = path.parent().map(PathBuf::from).unwrap_or_default();
             let (tracks, files) = parse_m3u(&text, &base);
             local.extend(files);
@@ -107,7 +114,8 @@ impl AppShell {
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| t!("import-untitled"));
             if let Some(service) = self.sharing.service_handle() {
-                let items: Vec<(TrackRef, Option<String>)> = tracks.into_iter().map(|t| (t, None)).collect();
+                let items: Vec<(TrackRef, Option<String>)> =
+                    tracks.into_iter().map(|t| (t, None)).collect();
                 match service.node().create_imported(&name, "m3u", &items) {
                     Ok(id) => {
                         self.refresh_sharing();
@@ -150,8 +158,18 @@ impl AppShell {
                         .border_dashed()
                         .border_color(c.accent.hsla())
                         .bg(c.surface_raised.alpha(0.9))
-                        .child(div().text_size(px(20.0)).font_weight(FontWeight::BOLD).child(t!("drop-title")))
-                        .child(div().text_size(px(13.0)).text_color(c.text_secondary.hsla()).child(t!("drop-body"))),
+                        .child(
+                            div()
+                                .text_size(px(20.0))
+                                .font_weight(FontWeight::BOLD)
+                                .child(t!("drop-title")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.0))
+                                .text_color(c.text_secondary.hsla())
+                                .child(t!("drop-body")),
+                        ),
                 )
                 .into_any_element(),
         )
@@ -173,6 +191,9 @@ mod tests {
         assert_eq!(tracks[0].title.as_deref(), Some("Septembre"));
         assert_eq!(tracks[0].duration_ms, Some(192_000));
         assert_eq!(tracks[1].id, "abc123");
-        assert_eq!(files, [std::path::Path::new("/musique").join("chanson.mp3")]);
+        assert_eq!(
+            files,
+            [std::path::Path::new("/musique").join("chanson.mp3")]
+        );
     }
 }

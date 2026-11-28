@@ -73,6 +73,7 @@ impl Track {
             title: Some(self.title.clone()),
             artist: Some(self.artists.join(", ")),
             duration_ms: Some(self.duration_ms),
+            artwork_url: self.artwork_url.clone(),
         }
     }
 }

@@ -187,8 +187,12 @@ impl Settings {
     /// Réglages enregistrés, ou valeurs par défaut. Un fichier illisible est
     /// mis de côté (`settings.toml.bak`) plutôt qu'écrasé au prochain enregistrement.
     pub fn load() -> Self {
-        let Some(path) = path() else { return Self::default() };
-        let Ok(text) = std::fs::read_to_string(&path) else { return Self::default() };
+        let Some(path) = path() else {
+            return Self::default();
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Self::default();
+        };
         match toml::from_str(&text) {
             Ok(s) => s,
             Err(e) => {

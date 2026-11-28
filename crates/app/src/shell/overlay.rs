@@ -14,8 +14,8 @@ use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
-use super::{AppShell, Screen};
 use super::collection::{PlaylistKind, RowState};
+use super::{AppShell, Screen};
 use crate::demo::OUTPUTS;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 
@@ -94,6 +94,8 @@ pub enum MenuTarget {
     Playlist(usize),
     /// Membre d'une playlist partagée (index dans `demo::members()`).
     Friend(usize),
+    /// Piste d'un service (recherche, artiste, album) : voir `menu_remote`.
+    Remote,
 }
 
 /// Sous-menu ouvert à droite d'une entrée.
@@ -392,7 +394,9 @@ impl AppShell {
                 }
             }
             (Modal::Offer { playlist }, ev) => self.offer_event(playlist, ev, window, cx),
-            (Modal::Merged { playlist, key }, ev) => self.merged_event(playlist, key, ev, window, cx),
+            (Modal::Merged { playlist, key }, ev) => {
+                self.merged_event(playlist, key, ev, window, cx)
+            }
             (
                 Modal::AddToPlaylist {
                     track,
@@ -420,7 +424,12 @@ impl AppShell {
                     cx,
                 );
             }
-            (Modal::AddToPlaylist { checked, tracks, .. }, Event::Confirm) => {
+            (
+                Modal::AddToPlaylist {
+                    checked, tracks, ..
+                },
+                Event::Confirm,
+            ) => {
                 let choices = self.playlist_choices();
                 for (k, (index, _)) in choices.iter().enumerate() {
                     if checked.get(k).copied().unwrap_or(false) {
@@ -540,9 +549,7 @@ impl AppShell {
             Modal::ImportMissing => self.import_dialog(&emit, cx),
             Modal::WhatsNew { slide } => self.whats_new_dialog(*slide, &emit, cx),
             Modal::Shortcuts => self.shortcuts_dialog(&emit, cx),
-            Modal::ShareLink { .. } | Modal::JoinLink => {
-                self.sharing_dialog(&modal, &emit, cx)?
-            }
+            Modal::ShareLink { .. } | Modal::JoinLink => self.sharing_dialog(&modal, &emit, cx)?,
         };
         let width = match modal {
             Modal::Palette { .. } => 560.0,
@@ -629,6 +636,25 @@ impl AppShell {
             .update(cx, |i, cx| i.set_value("", window, cx));
         window.focus(&self.overlay_focus, cx);
         cx.notify();
+    }
+
+    /// Menu contextuel d'une piste d'un service (ligne de résultat).
+    pub(super) fn open_remote_menu(
+        &mut self,
+        id: String,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_remote = Some(id);
+        self.open_menu(MenuTarget::Remote, position, Anchor::TopLeft, window, cx);
+    }
+
+    /// Piste visée par le menu `Remote`, si elle est encore au catalogue.
+    fn menu_remote_track(&self) -> Option<&super::search::RemoteTrack> {
+        self.menu_remote
+            .as_ref()
+            .and_then(|id| self.catalog.get(id))
     }
 
     fn menu_specs(&self, target: MenuTarget) -> Vec<Spec> {
@@ -733,6 +759,34 @@ impl AppShell {
                         .danger(),
                 ]
             }
+            MenuTarget::Remote => {
+                let Some(t) = self.menu_remote_track() else {
+                    return Vec::new();
+                };
+                let mut v = vec![
+                    item(IconName::Play, t!("menu-play-now"), PlayNow)
+                        .shortcut(t!("key-enter"))
+                        .disabled(!t.playable),
+                    item(IconName::PlayNext, t!("menu-play-next"), PlayNext).disabled(!t.playable),
+                    item(IconName::Queue, t!("menu-add-queue"), AddToQueue).disabled(!t.playable),
+                    Spec::Separator,
+                    item(
+                        IconName::Plus,
+                        t!("menu-add-playlist"),
+                        Open(Submenu::Playlists),
+                    ),
+                ];
+                if t.artist_id.is_some() || t.album_id.is_some() {
+                    v.push(Spec::Separator);
+                }
+                if t.artist_id.is_some() {
+                    v.push(item(IconName::User, t!("menu-view-artist"), ViewArtist));
+                }
+                if t.album_id.is_some() {
+                    v.push(item(IconName::Album, t!("menu-view-album"), ViewAlbum));
+                }
+                v
+            }
             MenuTarget::QueueRow(_) => vec![
                 item(IconName::Play, t!("menu-play-now"), PlayNow).shortcut(t!("key-enter")),
                 item(IconName::ArrowUp, t!("menu-move-first"), MoveFirst)
@@ -794,7 +848,11 @@ impl AppShell {
                     .find(|v| v.id == p.id)
                     .map_or(0, |v| v.rejections.len());
                 v.push(item(
-                    if conflicts > 0 { IconName::Warning } else { IconName::Check },
+                    if conflicts > 0 {
+                        IconName::Warning
+                    } else {
+                        IconName::Check
+                    },
                     t!("conflicts-button", count = conflicts),
                     Conflicts,
                 ));
@@ -1000,6 +1058,36 @@ impl AppShell {
         self.menu = None;
         match (state.target, action) {
             (MenuTarget::QueueRow(i), PlayNow) => self.play_queue_index(i, cx),
+            (MenuTarget::PlaylistRow(row), PlayNow) => {
+                if let Screen::Shared(id) = self.screen {
+                    self.play_shared(id, row, cx);
+                }
+            }
+            (
+                target @ (MenuTarget::PlaylistRow(_) | MenuTarget::Selection | MenuTarget::Remote),
+                PlayNext | AddToQueue,
+            ) => {
+                let tracks = self.target_tracks(target);
+                self.queue_tracks(tracks, action == PlayNext, cx);
+            }
+            (MenuTarget::Remote, PlayNow | ViewArtist | ViewAlbum) => {
+                let Some(t) = self.menu_remote_track().cloned() else {
+                    return;
+                };
+                match action {
+                    PlayNow => self.play_remote(&t.id, cx),
+                    ViewArtist => {
+                        if let Some(id) = t.artist_id {
+                            self.open_artist(id, cx);
+                        }
+                    }
+                    _ => {
+                        if let Some(id) = t.album_id {
+                            self.open_album(id, cx);
+                        }
+                    }
+                }
+            }
             (MenuTarget::QueueRow(i), MoveFirst) => {
                 let to = self.queue.current_index().map_or(0, |c| c + 1);
                 self.move_in_queue(i, to.min(self.queue.len().saturating_sub(1)), cx)
@@ -1070,7 +1158,10 @@ impl AppShell {
                 self.add_tracks_to(index, &tracks, cx);
             }
             (
-                MenuTarget::PlaylistRow(_) | MenuTarget::Selection | MenuTarget::QueueRow(_),
+                MenuTarget::PlaylistRow(_)
+                | MenuTarget::Selection
+                | MenuTarget::QueueRow(_)
+                | MenuTarget::Remote,
                 NewPlaylist,
             ) => {
                 self.open_modal(
@@ -1091,6 +1182,10 @@ impl AppShell {
                         .get(i)
                         .and_then(|t| self.display(t))
                         .map(|d| format!("{} · {}", d.title, d.artist))
+                        .unwrap_or_default(),
+                    MenuTarget::Remote => self
+                        .menu_remote_track()
+                        .map(|t| format!("{} · {}", t.title, t.artist))
                         .unwrap_or_default(),
                     _ => t!("menu-selected", count = self.selected_rows.len()),
                 };
@@ -1130,7 +1225,10 @@ impl AppShell {
             }
             (MenuTarget::Friend(i), SyncListen) => {
                 let user = self.member_key(i);
-                let playlist = self.open_playlist_index().and_then(|i| self.playlists.get(i)).map(|p| p.id);
+                let playlist = self
+                    .open_playlist_index()
+                    .and_then(|i| self.playlists.get(i))
+                    .map(|p| p.id);
                 self.open_start_listen(user, playlist, window, cx);
             }
             (MenuTarget::Playlist(i), SyncListen) => {

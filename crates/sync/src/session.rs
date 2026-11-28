@@ -14,11 +14,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use tokio::sync::mpsc;
 use iroh::PublicKey;
 use iroh_gossip::{Event as GossipEvent, GossipReceiver, GossipSender, TopicId};
 use mixtape_core::TrackRef;
 use n0_future::StreamExt;
+use tokio::sync::mpsc;
 
 use crate::acl::PlaylistId;
 use crate::listen::{
@@ -319,8 +319,14 @@ impl Node {
     /// synchronisation, et il la reçoit comme une notification.
     pub fn invite_to_listen(&self, user: PublicKey) -> Result<()> {
         let invite = self.listen_invite_for(Some(user), LISTEN_INVITE_TTL_MS)?;
-        let sent = self.inner.send_to_user(&user, Frame::ListenInvite { invite });
-        if sent { Ok(()) } else { Err(Error::Network("ami hors ligne".into())) }
+        let sent = self
+            .inner
+            .send_to_user(&user, Frame::ListenInvite { invite });
+        if sent {
+            Ok(())
+        } else {
+            Err(Error::Network("ami hors ligne".into()))
+        }
     }
 
     /// Invitations à écouter reçues et pas encore traitées.
@@ -332,7 +338,10 @@ impl Node {
     }
 
     pub fn decline_listen_invite(&self, id: &SessionId) {
-        self.inner.lock().listen_invites.retain(|i| &i.session != id);
+        self.inner
+            .lock()
+            .listen_invites
+            .retain(|i| &i.session != id);
         self.inner.emit(Event::ListenChanged);
     }
 
@@ -431,9 +440,8 @@ impl Node {
         let msg = {
             let mut st = self.inner.lock();
             let Some(l) = st.listen.as_mut() else { return };
-            let changed = l.me.status != status
-                || l.me.provider != provider
-                || l.me.substitute != substitute;
+            let changed =
+                l.me.status != status || l.me.provider != provider || l.me.substitute != substitute;
             l.me.status = status;
             l.me.offset_ms = offset_ms;
             l.me.provider = provider;
@@ -451,7 +459,10 @@ impl Node {
     pub fn listen_command(&self, cmd: Command) -> Result<()> {
         let (am_host, rights) = {
             let st = self.inner.lock();
-            let l = st.listen.as_ref().ok_or(Error::Forbidden("pas de session"))?;
+            let l = st
+                .listen
+                .as_ref()
+                .ok_or(Error::Forbidden("pas de session"))?;
             (l.am_host, l.my_rights())
         };
         if !rights.allows(&cmd) {
@@ -518,11 +529,19 @@ impl Node {
             pseudo: s.pseudo.clone(),
             provider: s.provider.clone(),
             status: s.status,
-            offset_ms: if *user == l.host { Some(0) } else { s.offset_ms },
+            offset_ms: if *user == l.host {
+                Some(0)
+            } else {
+                s.offset_ms
+            },
             substitute: s.substitute,
             is_host: *user == l.host,
             is_me: false,
-            rights: if *user == l.host { GuestRights::ALL } else { l.rights },
+            rights: if *user == l.host {
+                GuestRights::ALL
+            } else {
+                l.rights
+            },
         }));
         participants.sort_by_key(|p| (!p.is_host, !p.is_me));
         Some(ListenView {
@@ -553,7 +572,11 @@ impl Node {
 
 impl Inner {
     fn my_seen(&self) -> Seen {
-        let presence = self.my_presence.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let presence = self
+            .my_presence
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         Seen {
             pseudo: self.pseudo.clone(),
             provider: presence.providers.first().cloned(),
@@ -610,7 +633,11 @@ impl Inner {
                 }
             })
         };
-        st.tasks = vec![reader.abort_handle(), beat.abort_handle(), writer.abort_handle()];
+        st.tasks = vec![
+            reader.abort_handle(),
+            beat.abort_handle(),
+            writer.abort_handle(),
+        ];
         let first = if st.am_host {
             st.state_msg()
         } else {
@@ -678,10 +705,7 @@ impl Inner {
             // Pings serrés au début (premiers échantillons), puis espacés.
             if !l.am_host && (l.pings < 6 || n.is_multiple_of(10)) {
                 l.pings += 1;
-                msgs.push(Msg::Ping {
-                    nonce: n,
-                    t0: now,
-                });
+                msgs.push(Msg::Ping { nonce: n, t0: now });
             }
             (msgs, gone)
         };
@@ -914,7 +938,10 @@ impl Inner {
         {
             let mut st = self.lock();
             if st.listen.as_ref().is_some_and(|l| l.id == invite.session)
-                || st.listen_invites.iter().any(|i| i.session == invite.session)
+                || st
+                    .listen_invites
+                    .iter()
+                    .any(|i| i.session == invite.session)
             {
                 return;
             }

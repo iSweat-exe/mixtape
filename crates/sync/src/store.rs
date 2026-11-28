@@ -64,13 +64,19 @@ impl Store {
             updates: pl.updates().cloned().collect(),
             hints: hints.to_vec(),
         };
-        Ok(atomic_write(&self.path(pl.id()), &serde_json::to_vec(&stored)?)?)
+        Ok(atomic_write(
+            &self.path(pl.id()),
+            &serde_json::to_vec(&stored)?,
+        )?)
     }
 
     /// Charge toutes les playlists. Un fichier illisible est renommé en
     /// `.corrupt` (gardé pour ne rien perdre, et jamais écrasé ensuite) ;
     /// son nom est renvoyé pour le journal.
-    pub fn load_all(&self, me: &Identity) -> (Vec<(SharedPlaylist, Vec<EndpointAddr>)>, Vec<String>) {
+    pub fn load_all(
+        &self,
+        me: &Identity,
+    ) -> (Vec<(SharedPlaylist, Vec<EndpointAddr>)>, Vec<String>) {
         let Ok(read) = fs::read_dir(&self.dir) else {
             return (Vec::new(), Vec::new());
         };
@@ -113,7 +119,10 @@ impl Store {
     }
 
     pub fn save_social(&self, log: &crate::social::SocialLog) -> Result<()> {
-        Ok(atomic_write(&self.dir.join(SOCIAL), &serde_json::to_vec(log)?)?)
+        Ok(atomic_write(
+            &self.dir.join(SOCIAL),
+            &serde_json::to_vec(log)?,
+        )?)
     }
 
     pub fn remove(&self, id: &PlaylistId) -> Result<()> {
@@ -142,6 +151,9 @@ mod tests {
         assert!(store.load_social().listens.is_empty());
         assert!(dir.path().join("social.json.corrupt").exists());
         store.save_social(&Default::default()).unwrap();
-        assert_eq!(fs::read(dir.path().join("social.json.corrupt")).unwrap(), b"[1, 2");
+        assert_eq!(
+            fs::read(dir.path().join("social.json.corrupt")).unwrap(),
+            b"[1, 2"
+        );
     }
 }
