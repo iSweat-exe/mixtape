@@ -147,6 +147,15 @@ impl AppShell {
 
     /// Lit l'état du moteur et traite la fin de piste.
     pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
+        // Fichier sorti de la fenêtre sans être déposé : le voile disparaît.
+        if self
+            .drag
+            .file_over
+            .is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(500))
+        {
+            self.drag.file_over = None;
+            cx.notify();
+        }
         self.sync_visuals(cx);
         self.sharing_tick(cx);
         let Some(player) = self.player.clone() else {
@@ -161,6 +170,10 @@ impl AppShell {
                 }
                 PlayerEvent::Failed { load_id, message } if load_id == self.current_load => {
                     self.playback_error = Some(message);
+                }
+                PlayerEvent::OutputError(message) => {
+                    self.audio_error = Some(message);
+                    cx.notify();
                 }
                 _ => {}
             }
@@ -395,11 +408,20 @@ impl AppShell {
         if !json.is_empty() {
             self.import_files(json, cx);
         }
+        // Listes .m3u : playlist locale (liens) et file (fichiers).
+        let (m3u, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| {
+            p.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8"))
+        });
+        if !m3u.is_empty() {
+            self.import_m3u(m3u, cx);
+        }
         let files = library::collect_audio_files(&paths);
         if files.is_empty() {
             return;
         }
-        self.analyzing += files.len();
+        let count = files.len();
+        self.analyzing += count;
         cx.notify();
         let unknown = t!("track-unknown-artist");
         let task = cx.background_executor().spawn(async move {
@@ -411,11 +433,11 @@ impl AppShell {
                 })
                 .collect::<Vec<_>>()
         });
-        let count = paths.len();
         cx.spawn(async move |this, cx| {
             let tracks = task.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.analyzing = shell.analyzing.saturating_sub(count.max(tracks.len()));
+                // Tous les fichiers annoncés sont traités, lisibles ou non.
+                shell.analyzing = shell.analyzing.saturating_sub(count);
                 let start_playing = shell.queue.current().is_none();
                 for track in tracks {
                     shell.library.push(track);
@@ -435,6 +457,8 @@ impl AppShell {
     pub(super) fn banners(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = Vec::new();
         out.extend(self.update_banner(cx));
+        out.extend(self.offline_banner(cx));
+        out.extend(self.service_banner(cx));
         out.extend(self.match_banner(cx));
         if let Some(e) = &self.audio_error {
             out.push(
@@ -456,6 +480,23 @@ impl AppShell {
                     .into_any_element(),
             );
         }
+        if let Some(e) = &self.settings_error {
+            out.push(
+                Banner::new(Tone::Warning, t!("sc-save-failed", error = e.clone()))
+                    .action(Button::new("settings-error-close").label(t!("dialog-close")).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.settings_error = None;
+                            cx.notify();
+                        }),
+                    ))
+                    .into_any_element(),
+            );
+        }
         out
+    }
+
+    /// Enregistre les réglages ; un échec s'affiche en bandeau au lieu d'être ignoré.
+    pub(super) fn persist_settings(&mut self) {
+        self.settings_error = self.settings.save().err();
     }
 }

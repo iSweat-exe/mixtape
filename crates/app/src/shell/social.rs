@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use chrono::{Datelike, Local, TimeZone};
+use chrono::{Datelike, Local};
 use mixtape_core::{ProviderId, TrackMeta, TrackRef};
 use mixtape_sync::{
     Activity, ActivityKind, Command, Event as SyncEvent, Friend, GuestRights, LinkKind,
@@ -29,9 +29,12 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 use super::overlay::Modal;
 use super::player_bar::provider_name;
 use super::search::RemoteTrack;
-use super::sharing::{card, heading, note, peer_for, person, playlist_cover};
+use super::widgets::{card, clock, day_label, heading, note, peer_for, person, playlist_cover};
 use super::{AppShell, Screen};
 use crate::dialogs::{Emit, Event};
+
+mod listen;
+mod notifications;
 
 /// Écart au-delà duquel un invité se recale.
 const DRIFT_SEEK_MS: i64 = 350;
@@ -47,12 +50,7 @@ const PER_FRIEND_MS: u64 = 60_000;
 const OFFLINE_AFTER_MS: u64 = 60_000;
 const LISTEN_LINK_TTL: Duration = Duration::from_secs(6 * 3600);
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
+use mixtape_core::now_ms;
 
 /// Une notification envoyée (gardée pour l'aperçu des réglages).
 #[derive(Debug, Clone)]
@@ -95,9 +93,11 @@ pub struct Social {
     resync: bool,
     // Notifications.
     pub recent: Vec<Sent>,
-    seen: HashSet<String>,
-    primed: HashSet<PlaylistId>,
-    last_by_friend: HashMap<[u8; 32], u64>,
+    /// Activités déjà vues, par playlist (remplacé à chaque relevé : borné par l'historique).
+    seen: HashMap<PlaylistId, HashSet<String>>,
+    /// Dernière notification par émetteur (ami, ou titre pour les anonymes).
+    last_sent: HashMap<String, u64>,
+    /// Arrivées déjà annoncées aujourd'hui : (ami, jour).
     joined_today: HashSet<(String, i32, u32)>,
     pending_adds: HashMap<(PlaylistId, [u8; 32]), PendingAdds>,
     offline_since: Option<u64>,
@@ -106,6 +106,13 @@ pub struct Social {
     pub message: Option<(bool, String)>,
     /// Amis dont on ne veut plus de notifications.
     pub muted: HashSet<PublicKey>,
+    /// Dernière coupure : (début, retour), pour « Ce qui a changé ».
+    pub last_offline: Option<(u64, u64)>,
+    /// Conflits tranchés, et déjà annoncés par le dialogue « Modifications fusionnées ».
+    pub resolved: HashSet<String>,
+    pub announced: HashSet<String>,
+    /// Une playlist a changé : chercher un conflit au prochain affichage.
+    pub merge_check: bool,
 }
 
 fn track_key(t: &TrackRef) -> String {
@@ -116,68 +123,16 @@ fn track_title(t: &TrackRef) -> String {
     t.title.clone().unwrap_or_else(|| t.id.clone())
 }
 
-fn initials(text: &str) -> String {
-    let mut out: String = text
-        .split_whitespace()
-        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
-        .take(2)
-        .collect::<String>()
-        .to_uppercase();
-    if out.is_empty() {
-        out = "♪".into();
-    }
-    out
-}
-
-fn track_cover(t: &TrackRef, size: f32, radius: f32) -> Cover {
+pub(super) fn track_cover(t: &TrackRef, size: f32, radius: f32) -> Cover {
     let title = track_title(t);
-    let (_, color) = super::ytmusic::placeholder(&title, &t.id);
-    Cover::new(initials(&title), color)
+    let (_, color) = crate::library::placeholder(&title, &t.id);
+    Cover::new(crate::library::monogram(&title), color)
         .size(px(size))
         .radius(px(radius))
 }
 
 fn provider_of(id: &str) -> Option<ProviderId> {
     id.parse().ok()
-}
-
-/// Heure courte de l'historique : « 14:02 », « hier », ou la date.
-pub(super) fn short_when(ms: u64) -> String {
-    let Some(d) = Local.timestamp_millis_opt(ms as i64).single() else {
-        return String::new();
-    };
-    let today = Local::now().date_naive();
-    if d.date_naive() == today {
-        d.format("%H:%M").to_string()
-    } else if Some(d.date_naive()) == today.pred_opt() {
-        t!("activity-yesterday").to_lowercase()
-    } else {
-        d.format("%d/%m").to_string()
-    }
-}
-
-/// « 18:02 » aujourd'hui, sinon la date.
-fn clock(ms: u64) -> String {
-    match Local.timestamp_millis_opt(ms as i64).single() {
-        Some(d) => d.format("%H:%M").to_string(),
-        None => String::new(),
-    }
-}
-
-/// Section du fil : Aujourd'hui, Hier, ou la date.
-fn day_label(ms: u64) -> String {
-    let Some(d) = Local.timestamp_millis_opt(ms as i64).single() else {
-        return String::new();
-    };
-    let today = Local::now().date_naive();
-    let day = d.date_naive();
-    if day == today {
-        t!("activity-today")
-    } else if Some(day) == today.pred_opt() {
-        t!("activity-yesterday")
-    } else {
-        d.format("%d/%m/%Y").to_string()
-    }
 }
 
 fn status_text(s: ListenStatus) -> (String, Tone) {
@@ -275,7 +230,8 @@ impl AppShell {
     }
 
     /// Fait connaître une piste reçue d'un pair au catalogue (pour la jouer).
-    fn ensure_catalog(&mut self, t: &TrackRef) {
+    /// Piste connue seulement par sa référence : fiche minimale au catalogue.
+    pub(super) fn ensure_catalog(&mut self, t: &TrackRef) {
         if self.catalog.contains_key(&t.id) {
             return;
         }
@@ -292,7 +248,7 @@ impl AppShell {
     }
 
     fn connected_providers(&self) -> Vec<String> {
-        [ProviderId::Spotify, ProviderId::YtMusic, ProviderId::SoundCloud]
+        ProviderId::SERVICES
             .into_iter()
             .filter(|p| self.provider_usable(*p))
             .map(|p| p.as_str().to_owned())
@@ -311,13 +267,20 @@ impl AppShell {
         for e in service.take_events() {
             match e {
                 SyncEvent::ListenInvited(invite) => self.on_listen_invite(invite, cx),
+                SyncEvent::Offered(invite) => {
+                    self.pending_offer = Some(invite.playlist);
+                    self.on_offer(invite, None, cx);
+                }
                 SyncEvent::ListenCommand { cmd, .. } => self.apply_listen_command(cmd, cx),
                 SyncEvent::ListenResync => self.social.resync = true,
                 SyncEvent::ListenEnded => {
                     self.social.following = None;
                     self.social.published = None;
                 }
-                SyncEvent::PlaylistChanged(id) => self.check_activity(id),
+                SyncEvent::PlaylistChanged(id) => {
+                    self.check_activity(id);
+                    self.social.merge_check = true;
+                }
                 SyncEvent::PlaylistsChanged => {
                     for p in self.sharing.playlists().to_vec() {
                         self.check_activity(p.id);
@@ -356,197 +319,6 @@ impl AppShell {
         if dirty {
             cx.notify();
         }
-    }
-
-    // ── Écoute synchronisée : hôte ────────────────────────────────────────
-
-    fn host_publish(&mut self, view: &ListenView, cx: &mut Context<Self>) {
-        let Some(service) = self.node_service() else { return };
-        // Votes : le titre le plus demandé passe en tête des prochains.
-        self.apply_votes(view);
-        let now = now_ms();
-        let np = self.now_playing();
-        let state = self.queue.current().and_then(|t| self.enrich(t)).map(|track| {
-            let duration = np.as_ref().map(|n| n.duration_ms).unwrap_or(0);
-            let mut track = track;
-            if duration > 0 {
-                track.duration_ms = Some(duration as u32);
-            }
-            PlaybackState {
-                track: Track(track),
-                playing: self.is_playing() && self.resolving.is_none(),
-                position_ms: np.as_ref().map(|n| n.position_ms).unwrap_or(0),
-                at_ms: now,
-            }
-        });
-        let upcoming: Vec<TrackRef> = self
-            .queue
-            .upcoming()
-            .take(5)
-            .filter_map(|i| self.queue.tracks().get(i))
-            .filter_map(|t| self.enrich(t))
-            .collect();
-        let keys: Vec<String> = upcoming.iter().map(track_key).collect();
-        let changed = match &self.social.published {
-            None => true,
-            Some((old, old_keys)) => {
-                *old_keys != keys
-                    || match (old, &state) {
-                        (None, None) => false,
-                        (Some(a), Some(b)) => {
-                            a.track != b.track
-                                || a.playing != b.playing
-                                || a.position_at(now).abs_diff(b.position_ms) > 1500
-                        }
-                        _ => true,
-                    }
-            }
-        };
-        if changed {
-            service.node().publish_playback(state.clone(), upcoming);
-            self.social.published = Some((state, keys));
-            cx.notify();
-        }
-    }
-
-    fn apply_votes(&mut self, view: &ListenView) {
-        let Some(best) = view
-            .upcoming
-            .iter()
-            .enumerate()
-            .filter(|(_, u)| u.votes > 0)
-            .max_by_key(|(i, u)| (u.votes, std::cmp::Reverse(*i)))
-            .map(|(_, u)| track_key(&u.track))
-        else {
-            return;
-        };
-        let upcoming: Vec<usize> = self.queue.upcoming().collect();
-        let Some(&first) = upcoming.first() else { return };
-        let from = upcoming
-            .iter()
-            .copied()
-            .find(|&i| self.queue.tracks().get(i).is_some_and(|t| track_key(t) == best));
-        if let Some(from) = from
-            && from != first
-        {
-            self.queue.move_track(from, first);
-        }
-    }
-
-    /// Commande d'un invité (droits déjà vérifiés par le nœud).
-    fn apply_listen_command(&mut self, cmd: Command, cx: &mut Context<Self>) {
-        match cmd {
-            Command::Pause => {
-                if self.is_playing()
-                    && let Some(p) = &self.player
-                {
-                    p.pause();
-                }
-            }
-            Command::Resume => {
-                if !self.is_playing() {
-                    self.toggle_play(cx);
-                }
-            }
-            Command::Skip => self.next(cx),
-            Command::Add(track) => {
-                if track.0.provider.is_shareable() {
-                    self.ensure_catalog(&track.0);
-                    self.queue.add_to_queue(track.0);
-                }
-            }
-            Command::Vote(_) => {}
-        }
-        cx.notify();
-    }
-
-    // ── Écoute synchronisée : invité ──────────────────────────────────────
-
-    fn guest_follow(&mut self, view: &ListenView, cx: &mut Context<Self>) {
-        let Some(service) = self.node_service() else { return };
-        let node = service.node();
-        let Some(state) = view.now.clone() else {
-            node.report_listen_status(ListenStatus::Paused, None, None, false);
-            return;
-        };
-        let host = &state.track.0;
-        let key = track_key(host);
-        let same = self.queue.current().is_some_and(|t| t.same_track(host));
-        if !same {
-            if self.social.following.as_deref() != Some(&key) {
-                self.ensure_catalog(host);
-                self.play_collection(std::slice::from_ref(&host.id), 0, None, cx);
-                self.social.following = Some(key);
-                self.social.last_seek_ms = 0;
-                self.social.seeks.clear();
-            }
-            node.report_listen_status(ListenStatus::Buffering, None, None, false);
-            return;
-        }
-        let np = self.now_playing();
-        let provider = self.queue.current().map(|t| self.playing_via(t));
-        let substitute = provider.is_some_and(|p| p != host.provider);
-        let provider_s = provider.map(|p| p.as_str().to_owned());
-        let loading = self.resolving.is_some()
-            || matches!(
-                self.status.as_ref().map(|s| &s.state),
-                Some(mixtape_audio::PlaybackState::Loading) | None
-            );
-        if loading {
-            node.report_listen_status(ListenStatus::Buffering, None, provider_s, substitute);
-            return;
-        }
-        // Lecture ou pause comme l'hôte.
-        if let Some(player) = self.player.clone() {
-            let playing = matches!(
-                self.status.as_ref().map(|s| &s.state),
-                Some(mixtape_audio::PlaybackState::Playing)
-            );
-            if state.playing && !playing {
-                player.play();
-            } else if !state.playing && playing {
-                player.pause();
-            }
-        }
-        let Some(expected) = view.expected_position_ms() else { return };
-        let local = np.as_ref().map(|n| n.position_ms).unwrap_or(0);
-        let drift = local as i64 - expected as i64;
-        let now = now_ms();
-        let force = std::mem::take(&mut self.social.resync);
-        if (force || drift.abs() > DRIFT_SEEK_MS)
-            && now.saturating_sub(self.social.last_seek_ms) > SEEK_COOLDOWN_MS
-        {
-            // Un peu d'avance : le temps que le moteur reprenne après le saut.
-            let target = if state.playing { expected + 120 } else { expected };
-            self.seek_to(Duration::from_millis(target), cx);
-            self.social.last_seek_ms = now;
-            self.social.seeks.push(now);
-        }
-        self.social.seeks.retain(|t| now.saturating_sub(*t) < 20_000);
-        let status = if !state.playing {
-            ListenStatus::Paused
-        } else if drift.abs() > DRIFT_BAD_MS && self.social.seeks.len() >= 3 {
-            ListenStatus::Drifted
-        } else {
-            ListenStatus::Listening
-        };
-        node.report_listen_status(status, Some(drift), provider_s, substitute);
-    }
-
-    /// Chez un invité, les boutons du lecteur deviennent des demandes à l'hôte.
-    /// Renvoie `true` si l'action est prise en charge (envoyée ou refusée).
-    pub(super) fn listen_intercept(&mut self, cmd: Command, cx: &mut Context<Self>) -> bool {
-        let Some(view) = self.social.listen.clone().filter(|v| !v.am_host) else {
-            return false;
-        };
-        let Some(service) = self.node_service() else { return false };
-        if !view.my_rights.allows(&cmd) {
-            self.social.message = Some((false, t!("listen-no-right")));
-        } else if let Err(e) = service.node().listen_command(cmd) {
-            self.social.message = Some((false, e.to_string()));
-        }
-        cx.notify();
-        true
     }
 
     // ── Actions ───────────────────────────────────────────────────────────
@@ -635,11 +407,7 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn leave_listening_pub(&mut self, cx: &mut Context<Self>) {
-        self.leave_listening(cx);
-    }
-
-    fn leave_listening(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn leave_listening(&mut self, cx: &mut Context<Self>) {
         if let Some(s) = self.node_service() {
             s.node().leave_listening();
             self.social.listen = None;
@@ -721,11 +489,7 @@ impl AppShell {
         );
     }
 
-    pub(super) fn remove_friend_pub(&mut self, user: PublicKey, cx: &mut Context<Self>) {
-        self.remove_friend(user, cx);
-    }
-
-    fn remove_friend(&mut self, user: PublicKey, cx: &mut Context<Self>) {
+    pub(super) fn remove_friend(&mut self, user: PublicKey, cx: &mut Context<Self>) {
         let Some(s) = self.node_service() else { return };
         match s.node().remove_friend(user) {
             Ok(()) => {
@@ -735,173 +499,6 @@ impl AppShell {
             Err(e) => self.social.message = Some((false, e.to_string())),
         }
         cx.notify();
-    }
-
-    // ── Notifications ─────────────────────────────────────────────────────
-
-    fn notify(&mut self, who: Option<(String, PublicKey)>, title: String, body: String) {
-        let prefs = self.settings.notifications.clone();
-        let now = now_ms();
-        if let Some((_, user)) = &who {
-            if self.social.muted.contains(user) {
-                return;
-            }
-            let last = self.social.last_by_friend.get(user.as_bytes()).copied();
-            if last.is_some_and(|l| now.saturating_sub(l) < PER_FRIEND_MS) {
-                return;
-            }
-            self.social.last_by_friend.insert(*user.as_bytes(), now);
-        }
-        self.social.recent.insert(
-            0,
-            Sent {
-                who,
-                title: title.clone(),
-                body: body.clone(),
-                at_ms: now,
-            },
-        );
-        self.social.recent.truncate(5);
-        if prefs.quiet_while_playing && self.is_playing() {
-            return;
-        }
-        crate::notify::show(title, body);
-    }
-
-    fn on_listen_invite(&mut self, invite: ListenInvite, cx: &mut Context<Self>) {
-        if !self.social.toasts.iter().any(|i| i.session == invite.session) {
-            self.social.toasts.push(invite.clone());
-        }
-        if self.settings.notifications.listen_invites {
-            let name = invite
-                .host_pseudo
-                .clone()
-                .unwrap_or_else(|| invite.host_user.fmt_short().to_string());
-            self.notify(
-                Some((name.clone(), invite.host_user)),
-                t!("notif-listen-title", name = name),
-                t!("notif-listen-body", title = invite.title.clone()),
-            );
-        }
-        cx.notify();
-    }
-
-    /// Repère les nouveautés d'une playlist (arrivées, ajouts) pour les notifier.
-    fn check_activity(&mut self, id: PlaylistId) {
-        let Some(service) = self.node_service() else { return };
-        let me = service.node().identity().user();
-        let items = service.node().activity(&id);
-        let primed = self.social.primed.insert(id);
-        let title = self
-            .sharing
-            .playlists()
-            .iter()
-            .find(|p| p.id == id)
-            .map(|p| p.title.clone())
-            .unwrap_or_default();
-        let prefs = self.settings.notifications.clone();
-        let mut fresh = Vec::new();
-        for a in &items {
-            if self.social.seen.insert(a.id.clone()) && !primed {
-                fresh.push(a.clone());
-            }
-        }
-        if matches!(self.screen, Screen::SharedActivity(s) if s == id) {
-            self.social.activity.insert(id, items);
-        }
-        let now = now_ms();
-        for a in fresh {
-            if a.author == me || now.saturating_sub(a.at_ms) > 3_600_000 {
-                continue;
-            }
-            let name = person(a.author_pseudo.as_deref(), &a.author);
-            match a.kind {
-                ActivityKind::Joined if prefs.friend_joined => {
-                    let today = Local::now();
-                    let key = (a.author.to_string(), today.year(), today.ordinal());
-                    if self.social.joined_today.insert(key) {
-                        self.notify(
-                            Some((name.clone(), a.author)),
-                            t!("notif-joined-title", name = name, playlist = title.clone()),
-                            t!("notif-joined-body"),
-                        );
-                    }
-                }
-                ActivityKind::Added(tracks) if prefs.new_tracks => {
-                    let entry = self
-                        .social
-                        .pending_adds
-                        .entry((id, *a.author.as_bytes()))
-                        .or_insert_with(|| (now, name.clone(), a.author, Vec::new()));
-                    entry.3.extend(tracks.iter().map(track_title));
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// Titres ajoutés : une notification par ami et par playlist toutes les 5 min.
-    fn flush_adds(&mut self) {
-        let now = now_ms();
-        let due: Vec<_> = self
-            .social
-            .pending_adds
-            .iter()
-            .filter(|(_, (since, ..))| now.saturating_sub(*since) >= ADDS_WINDOW_MS)
-            .map(|(k, _)| *k)
-            .collect();
-        for k in due {
-            let Some((_, name, user, titles)) = self.social.pending_adds.remove(&k) else {
-                continue;
-            };
-            let playlist = self
-                .sharing
-                .playlists()
-                .iter()
-                .find(|p| p.id == k.0)
-                .map(|p| p.title.clone())
-                .unwrap_or_default();
-            let list = match titles.as_slice() {
-                [] => continue,
-                [a] => a.clone(),
-                [a, b] => t!("notif-two", a = a.clone(), b = b.clone()),
-                [a, b, rest @ ..] => {
-                    t!("notif-many", a = a.clone(), b = b.clone(), count = rest.len())
-                }
-            };
-            self.notify(
-                Some((name.clone(), user)),
-                t!("notif-added-title", name = name, count = titles.len()),
-                t!("notif-added-body", list = list, playlist = playlist),
-            );
-        }
-    }
-
-    fn check_connection(&mut self, node: &mixtape_sync::Node) {
-        let known = self
-            .sharing
-            .playlists()
-            .iter()
-            .any(|p| p.devices.len() > 1);
-        let connected = node.connected_devices() > 0;
-        let now = now_ms();
-        if connected || !known || !node.is_online() {
-            self.social.offline_since = None;
-            self.social.offline_notified = false;
-            return;
-        }
-        let since = *self.social.offline_since.get_or_insert(now);
-        if !self.social.offline_notified
-            && now.saturating_sub(since) >= OFFLINE_AFTER_MS
-            && self.settings.notifications.connection_lost
-        {
-            self.social.offline_notified = true;
-            self.notify(
-                None,
-                t!("notif-offline-title"),
-                t!("notif-offline-body", count = node.unsent_edits()),
-            );
-        }
     }
 
     // ── Écran Écoute synchronisée ─────────────────────────────────────────
@@ -1429,7 +1026,11 @@ impl AppShell {
                 ActivityFilter::Listens => matches!(a.kind, ActivityKind::ListenedTogether { .. }),
                 ActivityFilter::Members => matches!(
                     a.kind,
-                    ActivityKind::Joined | ActivityKind::RoleChanged { .. } | ActivityKind::Created
+                    ActivityKind::Joined
+                        | ActivityKind::RoleChanged { .. }
+                        | ActivityKind::Created
+                        | ActivityKind::OwnerChanged { .. }
+                        | ActivityKind::LinksRevoked
                 ),
             })
             .collect();
@@ -1511,7 +1112,7 @@ impl AppShell {
             let mine = Some(m.user) == me;
             let friend = friends.iter().find(|f| f.user == m.user);
             let status = if mine || m.role == Role::Owner {
-                super::sharing::role_name(m.role)
+                super::widgets::role_name(m.role)
             } else if friend.is_some_and(Friend::online) {
                 t!("net-online")
             } else {
@@ -1612,7 +1213,7 @@ impl AppShell {
             ActivityKind::RoleChanged { user, pseudo, role } => {
                 let target = person(pseudo.as_deref(), user);
                 sentence = sentence.child(plain(match role {
-                    Some(r) => t!("activity-role", name = target, role = super::sharing::role_name(*r)),
+                    Some(r) => t!("activity-role", name = target, role = super::widgets::role_name(*r)),
                     None => t!("activity-revoked", name = target),
                 }));
             }
@@ -1671,6 +1272,10 @@ impl AppShell {
             ActivityKind::DescriptionChanged => {
                 sentence = sentence.child(plain(t!("activity-description", you = mine.to_string())))
             }
+            ActivityKind::OwnerChanged { to, pseudo } => {
+                sentence = sentence.child(plain(t!("activity-owner", name = person(pseudo.as_deref(), to))))
+            }
+            ActivityKind::LinksRevoked => sentence = sentence.child(plain(t!("activity-links-revoked"))),
             ActivityKind::ListenedTogether { title, minutes } => {
                 sentence = sentence
                     .child(plain(t!("activity-listened")))
@@ -1915,7 +1520,7 @@ impl AppShell {
                     .gap(px(12.0))
                     .children(f.playlists.iter().enumerate().map(|(i, p)| {
                         let id = p.id;
-                        let (mono_text, color) = super::ytmusic::placeholder(&p.title, &p.id.to_string());
+                        let (mono_text, color) = crate::library::placeholder(&p.title, &p.id.to_string());
                         let peers: Vec<Peer> = p
                             .members
                             .iter()
@@ -2353,7 +1958,7 @@ impl AppShell {
                         4 => p.connection_lost = !p.connection_lost,
                         _ => p.quiet_while_playing = !p.quiet_while_playing,
                     }
-                    let _ = this.settings.save();
+                    this.persist_settings();
                     cx.notify();
                 }))
         };
@@ -2413,7 +2018,7 @@ impl AppShell {
                                     .justify_between()
                                     .gap(px(8.0))
                                     .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(s.title.clone()))
-                                    .child(div().flex_none().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(super::sharing::ago(s.at_ms))),
+                                    .child(div().flex_none().text_size(px(11.0)).text_color(c.text_secondary.hsla()).child(super::widgets::ago(s.at_ms))),
                             )
                             .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(s.body.clone())),
                     )

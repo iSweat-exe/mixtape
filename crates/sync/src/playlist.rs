@@ -20,11 +20,11 @@
 //! Les membres ne sont pas dans le document Loro : ils viennent du journal
 //! signé ([`crate::acl`]), qu'aucun éditeur ne peut modifier.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use iroh::PublicKey;
 use loro::{ExportMode, IdSpan, LoroDoc, LoroMap, LoroValue, ValueOrContainer};
-use mixtape_core::{ProviderId, TrackRef};
+use mixtape_core::TrackRef;
 
 use crate::acl::{Acl, AclBody, AclEntry, Member, PlaylistId, Role, SignedCapability};
 use crate::keys::Identity;
@@ -70,6 +70,42 @@ pub struct Rejection {
     pub reason: RejectReason,
 }
 
+/// Qui peut voir la playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Visibility {
+    /// Seules les personnes invitées la voient.
+    #[default]
+    Private,
+    /// Les amis peuvent la trouver et la rejoindre.
+    Friends,
+    /// Quiconque a le lien peut la rejoindre.
+    Link,
+}
+
+/// Réglages d'une playlist, gardés dans le document (synchronisés).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistSettings {
+    pub visibility: Visibility,
+    /// Couleur de la pochette (RVB), sinon tirée du titre.
+    pub color: Option<u32>,
+    /// Image de pochette (PNG ou JPEG, petite).
+    pub cover: Option<Vec<u8>>,
+    pub editors_can_add: bool,
+    pub allow_duplicates: bool,
+}
+
+impl Default for PlaylistSettings {
+    fn default() -> Self {
+        Self {
+            visibility: Visibility::Private,
+            color: None,
+            cover: None,
+            editors_can_add: true,
+            allow_duplicates: false,
+        }
+    }
+}
+
 /// Instantané lisible d'une playlist, sans aucun type Loro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistView {
@@ -82,6 +118,9 @@ pub struct PlaylistView {
     pub tracks: Vec<TrackEntry>,
     pub members: Vec<Member>,
     pub my_role: Option<Role>,
+    /// Propriétaire actuel (après transfert éventuel).
+    pub owner: PublicKey,
+    pub settings: PlaylistSettings,
     pub devices: Vec<(PublicKey, PublicKey)>,
     pub rejections: Vec<Rejection>,
 }
@@ -197,7 +236,7 @@ impl SharedPlaylist {
             Some(_) => Some(RejectReason::ReadOnly),
             None if self.acl_entries.values().any(|e| match &e.body {
                 AclBody::Join { user, .. } | AclBody::SetRole { user, .. } => user == u.author(),
-                AclBody::Genesis { .. } => false,
+                _ => false,
             }) =>
             {
                 Some(RejectReason::Revoked)
@@ -234,9 +273,10 @@ impl SharedPlaylist {
     ) -> Result<Vec<SignedUpdate>> {
         let mut fresh = Vec::new();
         let mut to_import = Vec::new();
+        let mut batch = std::collections::HashSet::new();
         for u in updates {
             let key = (u.peer, u.start);
-            if self.updates.contains_key(&key) {
+            if self.updates.contains_key(&key) || !batch.insert(key) {
                 continue;
             }
             if u.verify(&self.id).is_err() {
@@ -250,17 +290,26 @@ impl SharedPlaylist {
             if self.reject_reason(&u).is_none() {
                 to_import.push(u.payload.clone());
             }
-            self.updates.insert(key, u.clone());
             fresh.push(u);
         }
+        // Importer d'abord : une mise à jour qui ne s'applique pas n'est pas
+        // retenue (sinon le vecteur de version l'annoncerait, et personne ne
+        // la renverrait).
         if !to_import.is_empty() {
             self.doc.import_batch(&to_import)?;
+        }
+        for u in &fresh {
+            self.updates.insert((u.peer, u.start), u.clone());
         }
         Ok(fresh)
     }
 
+    pub(crate) fn me_z32(&self) -> String {
+        self.me.user().to_z32()
+    }
+
     /// Applique une modification locale et renvoie la mise à jour signée à diffuser.
-    fn edit(&mut self, f: impl FnOnce(&LoroDoc) -> Result<()>) -> Result<SignedUpdate> {
+    pub(crate) fn edit(&mut self, f: impl FnOnce(&LoroDoc) -> Result<()>) -> Result<SignedUpdate> {
         let peer = self.my_peer();
         let start = self.doc.oplog_vv().get(&peer).copied().unwrap_or(0);
         let stored_end = self
@@ -355,6 +404,23 @@ impl SharedPlaylist {
         self.insert_track(len, track)
     }
 
+    /// Vrai si cette piste est déjà dans la playlist.
+    pub fn contains(&self, track: &TrackRef) -> bool {
+        self.tracks().iter().any(|t| t.track.same_track(track))
+    }
+
+    /// Vérifie qu'on peut ajouter des titres (droits des éditeurs, doublons).
+    pub fn check_add(&self, tracks: &[TrackRef]) -> Result<()> {
+        let st = self.settings();
+        if self.my_role() == Some(Role::Editor) && !st.editors_can_add {
+            return Err(Error::Forbidden("le propriétaire n'autorise pas les ajouts"));
+        }
+        if !st.allow_duplicates && tracks.iter().any(|t| self.contains(t)) {
+            return Err(Error::Forbidden("titre déjà dans la playlist"));
+        }
+        Ok(())
+    }
+
     pub fn insert_track(&mut self, pos: usize, track: &TrackRef) -> Result<SignedUpdate> {
         if !track.provider.is_shareable() {
             return Err(Error::Forbidden("un fichier local ne se partage pas"));
@@ -395,6 +461,9 @@ impl SharedPlaylist {
 
     /// Émet une capacité d'invitation (propriétaire seulement).
     pub fn invite(&self, role: Role, ttl_ms: u64, single_use: bool) -> Result<SignedCapability> {
+        if self.me.user() != self.acl.owner() {
+            return Err(Error::Forbidden("seul le propriétaire peut inviter"));
+        }
         SignedCapability::issue(
             self.me.user_secret(),
             self.id,
@@ -426,7 +495,7 @@ impl SharedPlaylist {
     /// Change le rôle d'un membre, ou le révoque (`None`). La coupure fige ce
     /// que ce propriétaire a déjà vu de ses appareils : ces éditions restent.
     pub fn set_role(&mut self, user: PublicKey, role: Option<Role>) -> Result<AclEntry> {
-        if self.me.user() != self.id.owner {
+        if self.me.user() != self.acl.owner() {
             return Err(Error::Forbidden("seul le propriétaire change les rôles"));
         }
         if role == Some(Role::Owner) {
@@ -450,6 +519,112 @@ impl SharedPlaylist {
         );
         self.ingest_acl([entry.clone()])?;
         Ok(entry)
+    }
+
+    /// Transfère la propriété à un membre (propriétaire seulement).
+    pub fn transfer(&mut self, to: PublicKey) -> Result<AclEntry> {
+        if self.me.user() != self.acl.owner() {
+            return Err(Error::Forbidden("seul le propriétaire transfère la playlist"));
+        }
+        if self.acl.role(&to).is_none() {
+            return Err(Error::Forbidden("le destinataire doit être membre"));
+        }
+        let entry = AclEntry::sign(
+            AclBody::Transfer {
+                playlist: self.id,
+                to,
+                seq: self.acl.next_seq(),
+                at_ms: now_ms(),
+            },
+            self.me.user_secret(),
+        );
+        self.ingest_acl([entry.clone()])?;
+        Ok(entry)
+    }
+
+    /// Révoque les liens émis jusqu'ici ; les membres actuels restent.
+    pub fn revoke_links(&mut self) -> Result<AclEntry> {
+        if self.me.user() != self.acl.owner() {
+            return Err(Error::Forbidden("seul le propriétaire révoque les liens"));
+        }
+        let keep: Vec<PublicKey> = self.acl.members().iter().map(|m| m.user).collect();
+        let now = now_ms();
+        let entry = AclEntry::sign(
+            AclBody::RevokeLinks {
+                playlist: self.id,
+                before_ms: now,
+                keep,
+                seq: self.acl.next_seq(),
+                at_ms: now,
+            },
+            self.me.user_secret(),
+        );
+        self.ingest_acl([entry.clone()])?;
+        Ok(entry)
+    }
+
+    /// Réglages de la playlist (métadonnées du document).
+    pub fn settings(&self) -> PlaylistSettings {
+        let meta = self.doc.get_map(META);
+        let s = |k: &str| match meta.get(k) {
+            Some(ValueOrContainer::Value(LoroValue::String(v))) => Some(v.to_string()),
+            _ => None,
+        };
+        let b = |k: &str, default: bool| match meta.get(k) {
+            Some(ValueOrContainer::Value(LoroValue::Bool(v))) => v,
+            _ => default,
+        };
+        PlaylistSettings {
+            visibility: match s("visibility").as_deref() {
+                Some("friends") => Visibility::Friends,
+                Some("link") => Visibility::Link,
+                _ => Visibility::Private,
+            },
+            color: match meta.get("color") {
+                Some(ValueOrContainer::Value(LoroValue::I64(c))) => Some(c as u32),
+                _ => None,
+            },
+            cover: match meta.get("cover") {
+                Some(ValueOrContainer::Value(LoroValue::Binary(c))) => Some(c.to_vec()),
+                _ => None,
+            },
+            editors_can_add: b("editors_can_add", true),
+            allow_duplicates: b("allow_duplicates", false),
+        }
+    }
+
+    /// Change les réglages (propriétaire seulement ; un éditeur les voit en lecture).
+    pub fn set_settings(&mut self, settings: &PlaylistSettings) -> Result<SignedUpdate> {
+        if self.me.user() != self.acl.owner() {
+            return Err(Error::Forbidden("seul le propriétaire change les réglages"));
+        }
+        let st = settings.clone();
+        self.edit(move |doc| {
+            let meta = doc.get_map(META);
+            meta.insert(
+                "visibility",
+                match st.visibility {
+                    Visibility::Private => "private",
+                    Visibility::Friends => "friends",
+                    Visibility::Link => "link",
+                },
+            )?;
+            match st.color {
+                Some(c) => meta.insert("color", c as i64)?,
+                None => {
+                    let _ = meta.delete("color");
+                }
+            }
+            match &st.cover {
+                Some(bytes) => meta.insert("cover", LoroValue::Binary(bytes.clone().into()))?,
+                None => {
+                    let _ = meta.delete("cover");
+                }
+            }
+            meta.insert("editors_can_add", st.editors_can_add)?;
+            meta.insert("allow_duplicates", st.allow_duplicates)?;
+            Ok(())
+        })
     }
 
     /// Vecteur de version des messages signés détenus : PeerID → fin du dernier intervalle.
@@ -588,12 +763,7 @@ impl SharedPlaylist {
             Some(LoroValue::I64(n)) => Some(*n),
             _ => None,
         };
-        let provider: ProviderId = s("provider")?.parse().ok()?;
-        let mut track = TrackRef::new(provider, s("id")?);
-        track.isrc = s("isrc");
-        track.title = s("title");
-        track.artist = s("artist");
-        track.duration_ms = n("duration_ms").map(|d| d as u32);
+        let track = crate::activity::track_ref_from_value(v)?;
         let added_by = s("added_by").and_then(|z| PublicKey::from_z32(&z).ok());
         Some(TrackEntry {
             added_by_pseudo: added_by.and_then(|k| self.acl.pseudo(&k).map(str::to_owned)),
@@ -639,6 +809,8 @@ impl SharedPlaylist {
             tracks: self.tracks(),
             members: self.acl.members(),
             my_role: self.my_role(),
+            owner: self.acl.owner(),
+            settings: self.settings(),
             devices: self.devices(),
             rejections: self.rejections(),
         }
@@ -649,17 +821,9 @@ impl SharedPlaylist {
         self.acl.pseudo(user).map(str::to_owned)
     }
 
-    /// Nombre d'opérations par auteur (diagnostic).
-    pub fn ops_by_author(&self) -> HashMap<PublicKey, u32> {
-        let mut out = HashMap::new();
-        for u in self.updates.values() {
-            *out.entry(*u.author()).or_default() += (u.end - u.start) as u32;
-        }
-        out
-    }
 }
 
-fn write_track(map: &LoroMap, track: &TrackRef, me: &str) -> Result<()> {
+pub(crate) fn write_track(map: &LoroMap, track: &TrackRef, me: &str) -> Result<()> {
     map.insert("provider", track.provider.as_str())?;
     map.insert("id", track.id.as_str())?;
     if let Some(isrc) = &track.isrc {

@@ -148,11 +148,6 @@ pub fn set_accent_override(accent: Option<(Color, Color)>, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Accent imposé en ce moment, s'il y en a un.
-pub fn accent_override(cx: &App) -> Option<(Color, Color)> {
-    cx.global::<ThemeState>().accent
-}
-
 /// Thème du gestionnaire, sans l'accent imposé (cartes de thème des réglages).
 pub fn base_theme(cx: &App) -> Arc<Theme> {
     cx.global::<ThemeState>().manager.current()

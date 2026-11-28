@@ -149,57 +149,62 @@ impl AppShell {
                     .min_h_0()
                     .gap(px(2.0))
                     .overflow_y_scroll()
-                    // Playlists partagées en P2P (vraies), puis celles de démonstration.
-                    .children(self.sharing.playlists().iter().map(|p| {
-                        let id = p.id;
-                        let active = current == Screen::Shared(id) || current == Screen::SharedConflicts(id);
-                        let (monogram, color) = super::sharing::playlist_cover(p);
-                        let status = match p.my_role {
-                            Some(mixtape_sync::Role::Owner) => {
-                                t!("sidebar-shared-status", count = p.members.len())
-                            }
-                            Some(_) => t!("sidebar-shared-member", count = p.members.len()),
-                            None => t!("sidebar-shared-revoked"),
-                        };
-                        div()
-                            .id(SharedString::from(format!("shared-{id}")))
-                            .flex()
-                            .items_center()
-                            .gap(px(10.0))
-                            .px(px(12.0))
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .cursor_pointer()
-                            .when(active, |d| d.bg(active_bg))
-                            .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.navigate(Screen::Shared(id), cx)
-                            }))
-                            .child(Cover::new(monogram, color).size(px(32.0)))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .min_w_0()
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(13.0))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .child(p.title.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(12.0))
-                                            .text_color(c.text_secondary.hsla())
-                                            .child(status),
-                                    ),
-                            )
+                    .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<super::dragdrop::DraggedTracks>, _, cx| {
+                        let n = ev.drag(cx).tracks.len();
+                        if this.drag.count != n {
+                            this.drag.count = n;
+                            cx.notify();
+                        }
                     }))
                     .children(self.playlists.iter().enumerate().map(|(i, p)| {
                         let active = current == Screen::Shared(p.id);
+                        let can_edit = p.can_edit();
+                        let group = SharedString::from(format!("sb-pl-{i}"));
+                        let accent = c.accent;
+                        let drop_label = if can_edit {
+                            t!("drop-add", count = self.drag.count.max(1))
+                        } else {
+                            t!("drop-read-only")
+                        };
                         div()
                             .id(("playlist", i))
+                            .group(group.clone())
+                            .relative()
+                            .when(can_edit, |d| {
+                                d.drag_over::<super::dragdrop::DraggedTracks>(move |s, _, _, _| {
+                                    s.border_1().border_color(accent.hsla()).bg(accent.alpha(0.1))
+                                })
+                                .on_drop(cx.listener(move |this, d: &super::dragdrop::DraggedTracks, _, cx| {
+                                    this.add_tracks_to(i, &d.tracks, cx);
+                                }))
+                                .drag_over::<super::pages::DraggedRow>(move |s, _, _, _| {
+                                    s.border_1().border_color(accent.hsla()).bg(accent.alpha(0.1))
+                                })
+                                .on_drop(cx.listener(move |this, d: &super::pages::DraggedRow, _, cx| {
+                                    let tracks = this.target_tracks(super::overlay::MenuTarget::QueueRow(d.index));
+                                    this.add_tracks_to(i, &tracks, cx);
+                                }))
+                            })
+                            .when(!can_edit, |d| {
+                                d.drag_over::<super::dragdrop::DraggedTracks>(|s, _, _, _| {
+                                    s.cursor_not_allowed().opacity(0.55)
+                                })
+                            })
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(8.0))
+                                    .top(px(4.0))
+                                    .px(px(8.0))
+                                    .py(px(2.0))
+                                    .rounded(px(6.0))
+                                    .bg(c.surface_raised.hsla())
+                                    .text_size(px(11.0))
+                                    .text_color(if can_edit { c.accent.hsla() } else { c.text_secondary.hsla() })
+                                    .invisible()
+                                    .group_drag_over::<super::dragdrop::DraggedTracks>(group.clone(), |s| s.visible())
+                                    .child(drop_label),
+                            )
                             .flex()
                             .items_center()
                             .gap(px(10.0))
@@ -224,7 +229,7 @@ impl AppShell {
                                     )
                                 }),
                             )
-                            .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)))
+                            .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)).image(p.cover.clone()))
                             .child(
                                 div()
                                     .flex()
@@ -384,7 +389,7 @@ impl AppShell {
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)),
                     )
-                    .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)))
+                    .child(Cover::new(p.monogram.clone(), p.color).size(px(32.0)).image(p.cover.clone()))
             }));
 
         let import_tip = SharedString::from(t!("nav-import"));

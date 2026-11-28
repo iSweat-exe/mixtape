@@ -201,11 +201,6 @@ impl Spotify {
         self.web.as_ref().ok_or(Error::NotAuthenticated)
     }
 
-    /// Jeton de renouvellement en cours (peut avoir été remplacé par Spotify).
-    pub fn web_refresh_token(&self) -> Option<String> {
-        self.web.as_ref().map(WebApi::refresh_token)
-    }
-
     /// Compte (bloquant ; mis en cache).
     pub fn account(&self) -> Result<Account> {
         self.web()?.account()

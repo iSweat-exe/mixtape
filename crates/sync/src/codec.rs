@@ -41,6 +41,22 @@ pub mod sig {
     }
 }
 
+/// Lien `schéma` + JSON en base64 URL (invitations de playlist et d'écoute).
+pub fn to_link<T: serde::Serialize>(scheme: &str, value: &T) -> String {
+    let json = serde_json::to_vec(value).expect("sérialisation d'un type maison");
+    format!("{scheme}{}", BASE64URL_NOPAD.encode(&json))
+}
+
+/// Lit un lien, avec ou sans le schéma, en tolérant les espaces autour.
+pub fn from_link<T: serde::de::DeserializeOwned>(scheme: &str, link: &str) -> crate::Result<T> {
+    let body = link.trim();
+    let body = body.strip_prefix(scheme).unwrap_or(body);
+    let json = BASE64URL_NOPAD
+        .decode(body.as_bytes())
+        .map_err(|_| crate::Error::BadInvite("lien illisible".into()))?;
+    serde_json::from_slice(&json).map_err(|_| crate::Error::BadInvite("lien incomplet".into()))
+}
+
 pub fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
     getrandom::fill(&mut out).expect("source d'aléa du système indisponible");

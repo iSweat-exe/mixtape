@@ -18,11 +18,6 @@ use super::{AppShell, Screen};
 
 /// Attente après la dernière frappe avant d'interroger le service.
 const DEBOUNCE: Duration = Duration::from_millis(350);
-/// Couleurs des pochettes de remplacement.
-pub(super) const COVER_COLORS: &[u32] = &[
-    0xF0A23B, 0xE77B6B, 0x8FB8A8, 0xB9A6E0, 0xE8C25A, 0x9DB7D9, 0xC9A27E,
-];
-
 /// Piste d'un service, telle qu'affichée.
 #[derive(Debug, Clone)]
 pub struct RemoteTrack {
@@ -44,14 +39,7 @@ pub struct RemoteTrack {
 
 impl RemoteTrack {
     fn from_soundcloud(t: &mixtape_soundcloud::Track) -> Self {
-        let monogram: String = t
-            .title
-            .split_whitespace()
-            .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
-            .take(2)
-            .flat_map(char::to_uppercase)
-            .collect();
-        let rgb = COVER_COLORS[(t.id % COVER_COLORS.len() as u64) as usize];
+        let (monogram, color) = crate::library::placeholder(&t.title, &t.id.to_string());
         Self {
             provider: ProviderId::SoundCloud,
             id: t.id.to_string(),
@@ -60,12 +48,8 @@ impl RemoteTrack {
             album: t.album(),
             duration_ms: t.duration,
             artwork_url: t.artwork(),
-            monogram: if monogram.is_empty() {
-                "♪".into()
-            } else {
-                monogram
-            },
-            color: Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
+            monogram,
+            color,
             // L'API officielle ne décrit pas les flux dans la piste : on suppose lisible.
             playable: !matches!(t.policy.as_deref(), Some("BLOCK" | "SNIP")),
             artist_id: None,
@@ -988,8 +972,15 @@ impl AppShell {
                     yt_album_cards
                 };
 
+                let count = |p: mixtape_core::ProviderId| tracks.iter().filter(|t| t.provider == p).count();
+                let counts = [
+                    (mixtape_core::ProviderId::Spotify, count(mixtape_core::ProviderId::Spotify)),
+                    (mixtape_core::ProviderId::YtMusic, count(mixtape_core::ProviderId::YtMusic)),
+                    (mixtape_core::ProviderId::SoundCloud, count(mixtape_core::ProviderId::SoundCloud)),
+                ];
+                let empty = self.search_empty(counts, cx);
                 let theme = cx.theme();
-                let c = &theme.colors;
+                let _c = &theme.colors;
                 let no_rows = rows.is_empty();
                 let titles = div()
                     .flex()
@@ -1004,16 +995,7 @@ impl AppShell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(t!("search-tracks")),
                     )
-                    .when(no_rows, |d| {
-                        d.child(
-                            div()
-                                .py(px(24.0))
-                                .px(px(12.0))
-                                .text_size(px(13.0))
-                                .text_color(c.text_secondary.hsla())
-                                .child(t!("search-no-results")),
-                        )
-                    })
+                    .when(no_rows, |d| d.child(empty))
                     .children(rows);
                 let section = |title: String, cols: usize, cards: Vec<AnyElement>| {
                     div()

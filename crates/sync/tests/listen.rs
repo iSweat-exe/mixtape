@@ -38,12 +38,7 @@ async fn eventually(what: &str, mut f: impl FnMut() -> bool) {
     panic!("délai dépassé : {what}");
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64
-}
+use mixtape_core::now_ms;
 
 fn playing(id: &str, position_ms: u64) -> PlaybackState {
     PlaybackState {
@@ -112,7 +107,7 @@ async fn three_devices_follow_the_same_playback() {
     // Horloge mesurée et position attendue cohérente (même machine : écart faible).
     eventually("Marc a mesuré l'horloge de l'hôte", || {
         marc.listening()
-            .is_some_and(|v| v.clock_offset_ms.abs() < 200 && v.expected_position_ms().is_some())
+            .is_some_and(|v| v.clock_offset_ms.is_some_and(|o| o.abs() < 200) && v.expected_position_ms().is_some())
     })
     .await;
     let host_pos = sacha.listening().unwrap().expected_position_ms().unwrap();

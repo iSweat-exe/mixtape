@@ -11,15 +11,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mixtape_core::TrackMeta;
 use mixtape_sync::{
     DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey,
     RejectReason, RelayChoice, Role, Service,
 };
-use mixtape_theme::Color;
 use mixtape_ui::components::{
     Avatar, Badge, Banner, Button, ButtonSize, ButtonVariant, Cover, DialogFrame, EmptyState,
-    IconButton, Peer, Switch, TextField, Tone,
+    IconButton, Switch, TextField, Tone,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -27,7 +25,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use super::overlay::Modal;
-use super::search::RemoteTrack;
+use super::widgets::{ago, card, field_label, heading, kv, mono, note, peer_for, person, playlist_cover, role_name, short};
 use super::{AppShell, Screen};
 use crate::dialogs::{Emit, Event};
 
@@ -130,6 +128,10 @@ impl Sharing {
         self.diag.as_ref().map(|d| d.user)
     }
 
+    pub(super) fn edit_inputs(&self) -> (&Entity<InputState>, &Entity<InputState>) {
+        (&self.title, &self.description)
+    }
+
     pub(super) fn pseudo_input(&self) -> &Entity<InputState> {
         &self.pseudo
     }
@@ -144,51 +146,6 @@ impl Sharing {
 
     pub(super) fn service_handle(&self) -> Option<Arc<Service>> {
         self.service.clone()
-    }
-}
-
-// ── Petits outils d'affichage ─────────────────────────────────────────────
-
-/// Monogramme et couleur stables d'une playlist partagée.
-pub fn playlist_cover(p: &PlaylistView) -> (String, Color) {
-    super::ytmusic::placeholder(&p.title, &p.id.to_string())
-}
-
-pub(super) fn role_name(role: Role) -> String {
-    match role {
-        Role::Owner => t!("role-owner"),
-        Role::Editor => t!("role-editor"),
-        Role::Reader => t!("role-reader"),
-    }
-}
-
-fn short(key: &PublicKey) -> String {
-    key.fmt_short().to_string()
-}
-
-pub(super) fn person(pseudo: Option<&str>, key: &PublicKey) -> String {
-    pseudo.map(str::to_owned).unwrap_or_else(|| short(key))
-}
-
-pub(super) fn peer_for(name: &str, key: &PublicKey, online: Option<bool>) -> Peer {
-    let (_, color) = super::ytmusic::placeholder(name, &key.to_z32());
-    let peer = Peer::new(name.to_owned(), color);
-    match online {
-        Some(on) => peer.online(on),
-        None => peer,
-    }
-}
-
-pub(super) fn ago(ms: u64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let s = now.saturating_sub(ms) / 1000;
-    match s {
-        0..=59 => t!("sync-ago-now"),
-        60..=3599 => t!("sync-ago-min", n = s / 60),
-        _ => t!("sync-ago-h", n = s / 3600),
     }
 }
 
@@ -219,66 +176,8 @@ fn error_text(e: &mixtape_sync::Error) -> String {
     }
 }
 
-pub(super) fn card(cx: &App) -> Div {
-    let theme = cx.theme();
-    let c = &theme.colors;
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(14.0))
-        .p(px(20.0))
-        .rounded(px(theme.shape.radius_md))
-        .bg(c.surface_raised.alpha(theme.background.glass))
-        .border_1()
-        .border_color(c.text_primary.alpha(0.06))
-}
-
-pub(super) fn heading(text: String) -> Div {
-    div()
-        .text_size(px(16.0))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text)
-}
-
-fn field_label(text: String, cx: &App) -> Div {
-    div()
-        .text_size(px(13.0))
-        .text_color(cx.theme().colors.text_secondary.hsla())
-        .child(text)
-}
-
-pub(super) fn note(text: String, cx: &App) -> Div {
-    div()
-        .text_size(px(12.0))
-        .line_height(relative(1.45))
-        .text_color(cx.theme().colors.text_secondary.hsla())
-        .child(text)
-}
-
-fn mono(text: String, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().typography.font_mono.clone())
-        .text_size(px(12.0))
-        .child(text)
-}
-
-/// Ligne « libellé — valeur » du diagnostic.
-fn kv(label: String, value: impl IntoElement, cx: &App) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .min_h(px(28.0))
-        .child(field_label(label, cx).w(px(180.0)).flex_none())
-        .child(div().flex().items_center().gap(px(8.0)).min_w_0().child(value))
-}
-
 impl AppShell {
     // ── Cycle de vie du service ───────────────────────────────────────────
-
-    pub(super) fn start_sharing_pub(&mut self, cx: &mut Context<Self>) {
-        self.start_sharing(cx);
-    }
 
     /// (Re)démarre le nœud avec les réglages réseau courants.
     pub(super) fn start_sharing(&mut self, cx: &mut Context<Self>) {
@@ -332,11 +231,7 @@ impl AppShell {
         }
     }
 
-    pub(super) fn refresh_sharing_pub(&mut self) {
-        self.refresh_sharing();
-    }
-
-    fn refresh_sharing(&mut self) {
+    pub(super) fn refresh_sharing(&mut self) {
         if let Some(service) = &self.sharing.service {
             self.sharing.playlists = service.node().playlists();
             self.sharing.diag = Some(service.node().diagnostics());
@@ -391,27 +286,7 @@ impl AppShell {
 
     // ── Actions ───────────────────────────────────────────────────────────
 
-    /// Création : nouvelle playlist partagée, dont on est propriétaire.
-    pub(super) fn create_shared_playlist(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some(service) = self.service(cx) else { return };
-        match service.node().create_playlist(name) {
-            Ok(id) => {
-                self.refresh_sharing();
-                self.navigate(Screen::Shared(id), cx);
-            }
-            Err(e) => self.report(Err(e), cx),
-        }
-    }
-
-    pub(super) fn shared_edit_pub(
-        &mut self,
-        cx: &mut Context<Self>,
-        f: impl FnOnce(&mixtape_sync::Node) -> mixtape_sync::Result<()>,
-    ) {
-        self.shared_edit(cx, f);
-    }
-
-    fn shared_edit(
+    pub(super) fn shared_edit(
         &mut self,
         cx: &mut Context<Self>,
         f: impl FnOnce(&mixtape_sync::Node) -> mixtape_sync::Result<()>,
@@ -427,17 +302,7 @@ impl AppShell {
         let mut ids = Vec::new();
         for entry in &view.tracks {
             let t = &entry.track;
-            if !self.catalog.contains_key(&t.id) {
-                let meta = TrackMeta {
-                    title: t.title.clone().unwrap_or_else(|| t.id.clone()),
-                    artists: t.artist.clone().into_iter().collect(),
-                    album: None,
-                    duration_ms: t.duration_ms,
-                    isrc: t.isrc.clone(),
-                    artwork_url: None,
-                };
-                self.catalog.insert(t.id.clone(), RemoteTrack::from_meta(t, &meta));
-            }
+            self.ensure_catalog(t);
             ids.push(t.id.clone());
         }
         self.play_collection(&ids, start, None, cx);
@@ -445,7 +310,7 @@ impl AppShell {
 
     fn set_offline(&mut self, offline: bool, cx: &mut Context<Self>) {
         self.settings.network.offline = offline;
-        let _ = self.settings.save();
+        self.persist_settings();
         let Some(service) = self.service(cx) else { return };
         self.sharing.busy = true;
         cx.notify();
@@ -463,7 +328,11 @@ impl AppShell {
         .detach();
     }
 
-    fn sync_now(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn sharing_busy(&self) -> bool {
+        self.sharing.busy
+    }
+
+    pub(super) fn sync_now(&mut self, cx: &mut Context<Self>) {
         let Some(service) = self.service(cx) else { return };
         self.sharing.busy = true;
         cx.notify();
@@ -481,7 +350,16 @@ impl AppShell {
         .detach();
     }
 
-    fn join_shared(&mut self, link: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn sharing_not_ready(&mut self, cx: &mut Context<Self>) {
+        self.sharing.message = Some((false, t!("share-not-ready")));
+        cx.notify();
+    }
+
+    pub(super) fn sharing_message_set(&mut self, ok: bool, text: String) {
+        self.sharing.message = Some((ok, text));
+    }
+
+    pub(super) fn join_shared(&mut self, link: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(service) = self.service(cx) else { return };
         self.sharing.busy = true;
         self.sharing.message = None;
@@ -541,10 +419,28 @@ impl AppShell {
     pub(super) fn open_share_link(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
         self.sharing.message = None;
         self.open_modal(
-            Modal::ShareLink { id, role: Role::Editor, single_use: false, link: None },
+            Modal::ShareLink { id, role: Role::Editor, single_use: false, link: None, expiry: 1 },
             window,
             cx,
         );
+        self.share_link(id, Role::Editor, false, 1, cx);
+    }
+
+    /// (Re)génère le lien du dialogue d'invitation pour ces options.
+    fn share_link(&mut self, id: PlaylistId, role: Role, single_use: bool, expiry: u8, cx: &mut Context<Self>) {
+        let ttl = match expiry {
+            0 => Duration::from_secs(24 * 3600),
+            1 => INVITE_TTL,
+            // « Jamais » : dix ans.
+            _ => Duration::from_secs(10 * 365 * 24 * 3600),
+        };
+        let link = self
+            .sharing
+            .service
+            .as_ref()
+            .and_then(|s| s.node().invite(&id, role, ttl, single_use).ok());
+        self.modal = Some(Modal::ShareLink { id, role, single_use, link, expiry });
+        cx.notify();
     }
 
     pub(super) fn open_join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -556,23 +452,6 @@ impl AppShell {
         });
     }
 
-    pub(super) fn open_edit_shared(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_edit(id, window, cx);
-    }
-
-    fn open_edit(&mut self, id: PlaylistId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.sharing.view(&id).cloned() else { return };
-        self.sharing.message = None;
-        self.open_modal(Modal::EditShared { id }, window, cx);
-        self.sharing.title.update(cx, |i, cx| {
-            i.set_value(view.title.clone(), window, cx);
-            i.focus(window, cx)
-        });
-        self.sharing
-            .description
-            .update(cx, |i, cx| i.set_value(view.description.clone(), window, cx));
-    }
-
     /// Événements des dialogues du partage.
     pub(super) fn sharing_modal_event(
         &mut self,
@@ -582,29 +461,28 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         match (modal, ev) {
-            (Modal::ShareLink { id, single_use, .. }, Event::Pick(i)) => {
-                let role = if i == 0 { Role::Editor } else { Role::Reader };
-                self.modal = Some(Modal::ShareLink { id, role, single_use, link: None });
+            (Modal::ShareLink { id, role, single_use, expiry, .. }, Event::Pick(i)) => {
+                let (role, expiry) = if i >= 10 {
+                    (role, (i - 10) as u8)
+                } else {
+                    (if i == 0 { Role::Editor } else { Role::Reader }, expiry)
+                };
+                self.share_link(id, role, single_use, expiry, cx);
             }
-            (Modal::ShareLink { id, role, .. }, Event::Set(single_use)) => {
-                self.modal = Some(Modal::ShareLink { id, role, single_use, link: None });
-            }
-            (Modal::ShareLink { id, role, single_use, .. }, Event::Confirm) => {
-                let Some(service) = self.service(cx) else { return };
-                match service.node().invite(&id, role, INVITE_TTL, single_use) {
-                    Ok(link) => self.modal = Some(Modal::ShareLink { id, role, single_use, link: Some(link) }),
-                    Err(e) => self.sharing.message = Some((false, error_text(&e))),
-                }
+            (Modal::ShareLink { id, role, expiry, .. }, Event::Set(single_use)) => {
+                self.share_link(id, role, single_use, expiry, cx);
             }
             (Modal::ShareLink { .. }, Event::Copy(link)) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(link));
                 self.sharing.message = Some((true, t!("share-copied")));
             }
-            (Modal::ShareLink { id, .. }, Event::Remove(i)) => {
-                let target = self.sharing.view(&id).and_then(|v| v.members.get(i)).map(|m| m.user);
-                if let Some(user) = target {
-                    self.shared_edit(cx, |n| n.set_role(&id, user, None));
+            (Modal::ShareLink { id, role, single_use, expiry, .. }, Event::Secondary) => {
+                self.shared_edit(cx, |n| n.revoke_links(&id));
+                if self.sharing.message.is_none() {
+                    self.sharing.message = Some((true, t!("invite-revoked")));
                 }
+                // Le lien affiché était révoqué aussi : un nouveau le remplace.
+                self.share_link(id, role, single_use, expiry, cx);
             }
             (Modal::JoinLink, Event::Confirm) => {
                 let link = self.join_text(cx);
@@ -615,20 +493,6 @@ impl AppShell {
                     self.join_listening(invite, cx);
                 } else if !link.is_empty() && !self.sharing.busy {
                     self.join_shared(link, window, cx);
-                }
-            }
-            (Modal::EditShared { id }, Event::Confirm) => {
-                let title = self.sharing.title.read(cx).value().trim().to_owned();
-                let description = self.sharing.description.read(cx).value().trim().to_owned();
-                let Some(view) = self.sharing.view(&id).cloned() else { return };
-                if !title.is_empty() && title != view.title {
-                    self.shared_edit(cx, |n| n.set_title(&id, &title));
-                }
-                if description != view.description {
-                    self.shared_edit(cx, |n| n.set_description(&id, &description));
-                }
-                if self.sharing.message.is_none() {
-                    self.close_overlays(window, cx);
                 }
             }
             _ => {}
@@ -646,16 +510,49 @@ impl AppShell {
         });
         let c = cx.theme().colors.clone();
         match modal {
-            Modal::ShareLink { id, role, single_use, link } => {
+            Modal::ShareLink { id, role, single_use, link, expiry } => {
                 let view = self.sharing.view(id)?;
-                let me = self.sharing.me();
                 let owner = view.my_role == Some(Role::Owner);
-                let role_button = |i: usize, label: String, on_role: bool| {
-                    Button::new(("share-role", i))
-                        .label(label)
-                        .size(ButtonSize::Small)
-                        .variant(if on_role { ButtonVariant::Primary } else { ButtonVariant::Secondary })
+                let active = self
+                    .sharing
+                    .service
+                    .as_ref()
+                    .map(|s| s.node().active_links(id))
+                    .unwrap_or(0);
+                let (mono_text, color) = playlist_cover(view);
+                let role_card = |i: usize, title: String, body: String, on_it: bool| {
+                    div()
+                        .id(("invite-role", i))
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.0))
+                        .p(px(12.0))
+                        .rounded(px(10.0))
+                        .border_1()
+                        .border_color(if on_it { c.accent.hsla() } else { c.text_primary.alpha(0.08) })
+                        .when(on_it, |d| d.bg(c.accent.alpha(0.06)))
+                        .cursor_pointer()
                         .on_click(on(Event::Pick(i)))
+                        .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).child(title))
+                        .child(div().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(body))
+                };
+                let expiry_chip = |i: u8, label: String| {
+                    let on_it = *expiry == i;
+                    div()
+                        .id(("invite-expiry", i as usize))
+                        .h(px(32.0))
+                        .px(px(12.0))
+                        .flex()
+                        .items_center()
+                        .rounded(px(8.0))
+                        .text_size(px(13.0))
+                        .cursor_pointer()
+                        .border_1()
+                        .border_color(if on_it { c.accent.hsla() } else { c.text_primary.alpha(0.1) })
+                        .when(on_it, |d| d.bg(c.accent.alpha(0.08)).font_weight(FontWeight::SEMIBOLD))
+                        .on_click(on(Event::Pick(10 + i as usize)))
+                        .child(label)
                 };
                 let link_row: AnyElement = match link {
                     Some(link) => div()
@@ -683,76 +580,63 @@ impl AppShell {
                                 .on_click(on(Event::Copy(link.clone()))),
                         )
                         .into_any_element(),
-                    None => note(t!("invite-link-hint"), cx).into_any_element(),
+                    None => note(t!("invite-owner-only"), cx).into_any_element(),
                 };
-                let members = view.members.iter().enumerate().map(|(i, m)| {
-                    let mine = Some(m.user) == me;
-                    let name = person(m.pseudo.as_deref(), &m.user);
-                    let shown = if mine { t!("share-you", name = name.clone()) } else { name.clone() };
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.0))
-                        .child(Avatar::new(peer_for(&name, &m.user, None)).diameter(28.0))
-                        .child(div().flex_1().text_size(px(14.0)).child(shown))
-                        .child(Badge::new(role_name(m.role)))
-                        .when(owner && m.role != Role::Owner, |d| {
-                            d.child(
-                                IconButton::new(("share-remove", i), IconName::Close, t!("share-remove"))
-                                    .size(px(26.0), px(14.0))
-                                    .on_click(on(Event::Remove(i))),
-                            )
-                        })
-                });
                 Some(
                     DialogFrame::new("dlg-share-link")
-                        .title(t!("share-title", title = view.title.clone()))
                         .on_close(t!("dialog-close"), on(Event::Close))
                         .child(opt(message))
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
-                                .gap(px(8.0))
-                                .child(field_label(t!("share-role"), cx))
+                                .items_center()
+                                .gap(px(14.0))
+                                .child(Cover::new(mono_text, color).size(px(48.0)).radius(px(10.0)))
                                 .child(
                                     div()
                                         .flex()
-                                        .gap(px(8.0))
-                                        .child(role_button(0, t!("role-editor"), *role == Role::Editor))
-                                        .child(role_button(1, t!("role-reader"), *role == Role::Reader)),
-                                )
-                                .child(
-                                    Switch::new("share-single", *single_use)
-                                        .label(t!("invite-single-use"))
-                                        .description(t!("invite-expiry-note"))
-                                        .on_click(on(Event::Set(!*single_use))),
+                                        .flex_col()
+                                        .gap(px(4.0))
+                                        .child(div().text_size(px(18.0)).font_weight(FontWeight::BOLD).child(t!("invite-dialog-title", title = view.title.clone())))
+                                        .child(note(t!("invite-dialog-body"), cx)),
                                 ),
                         )
-                        .child(link_row)
+                        .child(field_label(t!("share-role"), cx))
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
                                 .gap(px(10.0))
-                                .pt(px(14.0))
-                                .border_t_1()
-                                .border_color(c.text_primary.alpha(0.07))
-                                .child(field_label(t!("share-members", count = view.members.len()), cx))
-                                .children(members),
+                                .child(role_card(0, role_name(Role::Editor), t!("invite-role-editor"), *role == Role::Editor))
+                                .child(role_card(1, role_name(Role::Reader), t!("invite-role-reader"), *role == Role::Reader)),
+                        )
+                        .child(field_label(t!("invite-expires"), cx))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(8.0))
+                                .child(expiry_chip(0, t!("invite-24h")))
+                                .child(expiry_chip(1, t!("invite-7d")))
+                                .child(expiry_chip(2, t!("invite-never"))),
+                        )
+                        .child(
+                            Switch::new("share-single", *single_use)
+                                .label(t!("invite-single-use"))
+                                .on_click(on(Event::Set(!*single_use))),
+                        )
+                        .child(field_label(t!("invite-link-label"), cx))
+                        .child(link_row)
+                        .child(note(t!("invite-link-note"), cx))
+                        .footer(
+                            Button::new("share-revoke")
+                                .label(t!("invite-revoke", count = active))
+                                .variant(ButtonVariant::Ghost)
+                                .disabled(!owner || active == 0)
+                                .on_click(on(Event::Secondary)),
                         )
                         .footer(
-                            Button::new("share-close")
-                                .label(t!("dialog-close"))
-                                .variant(ButtonVariant::Secondary)
+                            Button::new("share-done")
+                                .label(t!("invite-done"))
                                 .on_click(on(Event::Close)),
-                        )
-                        .footer(
-                            Button::new("share-create")
-                                .label(if link.is_some() { t!("invite-new-link") } else { t!("invite-create-link") })
-                                .icon(IconName::Link)
-                                .disabled(!owner)
-                                .on_click(on(Event::Confirm)),
                         )
                         .into_any_element(),
                 )
@@ -764,7 +648,7 @@ impl AppShell {
                 } else {
                     match Invite::parse(&text) {
                         Ok(inv) => {
-                            let (mono_text, color) = super::ytmusic::placeholder(&inv.title, &inv.playlist.to_string());
+                            let (mono_text, color) = crate::library::placeholder(&inv.title, &inv.playlist.to_string());
                             let expired = inv.capability.is_expired(now_ms());
                             div()
                                 .flex()
@@ -827,25 +711,6 @@ impl AppShell {
                         .into_any_element(),
                 )
             }
-            Modal::EditShared { .. } => Some(
-                DialogFrame::new("dlg-edit-shared")
-                    .title(t!("edit-title"))
-                    .on_close(t!("dialog-close"), on(Event::Close))
-                    .child(opt(message))
-                    .child(field_label(t!("np-name"), cx))
-                    .child(TextField::new(&self.sharing.title))
-                    .child(field_label(t!("edit-description"), cx))
-                    .child(TextField::new(&self.sharing.description))
-                    .child(note(t!("edit-note"), cx))
-                    .footer(
-                        Button::new("edit-cancel")
-                            .label(t!("dialog-cancel"))
-                            .variant(ButtonVariant::Secondary)
-                            .on_click(on(Event::Close)),
-                    )
-                    .footer(Button::new("edit-save").label(t!("edit-save")).on_click(on(Event::Confirm)))
-                    .into_any_element(),
-            ),
             _ => None,
         }
     }
@@ -1144,8 +1009,11 @@ impl AppShell {
             .flex_col()
             .gap(px(20.0))
             .max_w(px(900.0))
+            .child(self.diagnostic_header(cx))
             .child(network)
             .child(diag_card)
+            .child(self.services_card(cx))
+            .child(self.journal_card(cx))
             .into_any_element()
     }
 
@@ -1191,12 +1059,7 @@ fn opt(el: Option<Banner>) -> AnyElement {
     }
 }
 
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
+use mixtape_core::now_ms;
 
 /// `true` si l'argument de ligne de commande est un lien d'invitation.
 pub fn is_invite_link(arg: &str) -> bool {

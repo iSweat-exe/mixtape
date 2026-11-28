@@ -13,7 +13,11 @@ mod queue_page;
 mod search;
 mod settings_page;
 mod collection;
+mod dragdrop;
 mod import_page;
+mod manage;
+mod states;
+mod sync_view;
 mod mini;
 mod polish;
 mod sharing;
@@ -21,6 +25,7 @@ mod social;
 mod sidebar;
 mod spotify;
 mod visuals;
+mod widgets;
 mod ytmusic;
 
 use std::collections::{BTreeSet, HashMap};
@@ -86,6 +91,8 @@ pub enum Screen {
     Listen,
     /// Fiche d'un ami (membre d'une playlist partagée).
     Friend(mixtape_sync::PublicKey),
+    /// Page d'édition d'une playlist.
+    PlaylistEdit(mixtape_sync::PlaylistId),
 }
 
 /// Disposition, choisie d'après la largeur de la fenêtre.
@@ -122,6 +129,8 @@ pub struct AppShell {
     audio_error: Option<String>,
     /// Dernière erreur de lecture, affichée en bandeau.
     playback_error: Option<String>,
+    /// Réglages qui n'ont pas pu être enregistrés.
+    settings_error: Option<String>,
     status: Option<Status>,
     /// Identifiant du dernier chargement envoyé au moteur.
     current_load: u64,
@@ -162,6 +171,14 @@ pub struct AppShell {
     polish: polish::Polish,
     /// Fenêtre du mini-lecteur, si elle est ouverte.
     mini: Option<WindowHandle<mini::MiniPlayer>>,
+    /// Brouillon du dialogue de création de playlist.
+    draft: manage::Draft,
+    /// Brouillon de la page d'édition.
+    edit: manage::EditDraft,
+    /// Glissement en cours (fichier au-dessus de la fenêtre, pistes glissées).
+    drag: dragdrop::DragState,
+    /// Invitation reçue à montrer au prochain affichage.
+    pending_offer: Option<mixtape_sync::PlaylistId>,
     /// Barre latérale repliée par Ctrl B (même en fenêtre large).
     sidebar_collapsed: bool,
     /// Vérifications faites au premier affichage (Nouveautés, installation en attente).
@@ -193,8 +210,6 @@ pub struct AppShell {
     /// Historique : entrées masquées et effacement par playlist.
     history_hidden: std::collections::HashSet<String>,
     history_cleared: HashMap<mixtape_sync::PlaylistId, u64>,
-    /// Playlist créée « partagée » : son dialogue d'invitation s'ouvre ensuite.
-    pending_invite: Option<mixtape_sync::PlaylistId>,
     /// Playlists épinglées en haut de la bibliothèque.
     pinned: BTreeSet<usize>,
     /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
@@ -258,6 +273,8 @@ impl AppShell {
         let settings_form = SettingsForm::new(&settings, window, cx);
         let sharing = sharing::Sharing::new(&settings.network, window, cx);
         let import = import_page::ImportState::new(window, cx);
+        let draft = manage::Draft::new(window, cx);
+        let edit = manage::EditDraft::new(window, cx);
         // Le nœud de partage démarre en arrière-plan (coffre de l'OS, réseau).
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |shell, cx| shell.start_sharing(cx));
@@ -281,6 +298,7 @@ impl AppShell {
             player,
             audio_error,
             playback_error: None,
+            settings_error: None,
             status: None,
             current_load: 0,
             volume,
@@ -308,6 +326,10 @@ impl AppShell {
             import,
             polish: polish::Polish::default(),
             mini: None,
+            draft,
+            edit,
+            pending_offer: None,
+            drag: dragdrop::DragState::default(),
             sidebar_collapsed: false,
             started: false,
             ticks: 0,
@@ -328,7 +350,6 @@ impl AppShell {
             history: Vec::new(),
             history_hidden: Default::default(),
             history_cleared: HashMap::new(),
-            pending_invite: None,
             pinned: BTreeSet::new(),
             output: 0,
             normalize: true,
@@ -355,6 +376,10 @@ impl AppShell {
     fn navigate_no_history(&mut self, screen: Screen, cx: &mut Context<Self>) {
         if self.screen != screen {
             self.selected_rows.clear();
+            // Visite terminée : « depuis votre dernière visite » part de maintenant.
+            if let Screen::Shared(id) = self.screen {
+                self.mark_seen(id);
+            }
         }
         self.screen = screen;
         self.full_player = None;
@@ -373,8 +398,8 @@ impl AppShell {
             .iter()
             .filter(|f| f.online())
             .map(|f| {
-                let name = sharing::person(f.pseudo.as_deref(), &f.user);
-                sharing::peer_for(&name, &f.user, Some(true))
+                let name = widgets::person(f.pseudo.as_deref(), &f.user);
+                widgets::peer_for(&name, &f.user, Some(true))
             })
             .collect()
     }
@@ -583,7 +608,7 @@ impl Render for AppShell {
             self.started = true;
             // Installateur téléchargé « pour le prochain lancement ».
             if let Some(path) = self.settings.app.pending_installer.take() {
-                let _ = self.settings.save();
+                self.persist_settings();
                 if std::path::Path::new(&path).exists()
                     && crate::update::install(std::path::Path::new(&path)).is_ok()
                 {
@@ -592,6 +617,14 @@ impl Render for AppShell {
             }
             self.maybe_whats_new(window, cx);
             self.check_update(cx);
+        }
+        if self.modal.is_none()
+            && let Some(playlist) = self.pending_offer.take()
+        {
+            self.open_modal(overlay::Modal::Offer { playlist }, window, cx);
+        }
+        if std::mem::take(&mut self.social.merge_check) {
+            self.check_merges(window, cx);
         }
         // Zone centrale : fenêtre − barre latérale − 2 × 32 de marges.
         let sidebar = match layout {
@@ -615,7 +648,12 @@ impl Render for AppShell {
             .text_size(px(theme.typography.size_md))
             // Fichiers ou dossiers déposés sur la fenêtre : ajoutés à la file.
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_2().border_color(accent))
+            .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
+                this.drag.file_over = Some(std::time::Instant::now());
+                cx.notify();
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.drag.file_over = None;
                 this.add_paths(paths.paths().to_vec(), cx);
             }))
             .track_focus(&self.overlay_focus)
@@ -696,7 +734,8 @@ impl Render for AppShell {
                 .child(self.player_bar(layout, cx))
                 .children(modal)
                 .children(menu)
-                .children(toasts),
+                .children(toasts)
+                .children(self.drop_overlay(cx)),
         }
     }
 }

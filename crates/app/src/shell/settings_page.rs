@@ -184,9 +184,7 @@ impl AppShell {
         change: impl FnOnce(&mut crate::settings::AppearanceSettings),
     ) {
         change(&mut self.settings.appearance);
-        if let Err(e) = self.settings.save() {
-            self.playback_error = Some(e);
-        }
+        self.persist_settings();
         self.sync_visuals(cx);
         cx.notify();
     }

@@ -14,19 +14,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use tokio::sync::mpsc;
 use iroh::PublicKey;
 use iroh_gossip::{Event as GossipEvent, GossipReceiver, GossipSender, TopicId};
 use mixtape_core::TrackRef;
 use n0_future::StreamExt;
 
 use crate::acl::PlaylistId;
-use crate::activity::{Activity, ActivityKind};
 use crate::listen::{
     Command, Envelope, GuestRights, ListenInvite, ListenStatus, Msg, PlaybackState, SessionId,
     SignedSessionCapability, Track, Upcoming, track_key,
 };
-use crate::node::{Event, Frame, Inner, LinkKind, Node, link_of};
-use crate::social::{Friend, ListenRecord, Presence, build_friends};
+use crate::node::{Event, Frame, Inner, Node};
+use crate::social::ListenRecord;
 use crate::{Error, Result, now_ms};
 
 const HEARTBEAT: Duration = Duration::from_millis(1000);
@@ -35,6 +35,10 @@ const PARTICIPANT_TIMEOUT_MS: u64 = 10_000;
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
 /// Durée de validité d'une invitation à écouter.
 const LISTEN_INVITE_TTL_MS: u64 = 6 * 3600 * 1000;
+/// Invité : sans nouvelle de l'hôte depuis ce délai, la session est finie.
+const HOST_TIMEOUT_MS: u64 = 20_000;
+/// Échantillons d'horloge gardés (le meilleur RTT récent est retenu).
+const CLOCK_SAMPLES: usize = 8;
 
 /// Un participant d'une session, vu d'ici.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,8 +75,8 @@ pub struct ListenView {
     /// Ce que je peux faire, moi.
     pub my_rights: GuestRights,
     pub now: Option<PlaybackState>,
-    /// Horloge de l'hôte moins la mienne.
-    pub clock_offset_ms: i64,
+    /// Horloge de l'hôte moins la mienne (inconnue tant qu'aucun ping n'a abouti).
+    pub clock_offset_ms: Option<i64>,
     pub upcoming: Vec<UpcomingView>,
     pub participants: Vec<Participant>,
     /// Au moins un voisin gossip.
@@ -83,7 +87,7 @@ pub struct ListenView {
 impl ListenView {
     /// Position où l'hôte en est maintenant, selon mon horloge corrigée.
     pub fn expected_position_ms(&self) -> Option<u64> {
-        let host_now = (now_ms() as i64 + self.clock_offset_ms).max(0) as u64;
+        let host_now = (now_ms() as i64 + self.clock_offset_ms?).max(0) as u64;
         self.now.as_ref().map(|s| s.position_at(host_now))
     }
 
@@ -104,7 +108,8 @@ struct Seen {
     status: ListenStatus,
     offset_ms: Option<i64>,
     substitute: bool,
-    rights: GuestRights,
+    /// Fin de validité de sa capacité (l'hôte : jamais).
+    expires_ms: u64,
     last_seen_ms: u64,
 }
 
@@ -116,7 +121,8 @@ pub(crate) struct ListenState {
     am_host: bool,
     rights: GuestRights,
     my_cap: Option<SignedSessionCapability>,
-    sender: GossipSender,
+    /// File d'envoi : les messages partent dans l'ordre où ils sont émis.
+    outbox: mpsc::UnboundedSender<Bytes>,
     tasks: Vec<tokio::task::AbortHandle>,
     seq: u64,
     now: Option<PlaybackState>,
@@ -124,12 +130,81 @@ pub(crate) struct ListenState {
     others: BTreeMap<[u8; 32], (PublicKey, Seen)>,
     /// Échantillon d'horloge retenu : (écart, RTT).
     clock: Option<(i64, u64)>,
+    /// Derniers échantillons (écart, RTT), le plus récent à la fin.
+    samples: std::collections::VecDeque<(i64, u64)>,
+    /// Dernier message de l'hôte (invité).
+    host_seen_ms: u64,
     me: Seen,
     started_ms: u64,
     ever: BTreeSet<[u8; 32]>,
     first_track: Option<String>,
     neighbors: usize,
     pings: u32,
+}
+
+impl ListenState {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        id: SessionId,
+        title: String,
+        playlist: Option<PlaylistId>,
+        host: PublicKey,
+        my_cap: Option<SignedSessionCapability>,
+        rights: GuestRights,
+        sender: GossipSender,
+        me: Seen,
+    ) -> (Self, mpsc::UnboundedReceiver<Bytes>, GossipSender) {
+        let am_host = my_cap.is_none();
+        let (outbox, rx) = mpsc::unbounded_channel();
+        let now = now_ms();
+        (
+            Self {
+                id,
+                title,
+                playlist,
+                host,
+                am_host,
+                rights,
+                my_cap,
+                outbox,
+                tasks: Vec::new(),
+                seq: 0,
+                now: None,
+                upcoming: Vec::new(),
+                others: BTreeMap::new(),
+                // L'hôte est sa propre horloge.
+                clock: am_host.then_some((0, 0)),
+                samples: Default::default(),
+                host_seen_ms: now,
+                me,
+                started_ms: now,
+                ever: BTreeSet::new(),
+                first_track: None,
+                neighbors: usize::from(!am_host),
+                pings: 0,
+            },
+            rx,
+            sender,
+        )
+    }
+
+    /// Retient un échantillon d'horloge ; l'écart retenu est celui du plus
+    /// petit RTT parmi les derniers (il suit donc une dérive lente).
+    fn add_sample(&mut self, offset: i64, rtt: u64) -> bool {
+        if self.samples.len() >= CLOCK_SAMPLES {
+            self.samples.pop_front();
+        }
+        self.samples.push_back((offset, rtt));
+        let best = best_sample(&self.samples);
+        let changed = best != self.clock;
+        self.clock = best;
+        changed
+    }
+}
+
+/// L'échantillon au plus petit RTT : le plus fiable.
+fn best_sample(samples: &std::collections::VecDeque<(i64, u64)>) -> Option<(i64, u64)> {
+    samples.iter().min_by_key(|(_, r)| *r).copied()
 }
 
 impl Drop for ListenState {
@@ -195,29 +270,17 @@ impl Node {
             .map_err(|e| Error::Network(e.to_string()))?;
         let (sender, receiver) = topic.split();
         let me = &self.inner.identity;
-        let st = ListenState {
+        let (st, outbox, sender) = ListenState::new(
             id,
-            title: title.to_owned(),
+            title.to_owned(),
             playlist,
-            host: me.user(),
-            am_host: true,
+            me.user(),
+            None,
             rights,
-            my_cap: None,
             sender,
-            tasks: Vec::new(),
-            seq: 0,
-            now: None,
-            upcoming: Vec::new(),
-            others: BTreeMap::new(),
-            clock: Some((0, 0)),
-            me: self.inner.my_seen(),
-            started_ms: now_ms(),
-            ever: BTreeSet::new(),
-            first_track: None,
-            neighbors: 0,
-            pings: 0,
-        };
-        self.inner.install_listen(st, receiver);
+            self.inner.my_seen(),
+        );
+        self.inner.install_listen(st, receiver, sender, outbox);
         Ok(id)
     }
 
@@ -300,36 +363,24 @@ impl Node {
         .map_err(|_| Error::Network("l'hôte ne répond pas".into()))?
         .map_err(|e| Error::Network(e.to_string()))?;
         let (sender, receiver) = topic.split();
-        let st = ListenState {
-            id: invite.session,
-            title: invite.title.clone(),
-            playlist: invite.playlist,
-            host: invite.host_user,
-            am_host: false,
-            rights: invite.capability.capability.rights,
-            my_cap: Some(invite.capability.clone()),
+        let (st, outbox, sender) = ListenState::new(
+            invite.session,
+            invite.title.clone(),
+            invite.playlist,
+            invite.host_user,
+            Some(invite.capability.clone()),
+            invite.capability.capability.rights,
             sender,
-            tasks: Vec::new(),
-            seq: 0,
-            now: None,
-            upcoming: Vec::new(),
-            others: BTreeMap::new(),
-            clock: None,
-            me: Seen {
+            Seen {
                 status: ListenStatus::Buffering,
                 ..self.inner.my_seen()
             },
-            started_ms: now_ms(),
-            ever: BTreeSet::new(),
-            first_track: None,
-            neighbors: 1,
-            pings: 0,
-        };
+        );
         self.inner
             .lock()
             .listen_invites
             .retain(|i| i.session != invite.session);
-        self.inner.install_listen(st, receiver);
+        self.inner.install_listen(st, receiver, sender, outbox);
         Ok(())
     }
 
@@ -483,7 +534,7 @@ impl Node {
             rights: l.rights,
             my_rights: l.my_rights(),
             now: l.now.clone(),
-            clock_offset_ms: l.clock.map(|(o, _)| o).unwrap_or(0),
+            clock_offset_ms: l.clock.map(|(o, _)| o),
             upcoming: l
                 .upcoming
                 .iter()
@@ -498,140 +549,37 @@ impl Node {
             started_ms: l.started_ms,
         })
     }
-
-    /// Écoutes faites ensemble, de la plus récente à la plus ancienne.
-    pub fn listen_history(&self) -> Vec<ListenRecord> {
-        let mut out = self.inner.lock().social.listens.clone();
-        out.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
-        out
-    }
-
-    // ── Social ─────────────────────────────────────────────────────────────
-
-    /// Ce que j'écoute et mes services, annoncés aux amis connectés.
-    pub fn set_presence(&self, listening: Option<TrackRef>, providers: Vec<String>) {
-        let presence = Presence {
-            pseudo: self.inner.pseudo.clone(),
-            listening: listening.filter(|t| t.provider.is_shareable()).map(Track),
-            providers,
-        };
-        {
-            let mut mine = self.inner.my_presence.lock().expect("présence empoisonnée");
-            if *mine == presence {
-                return;
-            }
-            *mine = presence.clone();
-        }
-        self.inner.send_to_all(Frame::Presence { presence });
-    }
-
-    pub fn friends(&self) -> Vec<Friend> {
-        let st = self.inner.lock();
-        let mut links: HashMap<PublicKey, LinkKind> = HashMap::new();
-        for s in st.sessions.values() {
-            let (kind, _) = link_of(&s.conn);
-            let e = links.entry(s.user).or_insert(kind);
-            if kind == LinkKind::Direct {
-                *e = kind;
-            }
-        }
-        build_friends(
-            &self.inner.identity.user(),
-            st.playlists.values().map(|e| &e.pl),
-            &links,
-            &st.presence,
-            &st.social,
-            now_ms(),
-        )
-    }
-
-    /// Retire un ami : il perd l'accès à mes playlists (ses ajouts restent) et
-    /// n'apparaît plus dans la liste.
-    pub fn remove_friend(&self, user: PublicKey) -> Result<()> {
-        let me = self.inner.identity.user();
-        let owned: Vec<PlaylistId> = self
-            .inner
-            .lock()
-            .playlists
-            .iter()
-            .filter(|(id, e)| id.owner == me && e.pl.acl().role(&user).is_some())
-            .map(|(id, _)| *id)
-            .collect();
-        for id in owned {
-            self.set_role(&id, user, None)?;
-        }
-        {
-            let mut st = self.inner.lock();
-            if !st.social.removed.contains(&user) {
-                st.social.removed.push(user);
-            }
-            self.inner.save_social(&st.social);
-        }
-        self.inner.emit(Event::FriendsChanged);
-        Ok(())
-    }
-
-    /// Fil d'activité d'une playlist, écoutes faites ensemble comprises.
-    pub fn activity(&self, id: &PlaylistId) -> Vec<Activity> {
-        let st = self.inner.lock();
-        let Some(e) = st.playlists.get(id) else {
-            return Vec::new();
-        };
-        let mut out = e.pl.activity();
-        for (n, l) in st
-            .social
-            .listens
-            .iter()
-            .filter(|l| l.playlist.as_ref() == Some(id))
-            .enumerate()
-        {
-            for user in &l.users {
-                out.push(Activity {
-                    id: format!("listen-{n}-{user}"),
-                    author: *user,
-                    author_pseudo: e.pl.pseudo_of(user),
-                    at_ms: l.started_ms,
-                    kind: ActivityKind::ListenedTogether {
-                        title: l.title.clone(),
-                        minutes: l.minutes,
-                    },
-                    undo: None,
-                });
-            }
-        }
-        out.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then(b.id.cmp(&a.id)));
-        out
-    }
-
-    /// Annule une modification du fil d'activité.
-    pub fn undo(&self, id: &PlaylistId, activity: &str) -> Result<()> {
-        let undo = self
-            .activity(id)
-            .into_iter()
-            .find(|a| a.id == activity)
-            .and_then(|a| a.undo)
-            .ok_or(Error::OutOfRange)?;
-        self.edit(id, |pl| pl.undo(&undo))
-    }
 }
 
 impl Inner {
     fn my_seen(&self) -> Seen {
-        let presence = self.my_presence.lock().expect("présence empoisonnée").clone();
+        let presence = self.my_presence.lock().unwrap_or_else(|e| e.into_inner()).clone();
         Seen {
             pseudo: self.pseudo.clone(),
             provider: presence.providers.first().cloned(),
             status: ListenStatus::Paused,
             offset_ms: None,
             substitute: false,
-            rights: GuestRights::ALL,
+            expires_ms: u64::MAX,
             last_seen_ms: now_ms(),
         }
     }
 
     /// Enregistre la session et lance la lecture du topic et le battement.
-    fn install_listen(self: &Arc<Self>, mut st: ListenState, mut receiver: GossipReceiver) {
+    fn install_listen(
+        self: &Arc<Self>,
+        mut st: ListenState,
+        mut receiver: GossipReceiver,
+        sender: GossipSender,
+        mut outbox: mpsc::UnboundedReceiver<Bytes>,
+    ) {
         let id = st.id;
+        // Un seul envoyeur : l'ordre des messages est celui de leur émission.
+        let writer = tokio::spawn(async move {
+            while let Some(bytes) = outbox.recv().await {
+                let _ = sender.broadcast(bytes).await;
+            }
+        });
         let reader = {
             let inner = Arc::downgrade(self);
             tokio::spawn(async move {
@@ -662,7 +610,7 @@ impl Inner {
                 }
             })
         };
-        st.tasks = vec![reader.abort_handle(), beat.abort_handle()];
+        st.tasks = vec![reader.abort_handle(), beat.abort_handle(), writer.abort_handle()];
         let first = if st.am_host {
             st.state_msg()
         } else {
@@ -684,23 +632,15 @@ impl Inner {
 
     /// Signe et diffuse un message sur le topic de la session en cours.
     pub(crate) fn listen_send(&self, msg: Msg) {
-        let (sender, env) = {
-            let st = self.lock();
-            let Some(l) = st.listen.as_ref() else { return };
-            (
-                l.sender.clone(),
-                Envelope::sign(
-                    l.id,
-                    self.identity.cert().clone(),
-                    self.identity.device_secret(),
-                    msg,
-                ),
-            )
-        };
-        let bytes = Bytes::from(env.to_bytes());
-        tokio::spawn(async move {
-            let _ = sender.broadcast(bytes).await;
-        });
+        let st = self.lock();
+        let Some(l) = st.listen.as_ref() else { return };
+        let env = Envelope::sign(
+            l.id,
+            self.identity.cert().clone(),
+            self.identity.device_secret(),
+            msg,
+        );
+        let _ = l.outbox.send(Bytes::from(env.to_bytes()));
     }
 
     /// Battement : état (hôte), présence et pings (invité), départs.
@@ -712,9 +652,17 @@ impl Inner {
             let Some(l) = st.listen.as_mut().filter(|l| l.id == id) else {
                 return false;
             };
+            // Hôte silencieux (fermé sans prévenir) : la session est finie.
+            if !l.am_host && now.saturating_sub(l.host_seen_ms) > HOST_TIMEOUT_MS {
+                drop(st);
+                self.end_listen();
+                return false;
+            }
             let before = l.others.len();
-            l.others
-                .retain(|_, (_, s)| now.saturating_sub(s.last_seen_ms) < PARTICIPANT_TIMEOUT_MS);
+            // Partis, ou dont l'invitation a expiré.
+            l.others.retain(|_, (_, s)| {
+                now.saturating_sub(s.last_seen_ms) < PARTICIPANT_TIMEOUT_MS && now < s.expires_ms
+            });
             let gone = l.others.len() != before;
             let mut msgs = Vec::new();
             if n.is_multiple_of(2) {
@@ -764,6 +712,9 @@ impl Inner {
                 return;
             };
             let is_host = user == l.host;
+            if is_host {
+                l.host_seen_ms = now;
+            }
             // Un invité doit être connu (capacité vérifiée) pour être écouté.
             let known = is_host || l.others.contains_key(user.as_bytes());
             match env.msg {
@@ -799,18 +750,19 @@ impl Inner {
                     offset_ms,
                     substitute,
                 } => {
-                    let rights = if is_host {
-                        Some(GuestRights::ALL)
+                    // Admis : l'hôte, ou un invité dont la capacité est valable.
+                    let expires = if is_host {
+                        Some(u64::MAX)
                     } else if let Some((_, s)) = l.others.get(user.as_bytes()) {
-                        Some(s.rights)
+                        Some(s.expires_ms)
                     } else {
                         capability.and_then(|c| {
                             c.verify(&id, &l.host, &user, now)
                                 .ok()
-                                .map(|_| c.capability.rights.min(l.rights))
+                                .map(|_| c.capability.expires_at_ms)
                         })
                     };
-                    if let Some(rights) = rights {
+                    if let Some(expires_ms) = expires.filter(|e| now < *e) {
                         let fresh = !l.others.contains_key(user.as_bytes());
                         l.others.insert(
                             *user.as_bytes(),
@@ -822,7 +774,7 @@ impl Inner {
                                     status,
                                     offset_ms,
                                     substitute,
-                                    rights,
+                                    expires_ms,
                                     last_seen_ms: now,
                                 },
                             ),
@@ -869,8 +821,7 @@ impl Inner {
                 Msg::Pong { to, t0, t1, .. } if is_host && to == self.identity.device() => {
                     let rtt = now.saturating_sub(t0);
                     let offset = t1 as i64 - (t0 + rtt / 2) as i64;
-                    if l.clock.is_none_or(|(_, best)| rtt <= best) {
-                        l.clock = Some((offset, rtt));
+                    if l.add_sample(offset, rtt) {
                         events.push(Event::ListenChanged);
                     }
                 }
@@ -967,8 +918,29 @@ impl Inner {
             {
                 return;
             }
+            if st.listen_invites.len() >= crate::node::MAX_PENDING {
+                st.listen_invites.remove(0);
+            }
             st.listen_invites.push(invite.clone());
         }
         self.emit(Event::ListenInvited(invite));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_follows_the_best_recent_sample() {
+        let mut w: std::collections::VecDeque<(i64, u64)> = Default::default();
+        assert_eq!(best_sample(&w), None);
+        w.extend([(30, 80), (12, 20), (40, 90)]);
+        assert_eq!(best_sample(&w), Some((12, 20)));
+        // Le bon échantillon sort de la fenêtre : on suit les suivants.
+        w.pop_front();
+        w.pop_front();
+        w.push_back((15, 35));
+        assert_eq!(best_sample(&w), Some((15, 35)));
     }
 }

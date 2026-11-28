@@ -70,11 +70,7 @@ impl Cookies {
 }
 
 pub fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .http_status_as_error(false)
-        .build()
-        .into()
+    mixtape_provider::http_agent(Duration::from_secs(20))
 }
 
 fn map_status(status: u16) -> Error {

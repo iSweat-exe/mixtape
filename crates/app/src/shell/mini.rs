@@ -110,7 +110,7 @@ impl Render for MiniPlayer {
         };
         let names: Vec<String> = listeners
             .iter()
-            .map(|p| super::sharing::person(p.pseudo.as_deref(), &p.user))
+            .map(|p| super::widgets::person(p.pseudo.as_deref(), &p.user))
             .collect();
         let subtitle = if names.is_empty() {
             artist.clone()
@@ -203,8 +203,8 @@ impl Render for MiniPlayer {
                     let peers = listeners
                         .iter()
                         .map(|p| {
-                            let name = super::sharing::person(p.pseudo.as_deref(), &p.user);
-                            super::sharing::peer_for(&name, &p.user, Some(true))
+                            let name = super::widgets::person(p.pseudo.as_deref(), &p.user);
+                            super::widgets::peer_for(&name, &p.user, Some(true))
                         })
                         .collect::<Vec<_>>();
                     d.child(

@@ -194,7 +194,7 @@ impl AppShell {
         } else {
             // Installé au prochain lancement (voir `install_pending_update`).
             self.settings.app.pending_installer = Some(path.display().to_string());
-            let _ = self.settings.save();
+            self.persist_settings();
             self.polish.update = UpdateState::Idle;
         }
         cx.notify();
@@ -334,7 +334,7 @@ impl AppShell {
     fn finish_onboarding(&mut self, cx: &mut Context<Self>) {
         self.settings.app.onboarded = true;
         self.settings.app.last_version = update::CURRENT.to_owned();
-        let _ = self.settings.save();
+        self.persist_settings();
         cx.notify();
     }
 
@@ -343,8 +343,8 @@ impl AppShell {
         let name = self.sharing.pseudo_input().read(cx).value().trim().to_owned();
         if name != self.settings.network.pseudo {
             self.settings.network.pseudo = name;
-            let _ = self.settings.save();
-            self.start_sharing_pub(cx);
+            self.persist_settings();
+            self.start_sharing(cx);
         }
     }
 
@@ -451,7 +451,7 @@ impl AppShell {
                             .cursor_pointer()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.settings.app.color = i;
-                                let _ = this.settings.save();
+                                this.persist_settings();
                                 cx.notify();
                             }))
                     })))
@@ -673,7 +673,7 @@ impl AppShell {
         }
         let first = app.last_version.is_empty();
         self.settings.app.last_version = update::CURRENT.to_owned();
-        let _ = self.settings.save();
+        self.persist_settings();
         if !first {
             self.open_modal(Modal::WhatsNew { slide: 0 }, window, cx);
         }
@@ -793,7 +793,7 @@ impl AppShell {
             out.push(PaletteItem {
                 group: 3,
                 icon: IconName::User,
-                label: super::sharing::person(f.pseudo.as_deref(), &f.user),
+                label: super::widgets::person(f.pseudo.as_deref(), &f.user),
                 sub: if f.online() { t!("net-online") } else { t!("net-offline") },
                 hint: t!("palette-kind-friend"),
                 action: PaletteAction::Friend(f.user),
@@ -1072,7 +1072,7 @@ impl AppShell {
             .find(|a| a.author == me && a.undo.is_some())
         {
             let _ = s.node().undo(&id, &a.id);
-            self.refresh_sharing_pub();
+            self.refresh_sharing();
             cx.notify();
         }
     }

@@ -140,7 +140,8 @@ fn parse_stamp(s: &str) -> Option<u64> {
         0 => 0,
         1 => frac_digits.parse::<u64>().ok()? * 100,
         2 => frac_digits.parse::<u64>().ok()? * 10,
-        _ => frac_digits[..3].parse().ok()?,
+        // `get` : pas de panique si un caractère non ASCII tombe à la coupure.
+        _ => frac_digits.get(..3)?.parse().ok()?,
     };
     Some(minutes * 60_000 + seconds * 1000 + frac_ms)
 }
@@ -197,6 +198,18 @@ pub fn clean_artist(artist: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn odd_timestamps_are_rejected_not_panicking() {
+        assert_eq!(parse_stamp("01:02.5"), Some(62_500));
+        assert_eq!(parse_stamp("01:02.50"), Some(62_500));
+        assert_eq!(parse_stamp("01:02.5004"), Some(62_500));
+        assert_eq!(parse_stamp("01:02"), Some(62_000));
+        assert_eq!(parse_stamp("1é:02"), None);
+        assert_eq!(parse_stamp("01:02.1é3"), None);
+        assert_eq!(parse_stamp("01:02.éé"), None);
+        assert_eq!(parse_stamp("ab"), None);
+    }
 
     #[test]
     fn lrc() {

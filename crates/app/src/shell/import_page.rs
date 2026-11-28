@@ -28,7 +28,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, icons};
 
 use super::overlay::Modal;
-use super::sharing::{card, note};
+use super::widgets::{card, note};
 use super::{AppShell, Screen};
 use crate::dialogs::{Emit, Event};
 
@@ -420,8 +420,21 @@ impl AppShell {
         self.import.created = created;
         self.import.job.step = Step::Done;
         self.import.save();
-        self.refresh_sharing_pub();
+        self.refresh_sharing();
         cx.notify();
+    }
+
+    /// Réessaie les pistes introuvables (nouvelle recherche en arrière-plan).
+    fn retry_missing(&mut self, cx: &mut Context<Self>) {
+        for p in &mut self.import.job.playlists {
+            for it in &mut p.items {
+                if it.decision == Decision::NotFound {
+                    it.decision = Decision::Pending;
+                    it.attempts = 0;
+                }
+            }
+        }
+        self.start_matching(cx);
     }
 
     fn reset_import(&mut self, cx: &mut Context<Self>) {
@@ -1109,10 +1122,35 @@ impl AppShell {
             .gap(px(14.0))
             .max_w(px(720.0))
             .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(t!("import-done-title")))
+            .child(div().text_size(px(14.0)).child(t!("import-partial", done = counts.auto, total = counts.total)))
             .child(note(
                 t!("import-done-body", found = counts.auto, missing = counts.not_found),
                 cx,
             ))
+            .when(counts.not_found > 0, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .gap(px(8.0))
+                        .child(
+                            Button::new("import-retry")
+                                .label(t!("import-retry"))
+                                .icon(IconName::Sync)
+                                .size(ButtonSize::Small)
+                                .on_click(cx.listener(|this, _, _, cx| this.retry_missing(cx))),
+                        )
+                        .child(
+                            Button::new("import-see")
+                                .label(t!("import-see-list"))
+                                .size(ButtonSize::Small)
+                                .variant(ButtonVariant::Secondary)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.import.job.step = Step::Review;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             .children(self.import.created.iter().enumerate().map(|(i, (id, name))| {
                 let id = *id;
                 Button::new(("import-open", i))

@@ -336,8 +336,8 @@ impl AppShell {
         let mut people: Vec<(mixtape_ui::components::Peer, String, String, Hsla)> = Vec::new();
         if let Some(v) = &view {
             for p in &v.participants {
-                let name = super::sharing::person(p.pseudo.as_deref(), &p.user);
-                let peer = super::sharing::peer_for(&name, &p.user, None);
+                let name = super::widgets::person(p.pseudo.as_deref(), &p.user);
+                let peer = super::widgets::peer_for(&name, &p.user, None);
                 let shown = if p.is_me {
                     t!("session-you", name = name.clone())
                 } else {
@@ -530,7 +530,7 @@ impl AppShell {
                         .label(t!("session-leave"))
                         .variant(ButtonVariant::Secondary)
                         .full_width()
-                        .on_click(cx.listener(|this, _, _, cx| this.leave_listening_pub(cx))),
+                        .on_click(cx.listener(|this, _, _, cx| this.leave_listening(cx))),
                 )
             })
     }
@@ -683,13 +683,7 @@ impl AppShell {
         }
 
         if added.is_empty() && rest.is_empty() {
-            let theme = cx.theme();
-            main = main.child(
-                div()
-                    .text_size(px(13.0))
-                    .text_color(theme.colors.text_secondary.hsla())
-                    .child(t!("queue-nothing-next")),
-            );
+            main = main.child(self.queue_nothing_next(cx));
         }
 
         div().flex().flex_col().gap(px(24.0)).child(header).child(

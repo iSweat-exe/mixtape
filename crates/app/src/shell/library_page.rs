@@ -208,7 +208,7 @@ impl AppShell {
             .text_color(c.text_secondary.hsla());
         match p.kind {
             PlaylistKind::Shared => {
-                let peers = p.members.iter().map(|m| super::sharing::peer_for(&m.name, &m.user, Some(m.me || m.online()))).collect();
+                let peers = p.members.iter().map(|m| super::widgets::peer_for(&m.name, &m.user, Some(m.me || m.online()))).collect();
                 let (dot, label) = if p.online > 0 {
                     (c.success.hsla(), t!("lib-online", count = p.online))
                 } else {
@@ -408,6 +408,9 @@ impl AppShell {
             })
             .collect();
         let visible = self.visible_playlists();
+        if self.playlists.is_empty() && services.is_empty() {
+            return self.library_empty(cx);
+        }
         if self.library_list {
             return self.playlists_list(&visible, cx);
         }
@@ -464,7 +467,7 @@ impl AppShell {
                             )
                         }),
                     )
-                    .child(Cover::new(p.monogram.clone(), p.color).size(px(44.0)))
+                    .child(Cover::new(p.monogram.clone(), p.color).size(px(44.0)).image(p.cover.clone()))
                     .child(
                         div()
                             .flex()
@@ -602,7 +605,7 @@ impl AppShell {
             .grid_cols(cols as u16)
             .gap(px(16.0))
             .children(list.into_iter().enumerate().map(|(i, (name, sub, page, count))| {
-                let (monogram, color) = super::ytmusic::placeholder(&name, &name);
+                let (monogram, color) = crate::library::placeholder(&name, &name);
                 let hover = c.text_primary.alpha(0.05);
                 let radius = if albums { 10.0 } else { (cell - 24.0) / 2.0 };
                 div()

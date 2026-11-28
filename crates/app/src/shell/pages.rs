@@ -26,11 +26,12 @@ impl AppShell {
             Screen::Album => self.album_page(cx).into_any_element(),
             Screen::SpotifyPlaylist => self.spotify_playlist_page(cx).into_any_element(),
             Screen::Shared(id) => self.playlist_page(id, cx),
-            Screen::SharedConflicts(id) => self.conflicts_page(id, cx),
+            Screen::SharedConflicts(id) => self.changes_page(id, cx),
             Screen::SharedActivity(id) => self.activity_page(id, cx),
             Screen::Listen => self.listen_page(cx),
             Screen::Friends => self.friends_page(cx),
             Screen::Import => self.import_page(cx),
+            Screen::PlaylistEdit(id) => self.playlist_edit_page(id, cx),
             Screen::Friend(user) => self.friend_page(user, cx),
         }
     }

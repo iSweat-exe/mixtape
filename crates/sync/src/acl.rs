@@ -21,6 +21,12 @@
 //!    une rétrogradation) restent donc acquises chez tout le monde ; celles faites
 //!    après sont refusées partout, quel que soit l'ordre d'arrivée des messages.
 //! 5. À numéros égaux, l'entrée dont l'identifiant (condensé) est le plus grand l'emporte.
+//! 6. La propriété se transfère par une entrée `Transfer` signée par le
+//!    propriétaire du moment (chaîne ordonnée par numéro). L'ancien propriétaire
+//!    reste éditeur ; les liens qu'il avait émis avant le transfert restent valables.
+//! 7. `RevokeLinks` du propriétaire invalide les liens émis avant une date :
+//!    une arrivée par un tel lien ne compte plus, sauf pour les membres déjà là
+//!    (liste `keep`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -134,6 +140,9 @@ pub struct Capability {
     /// l'usage unique).
     pub nonce: String,
     pub issuer: PublicKey,
+    /// Date d'émission (révocation des liens émis avant une date).
+    #[serde(default)]
+    pub issued_at_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +153,8 @@ pub struct SignedCapability {
 }
 
 impl SignedCapability {
+    /// Émet une capacité. C'est le journal des membres qui décide si l'émetteur
+    /// était bien propriétaire (voir [`Acl::compute`]).
     pub fn issue(
         owner: &SecretKey,
         playlist: PlaylistId,
@@ -151,9 +162,6 @@ impl SignedCapability {
         expires_at_ms: u64,
         single_use: bool,
     ) -> Result<Self> {
-        if owner.public() != playlist.owner {
-            return Err(Error::Forbidden("seul le propriétaire peut inviter"));
-        }
         if role == Role::Owner {
             return Err(Error::Forbidden("le rôle propriétaire ne se délègue pas"));
         }
@@ -164,6 +172,7 @@ impl SignedCapability {
             single_use,
             nonce: codec::hex(&codec::random::<12>()),
             issuer: owner.public(),
+            issued_at_ms: crate::now_ms(),
         };
         let signature = owner.sign(&codec::signing_bytes("capability", &capability));
         Ok(Self {
@@ -172,16 +181,15 @@ impl SignedCapability {
         })
     }
 
-    /// Signature et émetteur, sans l'expiration (qui dépend de l'horloge).
+    /// Signature, sans l'expiration (qui dépend de l'horloge) ni le droit de
+    /// l'émetteur (qui dépend du journal : voir [`Acl::compute`]).
     pub fn verify(&self, playlist: &PlaylistId) -> Result<()> {
         let c = &self.capability;
         if &c.playlist != playlist {
             return Err(Error::BadInvite("capacité d'une autre playlist".into()));
         }
-        if c.issuer != playlist.owner || c.role == Role::Owner {
-            return Err(Error::BadInvite(
-                "capacité non émise par le propriétaire".into(),
-            ));
+        if c.role == Role::Owner {
+            return Err(Error::BadInvite("le rôle propriétaire ne se délègue pas".into()));
         }
         c.issuer
             .verify(&codec::signing_bytes("capability", c), &self.signature)
@@ -230,6 +238,21 @@ pub enum AclBody {
         #[serde(default)]
         at_ms: u64,
     },
+    /// Transfert de la propriété, signé par le propriétaire du moment.
+    Transfer {
+        playlist: PlaylistId,
+        to: PublicKey,
+        seq: u64,
+        at_ms: u64,
+    },
+    /// Révocation des liens émis avant `before_ms` ; les membres de `keep` restent.
+    RevokeLinks {
+        playlist: PlaylistId,
+        before_ms: u64,
+        keep: Vec<PublicKey>,
+        seq: u64,
+        at_ms: u64,
+    },
 }
 
 impl AclBody {
@@ -237,7 +260,9 @@ impl AclBody {
         match self {
             AclBody::Genesis { playlist, .. }
             | AclBody::Join { playlist, .. }
-            | AclBody::SetRole { playlist, .. } => playlist,
+            | AclBody::SetRole { playlist, .. }
+            | AclBody::Transfer { playlist, .. }
+            | AclBody::RevokeLinks { playlist, .. } => playlist,
         }
     }
 }
@@ -272,7 +297,7 @@ impl AclEntry {
     pub fn device(&self) -> Option<&DeviceCert> {
         match &self.body {
             AclBody::Genesis { device, .. } | AclBody::Join { device, .. } => Some(device),
-            AclBody::SetRole { .. } => None,
+            _ => None,
         }
     }
 
@@ -291,7 +316,9 @@ impl AclEntry {
             }
         }
         match &self.body {
-            AclBody::Genesis { .. } | AclBody::SetRole { .. } if self.signer != playlist.owner => {
+            // Le créateur est fixé par l'identifiant ; les autres entrées du
+            // propriétaire sont jugées par `Acl::compute` (chaîne des transferts).
+            AclBody::Genesis { .. } if self.signer != playlist.owner => {
                 Err(Error::Forbidden("entrée réservée au propriétaire"))
             }
             AclBody::Join {
@@ -325,12 +352,24 @@ pub struct Member {
 }
 
 /// État des membres, calculé à partir d'un ensemble d'entrées.
+/// Un propriétaire de la chaîne : à partir de quel numéro, et jusqu'à quand
+/// (heure du transfert suivant) ses liens restent émis à bon droit.
+#[derive(Debug, Clone)]
+struct OwnerSpan {
+    key: PublicKey,
+    from_seq: u64,
+    until_ms: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Acl {
     playlist: PlaylistId,
+    owners: Vec<OwnerSpan>,
     assignments: HashMap<PublicKey, Vec<Assignment>>,
     pseudos: HashMap<PublicKey, String>,
     created_at_ms: u64,
+    max_seq: u64,
+    revoked_before_ms: u64,
 }
 
 impl Acl {
@@ -348,6 +387,76 @@ impl Acl {
         let mut sorted: Vec<&AclEntry> = entries.into_iter().collect();
         sorted.sort_by_key(|e| e.id());
         sorted.dedup_by_key(|e| e.id());
+
+        // Chaîne des propriétaires : transferts par numéro croissant, chacun
+        // valable s'il est signé par le propriétaire du moment.
+        let mut transfers: Vec<(&AclEntry, PublicKey, u64, u64)> = sorted
+            .iter()
+            .filter_map(|e| match &e.body {
+                AclBody::Transfer { to, seq, at_ms, .. } => Some((*e, *to, *seq, *at_ms)),
+                _ => None,
+            })
+            .collect();
+        transfers.sort_by_key(|t| (t.2, t.0.id()));
+        let mut owners = vec![OwnerSpan {
+            key: playlist.owner,
+            from_seq: 0,
+            until_ms: u64::MAX,
+        }];
+        let mut max_seq = 0;
+        for (e, to, seq, at) in transfers {
+            let current = owners.last().expect("au moins le créateur");
+            if e.signer != current.key || to == current.key || seq <= current.from_seq {
+                continue;
+            }
+            let former = current.key;
+            owners.last_mut().expect("au moins le créateur").until_ms = at;
+            owners.push(OwnerSpan {
+                key: to,
+                from_seq: seq,
+                until_ms: u64::MAX,
+            });
+            max_seq = max_seq.max(seq);
+            // L'ancien propriétaire reste éditeur.
+            assignments.entry(former).or_default().push(Assignment {
+                role: Some(Role::Editor),
+                seq,
+                tiebreak: e.id(),
+                cutoff: BTreeMap::new(),
+            });
+        }
+        let owner_at = |seq: u64| {
+            owners
+                .iter()
+                .rev()
+                .find(|o| o.from_seq <= seq)
+                .map(|o| o.key)
+                .unwrap_or(playlist.owner)
+        };
+        let current_owner = owners.last().map(|o| o.key).unwrap_or(playlist.owner);
+        // Une capacité vaut si son émetteur était propriétaire quand il l'a émise.
+        let issuer_ok = |c: &Capability| {
+            owners
+                .iter()
+                .any(|o| o.key == c.issuer && (o.key == current_owner || c.issued_at_ms < o.until_ms))
+        };
+        // Révocation des liens : la plus récente date, membres gardés réunis.
+        let mut revoked_before_ms = 0;
+        let mut keep: Vec<PublicKey> = Vec::new();
+        for e in &sorted {
+            if let AclBody::RevokeLinks {
+                before_ms,
+                keep: k,
+                seq,
+                ..
+            } = &e.body
+                && e.signer == owner_at(*seq)
+            {
+                revoked_before_ms = revoked_before_ms.max(*before_ms);
+                keep.extend(k.iter().copied());
+                max_seq = max_seq.max(*seq);
+            }
+        }
 
         for entry in sorted {
             match &entry.body {
@@ -367,7 +476,10 @@ impl Acl {
                     capability,
                     ..
                 } => {
-                    if user == &playlist.owner {
+                    if user == &playlist.owner || !issuer_ok(&capability.capability) {
+                        continue;
+                    }
+                    if capability.capability.issued_at_ms < revoked_before_ms && !keep.contains(user) {
                         continue;
                     }
                     if let Some(p) = pseudo {
@@ -402,9 +514,10 @@ impl Acl {
                     cutoff,
                     ..
                 } => {
-                    if user == &playlist.owner {
+                    if entry.signer != owner_at(*seq) || user == &owner_at(*seq) {
                         continue;
                     }
+                    max_seq = max_seq.max(*seq);
                     assignments.entry(*user).or_default().push(Assignment {
                         role: *role,
                         seq: *seq,
@@ -412,6 +525,7 @@ impl Acl {
                         cutoff: cutoff.clone(),
                     });
                 }
+                AclBody::Transfer { .. } | AclBody::RevokeLinks { .. } => {}
             }
         }
         for (_, (user, a)) in single_use {
@@ -420,16 +534,27 @@ impl Acl {
         for list in assignments.values_mut() {
             list.sort_by(|a, b| (a.seq, &a.tiebreak).cmp(&(b.seq, &b.tiebreak)));
         }
+        // Le propriétaire du moment n'a pas d'affectation : il est propriétaire.
+        assignments.remove(&current_owner);
         Self {
             playlist,
+            owners,
             assignments,
             pseudos,
             created_at_ms,
+            max_seq,
+            revoked_before_ms,
         }
     }
 
-    pub fn playlist(&self) -> &PlaylistId {
-        &self.playlist
+    /// Propriétaire actuel (le créateur, sauf transfert).
+    pub fn owner(&self) -> PublicKey {
+        self.owners.last().map(|o| o.key).unwrap_or(self.playlist.owner)
+    }
+
+    /// Date avant laquelle les liens émis ne valent plus (0 : aucune révocation).
+    pub fn revoked_before_ms(&self) -> u64 {
+        self.revoked_before_ms
     }
 
     pub fn created_at_ms(&self) -> u64 {
@@ -438,7 +563,7 @@ impl Acl {
 
     /// Rôle courant d'un utilisateur (dernière affectation), sans tenir compte des coupures.
     pub fn role(&self, user: &PublicKey) -> Option<Role> {
-        if user == &self.playlist.owner {
+        if user == &self.owner() {
             return Some(Role::Owner);
         }
         self.assignments.get(user)?.last()?.role
@@ -446,7 +571,7 @@ impl Acl {
 
     /// Rôle qui s'applique à des opérations de l'appareil `peer` commençant au compteur `start`.
     pub fn role_for_ops(&self, user: &PublicKey, peer: u64, start: i32) -> Option<Role> {
-        if user == &self.playlist.owner {
+        if user == &self.owner() || (user == &self.playlist.owner && !self.assignments.contains_key(user)) {
             return Some(Role::Owner);
         }
         let key = peer.to_string();
@@ -463,16 +588,18 @@ impl Acl {
         self.assignments
             .values()
             .flat_map(|l| l.iter().map(|a| a.seq))
+            .chain(std::iter::once(self.max_seq))
             .max()
             .unwrap_or(0)
             + 1
     }
 
     pub fn members(&self) -> Vec<Member> {
+        let owner = self.owner();
         let mut out = vec![Member {
-            user: self.playlist.owner,
+            user: owner,
             role: Role::Owner,
-            pseudo: self.pseudos.get(&self.playlist.owner).cloned(),
+            pseudo: self.pseudos.get(&owner).cloned(),
         }];
         let mut others: Vec<Member> = self
             .assignments
@@ -529,9 +656,11 @@ mod tests {
         let id = PlaylistId::new(owner.public());
         let cap = SignedCapability::issue(&owner, id, Role::Editor, u64::MAX, false).unwrap();
         cap.verify(&id).unwrap();
-        assert!(
-            SignedCapability::issue(&SecretKey::generate(), id, Role::Editor, 0, false).is_err()
-        );
+        // Un tiers peut signer une capacité, mais l'arrivée qu'elle permet ne compte pas.
+        let rogue =
+            SignedCapability::issue(&SecretKey::generate(), id, Role::Editor, u64::MAX, false).unwrap();
+        let eve = SecretKey::generate();
+        assert_eq!(Acl::compute(id, [&join(&eve, &rogue)]).role(&eve.public()), None);
         let mut forged = cap.clone();
         forged.capability.role = Role::Owner;
         assert!(forged.verify(&id).is_err());
@@ -573,6 +702,67 @@ mod tests {
     }
 
     #[test]
+    fn ownership_transfer_and_link_revocation() {
+        let owner = SecretKey::generate();
+        let id = PlaylistId::new(owner.public());
+        let ines = SecretKey::generate();
+        let cap = SignedCapability::issue(&owner, id, Role::Editor, u64::MAX, false).unwrap();
+        let j = join(&ines, &cap);
+        let t = AclEntry::sign(
+            AclBody::Transfer { playlist: id, to: ines.public(), seq: 1, at_ms: u64::MAX - 1 },
+            &owner,
+        );
+        let acl = Acl::compute(id, [&j, &t]);
+        assert_eq!(acl.owner(), ines.public());
+        assert_eq!(acl.role(&owner.public()), Some(Role::Editor), "l'ancien propriétaire reste éditeur");
+        // Le nouveau propriétaire change les rôles ; l'ancien ne le peut plus.
+        let bob = SecretKey::generate();
+        let jb = join(&bob, &cap);
+        let by_old = AclEntry::sign(
+            AclBody::SetRole { playlist: id, user: bob.public(), role: None, seq: 2, cutoff: BTreeMap::new(), at_ms: 0 },
+            &owner,
+        );
+        assert_eq!(Acl::compute(id, [&j, &t, &jb, &by_old]).role(&bob.public()), Some(Role::Editor));
+        let by_new = AclEntry::sign(
+            AclBody::SetRole { playlist: id, user: bob.public(), role: None, seq: 2, cutoff: BTreeMap::new(), at_ms: 0 },
+            &ines,
+        );
+        assert_eq!(Acl::compute(id, [&j, &t, &jb, &by_new]).role(&bob.public()), None);
+
+        // Révocation des liens : les arrivées par un vieux lien ne comptent plus,
+        // sauf pour les membres gardés.
+        let carol = SecretKey::generate();
+        let jc = join(&carol, &cap);
+        let revoke = AclEntry::sign(
+            AclBody::RevokeLinks { playlist: id, before_ms: u64::MAX, keep: vec![bob.public()], seq: 3, at_ms: 0 },
+            &ines,
+        );
+        let acl = Acl::compute(id, [&j, &t, &jb, &jc, &revoke]);
+        assert_eq!(acl.role(&bob.public()), Some(Role::Editor));
+        assert_eq!(acl.role(&carol.public()), None);
+    }
+
+    #[test]
+    fn competing_transfers_have_one_deterministic_winner() {
+        let owner = SecretKey::generate();
+        let id = PlaylistId::new(owner.public());
+        let cap = SignedCapability::issue(&owner, id, Role::Editor, u64::MAX, false).unwrap();
+        let (a, b) = (SecretKey::generate(), SecretKey::generate());
+        let (ja, jb) = (join(&a, &cap), join(&b, &cap));
+        let to = |k: &SecretKey| {
+            AclEntry::sign(AclBody::Transfer { playlist: id, to: k.public(), seq: 1, at_ms: 5 }, &owner)
+        };
+        let (ta, tb) = (to(&a), to(&b));
+        let one = Acl::compute(id, [&ja, &jb, &ta, &tb]).owner();
+        let other = Acl::compute(id, [&tb, &tb, &jb, &ja, &ta]).owner();
+        assert_eq!(one, other, "même résultat quel que soit l'ordre");
+        assert!(one == a.public() || one == b.public());
+        // Un transfert signé par un non-propriétaire est ignoré.
+        let rogue = AclEntry::sign(AclBody::Transfer { playlist: id, to: b.public(), seq: 1, at_ms: 5 }, &a);
+        assert_eq!(Acl::compute(id, [&ja, &jb, &rogue]).owner(), owner.public());
+    }
+
+    #[test]
     fn non_owner_cannot_set_roles() {
         let owner = SecretKey::generate();
         let id = PlaylistId::new(owner.public());
@@ -588,7 +778,9 @@ mod tests {
             },
             &mallory,
         );
-        assert!(e.verify(&id).is_err());
+        // Signature valable, mais le journal l'ignore : Mallory n'est pas propriétaire.
+        e.verify(&id).unwrap();
+        assert_eq!(Acl::compute(id, [&e]).role(&mallory.public()), None);
     }
 
     #[test]

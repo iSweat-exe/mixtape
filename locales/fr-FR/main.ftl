@@ -1081,3 +1081,169 @@ wn-3-body = Glissez votre export Spotify ou collez le lien d’une playlist publ
 wn-3-a = Reprise automatique après une coupure
 wn-3-b = Révision au clavier des pistes incertaines
 wn-3-c = La référence Spotify d’origine est gardée
+
+## Écrans complétés d'après la maquette (création, édition, conflits, diagnostic, états)
+activity-owner = a confié la propriété à { $name }
+activity-links-revoked = a révoqué les liens d’invitation
+np-cover-color = Couleur de la pochette
+np-cover-import = Importer une image
+np-cover-remove = Retirer l’image
+np-cover-failed = Image illisible : { $error }
+np-desc = Description · facultatif
+np-desc-placeholder = Ajoutez une phrase pour donner le ton
+np-visibility = Visibilité
+np-invite-friends = Inviter des amis
+np-friends-placeholder = Rechercher un ami
+np-note = Chacun l’écoute avec son propre service. Les titres sont retrouvés automatiquement.
+np-name-required = Donnez un nom à la playlist pour continuer.
+np-invite-offline = { $count ->
+    [one] 1 ami est hors ligne : l’invitation partira quand vous serez connectés en même temps, ou envoyez-lui le lien.
+   *[other] { $count } amis sont hors ligne : envoyez-leur le lien.
+}
+vis-private = Privée
+vis-friends = Amis
+vis-link = Lien
+vis-private-note = Seules les personnes invitées la voient.
+vis-friends-note = Vos amis peuvent la trouver et la rejoindre.
+vis-link-note = Toute personne qui a le lien peut la rejoindre.
+pe-eyebrow = Édition
+pe-intro = Une seule page, quatre blocs. Les rôles décident ce qui est modifiable : un éditeur voit les détails en lecture seule, un lecteur ne voit que les participants. Les actions irréversibles restent isolées en bas.
+pe-details = Détails
+pe-details-note = Visibles par tous les participants.
+pe-read-only = Seul le propriétaire modifie les détails et les droits.
+pe-participants = Participants
+pe-participants-note = { $count } personnes · { $online } en ligne. Chacun écoute avec son propre service.
+pe-rights = Droits
+pe-rights-note = Ce que peuvent faire les éditeurs.
+pe-editors-add = Les éditeurs peuvent ajouter des titres
+pe-editors-add-note = Les lecteurs peuvent seulement écouter.
+pe-notify = Notifier quand quelqu’un ajoute un titre
+pe-duplicates = Autoriser les doublons
+pe-duplicates-note = Un titre déjà présent est signalé avant l’ajout.
+pe-danger = Zone sensible
+pe-danger-note = Ces actions concernent tous les participants.
+pe-transfer = Transférer la propriété
+pe-transfer-note = Vous restez éditeur de la playlist.
+pe-transfer-choose = Choisir un ami
+pe-transfer-to = Confier à { $name }
+pe-delete = Supprimer
+pe-delete-note = Supprimée pour les { $count } participants. Les titres restent dans vos services. Action irréversible.
+pe-leave-note = Votre copie locale est retirée ; la playlist continue pour les autres.
+pe-confirm-placeholder = Saisir le nom pour confirmer
+pe-unsaved = Modifications non enregistrées · { $fields }
+pe-saved = Modifications enregistrées
+invite-dialog-title = Inviter dans « { $title } »
+invite-dialog-body = Envoyez le lien par le moyen de votre choix. Il ouvre Mixtape directement.
+invite-role-editor = Ajoute, retire, réordonne
+invite-role-reader = Écoute sans modifier
+invite-expires = Expire après
+invite-24h = 24 heures
+invite-7d = 7 jours
+invite-never = Jamais
+invite-link-label = Lien d’invitation
+invite-link-note = Le lien contient l’adresse de votre appareil et une autorisation signée. Si vous êtes hors ligne, un autre membre en ligne peut accueillir votre ami.
+invite-owner-only = Seul le propriétaire peut créer un lien.
+invite-revoke = Révoquer les liens actifs ({ $count })
+invite-revoked = Liens révoqués : les membres déjà là restent.
+invite-done = Terminé
+notif-offer-body = Ouvrez l’invitation pour rejoindre la playlist.
+changes-crumb = Ce qui a changé
+changes-title = Ce qui a changé pendant votre absence
+changes-offline = { $count ->
+    [0] Vous étiez hors ligne de { $from } à { $to }. Les modifications ont été fusionnées automatiquement.
+    [one] Vous étiez hors ligne de { $from } à { $to }. Les modifications ont été fusionnées automatiquement, sauf une qui demande votre avis.
+   *[other] Vous étiez hors ligne de { $from } à { $to }. Les modifications ont été fusionnées automatiquement, sauf { $count } qui demandent votre avis.
+}
+changes-since = { $count ->
+    [0] Depuis votre dernière visite ({ $when }), les modifications ont été fusionnées automatiquement.
+   *[other] Depuis votre dernière visite ({ $when }), les modifications ont été fusionnées automatiquement ; { $count } demandent votre avis.
+}
+changes-all = { $count ->
+    [0] Toutes les modifications ont été fusionnées automatiquement.
+   *[other] { $count } modifications demandent votre avis.
+}
+changes-conflict-sub = Modifié par deux personnes
+changes-sync-note = Votre choix sera synchronisé avec { $names }.
+changes-keep = Garder « { $title } »
+changes-remove = Retirer « { $title } »
+changes-merged = Modifications fusionnées
+changes-none = Rien de nouveau.
+changes-history = Historique des versions
+changes-version = « { $title } » · { $count } pistes
+changes-restore = Restaurer
+changes-how = Comment la fusion fonctionne
+changes-how-body = Chaque appareil garde sa liste de modifications. À la reconnexion, elles sont rejouées dans l’ordre. Un conflit n’apparaît que lorsque deux personnes ont décidé de choses incompatibles sur le même titre.
+merged-eyebrow = Modifications fusionnées
+merged-title = Deux modifications se sont croisées
+merged-moved = A déplacé « { $title } »
+merged-position = Position { $from } → { $to }
+merged-removed = A retiré « { $title } »
+merged-moved-by = { $name } l’a déplacé (position { $from } → { $to }).
+merged-removed-by = { $name } l’a retiré.
+merged-result-kept = Résultat de la fusion : « { $title } » reste dans la playlist, à sa nouvelle place.
+merged-result-removed = Résultat de la fusion : « { $title } » a été retirée de la playlist.
+merged-restore = Restaurer « { $title } »
+merged-remove = Retirer « { $title } »
+merged-keep = Garder la fusion
+diag-intro = Vérifiez que vos amis vous voient et que vos playlists se synchronisent. Rien n’est envoyé à un serveur mixtape.
+diag-ok = Tout fonctionne
+diag-offline = Vous travaillez hors ligne
+diag-nobody = Aucun ami joignable pour l’instant
+diag-summary = { $connected } appareils connectés sur { $total }.
+diag-peers = Appareils des amis
+diag-run = Lancer le diagnostic
+diag-services = Services
+diag-svc-ready = Prêt
+diag-svc-no-premium = Connecté, sans Premium (repli YouTube Music)
+diag-svc-off = Non connecté
+diag-svc-guest = Sans compte (recherche et lecture)
+diag-journal = Journal
+diag-journal-empty = Rien pour l’instant.
+journal-connected = Connecté à { $who } (direct)
+journal-connected-relay = Connecté à { $who } (relais)
+journal-disconnected = Déconnecté de { $who }
+journal-failed = { $who } injoignable : { $error }
+journal-refused = Connexion refusée : { $reason }
+journal-joined = { $who } a rejoint « { $playlist } »
+journal-online = Retour en ligne
+journal-offline = Passage hors ligne
+journal-error = Erreur : { $message }
+pl-empty-title = Cette playlist est vide
+pl-empty-body = Ajoutez un premier titre depuis n’importe quel service. Vos amis le verront apparaître en direct.
+pl-empty-add = Ajouter des titres
+pl-empty-invite = Inviter des amis
+home-nobody-title = Personne n’écoute encore avec vous
+home-nobody-body = Invitez un ami par lien. Il n’a pas besoin de compte mixtape, seulement de son service de musique.
+home-nobody-invite = Inviter un ami
+home-nobody-later = Plus tard
+lib-empty-title = Votre bibliothèque est vide
+lib-empty-body = Créez une playlist pour l’écouter avec vos amis, ou retrouvez celles que vous avez déjà sur Spotify.
+queue-nothing-title = Rien après ce titre
+queue-nothing-body = La lecture s’arrêtera à la fin de « { $title } ».
+queue-shuffle-all = Lecture aléatoire
+queue-replay = Relancer la file
+search-empty-body = Vérifiez l’orthographe ou élargissez la recherche. Les services connectés ont été interrogés.
+search-clear = Effacer la recherche
+offline-title = { $count ->
+    [one] Vous êtes hors ligne. 1 modification attend d’être envoyée.
+   *[other] Vous êtes hors ligne. { $count } modifications attendent d’être envoyées.
+}
+offline-body = La lecture continue. Tout fusionnera automatiquement au retour.
+offline-added = « { $title } » ajouté
+offline-removed = « { $title } » retiré
+offline-moved = 1 titre déplacé
+offline-pending = en attente
+svc-expired-title = Votre session Spotify a expiré
+svc-expired-body = Les titres Spotify passent par YouTube Music en attendant. Aucune donnée n’est perdue.
+svc-reconnect = Reconnecter
+import-partial = { $done } sur { $total } importés
+import-retry = Réessayer
+import-see-list = Voir la liste
+drag-tracks = { $count } titres
+drop-add = { $count ->
+    [one] Relâcher pour ajouter 1 titre
+   *[other] Relâcher pour ajouter { $count } titres
+}
+drop-read-only = Playlist en lecture seule
+drop-title = Déposez ici pour importer
+drop-body = Une liste .m3u devient une playlist locale, un export Spotify part à l’import, des fichiers audio vont dans la file.

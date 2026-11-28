@@ -7,6 +7,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
 
@@ -148,8 +149,26 @@ impl SourceSpec {
     }
 }
 
+/// Client HTTP des flux : délais sur la connexion, la réponse et chaque lecture
+/// (un serveur muet en plein téléchargement finit en erreur au lieu de figer
+/// la lecture), sans limite sur la durée totale d'un long morceau.
+fn agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_recv_response(Some(Duration::from_secs(20)))
+            .timeout_per_read(Some(Duration::from_secs(30)))
+            .build()
+            .into()
+    })
+}
+
+/// Au-delà, le téléchargement s'arrête en erreur plutôt que d'épuiser la mémoire.
+const MAX_BUFFER: usize = 1 << 30;
+
 fn get(url: &str, headers: &[(String, String)]) -> Result<ureq::http::Response<ureq::Body>, Error> {
-    let mut request = ureq::get(url);
+    let mut request = agent().get(url);
     for (k, v) in headers {
         request = request.header(k.as_str(), v.as_str());
     }
@@ -252,6 +271,31 @@ struct Download {
     error: Option<String>,
 }
 
+/// Marque le téléchargement terminé. Abandonné sans `done` (panique du fil),
+/// il le termine en erreur : le lecteur n'attend jamais indéfiniment. Garde
+/// une référence faible, pour que l'abandon du lecteur reste détectable.
+struct Finish(std::sync::Weak<(Mutex<Download>, Condvar)>);
+
+impl Finish {
+    fn done(&self, error: Option<String>) {
+        let Some(shared) = self.0.upgrade() else { return };
+        let (lock, cvar) = &*shared;
+        let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !dl.done {
+            dl.done = true;
+            dl.error = error;
+        }
+        drop(dl);
+        cvar.notify_all();
+    }
+}
+
+impl Drop for Finish {
+    fn drop(&mut self) {
+        self.done(Some("téléchargement interrompu".into()));
+    }
+}
+
 /// Flux réseau lisible et repositionnable dans la partie déjà reçue. Une lecture
 /// au-delà attend que le téléchargement l'atteigne.
 pub(crate) struct StreamSource {
@@ -298,17 +342,12 @@ impl StreamSource {
     ) -> Self {
         let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
         let writer = Arc::clone(&shared);
-        let _ = thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("mixtape-download".into())
             .spawn(move || {
-                let finish = |error: Option<String>| {
-                    let (lock, cvar) = &*writer;
-                    let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
-                    dl.done = true;
-                    dl.error = error;
-                    drop(dl);
-                    cvar.notify_all();
-                };
+                // Quoi qu'il arrive (fin, erreur, panique), le lecteur est réveillé.
+                let guard = Finish(Arc::downgrade(&writer));
+                let finish = |error: Option<String>| guard.done(error);
                 let responses = first
                     .into_iter()
                     .map(Ok)
@@ -333,10 +372,13 @@ impl StreamSource {
                             Ok(0) => break,
                             Ok(n) => {
                                 let (lock, cvar) = &*writer;
-                                lock.lock()
-                                    .unwrap_or_else(|e| e.into_inner())
-                                    .data
-                                    .extend_from_slice(&chunk[..n]);
+                                let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
+                                if dl.data.len() + n > MAX_BUFFER {
+                                    drop(dl);
+                                    return finish(Some("flux trop volumineux".into()));
+                                }
+                                dl.data.extend_from_slice(&chunk[..n]);
+                                drop(dl);
                                 cvar.notify_all();
                             }
                             Err(e) => return finish(Some(e.to_string())),
@@ -345,6 +387,9 @@ impl StreamSource {
                 }
                 finish(None);
             });
+        if let Err(e) = spawned {
+            Finish(Arc::downgrade(&shared)).done(Some(format!("téléchargement impossible : {e}")));
+        }
         Self {
             shared,
             len,
@@ -419,6 +464,14 @@ impl MediaSource for StreamSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_download_wakes_the_reader() {
+        // Port fermé : la connexion échoue, la lecture rend une erreur au lieu d'attendre.
+        let mut s = StreamSource::spawn(None, None, vec!["http://127.0.0.1:9/x".into()], Vec::new());
+        let mut buf = [0u8; 8];
+        assert!(s.read(&mut buf).is_err());
+    }
 
     #[test]
     fn media_opens_once() {

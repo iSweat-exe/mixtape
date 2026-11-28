@@ -205,3 +205,65 @@ async fn local_copy_survives_a_restart() {
     assert_eq!(ids(&n2, &id), ["a", "b"]);
     n2.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn friends_playlists_are_offered_and_links_can_be_revoked() {
+    let ines = node("Inès", None, None).await;
+    let bob = node("Bob", None, None).await;
+    let shared = ines.create_playlist("Commune").unwrap();
+    let link = ines
+        .invite(&shared, Role::Editor, Duration::from_secs(3600), false)
+        .unwrap();
+    bob.join(&link).await.unwrap();
+    // Une seconde playlist, visible des amis : Bob se la voit proposer.
+    let friends = ines.create_playlist("Pour les amis").unwrap();
+    let mut settings = ines.playlist(&friends).unwrap().settings;
+    settings.visibility = mixtape_sync::Visibility::Friends;
+    ines.set_settings(&friends, &settings).unwrap();
+    ines.offer(&friends, bob.identity().user(), Role::Editor).unwrap();
+    eventually("Bob reçoit l'offre", || bob.offers().iter().any(|o| o.playlist == friends)).await;
+    let offer = bob.offers().into_iter().find(|o| o.playlist == friends).unwrap();
+    assert_eq!(bob.join(&offer.to_link()).await.unwrap(), friends);
+
+    // Révocation : le lien émis avant ne fait plus entrer personne ; Bob reste.
+    assert!(ines.active_links(&shared) >= 1);
+    ines.revoke_links(&shared).unwrap();
+    assert_eq!(ines.active_links(&shared), 0);
+    let carol = node("Carol", None, None).await;
+    assert!(carol.join(&link).await.is_err(), "lien révoqué");
+    assert!(ines.playlist(&shared).unwrap().members.iter().any(|m| m.user == bob.identity().user()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn failed_rejoin_keeps_the_local_copy_and_long_histories_arrive() {
+    let ines = node("Inès", None, None).await;
+    let bob = node("Bob", None, None).await;
+    let id = ines.create_playlist("Longue").unwrap();
+    // Plus de mises à jour qu'une trame n'en porte : l'envoi est découpé.
+    for i in 0..600 {
+        ines.push_track(&id, &track(&format!("t{i}"))).unwrap();
+    }
+    let link = ines
+        .invite(&id, Role::Editor, Duration::from_secs(3600), false)
+        .unwrap();
+    bob.join(&link).await.unwrap();
+    eventually("Bob reçoit les 600 pistes", || ids(&bob, &id).len() == 600).await;
+
+    // L'hôte injoignable : rejoindre échoue, la copie de Bob reste.
+    ines.set_online(false).await;
+    bob.set_online(false).await;
+    bob.set_online(true).await;
+    assert!(bob.join(&link).await.is_err());
+    assert_eq!(ids(&bob, &id).len(), 600, "la copie locale n'est pas effacée");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_network_journal_is_bounded() {
+    let n = node("Seul", None, None).await;
+    for i in 0..260 {
+        n.set_online(i % 2 == 0).await;
+    }
+    let journal = n.journal();
+    assert!(!journal.is_empty());
+    assert!(journal.len() <= 200, "{}", journal.len());
+}

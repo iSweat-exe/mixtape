@@ -61,14 +61,16 @@ pub struct Release {
     pub asset: Asset,
 }
 
-/// `a` est-elle plus récente que `b` ? (versions `x.y.z`, suffixes ignorés)
+/// `a` est-elle plus récente que `b` ? Versions `x.y.z` ; à numéro égal, une
+/// préversion (`-beta`) précède la version finale. Les métadonnées `+…` sont ignorées.
 pub fn newer(a: &str, b: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> {
-        v.trim_start_matches('v')
-            .split(['.', '-', '+'])
-            .take(3)
-            .map(|p| p.parse().unwrap_or(0))
-            .collect()
+    let parse = |v: &str| {
+        let v = v.trim().trim_start_matches('v');
+        let v = v.split('+').next().unwrap_or(v);
+        let (core, pre) = v.split_once('-').map_or((v, None), |(c, p)| (c, Some(p)));
+        let mut n = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
+        let num = [n.next().unwrap_or(0), n.next().unwrap_or(0), n.next().unwrap_or(0)];
+        (num, pre.is_none(), pre.unwrap_or("").to_owned())
     };
     parse(a) > parse(b)
 }
@@ -130,6 +132,8 @@ pub fn download(release: &Release, progress: Arc<Progress>) -> Result<PathBuf, S
     let partial = path.with_extension("part");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
+        // Pas de limite globale (gros fichier), mais un serveur muet finit en erreur.
+        .timeout_per_read(Some(Duration::from_secs(30)))
         .build()
         .into();
     let mut response = agent.get(&release.asset.url).call().map_err(|e| e.to_string())?;
@@ -220,6 +224,13 @@ mod tests {
         assert!(newer("v1.0.0", "0.9.9"));
         assert!(!newer("0.4.0", "0.4.0"));
         assert!(!newer("0.4.0-beta", "0.4.0"));
+        // Sur une préversion, la version finale du même numéro est une mise à jour.
+        assert!(newer("0.4.0", "0.4.0-beta"));
+        assert!(newer("0.4.0-beta.2", "0.4.0-beta.1"));
+        // Numéros incomplets et métadonnées.
+        assert!(!newer("1.2.0", "1.2"));
+        assert!(!newer("1.2.0+build7", "1.2.0"));
+        assert!(newer("0.10.0", "0.9.0"));
     }
 
     #[test]

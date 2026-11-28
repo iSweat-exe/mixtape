@@ -291,8 +291,8 @@ impl AppShell {
                         .iter()
                         .filter(|f| f.online())
                         .map(|f| {
-                            let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
-                            super::sharing::peer_for(&name, &f.user, Some(true))
+                            let name = super::widgets::person(f.pseudo.as_deref(), &f.user);
+                            super::widgets::peer_for(&name, &f.user, Some(true))
                         })
                         .collect()
                 });

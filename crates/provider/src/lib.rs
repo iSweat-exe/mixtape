@@ -13,6 +13,29 @@ use std::io::{Read, Seek};
 use async_trait::async_trait;
 pub use mixtape_core::{ProviderId, TrackMeta, TrackRef};
 
+/// Client HTTP des services : délai global, et les statuts d'erreur rendus
+/// comme réponses (chaque service les traduit lui-même).
+pub fn http_agent(timeout: std::time::Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+/// Encodage pour les paramètres d'une URL (RFC 3986 : seuls les caractères
+/// non réservés restent tels quels).
+pub fn percent_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]

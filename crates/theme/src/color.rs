@@ -25,6 +25,11 @@ impl Color {
         Self { r, g, b, a }
     }
 
+    /// `0xRRGGBB` (l'alpha est ignoré).
+    pub const fn to_rgb_u32(self) -> u32 {
+        ((self.r as u32) << 16) | ((self.g as u32) << 8) | self.b as u32
+    }
+
     /// Luminance relative au sens WCAG 2 (0 = noir, 1 = blanc). L'alpha est ignoré.
     pub fn relative_luminance(self) -> f64 {
         fn linear(channel: u8) -> f64 {

@@ -49,13 +49,11 @@ pub enum Modal {
         role: mixtape_sync::Role,
         single_use: bool,
         link: Option<String>,
+        /// Expiration : 0 = 24 h, 1 = 7 jours, 2 = jamais.
+        expiry: u8,
     },
     /// Rejoindre une playlist par un lien d'invitation.
     JoinLink,
-    /// Édition du titre et de la description d'une playlist partagée.
-    EditShared {
-        id: mixtape_sync::PlaylistId,
-    },
     /// Démarrer une session d'écoute : amis invités, contrôle partagé.
     StartListen {
         selected: Vec<mixtape_sync::PublicKey>,
@@ -64,6 +62,15 @@ pub enum Modal {
     },
     /// Import : pistes sans équivalent, avant de terminer.
     ImportMissing,
+    /// Deux modifications se sont croisées sur le même titre.
+    Merged {
+        playlist: mixtape_sync::PlaylistId,
+        key: String,
+    },
+    /// Invitation directe reçue d'un ami.
+    Offer {
+        playlist: mixtape_sync::PlaylistId,
+    },
     /// Nouveautés, après une mise à jour.
     WhatsNew {
         slide: usize,
@@ -291,11 +298,16 @@ impl AppShell {
     pub(super) fn open_modal(&mut self, modal: Modal, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         match &modal {
-            Modal::NewPlaylist { .. } => {
+            Modal::NewPlaylist { shared, .. } => {
+                let shared = *shared;
                 self.inputs.new_playlist.update(cx, |i, cx| {
                     i.set_value("", window, cx);
                     i.focus(window, cx)
                 });
+                if let Some(s) = self.sharing.service_handle() {
+                    self.social.friends = s.node().friends();
+                }
+                self.reset_draft(shared, window, cx);
             }
             Modal::AddToPlaylist { .. } => {
                 self.inputs
@@ -366,18 +378,21 @@ impl AppShell {
         }
         match (modal, ev) {
             (Modal::NewPlaylist { shared, .. }, Event::Pick(i)) => {
+                self.draft.cover = None;
                 self.modal = Some(Modal::NewPlaylist { color: i, shared });
             }
             (Modal::NewPlaylist { color, .. }, Event::Set(shared)) => {
                 self.modal = Some(Modal::NewPlaylist { color, shared });
             }
-            (Modal::NewPlaylist { color, shared }, Event::Confirm) => {
+            (Modal::NewPlaylist { color, .. }, Event::Confirm) => {
                 let name = self.inputs.new_playlist.read(cx).value().trim().to_owned();
                 if !name.is_empty() {
-                    self.create_playlist(name, color, shared, cx);
                     self.close_overlays(window, cx);
+                    self.create_from_draft(name, color, cx);
                 }
             }
+            (Modal::Offer { playlist }, ev) => self.offer_event(playlist, ev, window, cx),
+            (Modal::Merged { playlist, key }, ev) => self.merged_event(playlist, key, ev, window, cx),
             (
                 Modal::AddToPlaylist {
                     track,
@@ -450,30 +465,12 @@ impl AppShell {
             (Modal::WhatsNew { .. }, Event::Pick(slide)) => {
                 self.modal = Some(Modal::WhatsNew { slide });
             }
-            (m @ (Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. }), ev) => {
+            (m @ (Modal::ShareLink { .. } | Modal::JoinLink), ev) => {
                 self.sharing_modal_event(m, ev, window, cx);
             }
             _ => {}
         }
         cx.notify();
-    }
-
-    fn create_playlist(
-        &mut self,
-        name: String,
-        color: usize,
-        shared: bool,
-        cx: &mut Context<Self>,
-    ) {
-        // Locale ou partagée, c'est un document du nœud : « locale » tant qu'on
-        // en est le seul membre ; « partagée » ouvre aussi l'invitation.
-        let _ = color;
-        self.create_shared_playlist(&name, cx);
-        if shared
-            && let Some(id) = self.playlists.iter().find(|p| p.title == name).map(|p| p.id)
-        {
-            self.pending_invite = Some(id);
-        }
     }
 
     /// Couche des dialogues : voile, puis le dialogue centré.
@@ -485,10 +482,9 @@ impl AppShell {
         let modal = self.modal.clone()?;
         let emit = self.emitter(cx);
         let dialog: AnyElement = match &modal {
-            Modal::NewPlaylist { color, shared } => {
-                dialogs::new_playlist(&self.inputs.new_playlist, *color, *shared, &emit, cx)
-                    .into_any_element()
-            }
+            Modal::NewPlaylist { color, .. } => self.new_playlist_dialog(*color, &emit, cx),
+            Modal::Offer { playlist } => self.offer_dialog(*playlist, &emit, cx)?,
+            Modal::Merged { playlist, key } => self.merged_dialog(*playlist, key, &emit, cx)?,
             Modal::AddToPlaylist { track, checked, .. } => {
                 let choices: Vec<_> = self
                     .playlist_choices()
@@ -544,7 +540,7 @@ impl AppShell {
             Modal::ImportMissing => self.import_dialog(&emit, cx),
             Modal::WhatsNew { slide } => self.whats_new_dialog(*slide, &emit, cx),
             Modal::Shortcuts => self.shortcuts_dialog(&emit, cx),
-            Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. } => {
+            Modal::ShareLink { .. } | Modal::JoinLink => {
                 self.sharing_dialog(&modal, &emit, cx)?
             }
         };
@@ -825,7 +821,7 @@ impl AppShell {
                 else {
                     return Vec::new();
                 };
-                let peer = super::sharing::peer_for(&m.name, &m.user, None);
+                let peer = super::widgets::peer_for(&m.name, &m.user, None);
                 let name = m.name.clone();
                 let online = m.online();
                 let friend = self.social.friends.iter().find(|f| f.user == m.user);
@@ -950,11 +946,11 @@ impl AppShell {
             "up" => menu.focused = step(-1),
             "left" => menu.submenu = None,
             "right" | "enter" => {
-                if let Some(f) = menu.focused {
-                    let action = actions[f].0;
-                    if key == "enter" || matches!(action, MenuAction::Open(_)) {
-                        self.run_menu(action, window, cx);
-                    }
+                // Le focus peut viser une entrée disparue si le menu a changé.
+                if let Some(action) = menu.focused.and_then(|f| actions.get(f)).map(|a| a.0)
+                    && (key == "enter" || matches!(action, MenuAction::Open(_)))
+                {
+                    self.run_menu(action, window, cx);
                 }
             }
             k if k.chars().count() == 1 && k.chars().all(char::is_alphabetic) => {
@@ -1159,7 +1155,7 @@ impl AppShell {
             }
             (MenuTarget::Playlist(i), EditDetails) => {
                 if let Some(id) = self.playlists.get(i).map(|p| p.id) {
-                    self.open_edit_shared(id, window, cx);
+                    self.open_playlist_edit(id, window, cx);
                 }
             }
             (MenuTarget::Friend(i), ViewProfile) => {
@@ -1184,7 +1180,7 @@ impl AppShell {
                     if action == Block {
                         self.social.muted.insert(user);
                     }
-                    self.remove_friend_pub(user, cx);
+                    self.remove_friend(user, cx);
                 }
             }
             (MenuTarget::Playlist(_), Shuffle) => self.toggle_shuffle(cx),
@@ -1392,6 +1388,7 @@ impl AppShell {
                     }))
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
+                            .image(None)
                             .size(px(26.0))
                             .radius(px(5.0)),
                     )
@@ -1495,7 +1492,7 @@ impl AppShell {
 
 /// Libellé d'un rôle de membre.
 pub(super) fn role_label(role: mixtape_sync::Role) -> String {
-    super::sharing::role_name(role)
+    super::widgets::role_name(role)
 }
 
 #[cfg(test)]

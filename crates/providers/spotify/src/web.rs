@@ -146,7 +146,10 @@ impl WebApi {
         self.token.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Jeton d'accès valide (renouvelé au besoin).
+    /// Jeton d'accès valide (renouvelé au besoin). Le verrou est gardé pendant
+    /// le renouvellement, exprès : Spotify peut remplacer le jeton de
+    /// renouvellement, et deux renouvellements simultanés avec l'ancien
+    /// invalideraient la session.
     fn access(&self, force: bool) -> Result<String> {
         let mut token = self.lock_token();
         if force || token.access.is_empty() || token.stale() {
@@ -204,6 +207,7 @@ impl WebApi {
         let mut next = Some(first.to_owned());
         let mut seen = 0;
         while let Some(url) = next.take() {
+            let before = seen;
             let page = self.get(&url)?;
             // Réponse d'une recherche : la page est sous `tracks`.
             let page = page
@@ -219,8 +223,13 @@ impl WebApi {
                 each(item);
                 seen += 1;
             }
-            if seen < max {
-                next = page.get("next").and_then(Value::as_str).map(str::to_owned);
+            // Page vide ou lien qui reboucle : on s'arrête plutôt que tourner sans fin.
+            if seen < max && seen > before {
+                next = page
+                    .get("next")
+                    .and_then(Value::as_str)
+                    .filter(|n| *n != url)
+                    .map(str::to_owned);
             }
         }
         Ok(())
@@ -336,7 +345,7 @@ fn map_status(status: u16, retry_after: Option<&str>, path: &str) -> Error {
 }
 
 /// Identifiant base62 de 22 caractères.
-fn check_id(id: &str) -> Result<&str> {
+pub(crate) fn check_id(id: &str) -> Result<&str> {
     if id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         Ok(id)
     } else {

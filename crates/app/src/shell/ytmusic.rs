@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::matching::{self, Candidate, Match};
-use mixtape_theme::Color;
 use mixtape_ui::components::{
     Banner, Button, ButtonSize, ButtonVariant, Cover, Tone, format_duration,
 };
@@ -18,7 +17,8 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 use mixtape_ytmusic::{AlbumPage, ArtistPage, Library, Song, YtMusic};
 
-use super::search::{COVER_COLORS, RemoteTrack};
+use super::search::RemoteTrack;
+use crate::library::placeholder;
 use super::{AppShell, Screen};
 
 /// Contenu chargé en arrière-plan.
@@ -65,28 +65,6 @@ pub struct PendingMatch {
     pub options: Vec<(Candidate, f32)>,
     pub index: usize,
     pub autoplay: bool,
-}
-
-/// Monogramme (deux initiales) et couleur stable pour une pochette de remplacement.
-pub fn placeholder(title: &str, seed: &str) -> (String, Color) {
-    let monogram: String = title
-        .split_whitespace()
-        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    let hash = seed
-        .bytes()
-        .fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
-    let rgb = COVER_COLORS[(hash % COVER_COLORS.len() as u64) as usize];
-    (
-        if monogram.is_empty() {
-            "♪".into()
-        } else {
-            monogram
-        },
-        Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
-    )
 }
 
 impl RemoteTrack {
@@ -281,11 +259,7 @@ impl AppShell {
     }
 
     /// Réponse de l'utilisateur à une correspondance incertaine.
-    pub(super) fn answer_match_pub(&mut self, accept: bool, cx: &mut Context<Self>) {
-        self.answer_match(accept, cx);
-    }
-
-    fn answer_match(&mut self, accept: bool, cx: &mut Context<Self>) {
+    pub(super) fn answer_match(&mut self, accept: bool, cx: &mut Context<Self>) {
         let Some(pending) = self.pending_match.take() else {
             return;
         };

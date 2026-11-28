@@ -97,6 +97,7 @@ impl AppShell {
                     .rounded(px(10.0))
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
+                            .image(p.cover.clone())
                             .size(px(168.0))
                             .radius(px(10.0)),
                     ),
@@ -205,6 +206,7 @@ impl AppShell {
                     this.open_start_listen(None, Some(id), window, cx)
                 })))
             })
+            .child(self.edit_button(id, cx))
             .child(
                 div()
                     .id("pl-more")
@@ -419,8 +421,27 @@ impl AppShell {
                                 ),
                         )
                     });
+                let dragged = {
+                    let rows: Vec<usize> = if self.selected_rows.contains(&i) && self.selected_rows.len() > 1 {
+                        self.selected_rows.iter().copied().collect()
+                    } else {
+                        vec![i]
+                    };
+                    let tracks: Vec<_> = rows
+                        .iter()
+                        .filter_map(|r| self.playlist_rows.get(*r))
+                        .map(|r| r.track.clone())
+                        .collect();
+                    let label: SharedString = if tracks.len() == 1 {
+                        r.title.clone().into()
+                    } else {
+                        t!("drag-tracks", count = tracks.len()).into()
+                    };
+                    super::dragdrop::DraggedTracks { tracks, label }
+                };
                 div()
                     .id(("pl-row", i))
+                    .on_drag(dragged, |d, _, _, cx| cx.new(|_| super::pages::DragGhost(d.label.clone())))
                     .flex()
                     .items_center()
                     .gap(px(14.0))
@@ -540,7 +561,7 @@ impl AppShell {
                     .child(t!("pl-members", count = members.len())),
             )
             .children(members.into_iter().enumerate().map(|(i, m)| {
-                let peer = super::sharing::peer_for(&m.name, &m.user, None);
+                let peer = super::widgets::peer_for(&m.name, &m.user, None);
                 let (ring, sub) = match m.link {
                     None if m.me => (c.success.hsla(), t!("pl-devices", count = m.devices.max(1))),
                     Some(LinkKind::Direct) => (c.success.hsla(), t!("peer-direct")),
@@ -674,7 +695,7 @@ impl AppShell {
                 )
             })
             .children(self.history.iter().enumerate().map(|(i, e)| {
-                let peer = super::sharing::peer_for(&e.who, &e.who_key, None);
+                let peer = super::widgets::peer_for(&e.who, &e.who_key, None);
                 let who = e.who.clone();
                 div()
                     .flex()
@@ -734,7 +755,11 @@ impl AppShell {
         let shared = self.playlists[index].kind == PlaylistKind::Shared;
         let header = self.playlist_header(index, cx).into_any_element();
         let actions = self.playlist_actions(index, cx).into_any_element();
-        let table = self.track_table(cx).into_any_element();
+        let table = if self.playlist_rows.is_empty() {
+            self.empty_playlist(id, cx)
+        } else {
+            self.track_table(cx).into_any_element()
+        };
         let side: Vec<AnyElement> = if shared {
             vec![
                 self.members_panel(index, cx).into_any_element(),

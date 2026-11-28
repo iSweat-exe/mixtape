@@ -1,18 +1,6 @@
 //! Petits utilitaires d'encodage, pour éviter des dépendances.
 
-/// Encodage pour les paramètres d'une URL (RFC 3986, caractères non réservés gardés).
-pub fn percent_encode(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for b in input.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
-            }
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
+pub use mixtape_provider::percent_encode;
 
 /// Base64 standard (avec remplissage), pour l'authentification HTTP Basic.
 pub fn base64(input: &[u8]) -> String {

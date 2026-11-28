@@ -39,12 +39,7 @@ impl LocalTrack {
             .artist
             .filter(|a| !a.trim().is_empty())
             .unwrap_or_else(|| unknown_artist.to_owned());
-        let monogram = monogram(&title);
-        let hash = path
-            .to_string_lossy()
-            .bytes()
-            .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-        let rgb = COVER_COLORS[hash as usize % COVER_COLORS.len()];
+        let (monogram, color) = placeholder(&title, &path.to_string_lossy());
         Self {
             path,
             title,
@@ -52,13 +47,22 @@ impl LocalTrack {
             album: info.album.filter(|a| !a.trim().is_empty()),
             duration_ms: info.duration.unwrap_or(Duration::ZERO).as_millis() as u64,
             monogram,
-            color: Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8),
+            color,
         }
     }
 }
 
+/// Pochette de remplacement : monogramme du titre et couleur stable tirée de `seed`.
+pub fn placeholder(title: &str, seed: &str) -> (String, Color) {
+    let hash = seed
+        .bytes()
+        .fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
+    let rgb = COVER_COLORS[(hash % COVER_COLORS.len() as u64) as usize];
+    (monogram(title), Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
+}
+
 /// Deux premières initiales du titre (« Lumière de verre » → « LV »).
-fn monogram(title: &str) -> String {
+pub fn monogram(title: &str) -> String {
     let letters: String = title
         .split_whitespace()
         .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
@@ -79,20 +83,33 @@ pub fn is_audio_file(path: &Path) -> bool {
 }
 
 /// Fichiers audio parmi `paths`, en parcourant les dossiers (triés par nom).
+/// Profondeur maximale explorée sous un dossier déposé.
+const MAX_DEPTH: usize = 8;
+
+/// Fichiers audio des chemins donnés, dossiers parcourus (triés). Les liens
+/// symboliques des sous-dossiers ne sont pas suivis : pas de boucle possible.
 pub fn collect_audio_files(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
+    collect_into(paths, 0, &mut out);
+    out
+}
+
+fn collect_into(paths: &[PathBuf], depth: usize, out: &mut Vec<PathBuf>) {
     for path in paths {
+        let link = depth > 0 && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink());
         if path.is_dir() {
+            if link || depth >= MAX_DEPTH {
+                continue;
+            }
             let mut children: Vec<PathBuf> = std::fs::read_dir(path)
                 .map(|r| r.flatten().map(|e| e.path()).collect())
                 .unwrap_or_default();
             children.sort();
-            out.extend(collect_audio_files(&children));
+            collect_into(&children, depth + 1, out);
         } else if is_audio_file(path) {
             out.push(path.clone());
         }
     }
-    out
 }
 
 #[cfg(test)]
@@ -105,6 +122,26 @@ mod tests {
         assert_eq!(monogram("ressac"), "R");
         assert_eq!(monogram("  "), "♪");
         assert_eq!(monogram("(live) 04"), "L0");
+    }
+
+    #[test]
+    fn walks_folders_in_order_within_depth() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut deep = dir.path().to_path_buf();
+        for i in 0..MAX_DEPTH + 2 {
+            deep = deep.join(format!("d{i}"));
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("trop-loin.mp3"), b"").unwrap();
+        std::fs::write(dir.path().join("b.flac"), b"").unwrap();
+        std::fs::write(dir.path().join("a.mp3"), b"").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), b"").unwrap();
+        std::fs::write(dir.path().join("d0").join("c.ogg"), b"").unwrap();
+        let names: Vec<String> = collect_audio_files(&[dir.path().to_path_buf()])
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["a.mp3", "b.flac", "c.ogg"]);
     }
 
     #[test]

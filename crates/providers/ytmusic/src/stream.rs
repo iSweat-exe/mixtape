@@ -9,6 +9,7 @@
 //! installé (secours externe facultatif, jamais embarqué).
 
 use std::process::Command;
+use std::time::Duration;
 
 use mixtape_provider::{AudioSource, Error, Result};
 use serde_json::{Value, json};
@@ -193,6 +194,9 @@ fn direct_url_works(url: &str, user_agent: &str) -> bool {
         .is_ok_and(|r| matches!(r.status().as_u16(), 206 | 416))
 }
 
+/// Délai laissé à yt-dlp pour trouver l'adresse du flux.
+const YT_DLP_TIMEOUT: Duration = Duration::from_secs(45);
+
 #[derive(Debug)]
 enum YtDlp {
     Missing,
@@ -201,10 +205,46 @@ enum YtDlp {
 
 /// Vrai si `yt-dlp` répond dans le PATH.
 pub fn yt_dlp_available() -> bool {
-    command()
-        .arg("--version")
-        .output()
-        .is_ok_and(|o| o.status.success())
+    let mut cmd = command();
+    cmd.arg("--version");
+    output_within(cmd, Duration::from_secs(10)).is_ok_and(|o| o.status.success())
+}
+
+/// Lance la commande et attend sa sortie, au plus `limit` : au-delà, le
+/// processus est tué (un yt-dlp bloqué ne fige pas la lecture).
+fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    // Les sorties sont lues à part : un tuyau plein bloquerait le processus.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let deadline = std::time::Instant::now() + limit;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "yt-dlp ne répond plus"));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: out.join().unwrap_or_default(),
+        stderr: err.join().unwrap_or_default(),
+    })
 }
 
 fn command() -> Command {
@@ -223,8 +263,8 @@ fn command() -> Command {
 fn yt_dlp(video_id: &str) -> std::result::Result<AudioSource, YtDlp> {
     // Identifiant passé seul après `--` : jamais interprété comme une option.
     let url = format!("https://music.youtube.com/watch?v={video_id}");
-    let output = command()
-        .args([
+    let mut cmd = command();
+    cmd.args([
             "--no-warnings",
             "--no-playlist",
             "-f",
@@ -233,9 +273,11 @@ fn yt_dlp(video_id: &str) -> std::result::Result<AudioSource, YtDlp> {
             "urls",
             "--",
             &url,
-        ])
-        .output()
-        .map_err(|_| YtDlp::Missing)?;
+        ]);
+    let output = output_within(cmd, YT_DLP_TIMEOUT).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => YtDlp::Missing,
+        _ => YtDlp::Failed(e.to_string()),
+    })?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(YtDlp::Failed(

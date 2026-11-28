@@ -178,6 +178,21 @@ Relecture des milestones cochés contre le code. Corrigé :
 
 Restent en données d'exemple : l'aperçu en direct des réglages d'apparence quand rien ne joue, et la liste des sorties audio (le moteur n'énumère pas encore les périphériques).
 
+### Écrans complétés le 28 novembre 2026
+
+D'après la relecture de la maquette, les écrans « codés en partie » sont terminés :
+
+- **Création de playlist** : couleur ou image importée, compteurs (60 et 200), visibilité Privée, Amis ou Lien, amis invités dès la création.
+- **Édition** : page en quatre blocs (détails, participants avec rôles, droits, zone sensible), transfert de propriété, suppression en saisissant le nom.
+- **Invitation** : rôles décrits, expiration 24 h, 7 jours ou jamais, usage unique, « Révoquer les liens actifs ».
+- **Invitation reçue** : dialogue de la maquette, notification système.
+- **Ce qui a changé** : période d'absence, choix sur les conflits retrait contre déplacement, modifications fusionnées avec annulation, historique des versions avec « Restaurer », dialogue « Modifications fusionnées ».
+- **Diagnostic réseau** : état, appareils des amis avec latence, services, journal avec « Copier ».
+- **États vides et d'erreur** : playlist vide avec invitation, accueil sans amis, bibliothèque vide, rien après ce titre, recherche sans résultat par service, hors ligne avec modifications en attente, session Spotify expirée, import partiel avec « Réessayer ».
+- **Glisser-déposer** : pistes glissées sur une playlist de la barre latérale (cible valide ou en lecture seule), voile de dépôt de fichier, listes `.m3u`.
+
+Côté partage, le journal des membres gagne le transfert de propriété et la révocation des liens (règles 6 et 7 du module `acl`), et chaque playlist a ses réglages synchronisés (visibilité, couleur, image, droits des éditeurs, doublons).
+
 ## Points ouverts
 
 Deux décisions bloquent la diffusion publique ; les autres points sont des dettes connues, prévues dans un milestone.

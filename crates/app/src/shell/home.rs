@@ -209,7 +209,7 @@ impl AppShell {
             .friends
             .iter()
             .flat_map(|f| {
-                let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
+                let name = super::widgets::person(f.pseudo.as_deref(), &f.user);
                 f.added
                     .iter()
                     .map(move |a| (a.track.clone(), name.clone(), a.at_ms))
@@ -231,7 +231,7 @@ impl AppShell {
         let c = &theme.colors;
         let (track, who, at) = add;
         let title = track.title.clone().unwrap_or_else(|| track.id.clone());
-        let (monogram, color) = super::ytmusic::placeholder(&title, &track.id);
+        let (monogram, color) = crate::library::placeholder(&title, &track.id);
         let hover = c.text_primary.alpha(0.05);
         let play = track.clone();
         div()
@@ -290,7 +290,7 @@ impl AppShell {
                     .truncate()
                     .text_size(px(12.0))
                     .text_color(c.text_secondary.hsla())
-                    .child(format!("{} · {}", who, super::social::short_when(*at))),
+                    .child(format!("{} · {}", who, super::widgets::short_when(*at))),
             )
             .child(
                 div()
@@ -364,7 +364,7 @@ impl AppShell {
                     Some(mixtape_sync::LinkKind::Connecting) => (t!("net-connecting"), c.info.hsla()),
                     _ => (t!("presence-offline"), c.text_secondary.alpha(0.6)),
                 };
-                let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
+                let name = super::widgets::person(f.pseudo.as_deref(), &f.user);
                 let user = f.user;
                 let hover = c.text_primary.alpha(0.05);
                 div()
@@ -378,7 +378,7 @@ impl AppShell {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.navigate(super::Screen::Friend(user), cx)
                     }))
-                    .child(Avatar::new(super::sharing::peer_for(&name, &f.user, None)).diameter(30.0))
+                    .child(Avatar::new(super::widgets::peer_for(&name, &f.user, None)).diameter(30.0))
                     .child(
                         div()
                             .flex()
@@ -436,7 +436,11 @@ impl AppShell {
             .collect();
         let no_adds = rows.is_empty();
         let no_playlists = self.playlists.is_empty();
-        let peers = self.peers_panel(aside, cx).into_any_element();
+        let peers = if self.social.friends.is_empty() && !self.settings.app.hide_no_friends {
+            self.home_no_friends(aside, cx)
+        } else {
+            self.peers_panel(aside, cx).into_any_element()
+        };
         let theme = cx.theme();
         let c = &theme.colors;
 

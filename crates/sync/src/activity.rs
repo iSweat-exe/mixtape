@@ -38,6 +38,13 @@ pub enum ActivityKind {
         new: String,
     },
     DescriptionChanged,
+    /// Propriété transférée à un membre.
+    OwnerChanged {
+        to: PublicKey,
+        pseudo: Option<String>,
+    },
+    /// Liens d'invitation révoqués.
+    LinksRevoked,
     /// Écoute synchronisée faite ensemble (journal local, voir `social`).
     ListenedTogether {
         title: String,
@@ -213,6 +220,15 @@ impl SharedPlaylist {
                     (e.signer, *created_at_ms, ActivityKind::Created)
                 }
                 AclBody::Join { user, at_ms, .. } => (*user, *at_ms, ActivityKind::Joined),
+                AclBody::Transfer { to, at_ms, .. } => (
+                    e.signer,
+                    *at_ms,
+                    ActivityKind::OwnerChanged {
+                        to: *to,
+                        pseudo: self.pseudo_of(to),
+                    },
+                ),
+                AclBody::RevokeLinks { at_ms, .. } => (e.signer, *at_ms, ActivityKind::LinksRevoked),
                 AclBody::SetRole {
                     user, role, at_ms, ..
                 } => (
@@ -271,6 +287,182 @@ impl SharedPlaylist {
     }
 }
 
+/// Une version de la playlist : l'état après une mise à jour acceptée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    pub id: String,
+    pub at_ms: u64,
+    pub author: PublicKey,
+    pub author_pseudo: Option<String>,
+    pub title: String,
+    pub track_count: usize,
+}
+
+/// Piste d'une version, avec la clé de son élément et qui l'avait ajoutée.
+#[derive(Debug, Clone)]
+pub(crate) struct VersionTrack {
+    pub key: String,
+    pub track: TrackRef,
+    pub added_by: Option<String>,
+}
+
+fn version_tracks(doc: &LoroDoc) -> Vec<VersionTrack> {
+    let list = doc.get_movable_list(TRACKS);
+    (0..list.len())
+        .filter_map(|i| match list.get(i)? {
+            ValueOrContainer::Container(loro::Container::Map(m)) => {
+                let v = m.get_deep_value();
+                let track = track_ref_from_value(&v)?;
+                let added_by = match &v {
+                    LoroValue::Map(map) => match map.get("added_by") {
+                        Some(LoroValue::String(s)) => Some(s.to_string()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                Some(VersionTrack {
+                    key: m.id().to_string(),
+                    track,
+                    added_by,
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+impl SharedPlaylist {
+    /// Mises à jour acceptées, dans l'ordre de rejeu.
+    fn replay_order(&self) -> Vec<&crate::update::SignedUpdate> {
+        let mut accepted: Vec<_> = self.accepted_updates().collect();
+        accepted.sort_by_key(|u| (u.at_ms, u.peer, u.start));
+        accepted
+    }
+
+    /// Versions successives, de la plus récente à la plus ancienne.
+    pub fn versions(&self) -> Vec<Version> {
+        let doc = LoroDoc::new();
+        let mut out = Vec::new();
+        for u in self.replay_order() {
+            if doc.import(&u.payload).is_err() {
+                continue;
+            }
+            out.push(Version {
+                id: format!("v-{}-{}", u.peer, u.start),
+                at_ms: u.at_ms,
+                author: *u.author(),
+                author_pseudo: self.pseudo_of(u.author()),
+                title: doc.get_text(TITLE).to_string(),
+                track_count: doc.get_movable_list(TRACKS).len(),
+            });
+        }
+        out.reverse();
+        out
+    }
+
+    /// Titre et pistes d'une version.
+    pub(crate) fn version_state(&self, id: &str) -> Option<(String, Vec<VersionTrack>)> {
+        let doc = LoroDoc::new();
+        for u in self.replay_order() {
+            let _ = doc.import(&u.payload);
+            if format!("v-{}-{}", u.peer, u.start) == id {
+                return Some((doc.get_text(TITLE).to_string(), version_tracks(&doc)));
+            }
+        }
+        None
+    }
+
+    /// Ramène la playlist à une version, par une nouvelle édition : les pistes
+    /// encore présentes sont déplacées, les autres remises (avec leur auteur).
+    pub fn restore(&mut self, id: &str) -> crate::Result<crate::update::SignedUpdate> {
+        let (title, target) = self.version_state(id).ok_or(crate::Error::OutOfRange)?;
+        let me = self.me_z32();
+        self.edit(move |doc| {
+            let text = doc.get_text(TITLE);
+            if text.to_string() != title {
+                text.update(&title, Default::default())
+                    .map_err(|e| crate::Error::Loro(e.to_string()))?;
+            }
+            let list = doc.get_movable_list(TRACKS);
+            let keys: std::collections::HashSet<&str> = target.iter().map(|t| t.key.as_str()).collect();
+            // 1. Retirer ce qui n'existait pas dans la version.
+            for i in (0..list.len()).rev() {
+                if let Some(ValueOrContainer::Container(loro::Container::Map(m))) = list.get(i)
+                    && !keys.contains(m.id().to_string().as_str())
+                {
+                    list.delete(i, 1)?;
+                }
+            }
+            // 2. Remettre l'ordre, en recréant les pistes retirées depuis.
+            for (i, t) in target.iter().enumerate() {
+                let at = (0..list.len()).find(|&k| match list.get(k) {
+                    Some(ValueOrContainer::Container(loro::Container::Map(m))) => m.id().to_string() == t.key,
+                    _ => false,
+                });
+                match at {
+                    Some(k) if k != i => list.mov(k, i.min(list.len() - 1))?,
+                    Some(_) => {}
+                    None => {
+                        let map = list.insert_container(i.min(list.len()), loro::LoroMap::new())?;
+                        crate::playlist::write_track(&map, &t.track, t.added_by.as_deref().unwrap_or(&me))?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
+// ── Fil d'activité, côté nœud ─────────────────────────────────────────────
+
+use crate::acl::PlaylistId;
+use crate::{Error, Result as SyncResult};
+
+impl crate::node::Node {
+    /// Fil d'activité d'une playlist, écoutes faites ensemble comprises.
+    pub fn activity(&self, id: &PlaylistId) -> Vec<Activity> {
+        let st = self.inner.lock();
+        let Some(e) = st.playlists.get(id) else {
+            return Vec::new();
+        };
+        let mut out = e.pl.activity();
+        for (n, l) in st
+            .social
+            .listens
+            .iter()
+            .filter(|l| l.playlist.as_ref() == Some(id))
+            .enumerate()
+        {
+            for user in &l.users {
+                out.push(Activity {
+                    id: format!("listen-{n}-{user}"),
+                    author: *user,
+                    author_pseudo: e.pl.pseudo_of(user),
+                    at_ms: l.started_ms,
+                    kind: ActivityKind::ListenedTogether {
+                        title: l.title.clone(),
+                        minutes: l.minutes,
+                    },
+                    undo: None,
+                });
+            }
+        }
+        out.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then(b.id.cmp(&a.id)));
+        out
+    }
+
+    /// Annule une modification du fil d'activité.
+    pub fn undo(&self, id: &PlaylistId, activity: &str) -> SyncResult<()> {
+        let undo = self
+            .activity(id)
+            .into_iter()
+            .find(|a| a.id == activity)
+            .and_then(|a| a.undo)
+            .ok_or(Error::OutOfRange)?;
+        self.edit(id, |pl| pl.undo(&undo))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,5 +504,23 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn restores_an_earlier_version() {
+        let me = Identity::generate();
+        let (mut pl, _, _) = SharedPlaylist::create(me, "Dimanche", None).unwrap();
+        pl.push_track(&track("a")).unwrap();
+        pl.push_track(&track("b")).unwrap();
+        let versions = pl.versions();
+        let two = versions[0].id.clone();
+        assert_eq!(versions[0].track_count, 2);
+        pl.remove_track(0).unwrap();
+        pl.push_track(&track("c")).unwrap();
+        pl.set_title("Autre").unwrap();
+        pl.restore(&two).unwrap();
+        let ids: Vec<_> = pl.tracks().into_iter().map(|t| t.track.id).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(pl.view().title, "Dimanche");
     }
 }

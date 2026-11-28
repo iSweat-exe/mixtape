@@ -92,7 +92,38 @@ pub(crate) enum Frame {
     ListenInvite {
         invite: ListenInvite,
     },
+    /// Invitation directe à une playlist (ami invité, ou playlist « Amis »).
+    Offer {
+        invite: Invite,
+    },
 }
+
+/// Une ligne du journal réseau (écran Diagnostic).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JournalEntry {
+    pub at_ms: u64,
+    pub kind: JournalKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JournalKind {
+    Connected { who: String, relay: bool },
+    Disconnected { who: String },
+    Failed { who: String, error: String },
+    Refused { reason: String },
+    Joined { who: String, playlist: String },
+    Online(bool),
+    /// Erreur locale (écriture sur disque, message illisible).
+    Error { message: String },
+}
+
+const JOURNAL_MAX: usize = 200;
+/// Invitations reçues gardées en attente (les plus anciennes partent).
+pub(crate) const MAX_PENDING: usize = 32;
+/// Adresses retenues par playlist.
+const MAX_HINTS: usize = 64;
+/// Mises à jour par trame : une longue histoire part en plusieurs trames.
+const UPDATES_PER_FRAME: usize = 256;
 
 /// Ce qui change, pour rafraîchir l'interface.
 #[allow(clippy::large_enum_variant)]
@@ -116,6 +147,8 @@ pub enum Event {
     /// L'invité doit se recaler (nouvelle piste, lecture ou pause, demande de l'hôte).
     ListenResync,
     ListenEnded,
+    /// Un ami propose une playlist.
+    Offered(Invite),
 }
 
 /// Comment on joint un pair.
@@ -185,6 +218,13 @@ pub(crate) struct State {
     /// Dernière présence annoncée, par utilisateur.
     pub(crate) presence: HashMap<PublicKey, Presence>,
     pub(crate) social: SocialLog,
+    /// Invitations directes reçues, pas encore traitées.
+    pub(crate) offers: Vec<Invite>,
+    /// Playlists « Amis » déjà proposées : (playlist, utilisateur).
+    offered: HashSet<(PlaylistId, [u8; 32])>,
+    /// Liens émis : (playlist, émis à, expire à).
+    issued: Vec<(PlaylistId, u64, u64)>,
+    journal: std::collections::VecDeque<JournalEntry>,
     /// Éditions locales faites sans aucun pair connecté pour leur playlist,
     /// avec l'heure de la première.
     unsent: HashMap<PlaylistId, u32>,
@@ -246,8 +286,11 @@ impl Node {
             lookup.add(memory.clone());
         }
         let mut state = State::default();
+        let mut corrupt = Vec::new();
         if let Some(store) = &store {
-            for (pl, hints) in store.load_all(&identity) {
+            let (loaded, bad) = store.load_all(&identity);
+            corrupt = bad;
+            for (pl, hints) in loaded {
                 for h in &hints {
                     memory.add_endpoint_info(h.clone());
                 }
@@ -282,6 +325,11 @@ impl Node {
             inner,
             router: Arc::new(router),
         };
+        for file in corrupt {
+            node.inner.log(JournalKind::Error {
+                message: format!("copie locale illisible, mise de côté : {file}"),
+            });
+        }
         node.spawn_connect_loop();
         Ok(node)
     }
@@ -351,6 +399,11 @@ impl Node {
     pub fn leave(&self, id: &PlaylistId) -> Result<()> {
         let mut st = self.inner.lock();
         st.playlists.remove(id);
+        st.issued.retain(|(p, _, _)| p != id);
+        st.offered.retain(|(p, _)| p != id);
+        st.attempts.retain(|(p, _), _| p != id);
+        st.unsent.remove(id);
+        st.unsent_since.remove(id);
         let keys: Vec<_> = st
             .sessions
             .keys()
@@ -413,7 +466,11 @@ impl Node {
     }
 
     pub fn push_tracks(&self, id: &PlaylistId, tracks: &[(TrackRef, Option<String>)]) -> Result<()> {
-        self.edit(id, |pl| pl.push_tracks(tracks))
+        self.edit(id, |pl| {
+            let refs: Vec<TrackRef> = tracks.iter().map(|(t, _)| t.clone()).collect();
+            pl.check_add(&refs)?;
+            pl.push_tracks(tracks)
+        })
     }
 
     /// Heure de la première édition pas encore envoyée de cette playlist.
@@ -422,11 +479,17 @@ impl Node {
     }
 
     pub fn push_track(&self, id: &PlaylistId, track: &TrackRef) -> Result<()> {
-        self.edit(id, |pl| pl.push_track(track))
+        self.edit(id, |pl| {
+            pl.check_add(std::slice::from_ref(track))?;
+            pl.push_track(track)
+        })
     }
 
     pub fn insert_track(&self, id: &PlaylistId, pos: usize, track: &TrackRef) -> Result<()> {
-        self.edit(id, |pl| pl.insert_track(pos, track))
+        self.edit(id, |pl| {
+            pl.check_add(std::slice::from_ref(track))?;
+            pl.insert_track(pos, track)
+        })
     }
 
     pub fn remove_track(&self, id: &PlaylistId, pos: usize) -> Result<()> {
@@ -447,13 +510,7 @@ impl Node {
 
     /// Change le rôle d'un membre ou le révoque (propriétaire seulement).
     pub fn set_role(&self, id: &PlaylistId, user: PublicKey, role: Option<Role>) -> Result<()> {
-        let entry = {
-            let mut st = self.inner.lock();
-            let e = st.playlists.get_mut(id).ok_or(Error::UnknownPlaylist)?;
-            let entry = e.pl.set_role(user, role)?;
-            self.inner.save(e);
-            entry
-        };
+        let entry = self.commit_acl(id, |pl| pl.set_role(user, role))?;
         if role.is_none() {
             // Plus rien à échanger avec ses appareils.
             let mut st = self.inner.lock();
@@ -469,18 +526,97 @@ impl Node {
                 }
             }
         }
-        self.inner.broadcast(
-            id,
-            None,
-            Frame::Acl {
-                entries: vec![entry],
-            },
-        );
-        self.inner.emit(Event::PlaylistChanged(*id));
+        self.publish_acl(id, entry);
         Ok(())
     }
 
+    /// Entrée du journal des membres produite ici : appliquée et enregistrée.
+    fn commit_acl(
+        &self,
+        id: &PlaylistId,
+        f: impl FnOnce(&mut SharedPlaylist) -> Result<AclEntry>,
+    ) -> Result<AclEntry> {
+        let mut st = self.inner.lock();
+        let e = st.playlists.get_mut(id).ok_or(Error::UnknownPlaylist)?;
+        let entry = f(&mut e.pl)?;
+        self.inner.save(e);
+        Ok(entry)
+    }
+
+    /// Diffuse une entrée du journal aux pairs connectés et prévient l'interface.
+    fn publish_acl(&self, id: &PlaylistId, entry: AclEntry) {
+        self.inner.broadcast(id, None, Frame::Acl { entries: vec![entry] });
+        self.inner.emit(Event::PlaylistChanged(*id));
+    }
+
     // ── Invitations ────────────────────────────────────────────────────────
+
+    pub fn journal(&self) -> Vec<JournalEntry> {
+        self.inner.lock().journal.iter().rev().cloned().collect()
+    }
+
+    /// Liens d'invitation encore valables (émis ici, ni expirés ni révoqués).
+    pub fn active_links(&self, id: &PlaylistId) -> usize {
+        let st = self.inner.lock();
+        let revoked = st
+            .playlists
+            .get(id)
+            .map(|e| e.pl.acl().revoked_before_ms())
+            .unwrap_or(0);
+        let now = now_ms();
+        st.issued
+            .iter()
+            .filter(|(p, at, exp)| p == id && *exp > now && *at >= revoked)
+            .count()
+    }
+
+    /// Révoque les liens actifs ; les membres déjà là restent.
+    pub fn revoke_links(&self, id: &PlaylistId) -> Result<()> {
+        let entry = self.commit_acl(id, |pl| pl.revoke_links())?;
+        self.publish_acl(id, entry);
+        Ok(())
+    }
+
+    /// Transfère la propriété à un membre ; on reste éditeur.
+    pub fn transfer(&self, id: &PlaylistId, to: PublicKey) -> Result<()> {
+        let entry = self.commit_acl(id, |pl| pl.transfer(to))?;
+        self.publish_acl(id, entry);
+        Ok(())
+    }
+
+    pub fn set_settings(&self, id: &PlaylistId, settings: &crate::playlist::PlaylistSettings) -> Result<()> {
+        self.edit(id, |pl| pl.set_settings(settings))
+    }
+
+    pub fn versions(&self, id: &PlaylistId) -> Vec<crate::activity::Version> {
+        self.inner
+            .lock()
+            .playlists
+            .get(id)
+            .map(|e| e.pl.versions())
+            .unwrap_or_default()
+    }
+
+    pub fn restore(&self, id: &PlaylistId, version: &str) -> Result<()> {
+        self.edit(id, |pl| pl.restore(version))
+    }
+
+    /// Invite directement un ami connecté (lien à usage unique, 7 jours).
+    pub fn offer(&self, id: &PlaylistId, user: PublicKey, role: Role) -> Result<()> {
+        self.inner.offer_inner(id, user, role)
+    }
+
+    pub fn offers(&self) -> Vec<Invite> {
+        let now = now_ms();
+        let mut st = self.inner.lock();
+        st.offers.retain(|i| !i.is_expired(now));
+        st.offers.clone()
+    }
+
+    pub fn decline_offer(&self, id: &PlaylistId) {
+        self.inner.lock().offers.retain(|i| &i.playlist != id);
+        self.inner.emit(Event::PlaylistsChanged);
+    }
 
     /// Lien d'invitation (propriétaire seulement).
     pub fn invite(
@@ -490,19 +626,7 @@ impl Node {
         ttl: Duration,
         single_use: bool,
     ) -> Result<String> {
-        let st = self.inner.lock();
-        let e = st.playlists.get(id).ok_or(Error::UnknownPlaylist)?;
-        let capability = e.pl.invite(role, ttl.as_millis() as u64, single_use)?;
-        let view = e.pl.view();
-        Ok(Invite {
-            playlist: *id,
-            title: view.title,
-            inviter: self.inner.pseudo.clone(),
-            track_count: view.tracks.len() as u32,
-            host: self.addr(),
-            capability,
-        }
-        .to_link())
+        Ok(self.inner.make_invite(id, role, ttl, single_use)?.to_link())
     }
 
     /// Rejoint une playlist à partir d'un lien : se connecte à l'hôte, présente
@@ -521,7 +645,7 @@ impl Node {
             invite.capability.clone(),
             self.inner.pseudo.clone(),
         );
-        {
+        let inserted = {
             let mut st = self.inner.lock();
             if let std::collections::hash_map::Entry::Vacant(slot) = st.playlists.entry(id) {
                 let pl = SharedPlaylist::from_parts(
@@ -534,12 +658,17 @@ impl Node {
                     pl,
                     hints: vec![invite.host.clone()],
                 });
+                true
+            } else {
+                false
             }
-        }
+        };
         let host = invite.host.clone();
         if let Err(e) = self.inner.clone().connect(id, host, Some(join)).await {
-            // Pas de copie fantôme si l'hôte a refusé.
-            self.inner.lock().playlists.remove(&id);
+            // Pas de copie fantôme si l'hôte a refusé ; une copie déjà là reste.
+            if inserted {
+                self.inner.lock().playlists.remove(&id);
+            }
             return Err(e);
         }
         {
@@ -577,6 +706,7 @@ impl Node {
     /// ou revient en ligne (et relance aussitôt le rattrapage).
     pub async fn set_online(&self, online: bool) {
         self.inner.online.store(online, Ordering::SeqCst);
+        self.inner.log(JournalKind::Online(online));
         if !online {
             let sessions: Vec<Session> = {
                 let mut st = self.inner.lock();
@@ -700,16 +830,101 @@ pub(crate) fn link_of(conn: &Connection) -> (LinkKind, Option<u32>) {
 
 impl Inner {
     pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().expect("état du nœud empoisonné")
+        // Une panique ailleurs ne doit pas rendre le nœud inutilisable.
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(crate) fn emit(&self, e: Event) {
         let _ = self.events.send(e);
     }
 
+    pub(crate) fn log(&self, kind: JournalKind) {
+        let mut st = self.lock();
+        if st.journal.len() >= JOURNAL_MAX {
+            st.journal.pop_front();
+        }
+        st.journal.push_back(JournalEntry { at_ms: now_ms(), kind });
+    }
+
+    /// Nom à montrer pour un appareil d'une playlist.
+    fn who(&self, id: &PlaylistId, device: &PublicKey) -> String {
+        let st = self.lock();
+        st.playlists
+            .get(id)
+            .and_then(|e| {
+                let user = e.pl.devices().into_iter().find(|(d, _)| d == device)?.1;
+                e.pl.pseudo_of(&user)
+            })
+            .unwrap_or_else(|| device.fmt_short().to_string())
+    }
+
+    /// Propose à cet ami les playlists « Amis » dont on est propriétaire.
+    fn offer_friends_playlists(self: &Arc<Self>, user: PublicKey) {
+        let me = self.identity.user();
+        let targets: Vec<PlaylistId> = {
+            let st = self.lock();
+            st.playlists
+                .iter()
+                .filter(|(id, e)| {
+                    e.pl.acl().owner() == me
+                        && e.pl.acl().role(&user).is_none()
+                        && e.pl.settings().visibility == crate::playlist::Visibility::Friends
+                        && !st.offered.contains(&(**id, *user.as_bytes()))
+                })
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for id in targets {
+            let _ = self.offer_inner(&id, user, Role::Editor);
+        }
+    }
+
+    /// Lien d'invitation signé, retenu pour le compte des liens actifs.
+    pub(crate) fn make_invite(
+        &self,
+        id: &PlaylistId,
+        role: Role,
+        ttl: Duration,
+        single_use: bool,
+    ) -> Result<Invite> {
+        let mut st = self.lock();
+        let e = st.playlists.get(id).ok_or(Error::UnknownPlaylist)?;
+        let capability = e.pl.invite(role, ttl.as_millis() as u64, single_use)?;
+        let view = e.pl.view();
+        let now = now_ms();
+        st.issued.retain(|(_, _, exp)| *exp > now);
+        st.issued.push((
+            *id,
+            capability.capability.issued_at_ms,
+            capability.capability.expires_at_ms,
+        ));
+        Ok(Invite {
+            playlist: *id,
+            title: view.title,
+            inviter: self.pseudo.clone(),
+            track_count: view.tracks.len() as u32,
+            host: self.endpoint.addr(),
+            capability,
+        })
+    }
+
+    pub(crate) fn offer_inner(&self, id: &PlaylistId, user: PublicKey, role: Role) -> Result<()> {
+        let invite = self.make_invite(id, role, Duration::from_secs(7 * 24 * 3600), true)?;
+        if self.send_to_user(&user, Frame::Offer { invite }) {
+            self.lock().offered.insert((*id, *user.as_bytes()));
+            Ok(())
+        } else {
+            Err(Error::Network("ami hors ligne".into()))
+        }
+    }
+
     pub(crate) fn save_social(&self, log: &SocialLog) {
-        if let Some(store) = &self.store {
-            let _ = store.save_social(log);
+        if let Some(store) = &self.store
+            && let Err(e) = store.save_social(log)
+        {
+            self.log(JournalKind::Error {
+                message: e.to_string(),
+            });
         }
     }
 
@@ -723,32 +938,40 @@ impl Inner {
     /// Envoie une trame à chaque appareil connecté d'un utilisateur (une fois
     /// par appareil). Renvoie `false` si aucun n'est connecté.
     pub(crate) fn send_to_user(&self, user: &PublicKey, frame: Frame) -> bool {
-        let st = self.lock();
-        let mut done = HashSet::new();
-        for ((_, device), s) in &st.sessions {
-            if &s.user == user && done.insert(*device.as_bytes()) {
-                let _ = s.tx.send(frame.clone());
-            }
-        }
-        !done.is_empty()
+        self.send_where(|_, s| &s.user == user, frame) > 0
     }
 
     /// Envoie une trame à chaque appareil connecté, une fois.
     pub(crate) fn send_to_all(&self, frame: Frame) {
+        self.send_where(|_, _| true, frame);
+    }
+
+    /// Envoie une trame aux sessions choisies, une fois par appareil.
+    /// Renvoie le nombre d'appareils servis.
+    fn send_where(
+        &self,
+        pick: impl Fn(&(PlaylistId, PublicKey), &Session) -> bool,
+        frame: Frame,
+    ) -> usize {
         let st = self.lock();
         let mut done = HashSet::new();
-        for ((_, device), s) in &st.sessions {
-            if done.insert(*device.as_bytes()) {
+        for (key, s) in &st.sessions {
+            if pick(key, s) && done.insert(*key.1.as_bytes()) {
                 let _ = s.tx.send(frame.clone());
             }
         }
+        done.len()
     }
 
     fn save(&self, entry: &Entry) {
         if let Some(store) = &self.store {
             // Une écriture ratée ne doit pas casser la session : la copie en
             // mémoire reste juste, et la prochaine écriture réessaiera.
-            let _ = store.save(&entry.pl, &entry.hints);
+            if let Err(e) = store.save(&entry.pl, &entry.hints) {
+                self.log(JournalKind::Error {
+                    message: e.to_string(),
+                });
+            }
         }
     }
 
@@ -762,8 +985,13 @@ impl Inner {
             let Some(entry) = st.playlists.get_mut(id) else {
                 return;
             };
+            let devices: HashSet<[u8; 32]> =
+                entry.pl.devices().iter().map(|(d, _)| *d.as_bytes()).collect();
             for addr in addrs {
-                if addr.id == me || addr.is_empty() {
+                if addr.id == me || addr.is_empty() || !devices.contains(addr.id.as_bytes()) {
+                    continue;
+                }
+                if entry.hints.len() >= MAX_HINTS && !entry.hints.iter().any(|h| h.id == addr.id) {
                     continue;
                 }
                 self.memory.add_endpoint_info(addr.clone());
@@ -818,12 +1046,7 @@ impl Inner {
 
     /// Envoie une trame à tous les pairs connectés d'une playlist, sauf `except`.
     fn broadcast(&self, id: &PlaylistId, except: Option<PublicKey>, frame: Frame) {
-        let st = self.lock();
-        for ((p, device), s) in &st.sessions {
-            if p == id && Some(*device) != except {
-                let _ = s.tx.send(frame.clone());
-            }
-        }
+        self.send_where(|(p, device), _| p == id && Some(*device) != except, frame);
     }
 
     fn hello(&self, id: &PlaylistId, join: Option<AclEntry>) -> Result<Frame> {
@@ -863,6 +1086,13 @@ impl Inner {
             if let Err(e) = &result {
                 st.attempts.insert(key, (now_ms(), Some(e.to_string())));
             }
+        }
+        if let Err(e) = &result {
+            let who = self.who(&id, &device);
+            self.log(JournalKind::Failed {
+                who,
+                error: e.to_string(),
+            });
         }
         self.emit(Event::PeersChanged);
         result
@@ -945,6 +1175,28 @@ impl Inner {
             return Ok(());
         }
         let verdict = self.admit(&playlist, &cert, join.as_ref());
+        match &verdict {
+            Err(reason) => self.log(JournalKind::Refused {
+                reason: (*reason).to_owned(),
+            }),
+            Ok(_) if join.is_some() => {
+                let title = self
+                    .lock()
+                    .playlists
+                    .get(&playlist)
+                    .map(|e| e.pl.view().title)
+                    .unwrap_or_default();
+                let who = match &join {
+                    Some(AclEntry {
+                        body: AclBody::Join { pseudo, .. },
+                        ..
+                    }) => pseudo.clone().unwrap_or_else(|| cert.user.fmt_short().to_string()),
+                    _ => String::new(),
+                };
+                self.log(JournalKind::Joined { who, playlist: title });
+            }
+            Ok(_) => {}
+        }
         if verdict.is_ok() && addr.id == cert.device {
             self.learn(&playlist, [addr]);
         }
@@ -1059,8 +1311,10 @@ impl Inner {
             if !acl.is_empty() {
                 let _ = tx.send(Frame::Acl { entries: acl });
             }
-            if !updates.is_empty() {
-                let _ = tx.send(Frame::Updates { updates });
+            for chunk in updates.chunks(UPDATES_PER_FRAME) {
+                let _ = tx.send(Frame::Updates {
+                    updates: chunk.to_vec(),
+                });
             }
             let addrs: Vec<EndpointAddr> = entry
                 .hints
@@ -1071,7 +1325,7 @@ impl Inner {
             if !addrs.is_empty() {
                 let _ = tx.send(Frame::Peers { addrs });
             }
-            let presence = self.my_presence.lock().expect("présence empoisonnée").clone();
+            let presence = self.my_presence.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let _ = tx.send(Frame::Presence { presence });
             if let Some(old) = st.sessions.insert(
                 key,
@@ -1090,6 +1344,11 @@ impl Inner {
         }
         self.emit(Event::PeersChanged);
         self.emit(Event::FriendsChanged);
+        let relay = matches!(link_of(&conn).0, LinkKind::Relay);
+        let who = self.who(&id, &device);
+        self.log(JournalKind::Connected { who, relay });
+        // Ami connecté : lui proposer les playlists « Amis ».
+        self.offer_friends_playlists(user);
 
         let writer = tokio::spawn(async move {
             while let Some(frame) = rx.recv().await {
@@ -1110,6 +1369,8 @@ impl Inner {
                 inner.handle(id, device, frame);
             }
             writer.abort();
+            let who = inner.who(&id, &device);
+            inner.log(JournalKind::Disconnected { who });
             {
                 let mut st = inner.lock();
                 // Ne retire que notre propre session (pas une plus récente).
@@ -1167,6 +1428,24 @@ impl Inner {
                     self.on_listen_invite(user, invite);
                     return;
                 }
+                Frame::Offer { invite } => {
+                    // Seul l'émetteur de la capacité peut la proposer : l'ami qui envoie.
+                    let Some(sender) = st.sessions.get(&(id, from)).map(|s| s.user) else {
+                        return;
+                    };
+                    let known = st.playlists.contains_key(&invite.playlist)
+                        || st.offers.iter().any(|o| o.playlist == invite.playlist);
+                    if known || !offer_acceptable(&invite, &sender, now_ms()) {
+                        return;
+                    }
+                    if st.offers.len() >= MAX_PENDING {
+                        st.offers.remove(0);
+                    }
+                    st.offers.push(invite.clone());
+                    drop(st);
+                    self.emit(Event::Offered(invite));
+                    return;
+                }
                 _ => None,
             };
             if relay.is_some() {
@@ -1205,6 +1484,14 @@ impl ProtocolHandler for SyncProtocol {
     }
 }
 
+/// Une offre reçue d'un ami vaut si c'est lui qui a signé la capacité, qu'elle
+/// est intacte et pas expirée.
+pub(crate) fn offer_acceptable(invite: &Invite, sender: &PublicKey, now: u64) -> bool {
+    &invite.capability.capability.issuer == sender
+        && invite.capability.verify(&invite.playlist).is_ok()
+        && !invite.is_expired(now)
+}
+
 fn leak_reason(reason: String) -> &'static str {
     // Les raisons de refus sont en nombre fini et courtes ; on évite d'allonger
     // l'enum d'erreur pour un texte venu du pair.
@@ -1218,6 +1505,9 @@ fn leak_reason(reason: String) -> &'static str {
 
 async fn write_frame(send: &mut SendStream, frame: &Frame) -> Result<()> {
     let bytes = serde_json::to_vec(frame)?;
+    if bytes.len() > MAX_FRAME {
+        return Err(Error::Protocol("trame trop grande".into()));
+    }
     send.write_all(&(bytes.len() as u32).to_be_bytes())
         .await
         .map_err(|e| Error::Network(e.to_string()))?;
@@ -1241,4 +1531,39 @@ async fn read_frame(recv: &mut RecvStream) -> Result<Frame> {
         .await
         .map_err(|e| Error::Network(e.to_string()))?;
     Ok(serde_json::from_slice(&buf)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::acl::SignedCapability;
+    use iroh::SecretKey;
+
+    fn invite(issuer: &SecretKey, owner: &SecretKey, expires: u64) -> Invite {
+        let id = PlaylistId::new(owner.public());
+        Invite {
+            playlist: id,
+            title: "x".into(),
+            inviter: None,
+            track_count: 0,
+            host: EndpointAddr::new(SecretKey::generate().public()),
+            capability: SignedCapability::issue(issuer, id, Role::Editor, expires, true).unwrap(),
+        }
+    }
+
+    #[test]
+    fn offers_must_come_from_their_issuer() {
+        let owner = SecretKey::generate();
+        let mallory = SecretKey::generate();
+        let ok = invite(&owner, &owner, u64::MAX);
+        assert!(offer_acceptable(&ok, &owner.public(), 0));
+        // Transmise par quelqu'un d'autre que l'émetteur : refusée.
+        assert!(!offer_acceptable(&ok, &mallory.public(), 0));
+        // Expirée : refusée.
+        assert!(!offer_acceptable(&invite(&owner, &owner, 10), &owner.public(), 20));
+        // Capacité trafiquée : refusée.
+        let mut forged = ok.clone();
+        forged.capability.capability.role = Role::Reader;
+        assert!(!offer_acceptable(&forged, &owner.public(), 0));
+    }
 }

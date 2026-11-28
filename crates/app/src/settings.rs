@@ -138,6 +138,10 @@ pub struct AppSettings {
     pub color: usize,
     /// Installateur téléchargé, à lancer au prochain démarrage.
     pub pending_installer: Option<String>,
+    /// Dernière visite de chaque playlist (identifiant → heure).
+    pub seen: std::collections::BTreeMap<String, u64>,
+    /// « Plus tard » sur l'accueil sans amis.
+    pub hide_no_friends: bool,
 }
 
 /// Réglages › Notifications : quand prévenir par une notification du système.
@@ -156,6 +160,9 @@ pub struct NotificationSettings {
     pub connection_lost: bool,
     /// Ne pas déranger pendant la lecture.
     pub quiet_while_playing: bool,
+    /// Playlists dont les ajouts ne sont pas notifiés (identifiants).
+    #[serde(default)]
+    pub muted_playlists: std::collections::BTreeSet<String>,
 }
 
 impl Default for NotificationSettings {
@@ -167,6 +174,7 @@ impl Default for NotificationSettings {
             conflicts: true,
             connection_lost: true,
             quiet_while_playing: false,
+            muted_playlists: Default::default(),
         }
     }
 }
@@ -176,12 +184,19 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// Réglages enregistrés, ou valeurs par défaut (fichier absent ou illisible).
+    /// Réglages enregistrés, ou valeurs par défaut. Un fichier illisible est
+    /// mis de côté (`settings.toml.bak`) plutôt qu'écrasé au prochain enregistrement.
     pub fn load() -> Self {
-        path()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|s| toml::from_str(&s).ok())
-            .unwrap_or_default()
+        let Some(path) = path() else { return Self::default() };
+        let Ok(text) = std::fs::read_to_string(&path) else { return Self::default() };
+        match toml::from_str(&text) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("réglages illisibles, mis de côté : {e}");
+                let _ = std::fs::rename(&path, path.with_extension("toml.bak"));
+                Self::default()
+            }
+        }
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -190,7 +205,7 @@ impl Settings {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, text).map_err(|e| e.to_string())
+        mixtape_core::atomic_write(&path, text.as_bytes()).map_err(|e| e.to_string())
     }
 
     /// Identifiants SoundCloud complets, secret lu dans le coffre du système.
@@ -377,6 +392,8 @@ mod tests {
                 last_version: "0.1.0".into(),
                 color: 2,
                 pending_installer: None,
+                seen: Default::default(),
+                hide_no_friends: false,
             },
         };
         let text = toml::to_string_pretty(&s).unwrap();

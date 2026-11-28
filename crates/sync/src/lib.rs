@@ -34,7 +34,7 @@ pub mod social;
 pub mod store;
 pub mod update;
 
-pub use activity::{Activity, ActivityKind, Undo};
+pub use activity::{Activity, ActivityKind, Undo, Version};
 pub use acl::{AclEntry, Capability, Member, PlaylistId, Role, SignedCapability};
 pub use config::{DnsChoice, NetworkConfig, RelayChoice};
 pub use error::{Error, Result};
@@ -43,9 +43,11 @@ pub use keys::{DeviceCert, Identity, KeyStore, MemoryKeyStore, OsKeyStore};
 pub use listen::{
     Command, GuestRights, ListenInvite, ListenStatus, PlaybackState, SessionId, Track, Upcoming,
 };
-pub use node::{Event, LinkKind, NetDiagnostics, Node, PeerStatus};
+pub use node::{Event, JournalEntry, JournalKind, LinkKind, NetDiagnostics, Node, PeerStatus};
 pub use session::{ListenView, Participant, UpcomingView};
-pub use playlist::{PlaylistView, RejectReason, Rejection, SharedPlaylist, TrackEntry};
+pub use playlist::{
+    PlaylistSettings, PlaylistView, RejectReason, Rejection, SharedPlaylist, TrackEntry, Visibility,
+};
 pub use service::Service;
 pub use social::{AddedTrack, CommonPlaylist, Friend, ListenRecord, Presence};
 pub use store::Store;
@@ -53,10 +55,4 @@ pub use update::SignedUpdate;
 /// Clé publique ed25519 (appareil ou utilisateur).
 pub use iroh::PublicKey;
 
-/// Horloge murale en millisecondes depuis l'époque Unix.
-pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
+pub(crate) use mixtape_core::now_ms;

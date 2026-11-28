@@ -1081,3 +1081,169 @@ wn-3-body = Drop your Spotify export or paste a public playlist link: each track
 wn-3-a = Resumes automatically after a disconnection
 wn-3-b = Keyboard review of uncertain tracks
 wn-3-c = The original Spotify reference is kept
+
+## Écrans complétés d'après la maquette (création, édition, conflits, diagnostic, états)
+activity-owner = handed ownership to { $name }
+activity-links-revoked = revoked the invitation links
+np-cover-color = Cover color
+np-cover-import = Import an image
+np-cover-remove = Remove the image
+np-cover-failed = Unreadable image: { $error }
+np-desc = Description · optional
+np-desc-placeholder = Add a sentence to set the tone
+np-visibility = Visibility
+np-invite-friends = Invite friends
+np-friends-placeholder = Search for a friend
+np-note = Everyone listens with their own service. Tracks are matched automatically.
+np-name-required = Give the playlist a name to continue.
+np-invite-offline = { $count ->
+    [one] 1 friend is offline: send them the link.
+   *[other] { $count } friends are offline: send them the link.
+}
+vis-private = Private
+vis-friends = Friends
+vis-link = Link
+vis-private-note = Only invited people can see it.
+vis-friends-note = Your friends can find and join it.
+vis-link-note = Anyone with the link can join it.
+pe-eyebrow = Editing
+pe-intro = One page, four blocks. Roles decide what can be changed: an editor sees the details read-only, a reader only sees the participants. Irreversible actions stay apart at the bottom.
+pe-details = Details
+pe-details-note = Visible to all participants.
+pe-read-only = Only the owner changes the details and the rights.
+pe-participants = Participants
+pe-participants-note = { $count } people · { $online } online. Everyone listens with their own service.
+pe-rights = Rights
+pe-rights-note = What editors can do.
+pe-editors-add = Editors can add tracks
+pe-editors-add-note = Readers can only listen.
+pe-notify = Notify me when someone adds a track
+pe-duplicates = Allow duplicates
+pe-duplicates-note = A track already in the playlist is flagged before it is added.
+pe-danger = Danger zone
+pe-danger-note = These actions affect every participant.
+pe-transfer = Transfer ownership
+pe-transfer-note = You stay an editor of the playlist.
+pe-transfer-choose = Choose a friend
+pe-transfer-to = Hand over to { $name }
+pe-delete = Delete
+pe-delete-note = Deleted for the { $count } participants. Tracks stay in your services. This cannot be undone.
+pe-leave-note = Your local copy is removed; the playlist goes on for the others.
+pe-confirm-placeholder = Type the name to confirm
+pe-unsaved = Unsaved changes · { $fields }
+pe-saved = Changes saved
+invite-dialog-title = Invite to “{ $title }”
+invite-dialog-body = Send the link any way you like. It opens Mixtape directly.
+invite-role-editor = Adds, removes, reorders
+invite-role-reader = Listens without changing
+invite-expires = Expires after
+invite-24h = 24 hours
+invite-7d = 7 days
+invite-never = Never
+invite-link-label = Invitation link
+invite-link-note = The link holds your device's address and a signed permission. If you are offline, another online member can welcome your friend.
+invite-owner-only = Only the owner can create a link.
+invite-revoke = Revoke active links ({ $count })
+invite-revoked = Links revoked: members already in stay.
+invite-done = Done
+notif-offer-body = Open the invitation to join the playlist.
+changes-crumb = What changed
+changes-title = What changed while you were away
+changes-offline = { $count ->
+    [0] You were offline from { $from } to { $to }. Changes were merged automatically.
+    [one] You were offline from { $from } to { $to }. Changes were merged automatically, except one that needs your input.
+   *[other] You were offline from { $from } to { $to }. Changes were merged automatically, except { $count } that need your input.
+}
+changes-since = { $count ->
+    [0] Since your last visit ({ $when }), changes were merged automatically.
+   *[other] Since your last visit ({ $when }), changes were merged automatically; { $count } need your input.
+}
+changes-all = { $count ->
+    [0] All changes were merged automatically.
+   *[other] { $count } changes need your input.
+}
+changes-conflict-sub = Changed by two people
+changes-sync-note = Your choice will be synced with { $names }.
+changes-keep = Keep “{ $title }”
+changes-remove = Remove “{ $title }”
+changes-merged = Merged changes
+changes-none = Nothing new.
+changes-history = Version history
+changes-version = “{ $title }” · { $count } tracks
+changes-restore = Restore
+changes-how = How merging works
+changes-how-body = Each device keeps its list of changes. On reconnection they are replayed in order. A conflict only shows up when two people decided incompatible things about the same track.
+merged-eyebrow = Merged changes
+merged-title = Two changes crossed
+merged-moved = Moved “{ $title }”
+merged-position = Position { $from } → { $to }
+merged-removed = Removed “{ $title }”
+merged-moved-by = { $name } moved it (position { $from } → { $to }).
+merged-removed-by = { $name } removed it.
+merged-result-kept = Merge result: “{ $title }” stays in the playlist, at its new place.
+merged-result-removed = Merge result: “{ $title }” was removed from the playlist.
+merged-restore = Restore “{ $title }”
+merged-remove = Remove “{ $title }”
+merged-keep = Keep the merge
+diag-intro = Check that your friends can see you and that your playlists sync. Nothing is sent to a mixtape server.
+diag-ok = Everything works
+diag-offline = You are working offline
+diag-nobody = No friend reachable right now
+diag-summary = { $connected } of { $total } devices connected.
+diag-peers = Friends' devices
+diag-run = Run the diagnostic
+diag-services = Services
+diag-svc-ready = Ready
+diag-svc-no-premium = Connected, no Premium (YouTube Music fallback)
+diag-svc-off = Not connected
+diag-svc-guest = No account (search and playback)
+diag-journal = Log
+diag-journal-empty = Nothing yet.
+journal-connected = Connected to { $who } (direct)
+journal-connected-relay = Connected to { $who } (relay)
+journal-disconnected = Disconnected from { $who }
+journal-failed = { $who } unreachable: { $error }
+journal-refused = Connection refused: { $reason }
+journal-joined = { $who } joined “{ $playlist }”
+journal-online = Back online
+journal-offline = Went offline
+journal-error = Error: { $message }
+pl-empty-title = This playlist is empty
+pl-empty-body = Add a first track from any service. Your friends will see it appear live.
+pl-empty-add = Add tracks
+pl-empty-invite = Invite friends
+home-nobody-title = Nobody is listening with you yet
+home-nobody-body = Invite a friend by link. They don't need a mixtape account, only their music service.
+home-nobody-invite = Invite a friend
+home-nobody-later = Later
+lib-empty-title = Your library is empty
+lib-empty-body = Create a playlist to listen with your friends, or get back the ones you already have on Spotify.
+queue-nothing-title = Nothing after this track
+queue-nothing-body = Playback will stop at the end of “{ $title }”.
+queue-shuffle-all = Shuffle
+queue-replay = Replay the queue
+search-empty-body = Check the spelling or broaden the search. The connected services were searched.
+search-clear = Clear the search
+offline-title = { $count ->
+    [one] You are offline. 1 change is waiting to be sent.
+   *[other] You are offline. { $count } changes are waiting to be sent.
+}
+offline-body = Playback continues. Everything merges automatically when you are back.
+offline-added = “{ $title }” added
+offline-removed = “{ $title }” removed
+offline-moved = 1 track moved
+offline-pending = waiting
+svc-expired-title = Your Spotify session expired
+svc-expired-body = Spotify tracks play through YouTube Music meanwhile. No data is lost.
+svc-reconnect = Reconnect
+import-partial = { $done } of { $total } imported
+import-retry = Retry
+import-see-list = See the list
+drag-tracks = { $count } tracks
+drop-add = { $count ->
+    [one] Release to add 1 track
+   *[other] Release to add { $count } tracks
+}
+drop-read-only = Read-only playlist
+drop-title = Drop here to import
+drop-body = An .m3u list becomes a local playlist, a Spotify export goes to the import, audio files go to the queue.

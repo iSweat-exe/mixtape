@@ -76,3 +76,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 notify-rust = "4"
 # Vérification des mises à jour téléchargées.
 sha2 = "0.10"
+# Image de pochette importée (recadrée, réduite, en JPEG).
+image = { workspace = true, features = ["png", "jpeg", "webp"] }
+
+[dev-dependencies]
+tempfile.workspace = true

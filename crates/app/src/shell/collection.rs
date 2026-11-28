@@ -15,7 +15,7 @@ use mixtape_ui::gpui;
 use mixtape_ui::i18n::t;
 
 use super::AppShell;
-use super::sharing::person;
+use super::widgets::person;
 
 /// Origine d'une playlist, pour les filtres de la bibliothèque.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +52,8 @@ pub struct LibPlaylist {
     pub card_meta: String,
     pub monogram: String,
     pub color: Color,
+    /// Image de pochette (copie locale), si la playlist en a une.
+    pub cover: Option<std::path::PathBuf>,
     pub kind: PlaylistKind,
     pub track_count: u32,
     pub minutes: u32,
@@ -125,7 +127,7 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
             Some(r) => t!(
                 "activity-role",
                 name = person(pseudo.as_deref(), user),
-                role = super::sharing::role_name(*r)
+                role = super::widgets::role_name(*r)
             ),
             None => t!("activity-revoked", name = person(pseudo.as_deref(), user)),
         },
@@ -150,6 +152,10 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
         ),
         ActivityKind::Renamed { new, .. } => format!("{} « {new} »", t!("activity-renamed", you = you)),
         ActivityKind::DescriptionChanged => t!("activity-description", you = you),
+        ActivityKind::OwnerChanged { to, pseudo } => {
+            t!("activity-owner", name = person(pseudo.as_deref(), to))
+        }
+        ActivityKind::LinksRevoked => t!("activity-links-revoked"),
         ActivityKind::ListenedTogether { title, .. } => {
             format!("{} « {title} » {}", t!("activity-listened"), t!("activity-with-you"))
         }
@@ -206,7 +212,9 @@ impl AppShell {
                 .iter()
                 .map(|t| u64::from(t.track.duration_ms.unwrap_or(0)))
                 .sum();
-            let (monogram, color) = super::sharing::playlist_cover(v);
+            let (monogram, color) = super::widgets::playlist_cover(v);
+            let color = v.settings.color.map(super::polish::color_u32).unwrap_or(color);
+            let cover = v.settings.cover.as_deref().and_then(super::manage::cover_path);
             let status = match kind {
                 PlaylistKind::Shared if online > 0 => t!("lib-online", count = online),
                 PlaylistKind::Shared => t!("lib-offline"),
@@ -234,6 +242,7 @@ impl AppShell {
                 card_meta,
                 monogram,
                 color,
+                cover,
                 kind,
                 track_count: v.tracks.len() as u32,
                 minutes: (total_ms / 60_000) as u32,
@@ -314,7 +323,7 @@ impl AppShell {
             .map(|a| {
                 let mine = Some(a.author) == me;
                 HistoryEvent {
-                    when: super::social::short_when(a.at_ms),
+                    when: super::widgets::short_when(a.at_ms),
                     who: if mine {
                         t!("you-capital")
                     } else {
@@ -383,7 +392,7 @@ impl AppShell {
         if items.is_empty() {
             return;
         }
-        self.shared_edit_pub(cx, move |n| n.push_tracks(&id, &items));
+        self.shared_edit(cx, move |n| n.push_tracks(&id, &items));
     }
 
     /// Retire des lignes de la playlist ouverte (de la dernière à la première).
@@ -393,7 +402,7 @@ impl AppShell {
         };
         rows.sort_unstable_by(|a, b| b.cmp(a));
         rows.dedup();
-        self.shared_edit_pub(cx, move |n| {
+        self.shared_edit(cx, move |n| {
             for r in rows {
                 n.remove_track(&id, r)?;
             }
@@ -406,7 +415,7 @@ impl AppShell {
         let super::Screen::Shared(id) = self.screen else {
             return;
         };
-        self.shared_edit_pub(cx, move |n| n.move_track(&id, from, to));
+        self.shared_edit(cx, move |n| n.move_track(&id, from, to));
         self.rebuild_rows();
     }
 
@@ -423,7 +432,7 @@ impl AppShell {
         let id = p.id;
         let others: Vec<PublicKey> = p.members.iter().filter(|m| !m.me).map(|m| m.user).collect();
         let owner = p.owner();
-        self.shared_edit_pub(cx, move |n| {
+        self.shared_edit(cx, move |n| {
             if owner && for_all {
                 for u in others {
                     n.set_role(&id, u, None)?;
@@ -462,7 +471,7 @@ impl AppShell {
 
     /// « Utiliser » : accepte l'équivalent proposé pour la piste en cours.
     pub(super) fn accept_pending_match(&mut self, cx: &mut gpui::Context<Self>) {
-        self.answer_match_pub(true, cx);
+        self.answer_match(true, cx);
         self.rebuild_rows();
     }
 }
@@ -502,20 +511,7 @@ impl AppShell {
 
     /// Lit une piste seule (vue chez un ami, dans une notification…).
     pub(super) fn play_track_ref(&mut self, track: &TrackRef, cx: &mut gpui::Context<Self>) {
-        if !self.catalog.contains_key(&track.id) {
-            let meta = mixtape_core::TrackMeta {
-                title: track.title.clone().unwrap_or_else(|| track.id.clone()),
-                artists: track.artist.clone().into_iter().collect(),
-                album: None,
-                duration_ms: track.duration_ms,
-                isrc: track.isrc.clone(),
-                artwork_url: None,
-            };
-            self.catalog.insert(
-                track.id.clone(),
-                super::search::RemoteTrack::from_meta(track, &meta),
-            );
-        }
+        self.ensure_catalog(track);
         self.play_collection(std::slice::from_ref(&track.id), 0, None, cx);
     }
 }

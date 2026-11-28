@@ -135,20 +135,13 @@ pub fn parse_playlist_embed(html: &str) -> Option<(String, Vec<PublicTrack>)> {
 /// Nom et pistes d'une playlist publique (bloquant). La page d'intégration
 /// liste au plus une centaine de pistes : au-delà, il faut l'export officiel.
 pub fn playlist(id: &str) -> Result<(String, Vec<PublicTrack>)> {
-    if id.len() != 22 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(Error::NotFound(id.to_owned()));
-    }
+    let id = crate::web::check_id(id)?;
     let html = fetch(&format!("https://open.spotify.com/embed/playlist/{id}"))?;
     parse_playlist_embed(&html).ok_or_else(|| Error::Other("page Spotify illisible".into()))
 }
 
 fn fetch(url: &str) -> Result<String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut response = agent
+    let mut response = mixtape_provider::http_agent(Duration::from_secs(15))
         .get(url)
         .header("User-Agent", "Mozilla/5.0")
         .call()
@@ -166,28 +159,8 @@ fn fetch(url: &str) -> Result<String> {
 
 /// Métadonnées publiques d'une piste (bloquant).
 pub fn track(id: &str) -> Result<TrackMeta> {
-    if id.len() != 22 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(Error::NotFound(id.to_owned()));
-    }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut response = agent
-        .get(&format!("https://open.spotify.com/embed/track/{id}"))
-        .header("User-Agent", "Mozilla/5.0")
-        .call()
-        .map_err(|e| Error::Network(e.to_string()))?;
-    match response.status().as_u16() {
-        200 => {}
-        404 => return Err(Error::NotFound(format!("spotify:{id}"))),
-        s => return Err(Error::Network(format!("Spotify a répondu {s}"))),
-    }
-    let html = response
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| Error::Network(e.to_string()))?;
+    let id = crate::web::check_id(id)?;
+    let html = fetch(&format!("https://open.spotify.com/embed/track/{id}"))?;
     parse_embed(&html).ok_or_else(|| Error::Other("page Spotify illisible".into()))
 }
 

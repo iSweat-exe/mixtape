@@ -48,6 +48,8 @@ pub enum PlayerEvent {
         load_id: u64,
         message: String,
     },
+    /// La sortie audio a signalé une erreur (périphérique débranché…).
+    OutputError(String),
 }
 
 enum Command {
@@ -146,23 +148,18 @@ impl Player {
         // Thread de sortie : le flux cpal n'est pas `Send` sur toutes les plateformes,
         // il vit donc dans son propre thread jusqu'à l'arrêt.
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), Error>>();
+        let (event_tx, event_rx) = mpsc::channel();
+        let out_events = event_tx.clone();
         let out_shared = Arc::clone(&shared);
         thread::Builder::new()
             .name("mixtape-output".into())
             .spawn(move || {
+                let (d, c, s, e) = (&device, &stream_config, &out_shared, out_events);
                 let stream = match format {
-                    cpal::SampleFormat::F32 => {
-                        build::<f32>(&device, &stream_config, consumer, channels, &out_shared)
-                    }
-                    cpal::SampleFormat::I16 => {
-                        build::<i16>(&device, &stream_config, consumer, channels, &out_shared)
-                    }
-                    cpal::SampleFormat::U16 => {
-                        build::<u16>(&device, &stream_config, consumer, channels, &out_shared)
-                    }
-                    cpal::SampleFormat::I32 => {
-                        build::<i32>(&device, &stream_config, consumer, channels, &out_shared)
-                    }
+                    cpal::SampleFormat::F32 => build::<f32>(d, c, consumer, channels, s, e),
+                    cpal::SampleFormat::I16 => build::<i16>(d, c, consumer, channels, s, e),
+                    cpal::SampleFormat::U16 => build::<u16>(d, c, consumer, channels, s, e),
+                    cpal::SampleFormat::I32 => build::<i32>(d, c, consumer, channels, s, e),
                     other => Err(Error::Output(format!(
                         "format de sortie non pris en charge : {other:?}"
                     ))),
@@ -192,7 +189,6 @@ impl Player {
             .map_err(|_| Error::Output("le thread de sortie s'est arrêté".into()))??;
 
         let (cmd_tx, cmd_rx) = mpsc::channel();
-        let (event_tx, event_rx) = mpsc::channel();
         let dec_shared = Arc::clone(&shared);
         thread::Builder::new()
             .name("mixtape-decoder".into())
@@ -291,6 +287,7 @@ fn build<T>(
     mut consumer: Consumer<f32>,
     channels: usize,
     shared: &Arc<Shared>,
+    events: Sender<PlayerEvent>,
 ) -> Result<cpal::Stream, Error>
 where
     T: SizedSample + FromSample<f32>,
@@ -326,7 +323,9 @@ where
                     .frames_played
                     .fetch_add((available / channels) as u64, Ordering::Relaxed);
             },
-            |_err| {},
+            move |err| {
+                let _ = events.send(PlayerEvent::OutputError(err.to_string()));
+            },
             None,
         )
         .map_err(|e| Error::Output(e.to_string()))

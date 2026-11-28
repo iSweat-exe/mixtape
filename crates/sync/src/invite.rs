@@ -5,12 +5,11 @@
 //! adresses directes) et la capacité signée par le propriétaire. Comme le
 //! relais de l'hôte y figure, rejoindre ne dépend pas de l'annuaire DNS.
 
-use data_encoding::BASE64URL_NOPAD;
 use iroh::EndpointAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::acl::{PlaylistId, SignedCapability};
-use crate::{Error, Result};
+use crate::Result;
 
 pub const SCHEME: &str = "mixtape://join/";
 
@@ -27,20 +26,13 @@ pub struct Invite {
 
 impl Invite {
     pub fn to_link(&self) -> String {
-        let json = serde_json::to_vec(self).expect("sérialisation d'un type maison");
-        format!("{SCHEME}{}", BASE64URL_NOPAD.encode(&json))
+        crate::codec::to_link(SCHEME, self)
     }
 
     /// Lit un lien, avec ou sans le schéma, en tolérant les espaces autour.
     /// Vérifie la signature de la capacité (pas l'expiration : voir [`Invite::is_expired`]).
     pub fn parse(link: &str) -> Result<Self> {
-        let body = link.trim();
-        let body = body.strip_prefix(SCHEME).unwrap_or(body);
-        let json = BASE64URL_NOPAD
-            .decode(body.as_bytes())
-            .map_err(|_| Error::BadInvite("lien illisible".into()))?;
-        let invite: Invite =
-            serde_json::from_slice(&json).map_err(|_| Error::BadInvite("lien incomplet".into()))?;
+        let invite: Invite = crate::codec::from_link(SCHEME, link)?;
         invite.capability.verify(&invite.playlist)?;
         Ok(invite)
     }

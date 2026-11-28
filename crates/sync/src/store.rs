@@ -7,7 +7,7 @@
 //! un fichier à moitié écrit.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use iroh::EndpointAddr;
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,9 @@ struct StoredPlaylist {
     hints: Vec<EndpointAddr>,
 }
 
+/// Écrit par un fichier temporaire renommé : jamais de fichier à moitié écrit.
+use mixtape_core::atomic_write;
+
 #[derive(Debug, Clone)]
 pub struct Store {
     dir: PathBuf,
@@ -49,10 +52,6 @@ impl Store {
         dirs::data_dir().map(|d| d.join("mixtape").join("playlists"))
     }
 
-    pub fn dir(&self) -> &Path {
-        &self.dir
-    }
-
     fn path(&self, id: &PlaylistId) -> PathBuf {
         self.dir.join(format!("{}.json", id.file_stem()))
     }
@@ -65,45 +64,56 @@ impl Store {
             updates: pl.updates().cloned().collect(),
             hints: hints.to_vec(),
         };
-        let path = self.path(pl.id());
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec(&stored)?)?;
-        fs::rename(&tmp, &path)?;
-        Ok(())
+        Ok(atomic_write(&self.path(pl.id()), &serde_json::to_vec(&stored)?)?)
     }
 
-    /// Charge toutes les playlists ; un fichier illisible est ignoré (et gardé
-    /// sur le disque, pour ne rien perdre).
-    pub fn load_all(&self, me: &Identity) -> Vec<(SharedPlaylist, Vec<EndpointAddr>)> {
+    /// Charge toutes les playlists. Un fichier illisible est renommé en
+    /// `.corrupt` (gardé pour ne rien perdre, et jamais écrasé ensuite) ;
+    /// son nom est renvoyé pour le journal.
+    pub fn load_all(&self, me: &Identity) -> (Vec<(SharedPlaylist, Vec<EndpointAddr>)>, Vec<String>) {
         let Ok(read) = fs::read_dir(&self.dir) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
-        read.filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-            .filter(|e| e.file_name() != SOCIAL)
-            .filter_map(|e| {
-                let bytes = fs::read(e.path()).ok()?;
-                let s: StoredPlaylist = serde_json::from_slice(&bytes).ok()?;
-                let pl = SharedPlaylist::from_parts(s.id, me.clone(), s.acl, s.updates).ok()?;
-                Some((pl, s.hints))
-            })
-            .collect()
+        let mut out = Vec::new();
+        let mut bad = Vec::new();
+        for e in read.filter_map(|e| e.ok()) {
+            let path = e.path();
+            if path.extension().is_none_or(|x| x != "json") || e.file_name() == SOCIAL {
+                continue;
+            }
+            let parsed = fs::read(&path)
+                .ok()
+                .and_then(|b| serde_json::from_slice::<StoredPlaylist>(&b).ok())
+                .and_then(|s| {
+                    let pl = SharedPlaylist::from_parts(s.id, me.clone(), s.acl, s.updates).ok()?;
+                    Some((pl, s.hints))
+                });
+            match parsed {
+                Some(p) => out.push(p),
+                None => {
+                    bad.push(e.file_name().to_string_lossy().into_owned());
+                    let _ = fs::rename(&path, path.with_extension("json.corrupt"));
+                }
+            }
+        }
+        (out, bad)
     }
 
-    /// Journal social local (écoutes faites ensemble, amis retirés).
+    /// Journal social local (écoutes faites ensemble, amis retirés). Illisible :
+    /// mis de côté en `.corrupt`, pour que la prochaine écriture ne l'écrase pas.
     pub fn load_social(&self) -> crate::social::SocialLog {
-        fs::read(self.dir.join(SOCIAL))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        let path = self.dir.join(SOCIAL);
+        let Ok(bytes) = fs::read(&path) else {
+            return Default::default();
+        };
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            let _ = fs::rename(&path, path.with_extension("json.corrupt"));
+            Default::default()
+        })
     }
 
     pub fn save_social(&self, log: &crate::social::SocialLog) -> Result<()> {
-        let path = self.dir.join(SOCIAL);
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec(log)?)?;
-        fs::rename(&tmp, &path)?;
-        Ok(())
+        Ok(atomic_write(&self.dir.join(SOCIAL), &serde_json::to_vec(log)?)?)
     }
 
     pub fn remove(&self, id: &PlaylistId) -> Result<()> {
@@ -111,5 +121,27 @@ impl Store {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corrupt_files_are_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        fs::write(dir.path().join("abc.json"), b"{pas du json").unwrap();
+        fs::write(dir.path().join(SOCIAL), b"[1, 2").unwrap();
+        let (loaded, bad) = store.load_all(&Identity::generate());
+        assert!(loaded.is_empty());
+        assert_eq!(bad, ["abc.json"]);
+        assert!(dir.path().join("abc.json.corrupt").exists());
+        // Journal social illisible : mis de côté, l'écriture suivante ne l'écrase pas.
+        assert!(store.load_social().listens.is_empty());
+        assert!(dir.path().join("social.json.corrupt").exists());
+        store.save_social(&Default::default()).unwrap();
+        assert_eq!(fs::read(dir.path().join("social.json.corrupt")).unwrap(), b"[1, 2");
     }
 }

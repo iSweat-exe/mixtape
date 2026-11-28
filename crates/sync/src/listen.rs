@@ -14,7 +14,6 @@
 use std::fmt;
 use std::str::FromStr;
 
-use data_encoding::BASE64URL_NOPAD;
 use iroh::{EndpointAddr, PublicKey, SecretKey, Signature};
 use mixtape_core::{ProviderId, TrackRef};
 use serde::{Deserialize, Serialize};
@@ -246,18 +245,11 @@ pub struct ListenInvite {
 
 impl ListenInvite {
     pub fn to_link(&self) -> String {
-        let json = serde_json::to_vec(self).expect("sérialisation d'un type maison");
-        format!("{LISTEN_SCHEME}{}", BASE64URL_NOPAD.encode(&json))
+        codec::to_link(LISTEN_SCHEME, self)
     }
 
     pub fn parse(link: &str) -> Result<Self> {
-        let body = link.trim();
-        let body = body.strip_prefix(LISTEN_SCHEME).unwrap_or(body);
-        let json = BASE64URL_NOPAD
-            .decode(body.as_bytes())
-            .map_err(|_| Error::BadInvite("lien illisible".into()))?;
-        let invite: ListenInvite =
-            serde_json::from_slice(&json).map_err(|_| Error::BadInvite("lien incomplet".into()))?;
+        let invite: ListenInvite = codec::from_link(LISTEN_SCHEME, link)?;
         if invite.capability.capability.session != invite.session
             || invite.capability.capability.host != invite.host_user
         {
