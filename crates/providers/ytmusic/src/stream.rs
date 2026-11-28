@@ -120,7 +120,12 @@ pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> 
 }
 
 /// Flux audio d'une vidéo : clients d'application, puis `yt-dlp`.
-pub fn open(endpoints: &Endpoints, video_id: &str, visitor: Option<&str>) -> Result<AudioSource> {
+pub fn open(
+    endpoints: &Endpoints,
+    video_id: &str,
+    visitor: Option<&str>,
+    cookies: Option<&crate::api::Cookies>,
+) -> Result<AudioSource> {
     let mut last = None;
     for client in CLIENTS {
         let mut c = json!({
@@ -169,7 +174,7 @@ pub fn open(endpoints: &Endpoints, video_id: &str, visitor: Option<&str>) -> Res
             }
         }
     }
-    match yt_dlp(video_id) {
+    match yt_dlp(video_id, cookies) {
         Ok(source) => Ok(source),
         Err(YtDlp::Missing) => Err(match last {
             Some(Unplayable::Refused { reason, .. }) if !reason.is_empty() => Error::Other(
@@ -179,6 +184,21 @@ pub fn open(endpoints: &Endpoints, video_id: &str, visitor: Option<&str>) -> Res
                 "aucun flux direct pour ce titre ; installez yt-dlp pour le lire",
             ),
         }),
+        // YouTube réclame une session pour prouver qu'on n'est pas un robot.
+        Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") => Err(Error::Other(
+            if cookies.is_some() {
+                "YouTube demande une vérification : reconnectez YouTube Music dans Réglages › Comptes".into()
+            } else {
+                "YouTube demande une connexion : connectez YouTube Music dans Réglages › Comptes".into()
+            },
+        )),
+        // Plus aucun flux audio proposé : trop de requêtes depuis cette adresse,
+        // ou flux réservé au lecteur officiel (« SABR »). Passager, le plus souvent.
+        Err(YtDlp::Failed(e)) if e.contains("Requested format is not available") => Err(Error::Other(
+            "YouTube ne fournit aucun flux audio pour ce titre en ce moment (trop de requêtes \
+             ou flux protégé) : réessayez plus tard"
+                .into(),
+        )),
         Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp : {e}"))),
     }
 }
@@ -267,6 +287,8 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
 fn command() -> Command {
     #[allow(unused_mut)]
     let mut cmd = Command::new("yt-dlp");
+    // Messages en UTF-8 même sur une console Windows (sinon « you�re »).
+    cmd.env("PYTHONIOENCODING", "utf-8");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -277,10 +299,54 @@ fn command() -> Command {
     cmd
 }
 
-fn yt_dlp(video_id: &str) -> std::result::Result<AudioSource, YtDlp> {
+/// Cookies de la session YouTube Music au format Netscape, que yt-dlp lit
+/// avec `--cookies` : sans eux, YouTube bloque souvent avec « Sign in to
+/// confirm you're not a bot ».
+fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
+    let mut out = String::from("# Netscape HTTP Cookie File\n");
+    for kv in cookies.0.split(';') {
+        let Some((name, value)) = kv.trim().split_once('=') else { continue };
+        if name.is_empty() || name.contains(['\t', '\n']) || value.contains(['\t', '\n']) {
+            continue;
+        }
+        // Domaine, sous-domaines, chemin, HTTPS seulement, expiration, nom, valeur.
+        out.push_str(&format!(".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"));
+    }
+    out
+}
+
+/// Fichier temporaire de cookies, effacé quand il sort de la portée.
+struct CookieFile(std::path::PathBuf);
+
+impl CookieFile {
+    fn write(cookies: &crate::api::Cookies) -> Option<Self> {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let path = std::env::temp_dir().join(format!("mixtape-ytdlp-{}-{nonce}.txt", std::process::id()));
+        std::fs::write(&path, netscape_cookies(cookies)).ok()?;
+        Some(Self(path))
+    }
+}
+
+impl Drop for CookieFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn yt_dlp(
+    video_id: &str,
+    cookies: Option<&crate::api::Cookies>,
+) -> std::result::Result<AudioSource, YtDlp> {
     // Identifiant passé seul après `--` : jamais interprété comme une option.
     let url = format!("https://music.youtube.com/watch?v={video_id}");
     let mut cmd = command();
+    // Gardé jusqu'à la fin de yt-dlp, puis effacé.
+    let cookie_file = cookies.and_then(CookieFile::write);
+    if let Some(f) = &cookie_file {
+        cmd.arg("--cookies").arg(&f.0);
+    }
     cmd.args([
         "--no-warnings",
         "--no-playlist",
@@ -333,6 +399,18 @@ pub fn unthrottled(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookies_are_written_for_yt_dlp() {
+        let c = crate::api::Cookies("SAPISID=abc; __Secure-3PSID=x=y; bad; =v".into());
+        let text = netscape_cookies(&c);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "# Netscape HTTP Cookie File");
+        assert_eq!(lines[1], ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc");
+        // La valeur garde ses « = » ; les morceaux sans nom sont ignorés.
+        assert!(lines[2].ends_with("\t__Secure-3PSID\tx=y"));
+        assert_eq!(lines.len(), 3);
+    }
 
     #[test]
     fn picks_best_aac_with_url() {

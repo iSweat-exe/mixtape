@@ -196,7 +196,7 @@ impl YtMusic {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        stream::open(&self.endpoints, video_id, visitor.as_deref())
+        stream::open(&self.endpoints, video_id, visitor.as_deref(), self.cookies.as_ref())
     }
 
     /// Réponse brute d'une page (diagnostic).

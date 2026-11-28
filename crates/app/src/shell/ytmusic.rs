@@ -166,8 +166,35 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let yt = self.ytmusic.clone();
+        // YouTube refuse parfois tout flux (anti-robot, trop de requêtes, flux
+        // « SABR » seulement) : même titre sur SoundCloud, s'il est configuré.
+        let soundcloud = self
+            .provider_usable(ProviderId::SoundCloud)
+            .then(|| self.soundcloud.clone());
+        let mut want = TrackRef::new(ProviderId::YtMusic, video_id.clone());
+        if let Some(r) = self.catalog.get(&video_id) {
+            want.title = Some(r.title.clone());
+            want.artist = Some(r.artist.clone());
+            want.duration_ms = u32::try_from(r.duration_ms).ok().filter(|d| *d > 0);
+            want.isrc = r.isrc.clone();
+        }
         self.resolve_and_load(generation, autoplay, cx, move || {
-            yt.stream(&video_id).map_err(|e| e.to_string())
+            let err = match yt.stream(&video_id) {
+                Ok(source) => return Ok(source),
+                Err(e) => e.to_string(),
+            };
+            let Some(sc) = soundcloud.filter(|_| want.title.is_some()) else {
+                return Err(err);
+            };
+            match futures::executor::block_on(matching::find_equivalent(sc.as_ref(), &want)) {
+                Ok(Match::Certain(c)) => c
+                    .track
+                    .id
+                    .parse::<u64>()
+                    .map_err(|_| err.clone())
+                    .and_then(|id| sc.stream(id).map_err(|_| err.clone())),
+                _ => Err(err),
+            }
         });
     }
 
