@@ -304,8 +304,6 @@ key-ctrl-c = Ctrl C
 key-delete = Del
 key-escape = Esc
 settings-tab-network = Network
-settings-network-title = Network settings are coming
-settings-network-body = Peers, relays and ports arrive with peer-to-peer sharing.
 settings-background = Background
 settings-background-body = Shown behind the sidebar, the cards and the player. It is part of the theme and can travel with it.
 settings-live-preview = Live preview
@@ -607,3 +605,266 @@ bg-pick-video = Choose a background video
 full-lyrics-loading = Looking for lyrics…
 full-lyrics-failed = Lyrics unavailable right now
 full-lyrics-source-plain = Lyrics provided by { $service } · not synced
+
+## Partage P2P (milestone 9)
+sidebar-shared-status = Owner · { $count } members
+sidebar-shared-member = Member · { $count } members
+sidebar-shared-revoked = Access removed
+share-starting = Starting peer-to-peer sharing…
+share-failed-title = Sharing could not start
+share-not-ready = Sharing is not ready yet
+share-error = Sharing error: { $error }
+share-forbidden = Not allowed: { $error }
+share-copied = Link copied
+shared-missing = This shared playlist is not on this device
+shared-eyebrow = Shared playlist · { $role }
+shared-meta = { $tracks } tracks · { $duration } · { $members } members · { $online } online
+shared-add-current = Add current track
+shared-empty-title = No tracks yet
+shared-empty-body = Play a track from any service, then add it here. Your friends see it as soon as you are both online.
+shared-empty-reader = The owner and editors haven’t added anything yet.
+shared-revoked = You no longer have access to this playlist. Your local copy stays until you leave it.
+invite-single-use = Single use
+invite-expiry-note = The link works for 7 days. It contains this device’s address, so the first connection does not need the directory.
+invite-link-hint = Choose a role, then create a link to send to a friend.
+invite-create-link = Create link
+invite-new-link = New link
+join-title = Join with a link
+join-hint = Paste the invitation link a friend sent you.
+join-meta = { $tracks } tracks · offered role: { $role }
+join-invalid = This invitation link is invalid or damaged
+join-expired = This invitation has expired
+edit-title = Edit playlist
+edit-description = Description
+edit-note = Changes sync to every member, even if they are offline now.
+edit-save = Save
+conflicts-button = Conflicts · { $count }
+conflicts-title = Conflicts
+conflicts-intro = Every change is signed by its author and checked before it is applied. Changes refused here are refused the same way on every member’s device.
+conflicts-none-title = No conflicts
+conflicts-none-body = Every change received was applied.
+conflict-row = { $count } changes from { $name }
+conflict-not-member = Author is not a member (yet): waiting for their arrival
+conflict-read-only = Author is a reader and cannot edit
+conflict-revoked = Made after the owner removed or demoted this member
+conflict-missing = Depends on changes that are missing or refused
+conflicts-rules = How edits merge
+conflicts-rule-move = A track deleted by one member while another moves it comes back at its new position, for everyone: the move wins.
+conflicts-rule-moves = Two members moving the same track end up with one single position, identical for everyone, without duplicates.
+conflicts-rule-revoke = When the owner removes a member, the changes the owner had already seen stay; later ones are refused everywhere.
+conflicts-rule-grant = A role granted later only applies to changes made after it.
+net-section = Network
+net-relay = Relays
+net-relay-default = n0 public relays (default)
+net-dns = DNS directory
+net-relay-note = Leave empty for n0’s defaults, type off to disable, or enter your own iroh-relay URLs and iroh-dns-server host.
+net-pseudo = Name shown to members
+net-pseudo-placeholder = Your first name or a nickname
+net-apply = Apply and restart sharing
+net-applied = Saved, sharing is restarting
+net-invalid = Invalid setting: { $error }
+net-diagnostic = Network diagnostic
+net-starting = Starting
+net-failed = Error
+net-online = Online
+net-offline = Offline
+net-work-offline = Work offline
+net-work-offline-body = No connection to peers. Your edits are kept and sent when you go back online.
+net-device = Device key
+net-user = User key
+net-home-relay = Home relay
+net-no-home-relay = None (relays disabled or not reached yet)
+net-connected = Connected
+net-not-connected = Not connected
+net-disabled = Disabled
+net-direct = Direct addresses
+net-none = None
+net-peers = Peers
+net-no-peers = No other device shares your playlists yet.
+net-sync-now = Sync now
+net-connecting = Connecting
+net-peer-offline = Offline
+sync-ago-now = just now
+sync-ago-min = { $n } min ago
+sync-ago-h = { $n } h ago
+
+## Écoute synchronisée et social (milestone 10)
+crumb-playlists = Playlists
+settings-tab-notifications = Notifications
+listen-title = Listen together
+listen-together = Listen together
+listen-together-body = Everyone plays the track with their own account, at the same time.
+listen-start-eyebrow = Start a listening session
+listen-start = Start a session
+listen-start-alone = Start alone
+listen-start-with = { $count ->
+    [one] Start with 1 friend
+   *[other] Start with { $count } friends
+}
+listen-shared-switch = Shared control for all participants
+listen-no-friends = No friends yet: share a playlist first, or start alone and send the link.
+listen-via-relay = Via relay
+listen-none-title = No listening session
+listen-none-body = Start a session from a shared playlist or a friend's page. Invitations you receive also show up here.
+listen-synced = Synced · max drift { $ms } ms
+listen-drifting = Drifting · up to { $ms } ms
+listen-connecting = Connecting to the host…
+listen-waiting = Waiting for the host
+listen-you-host = You are the host: your controls apply to everyone.
+listen-host-drives = The host controls playback. You can suggest and vote for tracks.
+listen-shared-control = Shared control: your play, pause and skip apply to everyone.
+listen-participants = Participants · { $count }
+listen-invite = Invite
+listen-host = Host
+listen-substitute = { $service } · equivalent version used
+listen-resync = Resync
+listen-status-listening = Listening
+listen-status-buffering = Buffering
+listen-status-paused = Paused
+listen-status-drifted = Out of sync
+listen-upcoming = Up next
+listen-vote = vote
+listen-upcoming-empty = Nothing queued after this track.
+listen-settings = Session settings
+listen-who-controls = Who can control
+listen-control-host = Host only
+listen-control-all = All participants
+listen-missing = Tracks not found
+listen-missing-equivalent = Equivalent version
+listen-leave = Leave the session
+listen-end = End the session
+listen-no-right = The host hasn't allowed this.
+listen-invite-offline = { $count ->
+    [one] 1 friend is offline and didn't get the invitation: send them the link.
+   *[other] { $count } friends are offline and didn't get the invitation: send them the link.
+}
+activity-title = Activity
+activity-intro = Everything members did in the playlist, live. Every change can be undone.
+activity-all = All
+activity-adds = Additions
+activity-removes = Removals
+activity-listens = Listens
+activity-members = Members
+activity-today = Today
+activity-yesterday = Yesterday
+activity-empty = Nothing here yet.
+activity-you = You
+activity-you-suffix = { $name } · you
+activity-adds-by = Tracks added by each member
+activity-undo = Undo
+activity-created = { $you ->
+    [true] created the playlist
+   *[other] created the playlist
+}
+activity-joined = { $you ->
+    [true] joined the playlist from a link
+   *[other] joined the playlist from a link
+}
+activity-role = made { $name } { $role }
+activity-revoked = removed { $name } from the playlist
+activity-added-one = { $you ->
+    [true] added a track
+   *[other] added a track
+}
+activity-added = { $you ->
+    [true] added { $count } tracks
+   *[other] added { $count } tracks
+}
+activity-removed = { $you ->
+    [true] removed
+   *[other] removed
+}
+activity-moved = { $you ->
+    [true] moved
+   *[other] moved
+}
+activity-moved-first = to the top
+activity-moved-to = to position { $position }
+activity-renamed = { $you ->
+    [true] renamed the playlist to
+   *[other] renamed the playlist to
+}
+activity-old-name = Previous name: { $name }
+activity-description = { $you ->
+    [true] changed the description
+   *[other] changed the description
+}
+activity-listened = listened to
+activity-with-you = with you
+activity-listen-detail = { $minutes ->
+    [one] Listen together · 1 minute
+   *[other] Listen together · { $minutes } minutes
+}
+friends-intro = Everyone you share a playlist with. Nothing goes through a server: what they listen to comes from their device when you are both online.
+friends-empty-title = No friends yet
+friends-empty-body = Invite someone to a shared playlist: they show up here once they join.
+friend-common = { $count ->
+    [one] 1 playlist in common
+   *[other] { $count } playlists in common
+}
+friend-listening = Listening to { $title }
+friend-missing = This friend is no longer in your shared playlists
+friend-now = Listening to { $title } · { $artist }
+friend-listen-with = Listen with { $name }
+friend-invite-playlist = Invite to a playlist
+friend-stat-playlists = playlists in common
+friend-stat-added = tracks added by { $name }
+friend-stat-common = of their tracks you also added
+friend-stat-listens = listen-together sessions this week
+friend-playlists = Playlists in common
+friend-tracks = { $count ->
+    [one] 1 track
+   *[other] { $count } tracks
+}
+friend-recent = Recent additions by { $name }
+friend-recent-window = Last 7 days
+friend-recent-empty = No additions in the last 7 days.
+friend-remove-title = Remove { $name } from your friends
+friend-remove-body = Leaves the shared playlists you own. Their additions stay.
+friend-remove = Remove
+friend-invite-title = Invite { $name } to a playlist
+friend-invite-body = Choose one of your playlists, then send the invitation link.
+friend-invite-none = You don't own any shared playlist yet.
+notif-eyebrow = Reliability
+notif-title = System notifications
+notif-intro = Short, quiet and with a useful action. Grouped by playlist, never more than one notification per minute per friend.
+notif-when = When to notify me
+notif-pref-joined = A friend joins a playlist
+notif-pref-joined-desc = Once per friend per day
+notif-pref-added = New tracks added
+notif-pref-added-desc = Grouped every 5 minutes
+notif-pref-listen = Invitation to listen together
+notif-pref-listen-desc = With Join and Ignore actions in the window
+notif-pref-conflict = Sync conflict
+notif-pref-conflict-desc = Only if it needs a choice
+notif-pref-offline = Connection lost
+notif-pref-offline-desc = After 60 seconds offline
+notif-pref-quiet = Do not disturb during playback
+notif-pref-quiet-desc = Shown in the window only
+notif-preview = Preview · desktop
+notif-preview-count = { $count ->
+    [one] 1 notification
+   *[other] { $count } notifications
+}
+notif-preview-empty = Notifications sent show up here.
+notif-ignore = Ignore
+notif-listen-title = { $name } invites you to listen together
+notif-listen-body = Listen together · { $title }.
+notif-joined-title = { $name } joined “{ $playlist }”
+notif-joined-body = Open the playlist to listen together.
+notif-added-title = { $count ->
+    [one] { $name } added 1 track
+   *[other] { $name } added { $count } tracks
+}
+notif-added-body = { $list } in “{ $playlist }”.
+notif-two = { $a } and { $b }
+notif-many = { $count ->
+    [one] { $a }, { $b } and 1 more
+   *[other] { $a }, { $b } and { $count } more
+}
+notif-offline-title = Connection lost
+notif-offline-body = { $count ->
+    [0] Playback continues. Your changes will be sent once you're back online.
+    [one] 1 change waits to be sent. Playback continues.
+   *[other] { $count } changes wait to be sent. Playback continues.
+}

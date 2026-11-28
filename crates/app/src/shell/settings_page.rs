@@ -5,7 +5,7 @@ use std::sync::Arc;
 use mixtape_soundcloud::SoundCloud;
 use mixtape_theme::{BackgroundKind, Origin, ThemeChoice, ThemeKind};
 use mixtape_ui::components::{
-    Badge, Banner, Button, ButtonSize, ButtonVariant, EmptyState, Equalizer, Icon, Slider, Switch,
+    Badge, Banner, Button, ButtonSize, ButtonVariant, Equalizer, Icon, Slider, Switch,
     Tabs, TextField, Tone,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
@@ -22,8 +22,10 @@ pub enum SettingsTab {
     Appearance,
     Language,
     Accounts,
-    /// Pairs, relais et ports (milestone 9-10).
+    /// Relais, annuaire DNS et diagnostic réseau du partage P2P.
     Network,
+    /// Notifications du système : quand prévenir, aperçu.
+    Notifications,
 }
 
 /// Formulaire du compte SoundCloud (valeurs non encore enregistrées).
@@ -125,15 +127,8 @@ impl AppShell {
                 .max_w(px(760.0))
                 .child(self.accounts_tab(cx))
                 .into_any_element(),
-            SettingsTab::Network => div()
-                .flex()
-                .justify_center()
-                .pt(px(48.0))
-                .child(
-                    EmptyState::new(IconName::Globe, t!("settings-network-title"))
-                        .body(t!("settings-network-body")),
-                )
-                .into_any_element(),
+            SettingsTab::Network => self.network_tab(cx),
+            SettingsTab::Notifications => self.notifications_tab(cx),
         };
         let theme = cx.theme();
         let index = match self.settings_tab {
@@ -141,6 +136,7 @@ impl AppShell {
             SettingsTab::Language => 1,
             SettingsTab::Accounts => 2,
             SettingsTab::Network => 3,
+            SettingsTab::Notifications => 4,
         };
         let tab = |value: SettingsTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -163,7 +159,8 @@ impl AppShell {
                     .tab(t!("settings-tab-appearance"), tab(SettingsTab::Appearance))
                     .tab(t!("settings-tab-language"), tab(SettingsTab::Language))
                     .tab(t!("settings-tab-accounts"), tab(SettingsTab::Accounts))
-                    .tab(t!("settings-tab-network"), tab(SettingsTab::Network)),
+                    .tab(t!("settings-tab-network"), tab(SettingsTab::Network))
+                    .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications)),
             )
             .child(content)
     }
@@ -1340,60 +1337,54 @@ fn theme_preview(t: &mixtape_theme::Theme) -> Div {
         .child(div().size(px(19.0)).rounded_full().bg(c.accent.hsla()))
 }
 
-/// Petit drapeau dessiné (les drapeaux emoji ne s'affichent pas partout).
+
+/// Draws a compact flag.
+///
+/// Simple flags are built with GPUI elements.
+/// Complex flags use SVG assets for accurate geometry.
 fn flag(code: &str) -> Div {
-    let band = |hex: u32| div().flex_1().h_full().bg(rgb(hex));
+    let color = |hex: u32| rgb(hex);
+
     let base = div()
         .flex()
         .flex_none()
+        .relative()
         .w(px(22.0))
         .h(px(16.0))
-        .rounded(px(3.0))
+        .rounded(px(2.0))
         .overflow_hidden();
+
     match code {
+        // France: blue, white, red vertical tricolor.
         "fr" => base
-            .child(band(0x0055A4))
-            .child(band(0xFFFFFF))
-            .child(band(0xEF4135)),
-        "en" => base
-            .relative()
-            .bg(rgb(0x012169))
             .child(
                 div()
-                    .absolute()
-                    .top(px(6.0))
-                    .left_0()
-                    .w_full()
-                    .h(px(4.0))
-                    .bg(rgb(0xFFFFFF)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(9.0))
-                    .top_0()
+                    .flex_1()
                     .h_full()
-                    .w(px(4.0))
-                    .bg(rgb(0xFFFFFF)),
+                    .bg(color(0x002395)),
             )
             .child(
                 div()
-                    .absolute()
-                    .top(px(7.0))
-                    .left_0()
-                    .w_full()
-                    .h(px(2.0))
-                    .bg(rgb(0xC8102E)),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(10.0))
-                    .top_0()
+                    .flex_1()
                     .h_full()
-                    .w(px(2.0))
-                    .bg(rgb(0xC8102E)),
+                    .bg(color(0xFFFFFF)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .h_full()
+                    .bg(color(0xED2939)),
             ),
-        _ => base.bg(rgb(0x6B645A)),
+
+        // United Kingdom: accurate Union Jack SVG.
+        "en" => base.child(
+            svg()
+                .path("assets/flags/gb.svg")
+                .size(px(22.0))
+                .flex_none(),
+        ),
+
+        // Unknown flag.
+        _ => base.bg(color(0x6B645A)),
     }
 }

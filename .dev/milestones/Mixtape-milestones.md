@@ -127,14 +127,14 @@ Fini quand : un export Spotify devient une playlist locale jouable, avec la list
 
 Objectif : éditer une playlist à plusieurs, sans serveur à nous.
 
-- [ ] Crate sync : iroh, adresses de relais et de DNS configurables
-- [ ] Playlists en documents Loro, enregistrées localement
-- [ ] Clé d'appareil et clé d'utilisateur dans le coffre de l'OS
-- [ ] Invitations par lien, avec capacité signée (rôle, expiration)
-- [ ] Mises à jour signées, vérifiées avant import ; rôles propriétaire, éditeur, lecteur
-- [ ] Rattrapage hors ligne par échange des vecteurs de version
-- [ ] Tester la règle Loro pour une suppression concurrente d'un déplacement
-- [ ] Écrans Playlist partagée, Création, Édition, Invitation, Conflits, Diagnostic réseau
+- [x] Crate sync : iroh, adresses de relais et de DNS configurables
+- [x] Playlists en documents Loro, enregistrées localement
+- [x] Clé d'appareil et clé d'utilisateur dans le coffre de l'OS
+- [x] Invitations par lien, avec capacité signée (rôle, expiration)
+- [x] Mises à jour signées, vérifiées avant import ; rôles propriétaire, éditeur, lecteur
+- [x] Rattrapage hors ligne par échange des vecteurs de version
+- [x] Tester la règle Loro pour une suppression concurrente d'un déplacement
+- [x] Écrans Playlist partagée, Création, Édition, Invitation, Conflits, Diagnostic réseau
 
 Fini quand : deux appareils éditent la même playlist, hors ligne puis en ligne, et convergent.
 
@@ -142,10 +142,10 @@ Fini quand : deux appareils éditent la même playlist, hors ligne puis en ligne
 
 Objectif : écouter ensemble et suivre l'activité des amis.
 
-- [ ] Session d'écoute sur un topic iroh-gossip : l'hôte pilote, les invités suivent
-- [ ] Droits des invités (pause, passer, ajouter) sur le modèle des invitations
-- [ ] Écrans Écoute synchronisée, Activité de la playlist, Fiche ami
-- [ ] Notifications système
+- [x] Session d'écoute sur un topic iroh-gossip : l'hôte pilote, les invités suivent
+- [x] Droits des invités (pause, passer, ajouter) sur le modèle des invitations
+- [x] Écrans Écoute synchronisée, Activité de la playlist, Fiche ami
+- [x] Notifications système
 
 Fini quand : trois appareils suivent la même lecture, chacun avec son propre compte.
 

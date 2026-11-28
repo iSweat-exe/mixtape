@@ -45,6 +45,29 @@ pub enum Modal {
         row: usize,
         remember: bool,
     },
+    /// Invitation à une playlist partagée : rôle, usage unique, lien généré.
+    ShareLink {
+        id: mixtape_sync::PlaylistId,
+        role: mixtape_sync::Role,
+        single_use: bool,
+        link: Option<String>,
+    },
+    /// Rejoindre une playlist par un lien d'invitation.
+    JoinLink,
+    /// Édition du titre et de la description d'une playlist partagée.
+    EditShared {
+        id: mixtape_sync::PlaylistId,
+    },
+    /// Démarrer une session d'écoute : amis invités, contrôle partagé.
+    StartListen {
+        selected: Vec<mixtape_sync::PublicKey>,
+        shared_control: bool,
+        playlist: Option<mixtape_sync::PlaylistId>,
+    },
+    /// Fiche ami › Inviter dans une playlist : choix d'une playlist dont on est propriétaire.
+    InviteToPlaylist {
+        user: mixtape_sync::PublicKey,
+    },
 }
 
 /// Ce sur quoi porte un menu contextuel.
@@ -481,6 +504,12 @@ impl AppShell {
                 self.close_overlays(window, cx);
             }
             (Modal::Replace { .. }, Event::Secondary) => self.close_overlays(window, cx),
+            (m @ (Modal::StartListen { .. } | Modal::InviteToPlaylist { .. }), ev) => {
+                self.social_modal_event(m, ev, window, cx);
+            }
+            (m @ (Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. }), ev) => {
+                self.sharing_modal_event(m, ev, window, cx);
+            }
             _ => {}
         }
         cx.notify();
@@ -493,6 +522,12 @@ impl AppShell {
         shared: bool,
         cx: &mut Context<Self>,
     ) {
+        // Playlist partagée : un vrai document P2P (milestone 9).
+        if shared {
+            let _ = color;
+            self.create_shared_playlist(&name, cx);
+            return;
+        }
         // Les playlists de démo ont des textes `'static` : le nom saisi vit
         // aussi longtemps que l'application, comme une vraie playlist.
         let title: &'static str = Box::leak(name.clone().into_boxed_str());
@@ -624,6 +659,12 @@ impl AppShell {
                     ..original.clone()
                 };
                 dialogs::replace_track(&original, &found, *remember, &emit, cx).into_any_element()
+            }
+            Modal::StartListen { .. } | Modal::InviteToPlaylist { .. } => {
+                self.social_dialog(&modal, &emit, cx)?
+            }
+            Modal::ShareLink { .. } | Modal::JoinLink | Modal::EditShared { .. } => {
+                self.sharing_dialog(&modal, &emit, cx)?
             }
         };
         let width = match modal {
@@ -1209,7 +1250,10 @@ impl AppShell {
                     cx,
                 );
             }
-            (MenuTarget::Playlist(i), Play | ViewMembers | EditDetails | SyncListen) => {
+            (MenuTarget::Playlist(_) | MenuTarget::Friend(_), SyncListen) => {
+                self.open_start_listen(None, None, window, cx);
+            }
+            (MenuTarget::Playlist(i), Play | ViewMembers | EditDetails) => {
                 self.navigate(Screen::Playlist(i), cx);
             }
             (MenuTarget::Playlist(_), Shuffle) => self.toggle_shuffle(cx),

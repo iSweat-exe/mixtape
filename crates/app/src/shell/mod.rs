@@ -12,6 +12,8 @@ mod playlist_page;
 mod queue_page;
 mod search;
 mod settings_page;
+mod sharing;
+mod social;
 mod sidebar;
 mod spotify;
 mod visuals;
@@ -40,6 +42,7 @@ use crate::settings::BackgroundChoice;
 use crate::settings::Settings;
 
 pub use search::RemoteTrack;
+pub use sharing::is_invite_link;
 
 /// Nom affiché d'un service (« YouTube Music », « Fichier local »…).
 pub fn provider_label(p: mixtape_core::ProviderId) -> String {
@@ -69,6 +72,16 @@ pub enum Screen {
     Album,
     /// Playlist Spotify (contenu dans `AppShell::spotify_state`).
     SpotifyPlaylist,
+    /// Playlist partagée en P2P (contenu dans `AppShell::sharing`).
+    Shared(mixtape_sync::PlaylistId),
+    /// Mises à jour refusées ou en attente d'une playlist partagée.
+    SharedConflicts(mixtape_sync::PlaylistId),
+    /// Fil d'activité d'une playlist partagée.
+    SharedActivity(mixtape_sync::PlaylistId),
+    /// Écoute synchronisée en cours (ou invitations reçues).
+    Listen,
+    /// Fiche d'un ami (membre d'une playlist partagée).
+    Friend(mixtape_sync::PublicKey),
 }
 
 /// Disposition, choisie d'après la largeur de la fenêtre.
@@ -137,6 +150,10 @@ pub struct AppShell {
     search: SearchState,
     settings_tab: SettingsTab,
     settings_form: SettingsForm,
+    /// Partage P2P : nœud iroh, playlists partagées, diagnostic.
+    sharing: sharing::Sharing,
+    /// Écoute synchronisée, amis, activité et notifications.
+    social: social::Social,
     /// Résolution de flux en cours (piste d'un service) : numéro de demande.
     resolving: Option<u64>,
     resolve_generation: u64,
@@ -220,6 +237,12 @@ impl AppShell {
         .detach();
         let search = SearchState::new(window, cx);
         let settings_form = SettingsForm::new(&settings, window, cx);
+        let sharing = sharing::Sharing::new(&settings.network, window, cx);
+        // Le nœud de partage démarre en arrière-plan (coffre de l'OS, réseau).
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |shell, cx| shell.start_sharing(cx));
+        })
+        .detach();
         let inputs = Inputs::new(window, cx);
 
         let volume = 0.7;
@@ -262,6 +285,8 @@ impl AppShell {
             search,
             settings_tab: SettingsTab::Appearance,
             settings_form,
+            sharing,
+            social: social::Social::default(),
             resolving: None,
             resolve_generation: 0,
             main_width: 1136.0,
@@ -556,13 +581,15 @@ impl Render for AppShell {
         }
         let modal = self.modal_layer(window, cx);
         let menu = self.menu_layer(window, cx);
+        let toasts = self.toast_layer(cx);
 
         match layout {
             Layout::Narrow => root
                 .child(self.title_bar(false, cx))
                 .child(self.narrow(cx))
                 .children(modal)
-                .children(menu),
+                .children(menu)
+                .children(self.toast_layer(cx)),
             Layout::Wide | Layout::Medium => root
                 .child(self.title_bar(false, cx))
                 .child(
@@ -590,7 +617,8 @@ impl Render for AppShell {
                 )
                 .child(self.player_bar(layout, cx))
                 .children(modal)
-                .children(menu),
+                .children(menu)
+                .children(toasts),
         }
     }
 }

@@ -148,6 +148,7 @@ impl AppShell {
     /// Lit l'état du moteur et traite la fin de piste.
     pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
         self.sync_visuals(cx);
+        self.sharing_tick(cx);
         let Some(player) = self.player.clone() else {
             return;
         };
@@ -266,6 +267,14 @@ impl AppShell {
     }
 
     pub(super) fn toggle_play(&mut self, cx: &mut Context<Self>) {
+        let cmd = if self.is_playing() {
+            mixtape_sync::Command::Pause
+        } else {
+            mixtape_sync::Command::Resume
+        };
+        if self.listen_intercept(cmd, cx) {
+            return;
+        }
         let Some(player) = self.player.clone() else {
             return;
         };
@@ -285,6 +294,9 @@ impl AppShell {
     }
 
     pub(super) fn next(&mut self, cx: &mut Context<Self>) {
+        if self.listen_intercept(mixtape_sync::Command::Skip, cx) {
+            return;
+        }
         if self.queue.advance().is_some() {
             self.load_current(self.is_playing() || self.status.is_none(), cx);
         }

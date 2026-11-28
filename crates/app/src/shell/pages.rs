@@ -34,6 +34,11 @@ impl AppShell {
             Screen::Artist => (t!("browse-artist"), IconName::Friends),
             Screen::Album => (t!("browse-album"), IconName::Library),
             Screen::SpotifyPlaylist => (t!("browse-playlist"), IconName::Library),
+            Screen::Shared(_) | Screen::SharedConflicts(_) | Screen::SharedActivity(_) => {
+                (t!("sidebar-shared"), IconName::Users)
+            }
+            Screen::Listen => (t!("listen-title"), IconName::Headphones),
+            Screen::Friend(_) => (t!("nav-friends"), IconName::Friends),
         }
     }
 
@@ -48,6 +53,12 @@ impl AppShell {
             Screen::Album => self.album_page(cx).into_any_element(),
             Screen::SpotifyPlaylist => self.spotify_playlist_page(cx).into_any_element(),
             Screen::Playlist(i) => self.playlist_page(i, cx),
+            Screen::Shared(id) => self.shared_playlist_page(id, cx),
+            Screen::SharedConflicts(id) => self.conflicts_page(id, cx),
+            Screen::SharedActivity(id) => self.activity_page(id, cx),
+            Screen::Listen => self.listen_page(cx),
+            Screen::Friends => self.friends_page(cx),
+            Screen::Friend(user) => self.friend_page(user, cx),
             _ => {
                 let theme = cx.theme();
                 let (title, icon) = self.screen_title();

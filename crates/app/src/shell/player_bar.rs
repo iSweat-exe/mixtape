@@ -283,7 +283,19 @@ impl AppShell {
                 )
             })
             .when(show_extras, |d| {
-                let online = self.online_friends();
+                // Session d'écoute en cours : ses participants ; sinon les amis en ligne.
+                let in_session = self.social.listen.is_some();
+                let online = self.listen_participants().unwrap_or_else(|| {
+                    self.social
+                        .friends
+                        .iter()
+                        .filter(|f| f.online())
+                        .map(|f| {
+                            let name = super::sharing::person(f.pseudo.as_deref(), &f.user);
+                            super::sharing::peer_for(&name, &f.user, Some(true))
+                        })
+                        .collect()
+                });
                 d.child(
                     div()
                         .id("bar-session")
@@ -299,8 +311,11 @@ impl AppShell {
                         .text_size(px(13.0))
                         .cursor_pointer()
                         .hover(|s| s.bg(gpui::white().opacity(0.05)))
-                        .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Friends, cx)))
-                        .child(Icon::new(IconName::Users).size(px(15.0)))
+                        .when(in_session, |d| d.border_color(c.accent.alpha(0.5)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.navigate(if in_session { Screen::Listen } else { Screen::Friends }, cx)
+                        }))
+                        .child(Icon::new(if in_session { IconName::Headphones } else { IconName::Users }).size(px(15.0)))
                         .child(t!("player-session", count = online.len())),
                 )
                 .child(

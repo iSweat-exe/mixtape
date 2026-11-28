@@ -6,6 +6,7 @@ mod dialogs;
 mod fullscreen;
 mod library;
 mod lyrics;
+mod notify;
 mod settings;
 mod shell;
 
@@ -30,10 +31,12 @@ fn main() {
     }
     // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
     let atelier = std::env::args().any(|a| a == "--atelier");
+    // Lien d'invitation ouvert par le système (schéma `mixtape://join/…`).
+    let invite = std::env::args().skip(1).find(|a| shell::is_invite_link(a));
     // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).
     let files: Vec<PathBuf> = std::env::args()
         .skip(1)
-        .filter(|a| !a.starts_with("--"))
+        .filter(|a| !a.starts_with("--") && !shell::is_invite_link(a))
         .map(PathBuf::from)
         .collect();
     let user_themes_dir = dirs::config_dir().map(|d| d.join("mixtape").join("themes"));
@@ -70,6 +73,9 @@ fn main() {
                 cx.new(|cx| {
                     let mut shell = shell::AppShell::new(window, cx);
                     shell.add_paths(files.clone(), cx);
+                    if let Some(link) = invite.clone() {
+                        shell.open_invite_link(link, cx);
+                    }
                     shell
                 })
             })

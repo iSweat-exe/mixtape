@@ -39,3 +39,7 @@ toml.workspace = true
 ureq.workspace = true
 serde_json.workspace = true
 futures.workspace = true
+# Heure locale du fil d'activité (« 18:02 », « Hier »).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Notifications du système (centre de notifications Windows, macOS, D-Bus).
+notify-rust = "4"

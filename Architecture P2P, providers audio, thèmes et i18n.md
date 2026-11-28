@@ -188,7 +188,7 @@ Un ami n'a peut-être pas Spotify Premium, ou n'a pas de compte SoundCloud. Une 
 ### Cas limites à gérer
 
 - **Deux amis déplacent la même piste en même temps** : le conteneur de liste déplaçable choisit une position finale déterministe, identique pour tous.
-- **Une piste est supprimée chez l'un et réordonnée chez l'autre** : Le résultat est déterministe, identique pour tous ; la règle exacte est à vérifier par un test avec Loro avant de la documenter.
+- **Une piste est supprimée chez l'un et réordonnée chez l'autre** : le déplacement l'emporte. La piste réapparaît à sa nouvelle place, chez tout le monde, sans doublon (règle de `LoroMovableList`, vérifiée par le test `concurrent_delete_and_move_converge_to_moved` du crate sync, qui casse si Loro la change).
 - **Piste devenue indisponible sur le service** : elle reste dans la liste, marquée comme indisponible, avec proposition de repli.
 - **Croissance de l'historique** : on compacte périodiquement les documents en instantanés.
 

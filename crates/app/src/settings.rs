@@ -86,12 +86,74 @@ impl Default for AppearanceSettings {
     }
 }
 
+/// Réglages › Réseau : partage P2P des playlists.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetworkSettings {
+    /// Relais iroh : ceux de n0 par défaut, ou auto-hébergés.
+    pub relay: mixtape_sync::RelayChoice,
+    /// Annuaire DNS : `dns.iroh.link` par défaut, ou auto-hébergé.
+    pub dns: mixtape_sync::DnsChoice,
+    /// Pseudo montré aux membres des playlists partagées.
+    pub pseudo: String,
+    /// « Travailler hors ligne » : aucune connexion aux pairs.
+    pub offline: bool,
+}
+
+impl NetworkSettings {
+    pub fn config(&self) -> mixtape_sync::NetworkConfig {
+        mixtape_sync::NetworkConfig {
+            relay: self.relay.clone(),
+            dns: self.dns.clone(),
+            bind: None,
+        }
+    }
+
+    pub fn pseudo(&self) -> Option<String> {
+        let p = self.pseudo.trim();
+        (!p.is_empty()).then(|| p.to_owned())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub soundcloud: SoundCloudSettings,
     pub spotify: SpotifySettings,
     pub appearance: AppearanceSettings,
+    pub network: NetworkSettings,
+    pub notifications: NotificationSettings,
+}
+
+/// Réglages › Notifications : quand prévenir par une notification du système.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotificationSettings {
+    /// Un ami rejoint une playlist (une fois par ami et par jour).
+    pub friend_joined: bool,
+    /// Nouveaux titres ajoutés (regroupés toutes les 5 minutes).
+    pub new_tracks: bool,
+    /// Invitation à une écoute synchronisée.
+    pub listen_invites: bool,
+    /// Conflit de synchronisation (seulement s'il demande un choix).
+    pub conflicts: bool,
+    /// Connexion perdue (après 60 secondes hors ligne).
+    pub connection_lost: bool,
+    /// Ne pas déranger pendant la lecture.
+    pub quiet_while_playing: bool,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            friend_joined: true,
+            new_tracks: true,
+            listen_invites: true,
+            conflicts: true,
+            connection_lost: true,
+            quiet_while_playing: false,
+        }
+    }
 }
 
 fn path() -> Option<PathBuf> {
@@ -282,6 +344,17 @@ mod tests {
             },
             appearance: AppearanceSettings {
                 background: Some(BackgroundChoice::Artwork),
+                ..Default::default()
+            },
+            network: NetworkSettings {
+                relay: mixtape_sync::RelayChoice::Custom(vec!["https://relay.example.org".into()]),
+                dns: mixtape_sync::DnsChoice::Custom("dns.example.org".into()),
+                pseudo: "Inès".into(),
+                offline: true,
+            },
+            notifications: NotificationSettings {
+                new_tracks: false,
+                quiet_while_playing: true,
                 ..Default::default()
             },
         };

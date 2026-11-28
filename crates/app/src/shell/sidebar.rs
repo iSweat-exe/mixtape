@@ -124,6 +124,8 @@ impl AppShell {
                             .text_color(c.text_secondary.hsla())
                             .child(t!("sidebar-shared").to_uppercase()),
                     )
+                    .child(div().flex_1())
+                    .child(self.join_button(cx))
                     .child(
                         IconButton::new("new-playlist", IconName::Plus, t!("sidebar-new-playlist"))
                             .size(px(28.0), px(16.0))
@@ -148,6 +150,53 @@ impl AppShell {
                     .min_h_0()
                     .gap(px(2.0))
                     .overflow_y_scroll()
+                    // Playlists partagées en P2P (vraies), puis celles de démonstration.
+                    .children(self.sharing.playlists().iter().map(|p| {
+                        let id = p.id;
+                        let active = current == Screen::Shared(id) || current == Screen::SharedConflicts(id);
+                        let (monogram, color) = super::sharing::playlist_cover(p);
+                        let status = match p.my_role {
+                            Some(mixtape_sync::Role::Owner) => {
+                                t!("sidebar-shared-status", count = p.members.len())
+                            }
+                            Some(_) => t!("sidebar-shared-member", count = p.members.len()),
+                            None => t!("sidebar-shared-revoked"),
+                        };
+                        div()
+                            .id(SharedString::from(format!("shared-{id}")))
+                            .flex()
+                            .items_center()
+                            .gap(px(10.0))
+                            .px(px(12.0))
+                            .py(px(6.0))
+                            .rounded(px(8.0))
+                            .cursor_pointer()
+                            .when(active, |d| d.bg(active_bg))
+                            .when(!active, |d| d.hover(move |s| s.bg(hover_bg)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.navigate(Screen::Shared(id), cx)
+                            }))
+                            .child(Cover::new(monogram, color).size(px(32.0)))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(p.title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(c.text_secondary.hsla())
+                                            .child(status),
+                                    ),
+                            )
+                    }))
                     .children(self.playlists.iter().enumerate().map(|(i, p)| {
                         let active = current == Screen::Playlist(i);
                         div()
