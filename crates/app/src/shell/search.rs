@@ -303,6 +303,42 @@ impl AppShell {
             .and_then(|u| self.artwork.lookup(&u))
     }
 
+    /// Photo d'un artiste, cherchée en arrière-plan : avatar SoundCloud de qui a
+    /// publié son titre, sinon sa page ou une recherche sur YouTube Music.
+    pub(super) fn resolve_artist_photo(
+        &mut self,
+        query: crate::artwork::ArtistQuery,
+        cx: &mut Context<Self>,
+    ) {
+        let yt = self.ytmusic.clone();
+        let soundcloud = self
+            .provider_usable(ProviderId::SoundCloud)
+            .then(|| self.soundcloud.clone());
+        let name = query.name.clone();
+        let task = cx.background_executor().spawn(async move {
+            if let (Some(sc), Some((ProviderId::SoundCloud, id))) = (soundcloud, &query.track)
+                && let Ok(id) = id.parse::<u64>()
+                && let Ok(Some(url)) = sc.uploader_avatar(id)
+            {
+                return Ok(Some(url));
+            }
+            yt.artist_photo(&query.name, query.page.as_deref())
+                .map(|url| url.map(|u| crate::artwork::hires_url(&u).unwrap_or(u)))
+        });
+        cx.spawn(async move |this, cx| {
+            // Erreur réseau : rien de retenu, nouvel essai au prochain lancement.
+            let Ok(found) = task.await else { return };
+            let _ = this.update(cx, |shell, cx| {
+                shell.artwork.remember_artist(&name, found.as_deref());
+                if let Some(url) = found {
+                    shell.ensure_artwork(&url, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// Piste reçue sans pochette (d'un ami, d'une playlist partagée) : sa
     /// fiche est demandée au service, et l'adresse trouvée est retenue.
     pub(super) fn resolve_artwork(

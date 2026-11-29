@@ -194,7 +194,9 @@ impl AppShell {
                 if !this.queue.shuffle() {
                     this.toggle_shuffle(cx);
                 }
-                this.play_shared(id, 0, cx);
+                // Premier titre tiré au hasard, les autres mélangés ensuite.
+                let count = this.sharing.view(&id).map_or(0, |v| v.tracks.len());
+                this.play_shared(id, super::playback::random_index(count), cx);
             })))
             .when(owner, |d| {
                 d.child(invite.on_click(
@@ -706,32 +708,44 @@ impl AppShell {
             .children(self.history.iter().enumerate().map(|(i, e)| {
                 let peer = super::widgets::peer_for(&e.who, &e.who_key, None);
                 let who = e.who.clone();
+                // Nom puis action en colonne : l'action se replie sur la largeur
+                // restante au lieu de déborder sous le bouton de retrait.
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(px(10.0))
+                    .w_full()
+                    .min_w_0()
                     .child(
                         div()
                             .w(px(38.0))
                             .flex_none()
+                            .pt(px(2.0))
                             .font_family(theme.typography.font_mono.clone())
                             .text_size(px(11.5))
                             .text_color(c.text_secondary.hsla())
                             .child(e.when.clone()),
                     )
-                    .child(Avatar::new(peer).diameter(24.0))
+                    .child(div().flex_none().child(Avatar::new(peer).diameter(24.0)))
                     .child(
                         div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(1.0))
                             .flex_1()
                             .min_w_0()
                             .text_size(px(13.0))
                             .line_height(relative(1.35))
                             .child(
                                 div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap(px(4.0))
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).child(who))
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(who),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_color(c.text_primary.alpha(0.78))
                                     .child(e.action.clone()),
                             ),
                     )

@@ -1,6 +1,7 @@
 mod artwork;
 mod atelier;
 mod atelier_gallery;
+mod avatars;
 mod demo;
 mod dialogs;
 mod fullscreen;

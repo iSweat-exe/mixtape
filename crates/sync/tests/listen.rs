@@ -286,3 +286,37 @@ async fn the_host_hands_over_to_a_guest() {
         .await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn profile_photos_reach_friends() {
+    let sacha = node("Sacha").await;
+    let ines = node("Inès").await;
+    // Photo posée avant la connexion : envoyée dès qu'Inès se connecte.
+    sacha.set_avatar(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]));
+    let pl = sacha.create_playlist("Amis").unwrap();
+    let link = sacha
+        .invite(&pl, Role::Editor, Duration::from_secs(3600), false)
+        .unwrap();
+    ines.join(&link).await.unwrap();
+    let sacha_user = sacha.identity().user();
+    let photo_of_sacha = |want: Option<Vec<u8>>| {
+        ines.friends()
+            .iter()
+            .any(|f| f.user == sacha_user && f.avatar == want)
+    };
+    eventually("Inès reçoit la photo de Sacha", || {
+        photo_of_sacha(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]))
+    })
+    .await;
+
+    // Changée puis retirée : suivie en direct.
+    sacha.set_avatar(Some(vec![9, 9, 9]));
+    eventually("nouvelle photo", || photo_of_sacha(Some(vec![9, 9, 9]))).await;
+    sacha.set_avatar(None);
+    eventually("photo retirée", || photo_of_sacha(None)).await;
+
+    // Trop lourde : jamais envoyée.
+    sacha.set_avatar(Some(vec![0; mixtape_sync::AVATAR_MAX_BYTES + 1]));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(photo_of_sacha(None));
+}

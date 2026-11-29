@@ -30,6 +30,8 @@ const ORIGIN: &str = "https://music.youtube.com";
 
 /// Filtres de recherche (paramètre `params` du site).
 pub const FILTER_SONGS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// Filtre « Artistes » de la recherche.
+pub const FILTER_ARTISTS: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 
 /// Session Google : cookies du navigateur de connexion.
 #[derive(Clone, PartialEq, Eq)]

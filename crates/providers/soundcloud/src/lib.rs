@@ -145,6 +145,17 @@ impl SoundCloud {
         Ok(track)
     }
 
+    /// Avatar du compte qui a publié la piste, en 500×500 (bloquant).
+    /// `None` pour l'avatar par défaut de SoundCloud.
+    pub fn uploader_avatar(&self, id: u64) -> Result<Option<String>> {
+        Ok(self
+            .track(id)?
+            .user
+            .and_then(|u| u.avatar_url)
+            .filter(|u| !u.contains("default_avatar"))
+            .map(|u| u.replace("-large.", "-t500x500.")))
+    }
+
     /// Source audio d'une piste (bloquant).
     pub fn stream(&self, id: u64) -> Result<AudioSource> {
         match self.credentials()? {

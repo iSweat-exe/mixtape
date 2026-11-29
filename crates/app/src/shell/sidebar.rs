@@ -305,7 +305,14 @@ impl AppShell {
             .pt(px(14.0))
             .border_t_1()
             .border_color(divider)
-            .child(Avatar::new(me.clone()).diameter(32.0))
+            // Pas de pastille : la ligne « En ligne » juste à côté le dit déjà.
+            .child(
+                Avatar::new(mixtape_ui::components::Peer {
+                    online: None,
+                    ..me.clone()
+                })
+                .diameter(32.0),
+            )
             .child(
                 div()
                     .flex()

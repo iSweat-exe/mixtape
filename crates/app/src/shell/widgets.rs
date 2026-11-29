@@ -34,7 +34,7 @@ pub(super) fn person(pseudo: Option<&str>, key: &PublicKey) -> String {
 
 pub(super) fn peer_for(name: &str, key: &PublicKey, online: Option<bool>) -> Peer {
     let (_, color) = crate::library::placeholder(name, &key.to_z32());
-    let peer = Peer::new(name.to_owned(), color);
+    let peer = Peer::new(name.to_owned(), color).image(crate::avatars::path_of(key));
     match online {
         Some(on) => peer.online(on),
         None => peer,

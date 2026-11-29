@@ -33,6 +33,8 @@ pub struct Peer {
     pub color: Color,
     /// `None` : présence inconnue (pas de pastille).
     pub online: Option<bool>,
+    /// Photo de profil (fichier local), à la place de l'initiale.
+    pub image: Option<std::path::PathBuf>,
 }
 
 impl Peer {
@@ -41,7 +43,13 @@ impl Peer {
             name: name.into(),
             color,
             online: None,
+            image: None,
         }
+    }
+
+    pub fn image(mut self, image: Option<std::path::PathBuf>) -> Self {
+        self.image = image;
+        self
     }
 
     pub fn online(mut self, online: bool) -> Self {
@@ -114,7 +122,18 @@ impl RenderOnce for Avatar {
             .text_size(px(font))
             .font_weight(FontWeight::SEMIBOLD)
             .when(offline, |a| a.opacity(0.55))
-            .child(self.peer.initial())
+            .when(self.peer.image.is_none(), |a| a.child(self.peer.initial()))
+            .when_some(self.peer.image.clone(), |a, path| {
+                a.child(
+                    img(path)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .rounded_full()
+                        .object_fit(ObjectFit::Cover),
+                )
+            })
             .when_some(self.peer.online, |a, online| {
                 let color = if online {
                     theme.colors.success

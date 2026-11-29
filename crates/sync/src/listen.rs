@@ -260,12 +260,22 @@ pub struct ListenInvite {
 }
 
 impl ListenInvite {
+    /// Lien court (format compact), ou JSON si l'invitation sort du format.
     pub fn to_link(&self) -> String {
-        codec::to_link(LISTEN_SCHEME, self)
+        match crate::link::encode_listen(self) {
+            Some(body) => format!("{LISTEN_SCHEME}{body}"),
+            None => codec::to_link(LISTEN_SCHEME, self),
+        }
     }
 
     pub fn parse(link: &str) -> Result<Self> {
-        let invite: ListenInvite = codec::from_link(LISTEN_SCHEME, link)?;
+        let body = link.trim();
+        let body = body.strip_prefix(LISTEN_SCHEME).unwrap_or(body);
+        let invite: ListenInvite = match crate::link::decode_listen(body) {
+            Some(compact) => compact?,
+            // Anciens liens : JSON en base64.
+            None => codec::from_link(LISTEN_SCHEME, link)?,
+        };
         if invite.capability.capability.session != invite.session
             || invite.capability.capability.host != invite.host_user
         {
@@ -554,6 +564,69 @@ mod tests {
             ),
         };
         assert_eq!(ListenInvite::parse(&invite.to_link()).unwrap(), invite);
+    }
+
+    #[test]
+    fn compact_listen_links_keep_every_detail() {
+        let me = Identity::generate();
+        let guest = Identity::generate();
+        let s = SessionId::random();
+        let host: EndpointAddr = serde_json::from_value(serde_json::json!({
+            "id": me.device(),
+            "addrs": [
+                { "Relay": "https://euc1-1.relay.n0.iroh.link./" },
+                { "Ip": "192.168.1.36:60228" }
+            ]
+        }))
+        .unwrap();
+        let invite = ListenInvite {
+            session: s,
+            host_user: me.user(),
+            host_pseudo: Some("iSweat".into()),
+            host,
+            title: "Coucou".into(),
+            playlist: Some(crate::acl::PlaylistId::new(me.user())),
+            capability: SignedSessionCapability::issue(
+                me.user_secret(),
+                s,
+                Some(guest.user()),
+                GuestRights::HOST_ONLY,
+                1_795_904_880_631,
+            ),
+        };
+        let link = invite.to_link();
+        // Cas le plus chargé (invité désigné et playlist) : encore bien court.
+        assert!(link.len() < 450, "{} caractères", link.len());
+        let back = ListenInvite::parse(&link).unwrap();
+        assert_eq!(back.capability, invite.capability);
+        back.capability
+            .verify(&s, &me.user(), &guest.user(), 0)
+            .expect("signature toujours valable");
+        assert_eq!(
+            (
+                back.title.as_str(),
+                back.host_pseudo.as_deref(),
+                back.playlist
+            ),
+            ("Coucou", Some("iSweat"), invite.playlist)
+        );
+        assert_eq!(back.host.id, invite.host.id);
+
+        // Ancien lien JSON : toujours lisible.
+        let old = codec::to_link(LISTEN_SCHEME, &invite);
+        assert!(old.len() > link.len() * 2);
+        assert_eq!(ListenInvite::parse(&old).unwrap(), invite);
+
+        // Droits gonflés dans un lien court : la signature ne tient plus.
+        let mut forged = invite.clone();
+        forged.capability.capability.rights = GuestRights::ALL;
+        let forged = ListenInvite::parse(&forged.to_link()).unwrap();
+        assert!(
+            forged
+                .capability
+                .verify(&s, &me.user(), &guest.user(), 0)
+                .is_err()
+        );
     }
 
     #[test]

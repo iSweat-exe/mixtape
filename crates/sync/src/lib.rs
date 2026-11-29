@@ -25,6 +25,7 @@ pub mod config;
 mod error;
 pub mod invite;
 pub mod keys;
+mod link;
 pub mod listen;
 pub mod node;
 pub mod playlist;
@@ -51,7 +52,7 @@ pub use playlist::{
 };
 pub use service::Service;
 pub use session::{ListenView, Participant, UpcomingView};
-pub use social::{AddedTrack, CommonPlaylist, Friend, ListenRecord, Presence};
+pub use social::{AVATAR_MAX_BYTES, AddedTrack, CommonPlaylist, Friend, ListenRecord, Presence};
 pub use store::Store;
 pub use update::SignedUpdate;
 

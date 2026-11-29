@@ -70,6 +70,14 @@ pub(super) fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
     }
 }
 
+/// Indice au hasard dans `0..len` (0 si vide), tiré de l'horloge.
+pub(super) fn random_index(len: usize) -> usize {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as usize);
+    nanos.checked_rem(len).unwrap_or(0)
+}
+
 impl AppShell {
     pub(super) fn local_track(&self, track: &TrackRef) -> Option<&LocalTrack> {
         (track.provider == ProviderId::Local)
@@ -222,6 +230,9 @@ impl AppShell {
         }
         for (provider, id) in self.artwork.take_meta_wanted() {
             self.resolve_artwork(provider, id, cx);
+        }
+        for query in self.artwork.take_artist_wanted() {
+            self.resolve_artist_photo(query, cx);
         }
         let Some(player) = self.player.clone() else {
             return;

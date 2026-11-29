@@ -93,6 +93,47 @@ impl Queue {
         }
     }
 
+    /// Lit une collection (playlist, album…) : ses pistes sont insérées juste
+    /// après la piste en cours et la lecture passe à `tracks[first]`. Avec
+    /// l'aléatoire, les autres suivent dans un ordre mélangé ; sinon dans
+    /// l'ordre, celles d'avant `first` restant derrière (« Précédent »).
+    pub fn play_next_collection(
+        &mut self,
+        tracks: Vec<TrackRef>,
+        first: usize,
+    ) -> Option<&TrackRef> {
+        let n = tracks.len();
+        if n == 0 {
+            return None;
+        }
+        let first = first.min(n - 1);
+        let at = self.current_index().map_or(0, |i| i + 1);
+        for (k, t) in tracks.into_iter().enumerate() {
+            self.tracks.insert(at + k, t);
+            self.added.insert(at + k, false);
+        }
+        for i in &mut self.order {
+            if *i >= at {
+                *i += n;
+            }
+        }
+        let order_at = self.pos.map_or(0, |p| p + 1);
+        let new: Vec<usize> = if self.shuffle {
+            let mut rest: Vec<usize> = (at..at + n).filter(|&i| i != at + first).collect();
+            for i in (1..rest.len()).rev() {
+                let j = (self.next_random() % (i as u64 + 1)) as usize;
+                rest.swap(i, j);
+            }
+            std::iter::once(at + first).chain(rest).collect()
+        } else {
+            (at..at + n).collect()
+        };
+        let skip = if self.shuffle { 0 } else { first };
+        self.order.splice(order_at..order_at, new);
+        self.pos = Some(order_at + skip);
+        self.current()
+    }
+
     /// Insère juste après la piste en cours (« Lire ensuite »).
     pub fn insert_next(&mut self, track: TrackRef) {
         let at = self.current_index().map_or(0, |i| i + 1);
@@ -373,6 +414,54 @@ mod tests {
         q.jump_to(1);
         assert!(q.advance().is_none(), "sans répétition, la file s'arrête");
         assert_eq!(RepeatMode::Off.cycle().cycle().cycle(), RepeatMode::Off);
+    }
+
+    fn play_order(q: &Queue) -> Vec<String> {
+        let mut out: Vec<String> = q.current().map(|t| t.id.clone()).into_iter().collect();
+        out.extend(q.upcoming().map(|i| q.tracks()[i].id.clone()));
+        out
+    }
+
+    fn collection(n: usize) -> Vec<TrackRef> {
+        (0..n)
+            .map(|i| TrackRef::new(ProviderId::YtMusic, format!("p{i}")))
+            .collect()
+    }
+
+    #[test]
+    fn collection_plays_in_order_without_shuffle() {
+        let mut q = Queue::new();
+        assert_eq!(q.play_next_collection(collection(4), 1).unwrap().id, "p1");
+        assert_eq!(play_order(&q), ["p1", "p2", "p3"]);
+        assert_eq!(
+            q.back().unwrap().id,
+            "p0",
+            "celles d'avant restent derrière"
+        );
+    }
+
+    #[test]
+    fn collection_is_shuffled_when_shuffle_is_on() {
+        let mut q = queue(2);
+        q.jump_to(0);
+        q.set_shuffle(true, 7);
+        let start = q
+            .play_next_collection(collection(30), 4)
+            .unwrap()
+            .id
+            .clone();
+        assert_eq!(start, "p4", "la piste choisie d'abord");
+        let order = play_order(&q);
+        let playlist: Vec<&String> = order.iter().filter(|id| id.starts_with('p')).collect();
+        assert_eq!(playlist.len(), 30, "chaque piste une fois");
+        let sorted: Vec<String> = (0..30).map(|i| format!("p{i}")).collect();
+        assert_ne!(
+            playlist.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            sorted.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            "mélangées"
+        );
+        // Les 30 pistes passent avant le reste de l'ancienne file.
+        assert!(order[..30].iter().all(|id| id.starts_with('p')));
     }
 
     #[test]

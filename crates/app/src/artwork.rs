@@ -36,6 +36,22 @@ pub struct ArtworkCache {
     /// Pistes à interroger auprès de leur service, et celles déjà interrogées.
     meta_wanted: RefCell<Vec<(ProviderId, String)>>,
     meta_asked: RefCell<HashSet<String>>,
+    /// Photos d'artistes à chercher (une fois par lancement).
+    artist_wanted: RefCell<Vec<ArtistQuery>>,
+}
+
+/// Ce qu'on sait d'un artiste pour trouver sa photo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistQuery {
+    pub name: String,
+    /// Page YouTube Music de l'artiste, si connue.
+    pub page: Option<String>,
+    /// Un de ses titres : chez SoundCloud, l'avatar de qui l'a publié.
+    pub track: Option<(ProviderId, String)>,
+}
+
+fn artist_key(name: &str) -> String {
+    format!("artist:{}", name.trim().to_lowercase())
 }
 
 impl ArtworkCache {
@@ -72,7 +88,30 @@ impl ArtworkCache {
             index: None,
             meta_wanted: RefCell::default(),
             meta_asked: RefCell::default(),
+            artist_wanted: RefCell::default(),
         }
+    }
+
+    /// Photo d'un artiste déjà trouvée ; sinon, la recherche est demandée
+    /// (une fois par lancement). Une recherche vaine est retenue aussi.
+    pub fn artist_url(&self, query: ArtistQuery) -> Option<String> {
+        let key = artist_key(&query.name);
+        if let Some(url) = self.known.borrow().get(&key) {
+            return (!url.is_empty()).then(|| url.clone());
+        }
+        if !query.name.trim().is_empty() && self.meta_asked.borrow_mut().insert(key) {
+            self.artist_wanted.borrow_mut().push(query);
+        }
+        None
+    }
+
+    pub fn take_artist_wanted(&self) -> Vec<ArtistQuery> {
+        std::mem::take(&mut *self.artist_wanted.borrow_mut())
+    }
+
+    /// Retient la photo d'un artiste (`None` : rien trouvé, inutile de rechercher).
+    pub fn remember_artist(&self, name: &str, url: Option<&str>) {
+        self.remember_key(artist_key(name), url.unwrap_or_default());
     }
 
     /// Adresse de la pochette d'une piste : celle qu'elle porte, sinon celle
@@ -108,7 +147,10 @@ impl ArtworkCache {
 
     /// Retient la pochette retrouvée pour une piste, sur disque.
     pub fn remember(&self, provider: ProviderId, id: &str, url: &str) {
-        let key = format!("{provider}:{id}");
+        self.remember_key(format!("{provider}:{id}"), url);
+    }
+
+    fn remember_key(&self, key: String, url: &str) {
         let mut known = self.known.borrow_mut();
         if known.get(&key).map(String::as_str) == Some(url) {
             return;
@@ -406,6 +448,28 @@ mod tests {
         // YouTube : miniature déduite, pas de demande au service.
         assert!(cache.url_for(ProviderId::YtMusic, "v", None).is_some());
         assert!(cache.take_meta_wanted().is_empty());
+    }
+
+    #[test]
+    fn artist_photos_are_searched_once_and_remembered() {
+        let cache = ArtworkCache::with_dir(None);
+        let q = |name: &str| ArtistQuery {
+            name: name.into(),
+            page: None,
+            track: None,
+        };
+        assert_eq!(cache.artist_url(q("Eva")), None);
+        assert_eq!(cache.artist_url(q(" eva ")), None, "même artiste");
+        assert_eq!(cache.take_artist_wanted().len(), 1);
+        cache.remember_artist("Eva", Some("https://lh3.googleusercontent.com/e"));
+        assert_eq!(
+            cache.artist_url(q("EVA")).as_deref(),
+            Some("https://lh3.googleusercontent.com/e")
+        );
+        // Rien trouvé : monogramme, sans nouvelle recherche.
+        cache.remember_artist("Inconnu", None);
+        assert_eq!(cache.artist_url(q("Inconnu")), None);
+        assert!(cache.take_artist_wanted().is_empty());
     }
 
     #[test]

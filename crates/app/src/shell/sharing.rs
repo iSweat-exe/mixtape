@@ -126,7 +126,7 @@ impl Sharing {
         &self.playlists
     }
 
-    fn view(&self, id: &PlaylistId) -> Option<&PlaylistView> {
+    pub(super) fn view(&self, id: &PlaylistId) -> Option<&PlaylistView> {
         self.playlists.iter().find(|p| &p.id == id)
     }
 
@@ -215,6 +215,9 @@ impl AppShell {
                 }
                 match result {
                     Ok(service) => {
+                        // Ma photo part avec la présence ; ma clé l'affiche partout.
+                        service.node().set_avatar(crate::avatars::load_mine());
+                        crate::avatars::set_my_key(&service.node().identity().user());
                         shell.sharing.service = Some(service);
                         shell.sharing.state = ServiceState::Ready;
                         shell.refresh_sharing();
@@ -228,6 +231,55 @@ impl AppShell {
             });
         })
         .detach();
+    }
+
+    /// Choisit une photo de profil, l'enregistre et l'envoie aux amis.
+    fn pick_avatar(&mut self, cx: &mut Context<Self>) {
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t!("profile-photo-pick").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = receiver.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            // Décodage et réduction hors du fil d'affichage.
+            let result = cx
+                .background_executor()
+                .spawn(async move { crate::avatars::set_mine(&path) })
+                .await;
+            let _ = this.update(cx, |shell, cx| {
+                match result {
+                    Ok(bytes) => {
+                        if let Some(s) = shell.sharing.service_handle() {
+                            s.node().set_avatar(Some(bytes));
+                            crate::avatars::set_my_key(&s.node().identity().user());
+                        }
+                        shell.sharing.message = Some((true, t!("profile-photo-saved")));
+                    }
+                    Err(e) => {
+                        shell.sharing.message =
+                            Some((false, t!("profile-photo-failed", error = e)));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn remove_avatar(&mut self, cx: &mut Context<Self>) {
+        crate::avatars::remove_mine();
+        if let Some(s) = self.sharing.service_handle() {
+            s.node().set_avatar(None);
+            crate::avatars::set_my_key(&s.node().identity().user());
+        }
+        cx.notify();
     }
 
     /// Lien d'invitation passé en argument au lancement.
@@ -995,6 +1047,51 @@ impl AppShell {
                 .child(field_label(label, cx))
                 .child(TextField::new(input))
         };
+        let has_photo = crate::avatars::mine().is_some();
+        let profile =
+            card(cx).child(heading(t!("profile-section"))).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.0))
+                    .child(Avatar::new(self.me_peer()).diameter(64.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(px(8.0))
+                                    .child(
+                                        Button::new("profile-photo-pick")
+                                            .label(if has_photo {
+                                                t!("profile-photo-change")
+                                            } else {
+                                                t!("profile-photo-pick")
+                                            })
+                                            .icon(IconName::Import)
+                                            .size(ButtonSize::Small)
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| this.pick_avatar(cx)),
+                                            ),
+                                    )
+                                    .when(has_photo, |d| {
+                                        d.child(
+                                            Button::new("profile-photo-remove")
+                                                .label(t!("profile-photo-remove"))
+                                                .size(ButtonSize::Small)
+                                                .variant(ButtonVariant::Secondary)
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.remove_avatar(cx)
+                                                })),
+                                        )
+                                    }),
+                            )
+                            .child(note(t!("profile-photo-note"), cx)),
+                    ),
+            );
         let network = card(cx)
             .child(heading(t!("net-section")))
             .child(
@@ -1242,6 +1339,7 @@ impl AppShell {
             .gap(px(20.0))
             .max_w(px(900.0))
             .child(self.diagnostic_header(cx))
+            .child(profile)
             .child(network)
             .child(diag_card)
             .child(self.services_card(cx))

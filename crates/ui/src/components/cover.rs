@@ -74,6 +74,9 @@ impl RenderOnce for Cover {
                             .top_0()
                             .left_0()
                             .size_full()
+                            // Arrondi comme la pochette : le découpage de GPUI ne
+                            // suit pas les coins (carré gris derrière un cercle).
+                            .rounded(self.radius)
                             .bg(linear_gradient(
                                 180.0,
                                 linear_color_stop(white().opacity(0.14), 0.0),

@@ -428,13 +428,8 @@ impl AppShell {
         if tracks.is_empty() {
             return;
         }
-        // Insérées juste après la piste en cours, dans l'ordre.
-        for t in tracks.iter().rev() {
-            self.queue.insert_next(t.clone());
-        }
-        for _ in 0..=start.min(tracks.len() - 1) {
-            self.queue.advance();
-        }
+        // Insérées juste après la piste en cours ; mélangées si l'aléatoire est actif.
+        self.queue.play_next_collection(tracks, start);
         self.load_current(true, cx);
     }
 

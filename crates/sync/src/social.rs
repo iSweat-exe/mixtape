@@ -24,7 +24,17 @@ pub struct Presence {
     pub listening: Option<Track>,
     /// Services connectés (identifiants `spotify`, `ytmusic`…).
     pub providers: Vec<String>,
+    /// Photo de profil : petite image JPEG ou PNG (voir [`AVATAR_MAX_BYTES`]).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::codec::b64_opt"
+    )]
+    pub avatar: Option<Vec<u8>>,
 }
+
+/// Taille maximale d'une photo de profil reçue : au-delà, elle est ignorée.
+pub const AVATAR_MAX_BYTES: usize = 64 * 1024;
 
 /// Écoute synchronisée terminée, gardée sur cet appareil.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +82,8 @@ pub struct Friend {
     pub link: Option<LinkKind>,
     pub listening: Option<TrackRef>,
     pub providers: Vec<String>,
+    /// Photo de profil annoncée (dernière reçue), si elle en a une.
+    pub avatar: Option<Vec<u8>>,
     pub playlists: Vec<CommonPlaylist>,
     /// Pistes qu'il a ajoutées dans nos playlists communes, de la plus récente
     /// à la plus ancienne.
@@ -115,6 +127,7 @@ pub(crate) fn build_friends<'a>(
                 link: links.get(&m.user).copied(),
                 listening: None,
                 providers: Vec::new(),
+                avatar: None,
                 playlists: Vec::new(),
                 added: Vec::new(),
                 listens_this_week: 0,
@@ -146,6 +159,7 @@ pub(crate) fn build_friends<'a>(
             }
             f.listening = p.listening.as_ref().map(|t| t.0.clone());
             f.providers = p.providers.clone();
+            f.avatar = p.avatar.clone();
         }
         f.added.sort_by_key(|a| std::cmp::Reverse(a.at_ms));
         f.listens_this_week = log
@@ -166,22 +180,37 @@ use crate::{Result, now_ms};
 impl Node {
     /// Ce que j'écoute et mes services, annoncés aux amis connectés.
     pub fn set_presence(&self, listening: Option<TrackRef>, providers: Vec<String>) {
-        let presence = Presence {
-            pseudo: self.inner.pseudo.clone(),
-            listening: listening.filter(|t| t.provider.is_shareable()).map(Track),
-            providers,
-        };
-        {
+        let listening = listening.filter(|t| t.provider.is_shareable()).map(Track);
+        self.update_presence(|p| {
+            p.listening = listening;
+            p.providers = providers;
+        });
+    }
+
+    /// Photo de profil (petite image), annoncée aux amis avec la présence ;
+    /// `None` la retire.
+    pub fn set_avatar(&self, avatar: Option<Vec<u8>>) {
+        let avatar = avatar.filter(|a| a.len() <= AVATAR_MAX_BYTES);
+        self.update_presence(|p| p.avatar = avatar);
+    }
+
+    /// Modifie ma présence et l'envoie aux amis connectés si elle a changé.
+    fn update_presence(&self, change: impl FnOnce(&mut Presence)) {
+        let presence = {
             let mut mine = self
                 .inner
                 .my_presence
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            if *mine == presence {
+            let mut next = mine.clone();
+            next.pseudo = self.inner.pseudo.clone();
+            change(&mut next);
+            if *mine == next {
                 return;
             }
-            *mine = presence.clone();
-        }
+            *mine = next.clone();
+            next
+        };
         self.inner.send_to_all(Frame::Presence { presence });
     }
 

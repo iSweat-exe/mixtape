@@ -576,8 +576,16 @@ impl AppShell {
         use std::collections::BTreeMap;
         let theme = cx.theme();
         let c = theme.colors.clone();
-        // (nom, sous-titre, identifiant de page YouTube Music, nombre de titres)
-        let mut groups: BTreeMap<String, (String, String, Option<String>, usize)> = BTreeMap::new();
+        // (nom, sous-titre, identifiant de page YouTube Music, nombre de titres,
+        // image : pochette d'un titre pour un album, photo pour un artiste)
+        type Group = (
+            String,
+            String,
+            Option<String>,
+            usize,
+            Option<std::path::PathBuf>,
+        );
+        let mut groups: BTreeMap<String, Group> = BTreeMap::new();
         for t in self.liked_remote() {
             let (name, sub, page) = if albums {
                 match &t.album {
@@ -599,10 +607,23 @@ impl AppShell {
             };
             let e = groups
                 .entry(name.to_lowercase())
-                .or_insert_with(|| (name, sub, page.clone(), 0));
+                .or_insert_with(|| (name, sub, page.clone(), 0, None));
             e.3 += 1;
             if e.2.is_none() {
                 e.2 = page;
+            }
+            if e.4.is_none() {
+                e.4 = if albums {
+                    self.artwork_for(&t)
+                } else {
+                    self.artwork
+                        .artist_url(crate::artwork::ArtistQuery {
+                            name: e.0.clone(),
+                            page: e.2.clone(),
+                            track: Some((t.provider, t.id.clone())),
+                        })
+                        .and_then(|u| self.artwork.lookup(&u))
+                };
             }
         }
         if groups.is_empty() {
@@ -637,7 +658,7 @@ impl AppShell {
             .children(
                 list.into_iter()
                     .enumerate()
-                    .map(|(i, (name, sub, page, count))| {
+                    .map(|(i, (name, sub, page, count, image))| {
                         let (monogram, color) = crate::library::placeholder(&name, &name);
                         let hover = c.text_primary.alpha(0.05);
                         let radius = if albums { 10.0 } else { (cell - 24.0) / 2.0 };
@@ -663,7 +684,8 @@ impl AppShell {
                             .child(
                                 Cover::new(monogram, color)
                                     .size(px((cell - 24.0).max(40.0)))
-                                    .radius(px(radius)),
+                                    .radius(px(radius))
+                                    .image(image),
                             )
                             .child(
                                 div()

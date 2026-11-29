@@ -532,7 +532,9 @@ impl AppShell {
             super::polish::AVATAR_COLORS
                 [self.settings.app.color % super::polish::AVATAR_COLORS.len()],
         );
-        mixtape_ui::components::Peer::new(name, color).online(online)
+        mixtape_ui::components::Peer::new(name, color)
+            .online(online)
+            .image(crate::avatars::mine())
     }
 
     /// « Bonjour », « Bon après-midi » ou « Bonsoir », selon l'heure locale.

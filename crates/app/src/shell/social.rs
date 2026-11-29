@@ -342,6 +342,9 @@ impl AppShell {
         }
         if dirty {
             self.social.friends = node.friends();
+            for f in &self.social.friends {
+                crate::avatars::update_friend(&f.user, f.avatar.as_deref());
+            }
             if let Screen::SharedActivity(id) = self.screen {
                 self.social.activity.insert(id, node.activity(&id));
             }

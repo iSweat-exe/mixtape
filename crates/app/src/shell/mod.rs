@@ -302,6 +302,8 @@ impl AppShell {
         let inputs = Inputs::new(window, cx);
 
         let restore = crate::resume::load();
+        // Ma photo s'affiche dès le lancement, avant le nœud de partage.
+        let _ = crate::avatars::load_mine();
         let volume = restore.volume;
         let (player, audio_error) = match Player::new() {
             Ok(p) => {

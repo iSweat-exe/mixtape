@@ -119,6 +119,26 @@ impl YtMusic {
         })
     }
 
+    /// Photo d'un artiste : celle de sa page si on la connaît, sinon celle du
+    /// premier artiste trouvé sous ce nom exact (casse et espaces ignorés). Bloquant.
+    pub fn artist_photo(&self, name: &str, id: Option<&str>) -> Result<Option<String>> {
+        if let Some(id) = id.filter(|id| !id.is_empty())
+            && let Ok(page) = self.artist(id)
+            && page.thumbnail.is_some()
+        {
+            return Ok(page.thumbnail);
+        }
+        let wanted = name.trim().to_lowercase();
+        let r = self.call(
+            "search",
+            json!({ "query": name, "params": api::FILTER_ARTISTS }),
+        )?;
+        Ok(parse::artists(&r)
+            .into_iter()
+            .find(|a| a.name.trim().to_lowercase() == wanted)
+            .and_then(|a| a.thumbnail))
+    }
+
     /// Page d'un artiste. Bloquant.
     pub fn artist(&self, id: &str) -> Result<ArtistPage> {
         let r = self.call("browse", json!({ "browseId": id }))?;

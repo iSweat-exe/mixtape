@@ -1456,10 +1456,18 @@ impl Inner {
                     self.learn(&id, addrs);
                     return;
                 }
-                Frame::Presence { presence } => {
+                Frame::Presence { mut presence } => {
                     let Some(user) = st.sessions.get(&(id, from)).map(|s| s.user) else {
                         return;
                     };
+                    // Photo trop lourde : ignorée (le reste de la présence compte).
+                    if presence
+                        .avatar
+                        .as_ref()
+                        .is_some_and(|a| a.len() > crate::social::AVATAR_MAX_BYTES)
+                    {
+                        presence.avatar = None;
+                    }
                     st.presence.insert(user, presence);
                     drop(st);
                     self.emit(Event::FriendsChanged);

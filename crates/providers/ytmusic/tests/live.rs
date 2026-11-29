@@ -90,3 +90,19 @@ fn spotify_track_plays_through_ytmusic() {
         mixtape_audio::probe(&mixtape_audio::SourceSpec::Http { url, headers }).expect("décodable");
     println!("durée décodée : {:?}", info.duration);
 }
+
+#[test]
+#[ignore]
+fn artist_photos_are_found_by_name() {
+    let yt = YtMusic::new(None);
+    for name in ["Ninajirachi", "Daft Punk"] {
+        let url = yt.artist_photo(name, None).expect("recherche");
+        println!("{name} : {url:?}");
+        assert!(url.is_some_and(|u| u.starts_with("https://")), "{name}");
+    }
+    assert_eq!(
+        yt.artist_photo("zzqx artiste qui n'existe pas 93821", None)
+            .expect("recherche"),
+        None
+    );
+}

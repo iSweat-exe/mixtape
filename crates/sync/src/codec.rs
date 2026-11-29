@@ -20,6 +20,28 @@ pub mod b64 {
     }
 }
 
+/// `#[serde(with = "codec::b64_opt")]` pour un `Option<Vec<u8>>`.
+pub mod b64_opt {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(bytes: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match bytes {
+            Some(b) => s.serialize_some(&BASE64URL_NOPAD.encode(b)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|s| {
+                BASE64URL_NOPAD
+                    .decode(s.as_bytes())
+                    .map_err(serde::de::Error::custom)
+            })
+            .transpose()
+    }
+}
+
 /// `#[serde(with = "codec::sig")]` pour une signature ed25519.
 pub mod sig {
     use super::*;
