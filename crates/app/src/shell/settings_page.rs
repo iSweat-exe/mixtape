@@ -453,6 +453,12 @@ impl AppShell {
                 video_name.clone().unwrap_or_else(|| t!("bg-video-sub")),
             ),
             (
+                BackgroundChoice::Visualizer,
+                IconName::Volume,
+                t!("bg-visualizer"),
+                t!("bg-visualizer-sub"),
+            ),
+            (
                 BackgroundChoice::Gradient,
                 IconName::Gradient,
                 t!("bg-gradient"),
@@ -465,7 +471,7 @@ impl AppShell {
                 t!("bg-plain-sub"),
             ),
         ];
-        let cell = (width - 4.0 * 10.0) / 5.0;
+        let cell = (width - 5.0 * 10.0) / 6.0;
         let slider = |id: &'static str,
                       title: String,
                       value: String,
@@ -913,6 +919,7 @@ impl AppShell {
             BackgroundChoice::Artwork => "artwork",
             BackgroundChoice::Image => "image",
             BackgroundChoice::Video => "video",
+            BackgroundChoice::Visualizer => "visualizer",
             BackgroundChoice::Gradient => "gradient",
             BackgroundChoice::Plain => "none",
         };
@@ -987,6 +994,7 @@ impl AppShell {
             BackgroundChoice::Artwork => t!("preview-artwork"),
             BackgroundChoice::Image => t!("preview-image"),
             BackgroundChoice::Video => t!("preview-video"),
+            BackgroundChoice::Visualizer => t!("preview-visualizer"),
             BackgroundChoice::Gradient => t!("preview-gradient"),
             BackgroundChoice::Plain => t!("preview-plain"),
         };

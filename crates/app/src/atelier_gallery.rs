@@ -1018,16 +1018,13 @@ impl Atelier {
             position_ms: self.gallery.position_ms,
             duration_ms: d.duration_ms,
             playing: true,
+            volume: 0.7,
             liked: false,
             shuffle: false,
             repeat: false,
-            lyrics_credit: None,
-            lyrics: fullscreen::LyricsView::Synced(
-                demo::lyrics()
-                    .into_iter()
-                    .map(|(t, l)| (t, l.to_owned()))
-                    .collect(),
-            ),
+            lyrics: fullscreen::LyricsView::Ready(std::sync::Arc::new(
+                crate::lyrics::Lyrics::synced(demo::lyric_lines(), crate::lyrics::Credit::None),
+            )),
             upcoming: demo::tracks()
                 .into_iter()
                 .skip(1)

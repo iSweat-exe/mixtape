@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mixtape_audio::{PlaybackState, PlayerEvent, SourceSpec};
+use mixtape_audio::{PlaybackState, Player, PlayerEvent, SourceSpec};
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::AudioSource;
 use mixtape_ui::components::{Banner, Button, Tone};
@@ -191,6 +191,25 @@ impl AppShell {
         })
     }
 
+    /// La sortie audio est ouverte (ou n'a pas pu l'être).
+    pub(super) fn audio_opened(
+        &mut self,
+        result: Result<Player, mixtape_audio::Error>,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(player) => {
+                player.set_volume(self.volume);
+                self.player = Some(player);
+            }
+            Err(e) => {
+                tracing::error!("sortie audio : {e}");
+                self.audio_error = Some(e.to_string());
+            }
+        }
+        cx.notify();
+    }
+
     /// Lit l'état du moteur et traite la fin de piste.
     pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
         // Fichier sorti de la fenêtre sans être déposé : le voile disparaît.
@@ -220,7 +239,10 @@ impl AppShell {
             cx.notify();
         }
         // Dernière piste du lancement précédent, en pause à sa position.
-        if let Some(saved) = self.restore.take() {
+        // Attend que la sortie audio soit ouverte (ou en échec) pour charger la piste.
+        if (self.player.is_some() || self.audio_error.is_some())
+            && let Some(saved) = self.restore.take()
+        {
             self.restore_session(saved, cx);
         }
         self.apply_resume_position();
@@ -260,6 +282,7 @@ impl AppShell {
         let status = player.status();
         if self.status.as_ref() != Some(&status) {
             self.status = Some(status);
+            self.status_at = std::time::Instant::now();
             cx.notify();
         }
     }
@@ -419,6 +442,7 @@ impl AppShell {
             }
         }
         self.status = Some(player.status());
+        self.status_at = std::time::Instant::now();
         cx.notify();
     }
 

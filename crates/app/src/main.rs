@@ -44,6 +44,12 @@ fn main() {
         }
         return;
     }
+    // Sous-processus de connexion de librespot (Spotify non officiel) : il peut
+    // arrêter le processus pour un compte gratuit, d'où son isolement.
+    if std::env::args().any(|a| a == mixtape_spotify::LOGIN_ARG) {
+        mixtape_spotify::run_login_child();
+        return;
+    }
     logging::init();
     // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
     let atelier = std::env::args().any(|a| a == "--atelier");

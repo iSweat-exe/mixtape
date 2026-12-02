@@ -15,6 +15,7 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use super::collection::PlaylistKind;
 use super::overlay::{MenuTarget, Modal};
+use super::widgets::playlist_banner;
 use super::ytmusic::View;
 use super::{AppShell, Screen};
 
@@ -128,22 +129,18 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let (total, services) = self.liked_counts();
-        div()
+        // Bannière : la pochette du dernier titre aimé, agrandie ; à défaut, le
+        // dégradé violet du cœur.
+        let art = self.likes.tracks().last().and_then(|t| self.row_artwork(t));
+        playlist_banner(art, mixtape_theme::Color::rgb(0xB9, 0xA6, 0xE0), px(12.0))
             .id("pinned-liked")
-            .relative()
             .flex()
             .items_end()
             .gap(px(18.0))
             .col_span(2)
             .h_full()
             .p(px(16.0))
-            .rounded(px(12.0))
-            .overflow_hidden()
-            .bg(linear_gradient(
-                160.0,
-                linear_color_stop(c.surface_raised.mix(c.text_primary, 0.07).hsla(), 0.0),
-                linear_color_stop(c.surface_raised.alpha(0.85), 1.0),
-            ))
+            .text_color(white())
             .border_1()
             .border_color(c.text_primary.alpha(0.07))
             .cursor_pointer()
@@ -177,7 +174,7 @@ impl AppShell {
                         div()
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_secondary.hsla())
+                            .text_color(white().opacity(0.75))
                             .child(t!("lib-pinned").to_uppercase()),
                     )
                     .child(
@@ -189,7 +186,7 @@ impl AppShell {
                     .child(
                         div()
                             .text_size(px(14.0))
-                            .text_color(c.text_primary.alpha(0.8))
+                            .text_color(white().opacity(0.85))
                             .child(t!("lib-liked-meta", tracks = total, services = services)),
                     ),
             )

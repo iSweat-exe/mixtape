@@ -28,6 +28,9 @@ const VIDEO_W: u32 = 480;
 const VIDEO_H: u32 = 270;
 /// Flou du fond du lecteur plein écran, en pixels d'écran.
 const FULL_BLUR: f32 = 90.0;
+/// Barres du visualiseur audio de fond, et sa cadence d'affichage (≈ 30 images/s).
+const VIZ_BANDS: usize = 32;
+const VIZ_FRAME: Duration = Duration::from_millis(33);
 /// Cadence d'affichage de la vidéo de fond.
 const VIDEO_FRAME: Duration = Duration::from_millis(66);
 
@@ -104,10 +107,15 @@ impl Visuals {
 #[derive(Debug, Clone)]
 pub enum LyricState {
     Loading,
-    Ready(Lyrics),
+    /// Partagées avec le lecteur plein écran, qui se redessine à chaque image.
+    Ready(std::sync::Arc<Lyrics>),
     Missing,
-    Failed(String),
+    /// Échec (réseau…) et quand : on réessaie après [`LYRICS_RETRY`].
+    Failed(String, std::time::Instant),
 }
+
+/// Délai avant de redemander des paroles qui n'ont pas pu être chargées.
+const LYRICS_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub(super) fn lyrics_key(title: &str, artist: &str) -> String {
     format!("{title}\u{1f}{artist}")
@@ -150,6 +158,14 @@ impl AppShell {
         }
     }
 
+    /// Le fond choisi est le visualiseur audio.
+    pub(super) fn visualizer_active(&self) -> bool {
+        self.visuals
+            .key
+            .as_deref()
+            .is_some_and(|k| k.starts_with("visualizer|"))
+    }
+
     fn sync_backdrop(&mut self, cx: &mut Context<Self>) {
         let a = self.settings.appearance.clone();
         let choice = self.background_choice(cx);
@@ -157,19 +173,32 @@ impl AppShell {
             BackgroundChoice::Artwork => self.current_artwork_hd().map(|p| (false, p)),
             BackgroundChoice::Image => a.image_path.clone().map(|p| (false, p)),
             BackgroundChoice::Video => a.video_path.clone().map(|p| (true, p)),
-            BackgroundChoice::Gradient | BackgroundChoice::Plain => None,
+            BackgroundChoice::Visualizer
+            | BackgroundChoice::Gradient
+            | BackgroundChoice::Plain => None,
         };
         // Le flou est arrondi à 2 px : glisser le curseur ne relance pas tout à chaque pixel.
         let blur = (a.blur / 2.0).round() * 2.0;
-        let key = source
-            .as_ref()
-            .map(|(video, p)| format!("{video}|{}|{blur}|{}", p.display(), a.reduce_motion));
+        let visualizer = choice == BackgroundChoice::Visualizer;
+        let key = if visualizer {
+            Some(format!("visualizer|{blur}|{}", a.reduce_motion))
+        } else {
+            source
+                .as_ref()
+                .map(|(video, p)| format!("{video}|{}|{blur}|{}", p.display(), a.reduce_motion))
+        };
         if key == self.visuals.key {
             return;
         }
         self.visuals.key = key.clone();
         self.visuals.video = None;
         self.visuals.error = None;
+        if visualizer {
+            self.visuals.retire();
+            self.start_visualizer(blur, a.reduce_motion, key, cx);
+            cx.notify();
+            return;
+        }
         match source {
             None => self.visuals.retire(),
             Some((false, path)) => {
@@ -197,6 +226,64 @@ impl AppShell {
             Some((true, path)) => self.start_video(path, blur, a.reduce_motion, key, cx),
         }
         cx.notify();
+    }
+
+    /// Visualiseur audio en fond : le spectre du moteur, lissé, dessiné en
+    /// barres puis flouté (hors du rendu : une petite image étirée).
+    fn start_visualizer(
+        &mut self,
+        blur: f32,
+        still: bool,
+        key: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut levels = vec![0.0f32; VIZ_BANDS];
+        let mut was_silent = false;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(VIZ_FRAME).await;
+                let alive = this.update(cx, |shell, cx| {
+                    if shell.visuals.key != key {
+                        return false;
+                    }
+                    let raw = if still {
+                        // « Réduire les animations » : un profil fixe, sans mouvement.
+                        (0..VIZ_BANDS)
+                            .map(|i| 0.25 + 0.2 * (i as f32 * 0.45).sin().abs())
+                            .collect()
+                    } else {
+                        shell
+                            .player
+                            .as_ref()
+                            .map_or_else(|| vec![0.0; VIZ_BANDS], |p| p.spectrum(VIZ_BANDS))
+                    };
+                    for (level, target) in levels.iter_mut().zip(&raw) {
+                        // Montée rapide, descente lente : les barres « retombent ».
+                        *level = if *target > *level {
+                            *level + (*target - *level) * 0.55
+                        } else {
+                            *level * 0.9 + *target * 0.1
+                        };
+                    }
+                    let silent = levels.iter().all(|l| *l < 0.01);
+                    if silent && was_silent {
+                        return true;
+                    }
+                    was_silent = silent;
+                    let theme = cx.theme();
+                    let bg = theme.colors.surface.mix(Color::BLACK, 0.45);
+                    let image =
+                        backdrop::visualizer_frame(&levels, bg, theme.colors.accent, blur);
+                    shell.visuals.show(image, false);
+                    cx.notify();
+                    !still
+                });
+                if !matches!(alive, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn start_video(
@@ -390,6 +477,36 @@ impl AppShell {
         mixtape_ui::theme::set_accent_override(Some(accent), cx);
     }
 
+    /// Ce qu'on sait de la piste en cours pour lui trouver des paroles : titre,
+    /// album, durée, et ses identifiants (YouTube, ISRC) quand on les a. Une piste
+    /// jouée par repli compte avec l'identifiant de son équivalent YouTube Music.
+    fn lyrics_query(&self, n: &super::playback::NowPlaying) -> lyrics::Query {
+        let track = self.queue.current();
+        let video_id = track.and_then(|t| {
+            if t.provider == mixtape_core::ProviderId::YtMusic {
+                Some(t.id.clone())
+            } else {
+                self.matches.get(&t.to_string()).map(|m| m.id.clone())
+            }
+        });
+        let isrc = track.and_then(|t| {
+            t.isrc.clone().or_else(|| {
+                self.catalog
+                    .get(&t.id)
+                    .filter(|r| r.provider == t.provider)
+                    .and_then(|r| r.isrc.clone())
+            })
+        });
+        lyrics::Query {
+            title: n.title.clone(),
+            artist: n.artist.clone(),
+            album: n.album.clone(),
+            duration_ms: n.duration_ms,
+            video_id,
+            isrc,
+        }
+    }
+
     fn sync_lyrics(&mut self, cx: &mut Context<Self>) {
         if self.full_player.is_none() {
             return;
@@ -398,21 +515,24 @@ impl AppShell {
             return;
         };
         let key = lyrics_key(&n.title, &n.artist);
-        if self.lyrics.contains_key(&key) {
-            return;
+        match self.lyrics.get(&key) {
+            Some(LyricState::Failed(_, at)) if at.elapsed() >= LYRICS_RETRY => {}
+            Some(_) => return,
+            None => {}
         }
         self.lyrics.insert(key.clone(), LyricState::Loading);
-        let (title, artist, duration) = (n.title.clone(), n.artist.clone(), n.duration_ms);
+        let query = self.lyrics_query(&n);
+        let offline = self.settings.network.offline;
         let task = cx
             .background_executor()
-            .spawn(async move { lyrics::fetch(&title, &artist, duration) });
+            .spawn(async move { lyrics::fetch(&query, offline) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 let state = match result {
-                    Ok(Some(l)) => LyricState::Ready(l),
+                    Ok(Some(l)) => LyricState::Ready(std::sync::Arc::new(l)),
                     Ok(None) => LyricState::Missing,
-                    Err(e) => LyricState::Failed(e),
+                    Err(e) => LyricState::Failed(e, std::time::Instant::now()),
                 };
                 shell.lyrics.insert(key, state);
                 cx.notify();

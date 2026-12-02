@@ -42,6 +42,15 @@ secrets dans le coffre du système (`keyring`).
 kits d'Apple. Sans voie légale de lecture pour un lecteur Rust, ce provider
 resterait limité à la recherche, aux métadonnées et aux playlists.
 
+## Spotify : deux voies, déjà en place
+
+Réglages › Comptes › Spotify propose le choix, comme SoundCloud :
+
+- **Officiel** : application Spotify de l'utilisateur (Client ID, PKCE) pour l'API Web (playlists, titres likés), puis librespot pour la lecture.
+- **Non officiel** : librespot seul, **sans Client ID**. Lecture avec un compte Premium, métadonnées publiques de la piste ; pas de playlists ni de titres likés. Il repose sur l'identifiant client d'un autre logiciel et peut cesser de marcher.
+
+Piste non retenue pour l'instant : une session web (cookie `sp_dc`) donnerait la bibliothèque à un compte gratuit sans Client ID, mais exige des secrets que Spotify fait tourner ; à étudier si la demande existe.
+
 ## Principe : deux voies de connexion par provider
 
 Comme SoundCloud, chaque provider peut proposer :

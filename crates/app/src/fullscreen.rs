@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_core::ProviderId;
@@ -15,6 +16,8 @@ use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, glow, icons};
+
+use crate::lyrics::{self, Body, Credit, Line, Lyrics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FullTab {
@@ -38,6 +41,8 @@ pub enum PlayerEvent {
     PlayQueue(usize),
     /// Aller à cette position (clic sur une ligne de paroles), en ms.
     SeekMs(u64),
+    /// Volume, de 0 à 1.
+    Volume(f32),
 }
 
 pub type PlayerEmit = Rc<dyn Fn(PlayerEvent, &mut Window, &mut App)>;
@@ -56,13 +61,13 @@ pub struct FullView {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub playing: bool,
+    /// Volume du lecteur, de 0 à 1.
+    pub volume: f32,
     pub liked: bool,
     pub shuffle: bool,
     pub repeat: bool,
-    /// Paroles synchronisées : (début en ms, ligne).
+    /// Paroles, avec leur source à citer.
     pub lyrics: LyricsView,
-    /// Source des paroles à citer (« LRCLIB »), `None` pour les paroles de démo.
-    pub lyrics_credit: Option<String>,
     /// Pistes à venir : (index dans la file, titre, artiste, durée).
     pub upcoming: Vec<(usize, String, String, u64)>,
     pub session: Vec<Peer>,
@@ -82,12 +87,14 @@ pub struct Backdrop {
     pub current: std::sync::Arc<RenderImage>,
     pub previous: Option<std::sync::Arc<RenderImage>>,
     pub generation: u64,
+    /// Image animée en continu (visualiseur audio) : ni fondu ni image précédente.
+    pub live: bool,
 }
 
 /// Côté de la pochette pour une fenêtre de cette hauteur : elle prend la place
-/// laissée par le titre et les commandes, entre 300 et 620 px.
+/// laissée par le titre, les commandes et le volume, entre 300 et 620 px.
 pub fn cover_size_for(window_height: f32) -> f32 {
-    (window_height - 470.0).clamp(300.0, 620.0)
+    (window_height - 510.0).clamp(300.0, 620.0)
 }
 
 fn on(emit: &PlayerEmit, ev: PlayerEvent) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
@@ -99,16 +106,22 @@ fn on(emit: &PlayerEmit, ev: PlayerEvent) -> impl Fn(&ClickEvent, &mut Window, &
 #[derive(Debug, Clone, PartialEq)]
 pub enum LyricsView {
     Loading,
-    Synced(Vec<(u64, String)>),
-    /// Texte non synchronisé.
-    Plain(Vec<String>),
+    /// Partagées : le lecteur se redessine plusieurs fois par seconde.
+    Ready(Arc<Lyrics>),
     Missing,
     Failed(String),
 }
 
+impl LyricsView {
+    /// Paroles dont les mots sont horodatés : le lecteur se redessine en continu.
+    pub fn is_word_synced(&self) -> bool {
+        matches!(self, Self::Ready(l) if l.word_synced())
+    }
+}
+
 /// Ligne en cours : la dernière dont le début est passé.
-pub fn active_line(lyrics: &[(u64, String)], position_ms: u64) -> Option<usize> {
-    lyrics.iter().rposition(|(start, _)| *start <= position_ms)
+pub fn active_line(lyrics: &[Line], position_ms: u64) -> Option<usize> {
+    lyrics.iter().rposition(|l| l.start_ms <= position_ms)
 }
 
 fn service_line(view: &FullView, cx: &App) -> Div {
@@ -141,6 +154,7 @@ pub fn full_player(view: &FullView, tab: FullTab, emit: &PlayerEmit, cx: &App) -
     };
     let dim = c.text_primary.alpha(0.7);
     let seek = emit.clone();
+    let volume = emit.clone();
 
     let left = div()
         .flex()
@@ -286,6 +300,26 @@ pub fn full_player(view: &FullView, tab: FullTab, emit: &PlayerEmit, cx: &App) -
                         .active(view.repeat)
                         .on_click(on(emit, PlayerEvent::Repeat)),
                 ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.0))
+                .px(px(40.0))
+                .pt(px(4.0))
+                .child(
+                    Icon::new(IconName::Volume)
+                        .size(px(16.0))
+                        .color(c.text_primary.alpha(0.7)),
+                )
+                .child(
+                    div().flex_1().child(
+                        Slider::new("full-volume", view.volume).on_change(
+                            move |v: &f32, window, cx| volume(PlayerEvent::Volume(*v), window, cx),
+                        ),
+                    ),
+                ),
         );
 
     let right: AnyElement = match tab {
@@ -351,15 +385,9 @@ pub fn full_player(view: &FullView, tab: FullTab, emit: &PlayerEmit, cx: &App) -
                 .child(t!("player-session", count = view.session.len() + 1)),
         );
 
-    let footer = match (&view.lyrics_credit, &view.lyrics) {
-        (Some(source), LyricsView::Synced(_)) if tab == FullTab::Lyrics => {
-            Some(t!("full-lyrics-source", service = source.clone()))
-        }
-        (Some(source), LyricsView::Plain(_)) if tab == FullTab::Lyrics => {
-            Some(t!("full-lyrics-source-plain", service = source.clone()))
-        }
-        _ => None,
-    };
+    let footer = (tab == FullTab::Lyrics)
+        .then(|| lyrics_footer(view, cx))
+        .flatten();
     div()
         .relative()
         .size_full()
@@ -380,7 +408,7 @@ pub fn full_player(view: &FullView, tab: FullTab, emit: &PlayerEmit, cx: &App) -
                         .size_full()
                         .object_fit(ObjectFit::Cover)
                 };
-                let top: AnyElement = if view.still {
+                let top: AnyElement = if view.still || b.live {
                     fill(b.current.clone()).into_any_element()
                 } else {
                     fill(b.current.clone())
@@ -476,15 +504,21 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
             )
     };
     let lyrics = match &view.lyrics {
-        LyricsView::Synced(l) if !l.is_empty() => l,
-        LyricsView::Synced(_) | LyricsView::Missing => {
+        LyricsView::Ready(l) => l,
+        LyricsView::Missing => {
             return message(t!("full-no-lyrics"), t!("full-no-lyrics-body"));
         }
         LyricsView::Loading => return message(t!("full-lyrics-loading"), String::new()),
         LyricsView::Failed(e) => {
             return message(t!("full-lyrics-failed"), e.clone());
         }
-        LyricsView::Plain(lines) => {
+    };
+    let lines: &[Line] = match &lyrics.body {
+        Body::Synced(lines) if !lines.is_empty() => lines,
+        Body::Synced(_) => {
+            return message(t!("full-no-lyrics"), t!("full-no-lyrics-body"));
+        }
+        Body::Plain(text) => {
             return div()
                 .id("plain-lyrics")
                 .flex()
@@ -494,7 +528,7 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
                 .py(px(40.0))
                 .gap(px(10.0))
                 .overflow_y_scroll()
-                .children(lines.iter().map(|line| {
+                .children(text.iter().map(|line| {
                     div()
                         .min_h(px(14.0))
                         .text_size(px(24.0))
@@ -507,7 +541,7 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
                 .into_div();
         }
     };
-    let active = active_line(lyrics, view.position_ms);
+    let active = active_line(lines, view.position_ms);
     let first = active.map_or(0, |a| a.saturating_sub(2));
     // La fenêtre a glissé d'une ligne : on part d'une ligne plus bas et on remonte.
     let shifted = active.is_some_and(|a| a >= 2);
@@ -516,12 +550,12 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
     let key = active.map_or(0, |a| a + 1);
     let (bright, dim) = (c.text_primary, c.text_primary.alpha(0.36));
     let hover = c.text_primary.alpha(0.72);
-    let lines = lyrics
+    let rows = lines
         .iter()
         .enumerate()
         .skip(first)
         .take(6)
-        .map(|(i, (start, line))| {
+        .map(|(i, line)| {
             let on = Some(i) == active;
             // Ligne qui vient de finir : elle redescend à la taille normale.
             let leaving = active.is_some_and(|a| a > 0 && i == a - 1);
@@ -533,13 +567,18 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
                 .text_size(px(if on { LYRIC_ACTIVE_SIZE } else { LYRIC_SIZE }))
                 .text_color(if on { bright.hsla() } else { dim })
                 .when(!on, |d| d.hover(move |s| s.text_color(hover)))
-                .on_click(on_seek(emit, *start))
+                .on_click(on_seek(emit, line.start_ms));
+            // Mot par mot : chaque mot se remplit à mesure qu'il est chanté.
+            let row = if on && !line.words.is_empty() {
+                row.child(word_flow(line, view.position_ms, view.still, bright.hsla(), dim))
+            } else {
                 // Respiration instrumentale.
-                .child(if line.is_empty() {
+                row.child(if line.text.is_empty() {
                     "♪".to_owned()
                 } else {
-                    line.clone()
-                });
+                    line.text.clone()
+                })
+            };
             if animate && (on || leaving) {
                 let ease = ease_out_quint();
                 row.with_animation(
@@ -563,7 +602,7 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
         .flex()
         .flex_col()
         .gap(px(22.0))
-        .children(lines);
+        .children(rows);
     let column: AnyElement = if animate && shifted {
         let ease = ease_out_quint();
         column
@@ -583,6 +622,115 @@ fn lyrics_panel(view: &FullView, emit: &PlayerEmit, cx: &App) -> Div {
         .h_full()
         .max_w(px(560.0))
         .child(column)
+}
+
+/// Les mots d'une ligne, chacun rempli selon son avancement. « Réduire les
+/// animations » : un mot s'allume d'un coup quand il commence.
+fn word_flow(line: &Line, position_ms: u64, still: bool, bright: Hsla, dim: Hsla) -> Div {
+    div().flex().flex_wrap().children(line.words.iter().map(|w| {
+        let progress = w.progress(position_ms);
+        let progress = if still {
+            f32::from(progress > 0.0)
+        } else {
+            progress
+        };
+        word_el(&w.text, progress, bright, dim)
+    }))
+}
+
+/// Un mot : terne avant, clair après, et pendant qu'il est chanté la partie
+/// gauche (proportionnelle à l'avancement) est clair, le reste terne.
+fn word_el(text: &str, progress: f32, bright: Hsla, dim: Hsla) -> Div {
+    let text = SharedString::from(text.to_owned());
+    let base = div().flex_none().whitespace_nowrap();
+    if progress <= 0.0 {
+        base.text_color(dim).child(text)
+    } else if progress >= 1.0 {
+        base.text_color(bright).child(text)
+    } else {
+        base.relative().text_color(dim).child(text.clone()).child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .h_full()
+                .w(relative(progress))
+                .overflow_hidden()
+                .text_color(bright)
+                .child(div().whitespace_nowrap().child(text)),
+        )
+    }
+}
+
+/// Crédit des paroles. Unison exige « Lyrics from Unison · submitted by … » avec
+/// les deux parties liées ; LRCLIB est simplement citée.
+fn lyrics_footer(view: &FullView, cx: &App) -> Option<AnyElement> {
+    let LyricsView::Ready(l) = &view.lyrics else {
+        return None;
+    };
+    let c = &cx.theme().colors;
+    match &l.credit {
+        Credit::None => None,
+        Credit::Lrclib => {
+            let key = match &l.body {
+                Body::Plain(_) => "full-lyrics-source-plain",
+                _ if l.word_synced() => "full-lyrics-source-words",
+                _ => "full-lyrics-source",
+            };
+            Some(
+                div()
+                    .child(t!(key, service = "LRCLIB".to_owned()))
+                    .into_any_element(),
+            )
+        }
+        Credit::Unison {
+            video_id,
+            submitter,
+        } => {
+            let (soft, strong) = (c.text_primary.alpha(0.75), c.text_primary.hsla());
+            let link = |id: &'static str, text: String, url: Option<String>| {
+                let el = div().id(id).child(text);
+                match url {
+                    Some(url) => el
+                        .cursor_pointer()
+                        .underline()
+                        .text_color(soft)
+                        .hover(move |s| s.text_color(strong))
+                        .on_click(move |_, _, cx| cx.open_url(&url))
+                        .into_any_element(),
+                    None => el.into_any_element(),
+                }
+            };
+            Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.0))
+                    .child(link(
+                        "unison-credit",
+                        "Lyrics from Unison".to_owned(),
+                        Some(video_id.as_deref().map_or_else(
+                            || "https://unison.betterlyrics.org".to_owned(),
+                            lyrics::unison_song_url,
+                        )),
+                    ))
+                    .children(submitter.as_ref().map(|s| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .child("·")
+                            .child("submitted by")
+                            .child(link(
+                                "unison-submitter",
+                                s.name.clone(),
+                                Some(lyrics::unison_curator_url(&s.key_id)),
+                            ))
+                    }))
+                    .into_any_element(),
+            )
+        }
+    }
 }
 
 fn on_seek(emit: &PlayerEmit, ms: u64) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
@@ -721,13 +869,41 @@ fn credits_panel(view: &FullView, cx: &App) -> Div {
 
 #[cfg(test)]
 mod tests {
-    use super::active_line;
+    use super::{active_line, word_el};
+    use crate::lyrics::{Line, Word};
+
+    fn line(start_ms: u64, text: &str) -> Line {
+        Line {
+            start_ms,
+            end_ms: None,
+            text: text.into(),
+            words: Vec::new(),
+        }
+    }
 
     #[test]
     fn active_lyric_line() {
-        let l: Vec<(u64, String)> = vec![(1000, "a".into()), (5000, "b".into())];
+        let l = vec![line(1000, "a"), line(5000, "b")];
         assert_eq!(active_line(&l, 0), None);
         assert_eq!(active_line(&l, 1000), Some(0));
         assert_eq!(active_line(&l, 9000), Some(1));
+    }
+
+    #[test]
+    fn words_fill_as_they_are_sung() {
+        let word = Word {
+            text: "mot ".into(),
+            start_ms: 1_000,
+            end_ms: Some(2_000),
+        };
+        // Avant, pendant, après : l'avancement se lit directement sur le mot.
+        assert_eq!(word.progress(999), 0.0);
+        assert!((word.progress(1_250) - 0.25).abs() < 1e-6);
+        assert_eq!(word.progress(2_000), 1.0);
+        // Les trois états se construisent sans panique (terne, mi-rempli, clair).
+        let (bright, dim) = (mixtape_ui::gpui::white(), mixtape_ui::gpui::black());
+        for p in [0.0, 0.5, 1.0] {
+            let _ = word_el("mot ", p, bright, dim);
+        }
     }
 }

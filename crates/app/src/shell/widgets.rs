@@ -5,6 +5,7 @@ use chrono::{DateTime, Local, NaiveDate, TimeZone};
 use mixtape_sync::{PlaylistView, PublicKey, Role};
 use mixtape_theme::Color;
 use mixtape_ui::components::Peer;
+use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, ToHsla};
@@ -14,6 +15,50 @@ use mixtape_core::now_ms;
 /// Monogramme et couleur stables d'une playlist partagée.
 pub(super) fn playlist_cover(p: &PlaylistView) -> (String, Color) {
     crate::library::placeholder(&p.title, &p.id.to_string())
+}
+
+/// Bandeau d'une playlist : sa pochette agrandie sous un voile en dégradé, ou
+/// à défaut un dégradé de sa couleur. À compléter (hauteur, contenu posé dessus).
+pub(super) fn playlist_banner(
+    image: Option<std::path::PathBuf>,
+    color: Color,
+    radius: Pixels,
+) -> Div {
+    let tint = color.mix(Color::BLACK, 0.5);
+    div()
+        .relative()
+        .w_full()
+        .overflow_hidden()
+        .rounded(radius)
+        .bg(linear_gradient(
+            135.0,
+            linear_color_stop(color.mix(Color::BLACK, 0.15).hsla(), 0.0),
+            linear_color_stop(tint.hsla(), 1.0),
+        ))
+        .when_some(image, |d, path| {
+            d.child(
+                img(path)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .rounded(radius)
+                    .object_fit(ObjectFit::Cover),
+            )
+        })
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(radius)
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(hsla(0.0, 0.0, 0.0, 0.18), 0.0),
+                    linear_color_stop(hsla(0.0, 0.0, 0.0, 0.72), 1.0),
+                )),
+        )
 }
 
 pub(super) fn role_name(role: Role) -> String {

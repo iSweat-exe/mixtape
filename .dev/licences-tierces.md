@@ -100,3 +100,15 @@ Licences à réciprocité (GPL, LGPL, MPL…) ou non déclarées :
 - [ ] Risque de retrait DMCA pour librespot et l'extraction YouTube.
 - [ ] Polices Inter et JetBrains Mono (OFL) : fichiers de licence livrés avec les paquets.
 - [ ] Mentions à afficher dans l'app et dans les paquets.
+
+## Données de paroles (hors crates)
+
+Ajoutées le 2 décembre 2026 (`crates/app/src/lyrics/`). Nouvelles dépendances : `roxmltree` (MIT OR Apache-2.0), `serde_yaml_ng` (MIT).
+
+| Source | Données | Conditions retenues |
+| --- | --- | --- |
+| LRCLIB (`lrclib.net`) | Paroles, LRC, Lyricsfile YAML | Service ouvert, sans clé ; aucune condition d'attribution annoncée dans sa documentation (code serveur sous MIT). Client identifié par son `User-Agent`, limites respectées (`Retry-After`). |
+| Unison (`unison.betterlyrics.org`) | Paroles communautaires, TTML mot par mot | « Unison Community License 1.0 » : usage permis aux projets libres (publics, licence OSI) dont les paroles Unison restent gratuites pour tous ; **attribution obligatoire** « Lyrics from Unison · submitted by … », les deux parties liées, avant le 7 février 2027 (affichée sous les paroles) ; ni vente ni accès payant ; retrait sur demande des ayants droit (`unison-takedown@boidu.dev`). |
+
+- [ ] Confirmer que le projet (GPL-3.0, source publique) entre bien dans les usages permis par la licence des données d'Unison.
+- [ ] Droits sur les textes eux-mêmes : ils appartiennent aux auteurs et éditeurs ; Mixtape ne les stocke qu'en cache local (30 jours) et ne les redistribue pas.

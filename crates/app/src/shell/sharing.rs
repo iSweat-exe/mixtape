@@ -26,8 +26,8 @@ use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use super::overlay::Modal;
 use super::widgets::{
-    ago, card, field_label, heading, kv, mono, note, peer_for, person, playlist_cover, role_name,
-    short,
+    ago, card, field_label, heading, kv, mono, note, peer_for, person, playlist_banner,
+    playlist_cover, role_name, short,
 };
 use super::{AppShell, Screen};
 use crate::dialogs::{Emit, Event};
@@ -58,6 +58,8 @@ pub struct Sharing {
     queued_link: Option<String>,
     /// Playlists importées dont la pochette a déjà été tentée.
     covers_tried: std::collections::HashSet<PlaylistId>,
+    /// Amis déjà invités depuis le dialogue Inviter ouvert.
+    invited: std::collections::HashSet<PublicKey>,
     relay: Entity<InputState>,
     dns: Entity<InputState>,
     pseudo: Entity<InputState>,
@@ -112,6 +114,7 @@ impl Sharing {
             pending_link: None,
             queued_link: None,
             covers_tried: Default::default(),
+            invited: Default::default(),
             relay,
             dns,
             pseudo,
@@ -533,6 +536,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         self.sharing.message = None;
+        self.sharing.invited.clear();
         self.open_modal(
             Modal::ShareLink {
                 id,
@@ -620,6 +624,26 @@ impl AppShell {
             ) => {
                 self.share_link(id, role, single_use, expiry, cx);
             }
+            (Modal::ShareLink { id, role, .. }, Event::Invite(i)) => {
+                let target = self
+                    .social
+                    .friends
+                    .get(i)
+                    .map(|f| (f.user, person(f.pseudo.as_deref(), &f.user)));
+                if let Some((user, name)) = target {
+                    let sent = self
+                        .sharing
+                        .service
+                        .as_ref()
+                        .is_some_and(|s| s.node().offer(&id, user, role).is_ok());
+                    self.sharing.message = Some(if sent {
+                        self.sharing.invited.insert(user);
+                        (true, t!("invite-sent-ok", name = name))
+                    } else {
+                        (false, t!("invite-sent-fail", name = name))
+                    });
+                }
+            }
             (Modal::ShareLink { .. }, Event::Copy(link)) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(link));
                 self.sharing.message = Some((true, t!("share-copied")));
@@ -691,7 +715,92 @@ impl AppShell {
                     .as_ref()
                     .map(|s| s.node().active_links(id))
                     .unwrap_or(0);
-                let (mono_text, color) = playlist_cover(view);
+                let (mono_text, placeholder_color) = playlist_cover(view);
+                let entry = self.playlists.iter().find(|p| p.id == *id);
+                let color = entry.map_or(placeholder_color, |p| p.color);
+                let cover = entry.and_then(|p| p.cover.clone());
+                // Amis de l'application : ceux en ligne d'abord, invitables en un clic.
+                let mut friends: Vec<(usize, _)> = self.social.friends.iter().enumerate().collect();
+                friends.sort_by_key(|(_, f)| !f.online());
+                let friend_rows = friends
+                    .into_iter()
+                    .map(|(i, f)| {
+                        let name = person(f.pseudo.as_deref(), &f.user);
+                        let member = view.members.iter().find(|m| m.user == f.user).map(|m| m.role);
+                        let online = f.online();
+                        let action: AnyElement = if let Some(role) = member {
+                            Badge::new(role_name(role)).into_any_element()
+                        } else if self.sharing.invited.contains(&f.user) {
+                            Badge::new(t!("invite-friend-sent"))
+                                .tone(Tone::Success)
+                                .icon(IconName::Check)
+                                .into_any_element()
+                        } else {
+                            Button::new(("invite-friend", i))
+                                .label(t!("invite-friend-send"))
+                                .icon(IconName::UserPlus)
+                                .size(ButtonSize::Small)
+                                .disabled(!online || !owner)
+                                .on_click(on(Event::Invite(i)))
+                                .into_any_element()
+                        };
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(12.0))
+                            .px(px(8.0))
+                            .py(px(6.0))
+                            .rounded(px(8.0))
+                            .child(Avatar::new(peer_for(&name, &f.user, Some(online))).diameter(32.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(14.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(name),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(if online {
+                                                c.success.hsla()
+                                            } else {
+                                                c.text_secondary.hsla()
+                                            })
+                                            .child(if online {
+                                                t!("net-online")
+                                            } else {
+                                                t!("net-offline")
+                                            }),
+                                    ),
+                            )
+                            .child(action)
+                    })
+                    .collect::<Vec<_>>();
+                let friends_block: AnyElement = if friend_rows.is_empty() {
+                    note(t!("invite-friends-empty"), cx).into_any_element()
+                } else {
+                    div()
+                        .id("invite-friends")
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .max_h(px(196.0))
+                        .overflow_y_scroll()
+                        .p(px(4.0))
+                        .rounded(px(10.0))
+                        .border_1()
+                        .border_color(c.text_primary.alpha(0.08))
+                        .bg(c.surface.alpha(0.45))
+                        .children(friend_rows)
+                        .into_any_element()
+                };
                 let role_card = |i: usize, title: String, body: String, on_it: bool| {
                     div()
                         .id(("invite-role", i))
@@ -776,29 +885,63 @@ impl AppShell {
                 };
                 Some(
                     DialogFrame::new("dlg-share-link")
+                        .width(580.0)
                         .on_close(t!("dialog-close"), on(Event::Close))
                         .child(opt(message))
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(14.0))
-                                .child(Cover::new(mono_text, color).size(px(48.0)).radius(px(10.0)))
+                            playlist_banner(cover.clone(), color, px(12.0))
+                                .h(px(132.0))
                                 .child(
                                     div()
+                                        .absolute()
+                                        .left(px(16.0))
+                                        .right(px(16.0))
+                                        .bottom(px(14.0))
                                         .flex()
-                                        .flex_col()
-                                        .gap(px(4.0))
+                                        .items_end()
+                                        .gap(px(14.0))
                                         .child(
                                             div()
-                                                .text_size(px(18.0))
-                                                .font_weight(FontWeight::BOLD)
-                                                .child(t!(
-                                                    "invite-dialog-title",
-                                                    title = view.title.clone()
-                                                )),
+                                                .shadow(vec![BoxShadow {
+                                                    color: hsla(0.0, 0.0, 0.0, 0.45),
+                                                    offset: point(px(0.0), px(8.0)),
+                                                    blur_radius: px(20.0),
+                                                    spread_radius: px(0.0),
+                                                    inset: false,
+                                                }])
+                                                .rounded(px(10.0))
+                                                .child(
+                                                    Cover::new(mono_text, color)
+                                                        .image(cover)
+                                                        .size(px(72.0))
+                                                        .radius(px(10.0)),
+                                                ),
                                         )
-                                        .child(note(t!("invite-dialog-body"), cx)),
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .gap(px(3.0))
+                                                .text_color(white())
+                                                .child(
+                                                    div()
+                                                        .truncate()
+                                                        .text_size(px(22.0))
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .child(t!(
+                                                            "invite-dialog-title",
+                                                            title = view.title.clone()
+                                                        )),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(13.0))
+                                                        .text_color(white().opacity(0.78))
+                                                        .child(t!("invite-dialog-body")),
+                                                ),
+                                        ),
                                 ),
                         )
                         .child(field_label(t!("share-role"), cx))
@@ -819,21 +962,31 @@ impl AppShell {
                                     *role == Role::Reader,
                                 )),
                         )
-                        .child(field_label(t!("invite-expires"), cx))
+                        .child(field_label(t!("invite-friends"), cx))
+                        .child(friends_block)
+                        .child(field_label(t!("invite-or-link"), cx))
                         .child(
                             div()
                                 .flex()
-                                .gap(px(8.0))
-                                .child(expiry_chip(0, t!("invite-24h")))
-                                .child(expiry_chip(1, t!("invite-7d")))
-                                .child(expiry_chip(2, t!("invite-never"))),
+                                .items_center()
+                                .justify_between()
+                                .gap(px(12.0))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.0))
+                                        .child(note(t!("invite-expires"), cx))
+                                        .child(expiry_chip(0, t!("invite-24h")))
+                                        .child(expiry_chip(1, t!("invite-7d")))
+                                        .child(expiry_chip(2, t!("invite-never"))),
+                                )
+                                .child(
+                                    Switch::new("share-single", *single_use)
+                                        .label(t!("invite-single-use"))
+                                        .on_click(on(Event::Set(!*single_use))),
+                                ),
                         )
-                        .child(
-                            Switch::new("share-single", *single_use)
-                                .label(t!("invite-single-use"))
-                                .on_click(on(Event::Set(!*single_use))),
-                        )
-                        .child(field_label(t!("invite-link-label"), cx))
                         .child(link_row)
                         .child(note(t!("invite-link-note"), cx))
                         .footer(

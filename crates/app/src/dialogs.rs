@@ -36,6 +36,8 @@ pub enum Event {
     Copy(String),
     /// Retirer le membre numéroté.
     Remove(usize),
+    /// Inviter l'ami numéroté (index dans la liste d'amis).
+    Invite(usize),
 }
 
 pub type Emit = Rc<dyn Fn(Event, &mut Window, &mut App)>;

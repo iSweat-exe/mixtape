@@ -134,6 +134,8 @@ pub struct AppShell {
     /// Réglages qui n'ont pas pu être enregistrés.
     settings_error: Option<String>,
     status: Option<Status>,
+    /// Quand `status` a été lu : les paroles mot par mot interpolent la position.
+    status_at: std::time::Instant,
     /// Identifiant du dernier chargement envoyé au moteur.
     current_load: u64,
     volume: f32,
@@ -222,6 +224,9 @@ pub struct AppShell {
     library_sort: usize,
     /// Pistes de la playlist ouverte.
     playlist_rows: Vec<PlaylistRow>,
+    /// Graine du tirage de la pochette de bannière : change à chaque ouverture
+    /// d'une playlist, reste fixe pendant qu'on la regarde.
+    banner_seed: u64,
     selected_rows: BTreeSet<usize>,
     /// Dernières activités de la playlist ouverte.
     history: Vec<HistoryEvent>,
@@ -309,23 +314,26 @@ impl AppShell {
         // Ma photo s'affiche dès le lancement, avant le nœud de partage.
         let _ = crate::avatars::load_mine();
         let volume = restore.volume;
-        let (player, audio_error) = match Player::new() {
-            Ok(p) => {
-                p.set_volume(volume);
-                (Some(p), None)
-            }
-            Err(e) => (None, Some(e.to_string())),
-        };
+        // La sortie audio s'ouvre en arrière-plan : WASAPI fait tourner une boucle de
+        // messages Windows qui rejouait un dessin de la fenêtre pendant son ouverture,
+        // alors que GPUI tenait déjà l'application (« RefCell already borrowed »).
+        let audio = cx.background_executor().spawn(async { Player::new() });
+        cx.spawn(async move |this, cx| {
+            let result = audio.await;
+            let _ = this.update(cx, |shell, cx| shell.audio_opened(result, cx));
+        })
+        .detach();
 
         Self {
             screen: Screen::Home,
             library: Vec::new(),
             queue: Queue::new(),
-            player,
-            audio_error,
+            player: None,
+            audio_error: None,
             playback_error: None,
             settings_error: None,
             status: None,
+            status_at: std::time::Instant::now(),
             current_load: 0,
             volume,
             likes: crate::likes::Likes::load(),
@@ -380,6 +388,7 @@ impl AppShell {
             library_list: false,
             library_sort: 0,
             playlist_rows: Vec::new(),
+            banner_seed: mixtape_core::now_ms(),
             selected_rows: BTreeSet::new(),
             history: Vec::new(),
             history_hidden: Default::default(),
@@ -410,6 +419,7 @@ impl AppShell {
     fn navigate_no_history(&mut self, screen: Screen, cx: &mut Context<Self>) {
         if self.screen != screen {
             self.selected_rows.clear();
+            self.banner_seed = mixtape_core::now_ms();
             // Visite terminée : « depuis votre dernière visite » part de maintenant.
             if let Screen::Shared(id) = self.screen {
                 self.mark_seen(id);
@@ -452,15 +462,28 @@ impl AppShell {
     fn full_view(&self, window_height: f32) -> FullView {
         let session = self.online_friends();
         let cover_size = fullscreen::cover_size_for(window_height);
-        let backdrop = self
-            .visuals
-            .full
-            .clone()
-            .map(|current| fullscreen::Backdrop {
-                current,
-                previous: self.visuals.full_previous.clone(),
-                generation: self.visuals.full_generation,
-            });
+        // Fond « visualiseur » : le même visuel que l'application, en direct.
+        let backdrop = if self.visualizer_active() {
+            self.visuals
+                .current
+                .clone()
+                .map(|current| fullscreen::Backdrop {
+                    current,
+                    previous: None,
+                    generation: 0,
+                    live: true,
+                })
+        } else {
+            self.visuals
+                .full
+                .clone()
+                .map(|current| fullscreen::Backdrop {
+                    current,
+                    previous: self.visuals.full_previous.clone(),
+                    generation: self.visuals.full_generation,
+                    live: false,
+                })
+        };
         let upcoming = self
             .queue
             .upcoming()
@@ -472,6 +495,7 @@ impl AppShell {
         match self.now_playing() {
             Some(n) => {
                 let key = visuals::lyrics_key(&n.title, &n.artist);
+                let position_ms = self.smooth_position(&n);
                 FullView {
                     title: n.title,
                     artist: n.artist,
@@ -481,23 +505,18 @@ impl AppShell {
                     monogram: n.monogram,
                     color: n.color,
                     image: self.current_artwork_hd().or(n.image),
-                    position_ms: n.position_ms,
+                    position_ms,
                     duration_ms: n.duration_ms,
                     playing: n.playing,
+                    volume: self.volume,
                     liked: self.is_liked(),
                     shuffle: self.queue.shuffle(),
                     repeat: self.queue.repeat() != mixtape_core::RepeatMode::Off,
-                    lyrics_credit: Some("LRCLIB".into()),
                     lyrics: match self.lyrics.get(&key) {
                         None | Some(visuals::LyricState::Loading) => LyricsView::Loading,
-                        Some(visuals::LyricState::Ready(crate::lyrics::Lyrics::Synced(l))) => {
-                            LyricsView::Synced(l.clone())
-                        }
-                        Some(visuals::LyricState::Ready(crate::lyrics::Lyrics::Plain(l))) => {
-                            LyricsView::Plain(l.clone())
-                        }
+                        Some(visuals::LyricState::Ready(l)) => LyricsView::Ready(l.clone()),
                         Some(visuals::LyricState::Missing) => LyricsView::Missing,
-                        Some(visuals::LyricState::Failed(e)) => LyricsView::Failed(e.clone()),
+                        Some(visuals::LyricState::Failed(e, _)) => LyricsView::Failed(e.clone()),
                     },
                     upcoming,
                     session,
@@ -521,10 +540,10 @@ impl AppShell {
                 position_ms: 0,
                 duration_ms: 0,
                 playing: false,
+                volume: self.volume,
                 liked: false,
                 shuffle: self.queue.shuffle(),
                 repeat: false,
-                lyrics_credit: None,
                 lyrics: LyricsView::Missing,
                 upcoming,
                 session,
@@ -535,6 +554,28 @@ impl AppShell {
                     .titlebar_height()
                     .into(),
             },
+        }
+    }
+
+    /// Position de lecture à l'instant du dessin : la dernière lue, avancée du
+    /// temps écoulé depuis (le moteur n'est lu que cinq fois par seconde, trop peu
+    /// pour balayer un mot). Jamais au-delà de 400 ms, ni pendant une pause ou un
+    /// chargement.
+    fn smooth_position(&self, n: &playback::NowPlaying) -> u64 {
+        let playing = self.resolving.is_none()
+            && matches!(
+                self.status.as_ref().map(|s| &s.state),
+                Some(mixtape_audio::PlaybackState::Playing)
+            );
+        if !playing {
+            return n.position_ms;
+        }
+        let extra = self.status_at.elapsed().as_millis().min(400) as u64;
+        let position = n.position_ms + extra;
+        if n.duration_ms > 0 {
+            position.min(n.duration_ms)
+        } else {
+            position
         }
     }
 
@@ -551,6 +592,7 @@ impl AppShell {
             PlayerEvent::Like => self.toggle_like(cx),
             PlayerEvent::PlayQueue(i) => self.play_queue_index(i, cx),
             PlayerEvent::SeekMs(ms) => self.seek_to(Duration::from_millis(ms), cx),
+            PlayerEvent::Volume(v) => self.set_volume(v, cx),
         }
         cx.notify();
     }
@@ -699,6 +741,11 @@ impl Render for AppShell {
 
         if let Some(tab) = self.full_player {
             let view = self.full_view(f32::from(window.viewport_size().height));
+            // Paroles mot par mot : un dessin par image, pour que le remplissage soit fluide.
+            if tab == FullTab::Lyrics && view.playing && !view.still && view.lyrics.is_word_synced()
+            {
+                window.request_animation_frame();
+            }
             let this = cx.entity().downgrade();
             let emit: fullscreen::PlayerEmit = Rc::new(move |ev, window, cx| {
                 let _ = this.update(cx, |shell, cx| shell.full_event(ev, window, cx));

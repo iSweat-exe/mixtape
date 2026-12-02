@@ -15,6 +15,7 @@ use super::AppShell;
 use super::collection::{PlaylistKind, RowState};
 use super::library_page::hours;
 use super::overlay::{MenuTarget, Modal, role_label};
+use super::widgets::playlist_banner;
 use mixtape_sync::LinkKind;
 
 const COL_NUM: f32 = 36.0;
@@ -81,8 +82,27 @@ impl AppShell {
             (PlaylistKind::Local, _) => t!("pl-eyebrow-local"),
             (PlaylistKind::Imported, _) => t!("pl-eyebrow-imported"),
         };
-        div()
-            .flex()
+        // Bannière : une pochette tirée au hasard parmi les titres, agrandie et
+        // voilée derrière le titre ; à défaut, celle de la playlist ; sinon rien.
+        let image = self.banner_image(p.cover.clone());
+        let banner = image.is_some();
+        let soft = move |alpha: f32| {
+            if banner {
+                white().opacity(alpha + 0.05)
+            } else {
+                c.text_primary.alpha(alpha)
+            }
+        };
+        let root = if banner {
+            playlist_banner(image, p.color, px(18.0))
+                .px(px(28.0))
+                .pt(px(84.0))
+                .pb(px(26.0))
+                .text_color(white())
+        } else {
+            div()
+        };
+        root.flex()
             .items_end()
             .gap(px(24.0))
             .child(
@@ -114,7 +134,7 @@ impl AppShell {
                         div()
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_primary.alpha(0.7))
+                            .text_color(soft(0.7))
                             .child(eyebrow.to_uppercase()),
                     )
                     .child(
@@ -129,7 +149,7 @@ impl AppShell {
                         d.child(
                             div()
                                 .text_size(px(14.5))
-                                .text_color(c.text_primary.alpha(0.78))
+                                .text_color(soft(0.78))
                                 .child(p.description.clone()),
                         )
                     })
@@ -139,7 +159,7 @@ impl AppShell {
                             .items_center()
                             .gap(px(14.0))
                             .text_size(px(13.5))
-                            .text_color(c.text_primary.alpha(0.72))
+                            .text_color(soft(0.72))
                             .child(t!(
                                 "pl-meta",
                                 tracks = p.track_count,
@@ -320,6 +340,8 @@ impl AppShell {
                 let added = r.added_by.clone().unwrap_or_else(|| you.clone());
                 // Titre Spotify lu ailleurs faute de Premium.
                 let read_via = r.provider == ProviderId::Spotify && !premium && !unavailable;
+                let (mono_text, mono_color) = crate::library::placeholder(&r.title, &r.track.id);
+                let art = self.row_artwork(&r.track);
                 let num: AnyElement = if selecting {
                     checkbox(selected, cx).into_any_element()
                 } else if current && playing {
@@ -503,6 +525,12 @@ impl AppShell {
                             .text_color(c.text_secondary.hsla())
                             .child(num),
                     )
+                    .child(
+                        Cover::new(mono_text, mono_color)
+                            .image(art)
+                            .size(px(44.0))
+                            .radius(px(6.0)),
+                    )
                     .child(title_block)
                     .child(
                         div()
@@ -551,11 +579,116 @@ impl AppShell {
             .children(rows)
     }
 
+    /// Pochette de la bannière : celle d'un titre tiré au hasard (parmi ceux dont
+    /// la pochette est déjà là), sinon la pochette de la playlist.
+    /// Le tirage est stable tant que la graine ne change pas : le titre retenu est
+    /// celui dont l'empreinte avec la graine est la plus petite.
+    fn banner_image(&self, cover: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+        let rank = |id: &str| {
+            id.bytes()
+                .chain(self.banner_seed.to_le_bytes())
+                .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+                })
+        };
+        self.playlist_rows
+            .iter()
+            .filter_map(|r| {
+                self.row_artwork(&r.track)
+                    .map(|path| (rank(&r.track.id), path))
+            })
+            .min_by_key(|(h, _)| *h)
+            .map(|(_, path)| path)
+            .or(cover)
+    }
+
+    /// Pochette d'un titre de la playlist, si elle est déjà en cache (sinon
+    /// elle est notée pour être téléchargée, et le monogramme tient la place).
+    pub(super) fn row_artwork(&self, track: &mixtape_core::TrackRef) -> Option<std::path::PathBuf> {
+        let url = self
+            .artwork
+            .url_for(track.provider, &track.id, track.artwork_url.as_deref())
+            .or_else(|| {
+                self.catalog
+                    .get(&track.id)
+                    .and_then(|r| r.artwork_url.clone())
+            })?;
+        self.artwork.lookup(&url)
+    }
+
     fn members_panel(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
         let members = self.playlists[index].members.clone();
+        let owner = self.playlists[index].owner();
+        let playlist_id = self.playlists[index].id;
         let hover = c.text_primary.alpha(0.05);
+        // Membres bannis (le propriétaire seulement) : on peut lever le bannissement.
+        let banned: Vec<mixtape_sync::PublicKey> = if owner {
+            self.sharing
+                .service_handle()
+                .map(|s| s.node().banned(&playlist_id))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let banned_block = (!banned.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .pt(px(10.0))
+                .mt(px(4.0))
+                .border_t_1()
+                .border_color(c.text_primary.alpha(0.08))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c.text_secondary.hsla())
+                        .child(t!("pl-banned", count = banned.len())),
+                )
+                .children(banned.into_iter().enumerate().map(|(k, user)| {
+                    let name = self
+                        .social
+                        .friends
+                        .iter()
+                        .find(|f| f.user == user)
+                        .map(|f| super::widgets::person(f.pseudo.as_deref(), &user))
+                        .unwrap_or_else(|| super::widgets::short(&user));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            Avatar::new(super::widgets::peer_for(&name, &user, None))
+                                .diameter(24.0),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(13.0))
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .id(("unban", k))
+                                .text_size(px(12.5))
+                                .text_color(c.text_primary.alpha(0.8))
+                                .underline()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.shared_edit(cx, move |n| {
+                                        n.unban(&playlist_id, user);
+                                        Ok(())
+                                    })
+                                }))
+                                .child(t!("pl-unban")),
+                        )
+                }))
+        });
         div()
             .flex()
             .flex_col()
@@ -582,6 +715,8 @@ impl AppShell {
                 let role = role_label(m.role);
                 let is_me = m.me;
                 let user = m.user;
+                // Le propriétaire règle les membres d'un clic sur leur rôle.
+                let manage = owner && !is_me && m.role != mixtape_sync::Role::Owner;
                 div()
                     .id(("member", i))
                     .flex()
@@ -626,12 +761,14 @@ impl AppShell {
                             .min_w_0()
                             .child(
                                 div()
+                                    .truncate()
                                     .text_size(px(14.5))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(m.name.clone()),
                             )
                             .child(
                                 div()
+                                    .truncate()
                                     .text_size(px(12.0))
                                     .text_color(c.text_secondary.hsla())
                                     .child(sub),
@@ -639,6 +776,11 @@ impl AppShell {
                     )
                     .child(
                         div()
+                            .id(("member-role", i))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(4.0))
                             .px(px(10.0))
                             .py(px(3.0))
                             .rounded_full()
@@ -646,9 +788,30 @@ impl AppShell {
                             .border_color(c.text_primary.alpha(0.15))
                             .text_size(px(12.0))
                             .text_color(c.text_primary.alpha(0.85))
-                            .child(role),
+                            .when(manage, |d| {
+                                d.cursor_pointer()
+                                    .hover(move |s| s.bg(hover).border_color(white().opacity(0.3)))
+                                    .on_mouse_down(
+                                        MouseButton::Left,
+                                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                                            cx.stop_propagation();
+                                            this.open_menu(
+                                                MenuTarget::Friend(i),
+                                                ev.position + point(px(0.0), px(18.0)),
+                                                Anchor::TopRight,
+                                                window,
+                                                cx,
+                                            )
+                                        }),
+                                    )
+                            })
+                            .child(role)
+                            .when(manage, |d| {
+                                d.child(Icon::new(IconName::ChevronDown).size(px(12.0)))
+                            }),
                     )
             }))
+            .children(banned_block)
     }
 
     fn history_panel(&self, cx: &mut Context<Self>) -> impl IntoElement {

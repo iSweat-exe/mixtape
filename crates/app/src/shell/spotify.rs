@@ -9,7 +9,7 @@ use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::Error;
 use mixtape_spotify::{PlaybackStatus, Playlist, PlaylistPage, Product, Spotify, Track};
 use mixtape_ui::components::{
-    Badge, Banner, Button, ButtonVariant, EmptyState, TextField, Tone, format_duration,
+    Badge, Banner, Button, ButtonSize, ButtonVariant, EmptyState, TextField, Tone, format_duration,
 };
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
@@ -19,7 +19,7 @@ use super::search::RemoteTrack;
 use super::ytmusic::{OpenTarget, QueueContext, View};
 use super::{AppShell, Screen};
 use crate::library::placeholder;
-use crate::settings::{self, Settings};
+use crate::settings::{self, Settings, SpotifyMode};
 
 /// Bibliothèque du compte : playlists, et titres likés (identifiants du catalogue).
 #[derive(Debug, Clone)]
@@ -121,12 +121,17 @@ impl AppShell {
 
     /// Vérifie le compte et ouvre la session de lecture, en arrière-plan.
     pub(super) fn check_spotify(&mut self, cx: &mut Context<Self>) {
-        if !self.spotify.is_connected() {
+        if !self.spotify.is_connected() && !self.spotify.has_playback() {
             return;
         }
         let spotify = self.spotify.clone();
         let task = cx.background_executor().spawn(async move {
-            let account = spotify.account();
+            // Connexion non officielle : pas d'API Web, donc pas de compte à vérifier.
+            let account = if spotify.is_connected() {
+                spotify.account().map(drop)
+            } else {
+                Ok(())
+            };
             spotify.warm_up();
             account
         });
@@ -276,6 +281,10 @@ impl AppShell {
         if self.spotify_state.signing_in.is_some() {
             return;
         }
+        if self.settings.spotify.mode == SpotifyMode::Unofficial {
+            self.sign_in_spotify_unofficial(cx);
+            return;
+        }
         let client_id = self
             .spotify_state
             .client_id
@@ -334,6 +343,65 @@ impl AppShell {
         .detach();
     }
 
+    /// Connexion non officielle : librespot seul, sans Client ID. Lecture
+    /// (Premium) ; pas de playlists ni de titres likés.
+    fn sign_in_spotify_unofficial(&mut self, cx: &mut Context<Self>) {
+        if let Err(e) = self.settings.save() {
+            self.spotify_state.account_message = Some((false, e));
+            cx.notify();
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.spotify_state.signing_in = Some(cancel.clone());
+        self.spotify_state.account_message = Some((true, t!("sp-signing-in-unofficial")));
+        cx.notify();
+        let task = cx
+            .background_executor()
+            .spawn(async move { mixtape_spotify::login_playback(&cancel) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |shell, cx| {
+                let cancelled = shell
+                    .spotify_state
+                    .signing_in
+                    .take()
+                    .is_some_and(|c| c.load(Ordering::Relaxed));
+                shell.spotify_state.account_message = Some(match result {
+                    Ok(outcome) => {
+                        let secrets = mixtape_spotify::Secrets {
+                            web_refresh: String::new(),
+                            playback: outcome.credentials.clone(),
+                        };
+                        match settings::store_spotify_secrets(Some(&secrets)) {
+                            Ok(()) => {
+                                shell.spotify = provider(&shell.settings);
+                                shell.spotify_state.library = None;
+                                shell.check_spotify(cx);
+                                playback_message(&outcome.playback)
+                                    .unwrap_or_else(|| (true, t!("sp-signed-in-unofficial")))
+                            }
+                            Err(e) => (false, e),
+                        }
+                    }
+                    Err(_) if cancelled => (false, t!("sp-sign-in-cancelled")),
+                    Err(e) => (false, e.to_string()),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Choix du mode de connexion (avant de se connecter).
+    fn set_spotify_mode(&mut self, mode: SpotifyMode, cx: &mut Context<Self>) {
+        if self.settings.spotify.mode != mode {
+            self.settings.spotify.mode = mode;
+            self.persist_settings();
+        }
+        self.spotify_state.account_message = None;
+        cx.notify();
+    }
+
     fn cancel_spotify_sign_in(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = &self.spotify_state.signing_in {
             c.store(true, Ordering::Relaxed);
@@ -357,7 +425,9 @@ impl AppShell {
     pub(super) fn spotify_account_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let connected = self.spotify.is_connected();
+        // Connecté : API Web (officiel) ou lecture seule (non officiel).
+        let connected = self.spotify.is_connected() || self.spotify.has_playback();
+        let mode = self.settings.spotify.mode;
         let account = self.spotify.cached_account();
         let playback = self.spotify.playback_status();
         let status = match (&account, &playback) {
@@ -415,6 +485,14 @@ impl AppShell {
         if connected {
             if let Some(a) = &account {
                 card = card.child(note(t!("sp-connected-as", name = a.name.clone())));
+            } else {
+                card = card.child(note(t!("sp-connected-playback")));
+            }
+            if mode == SpotifyMode::Unofficial {
+                card = card.child(
+                    Banner::new(Tone::Warning, t!("sp-unofficial-title"))
+                        .description(t!("sp-unofficial-body")),
+                );
             }
             // Compte gratuit : message clair, la lecture passe par YouTube Music.
             if playback == PlaybackStatus::PremiumRequired
@@ -429,14 +507,49 @@ impl AppShell {
                 );
             }
         } else {
-            card = card
-                .child(note(t!("sp-account-note")))
-                .child(label(t!("sp-client-id")))
-                .child(TextField::new(&self.spotify_state.client_id))
-                .child(note(t!(
-                    "sp-redirect-note",
-                    uri = mixtape_spotify::redirect_uri()
-                )));
+            let mode_button = |id: &'static str, text: String, value: SpotifyMode| {
+                Button::new(id)
+                    .label(text)
+                    .size(ButtonSize::Small)
+                    .variant(if mode == value {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Secondary
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_spotify_mode(value, cx)))
+            };
+            card = card.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.0))
+                    .child(mode_button(
+                        "sp-mode-official",
+                        t!("sp-mode-official"),
+                        SpotifyMode::Official,
+                    ))
+                    .child(mode_button(
+                        "sp-mode-unofficial",
+                        t!("sp-mode-unofficial"),
+                        SpotifyMode::Unofficial,
+                    )),
+            );
+            card = match mode {
+                SpotifyMode::Official => card
+                    .child(note(t!("sp-account-note")))
+                    .child(label(t!("sp-client-id")))
+                    .child(TextField::new(&self.spotify_state.client_id))
+                    .child(note(t!(
+                        "sp-redirect-note",
+                        uri = mixtape_spotify::redirect_uri()
+                    ))),
+                SpotifyMode::Unofficial => card
+                    .child(
+                        Banner::new(Tone::Warning, t!("sp-unofficial-title"))
+                            .description(t!("sp-unofficial-body")),
+                    )
+                    .child(note(t!("sp-unofficial-note"))),
+            };
         }
 
         let action = if connected {

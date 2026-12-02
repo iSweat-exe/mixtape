@@ -32,9 +32,21 @@ pub struct SoundCloudSettings {
     pub client_id: String,
 }
 
+/// Façon de se connecter à Spotify.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SpotifyMode {
+    /// Application Spotify de l'utilisateur (Client ID) : API Web, puis librespot.
+    #[default]
+    Official,
+    /// librespot seul, sans Client ID (non officiel) : lecture, pas de bibliothèque.
+    Unofficial,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SpotifySettings {
+    pub mode: SpotifyMode,
     /// Client ID de l'application Spotify de l'utilisateur (OAuth PKCE : pas de
     /// secret, cet identifiant n'en est pas un).
     pub client_id: String,
@@ -48,6 +60,8 @@ pub enum BackgroundChoice {
     Artwork,
     Image,
     Video,
+    /// Visualiseur audio flouté, qui suit le son en cours de lecture.
+    Visualizer,
     /// Dégradé aux couleurs du thème.
     Gradient,
     /// Surface seule.
@@ -231,12 +245,19 @@ impl Settings {
 
     /// Compte Spotify connecté : Client ID et secrets du coffre.
     pub fn spotify_config(&self) -> Option<mixtape_spotify::Config> {
-        let client_id = self.spotify.client_id.trim();
-        if client_id.is_empty() {
-            return None;
-        }
+        let client_id = match self.spotify.mode {
+            SpotifyMode::Official => {
+                let id = self.spotify.client_id.trim();
+                if id.is_empty() {
+                    return None;
+                }
+                id.to_owned()
+            }
+            // Pas d'API Web : aucun Client ID.
+            SpotifyMode::Unofficial => String::new(),
+        };
         Some(mixtape_spotify::Config {
-            client_id: client_id.to_owned(),
+            client_id,
             secrets: load_spotify_secrets()?,
             // Spotify peut remplacer le jeton de renouvellement : on garde le nouveau.
             on_refresh: Some(std::sync::Arc::new(|token: &str| {
@@ -345,9 +366,12 @@ const SPOTIFY_WEB: &str = "spotify-web-refresh";
 const SPOTIFY_PLAYBACK: &str = "spotify-playback";
 
 pub fn load_spotify_secrets() -> Option<mixtape_spotify::Secrets> {
-    Some(mixtape_spotify::Secrets {
-        web_refresh: load_chunked(SPOTIFY_WEB)?,
-        playback: load_chunked(SPOTIFY_PLAYBACK).map(mixtape_spotify::PlaybackCredentials),
+    // Connexion non officielle : lecture seule, pas de jeton d'API Web.
+    let web_refresh = load_chunked(SPOTIFY_WEB).unwrap_or_default();
+    let playback = load_chunked(SPOTIFY_PLAYBACK).map(mixtape_spotify::PlaybackCredentials);
+    (!web_refresh.is_empty() || playback.is_some()).then_some(mixtape_spotify::Secrets {
+        web_refresh,
+        playback,
     })
 }
 
@@ -374,6 +398,7 @@ mod tests {
                 client_id: "app-id".into(),
             },
             spotify: SpotifySettings {
+                mode: SpotifyMode::Unofficial,
                 client_id: "spotify-app".into(),
             },
             appearance: AppearanceSettings {
@@ -402,6 +427,7 @@ mod tests {
         };
         let text = toml::to_string_pretty(&s).unwrap();
         assert!(text.contains("mode = \"official\""));
+        assert!(text.contains("mode = \"unofficial\""));
         assert!(
             !text.to_lowercase().contains("secret"),
             "aucun secret dans le fichier"
@@ -431,6 +457,14 @@ mod tests {
     fn spotify_needs_a_client_id() {
         let s = Settings::default();
         assert!(s.spotify_config().is_none());
+    }
+
+    #[test]
+    fn spotify_mode_defaults_to_official() {
+        let s: Settings = toml::from_str("[spotify]
+client_id = \"abc\"
+").unwrap();
+        assert_eq!(s.spotify.mode, SpotifyMode::Official);
     }
 
     #[test]

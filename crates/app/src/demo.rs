@@ -422,6 +422,42 @@ pub const OUTPUTS: [OutputKind; 3] = [
     OutputKind::Hdmi,
 ];
 
+/// Les paroles d'exemple, mot par mot : chaque ligne est chantée sur toute sa durée
+/// (moins un silence avant la suivante), les mots à égale distance.
+pub fn lyric_lines() -> Vec<crate::lyrics::Line> {
+    use crate::lyrics::{Line, Word};
+    let raw = lyrics();
+    raw.iter()
+        .enumerate()
+        .map(|(i, (start, text))| {
+            let end = raw
+                .get(i + 1)
+                .map_or(start + 6_000, |(next, _)| next.saturating_sub(800));
+            let parts: Vec<&str> = text.split(' ').collect();
+            let each = end.saturating_sub(*start) / parts.len().max(1) as u64;
+            let words = parts
+                .iter()
+                .enumerate()
+                .map(|(k, w)| Word {
+                    text: if k + 1 < parts.len() {
+                        format!("{w} ")
+                    } else {
+                        (*w).to_owned()
+                    },
+                    start_ms: start + each * k as u64,
+                    end_ms: Some(start + each * (k as u64 + 1)),
+                })
+                .collect();
+            Line {
+                start_ms: *start,
+                end_ms: Some(end),
+                text: (*text).to_owned(),
+                words,
+            }
+        })
+        .collect()
+}
+
 /// Paroles d'exemple de « Lumière de verre » : (début en ms, ligne).
 pub fn lyrics() -> Vec<(u64, &'static str)> {
     vec![

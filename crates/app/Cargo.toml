@@ -83,6 +83,9 @@ tracing-subscriber.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Notifications du système (centre de notifications Windows, macOS, D-Bus).
 notify-rust = "4"
+# Paroles : TTML d'Unison (mot par mot) et Lyricsfile YAML de LRCLIB.
+roxmltree = "0.21"
+serde_yaml_ng = "0.10"
 # Vérification des mises à jour téléchargées.
 sha2 = "0.10"
 # Image de pochette importée (recadrée, réduite, en JPEG).

@@ -144,6 +144,11 @@ pub enum MenuAction {
     Mute,
     Unfriend,
     Block,
+    /// Propriétaire : rôle d'un membre, exclusion ou bannissement de la playlist.
+    SetEditor,
+    SetReader,
+    Kick,
+    Ban,
     /// Ajouter à la playlist numérotée (sous-menu).
     AddTo(usize),
     NewPlaylist,
@@ -908,7 +913,14 @@ impl AppShell {
                     .map(|p| p.title.clone())
                     .unwrap_or_default();
                 let muted = self.social.muted.contains(&m.user);
-                vec![
+                // Le propriétaire gère les membres de sa playlist (pas lui-même).
+                let manage = self
+                    .open_playlist_index()
+                    .and_then(|i| self.playlists.get(i))
+                    .is_some_and(|p| p.owner())
+                    && !m.me
+                    && m.role != mixtape_sync::Role::Owner;
+                let mut v = vec![
                     Spec::Identity(peer.online(online), status),
                     item(IconName::User, t!("menu-profile"), ViewProfile),
                     item(
@@ -925,11 +937,41 @@ impl AppShell {
                         Open(Submenu::Playlists),
                     ),
                     Spec::Separator,
-                    item(IconName::Mute, t!("menu-mute"), Mute).checked(muted),
-                    Spec::Separator,
-                    item(IconName::Close, t!("menu-unfriend"), Unfriend).danger(),
-                    item(IconName::Ban, t!("menu-block"), Block).danger(),
-                ]
+                ];
+                if manage {
+                    v.push(Spec::Header(t!("menu-role-header")));
+                    v.push(
+                        item(
+                            IconName::Edit,
+                            super::widgets::role_name(mixtape_sync::Role::Editor),
+                            SetEditor,
+                        )
+                        .detail(t!("invite-role-editor"))
+                        .checked(m.role == mixtape_sync::Role::Editor),
+                    );
+                    v.push(
+                        item(
+                            IconName::Headphones,
+                            super::widgets::role_name(mixtape_sync::Role::Reader),
+                            SetReader,
+                        )
+                        .detail(t!("invite-role-reader"))
+                        .checked(m.role == mixtape_sync::Role::Reader),
+                    );
+                    v.push(Spec::Separator);
+                    v.push(item(IconName::LogOut, t!("menu-kick"), Kick).danger());
+                    v.push(
+                        item(IconName::Ban, t!("menu-ban"), Ban)
+                            .detail(t!("menu-ban-detail"))
+                            .danger(),
+                    );
+                    v.push(Spec::Separator);
+                }
+                v.push(item(IconName::Mute, t!("menu-mute"), Mute).checked(muted));
+                v.push(Spec::Separator);
+                v.push(item(IconName::Close, t!("menu-unfriend"), Unfriend).danger());
+                v.push(item(IconName::Ban, t!("menu-block"), Block).danger());
+                v
             }
         }
     }
@@ -1283,6 +1325,21 @@ impl AppShell {
                     self.social.muted.insert(user);
                 }
             }
+            (MenuTarget::Friend(i), SetEditor | SetReader | Kick | Ban) => {
+                let id = self
+                    .open_playlist_index()
+                    .and_then(|p| self.playlists.get(p))
+                    .map(|p| p.id);
+                if let (Some(id), Some(user)) = (id, self.member_key(i)) {
+                    self.menu = None;
+                    self.shared_edit(cx, move |n| match action {
+                        SetEditor => n.set_role(&id, user, Some(mixtape_sync::Role::Editor)),
+                        SetReader => n.set_role(&id, user, Some(mixtape_sync::Role::Reader)),
+                        Kick => n.set_role(&id, user, None),
+                        _ => n.ban(&id, user),
+                    });
+                }
+            }
             (MenuTarget::Friend(i), Unfriend | Block) => {
                 if let Some(user) = self.member_key(i) {
                     if action == Block {
@@ -1415,31 +1472,75 @@ impl AppShell {
                 }
             }
         }
-        let sub = state.submenu.map(|s| self.submenu_panel(s, cx));
+        // Le menu est ancré seul : sa position ne dépend pas du sous-menu. Avec le
+        // sous-menu dans le même bloc, ouvrir celui-ci élargissait le bloc et la
+        // fenêtre le repoussait vers la gauche, ce qui faisait sauter le menu.
+        const MENU_W: f32 = 260.0;
+        const MARGIN: f32 = 8.0;
+        const GAP: f32 = 4.0;
+        let (vw, vh) = {
+            let v = window.viewport_size();
+            (f32::from(v.width), f32::from(v.height))
+        };
+        let menu_h = (y + 7.0).min(max_h);
+        let right_aligned = matches!(state.corner, Anchor::TopRight | Anchor::BottomRight);
+        let bottom_aligned = matches!(state.corner, Anchor::BottomLeft | Anchor::BottomRight);
+        // Coin haut gauche du menu, tel que la fenêtre le laissera.
+        let left = (f32::from(state.position.x) - if right_aligned { MENU_W } else { 0.0 })
+            .clamp(MARGIN, (vw - MENU_W - MARGIN).max(MARGIN));
+        let top = (f32::from(state.position.y) - if bottom_aligned { menu_h } else { 0.0 })
+            .clamp(MARGIN, (vh - menu_h - MARGIN).max(MARGIN));
+        let sub = state.submenu.map(|s| {
+            let (width, height) = match s {
+                Submenu::Playlists => (
+                    240.0,
+                    (self.playlist_choices().len() as f32 * 40.0).min(220.0) + 130.0,
+                ),
+                _ => (230.0, 12.0 + 33.0 * self.submenu_specs(s).len() as f32),
+            };
+            // À droite s'il y a la place, sinon à gauche du menu.
+            let on_right = left + MENU_W + GAP + width + MARGIN <= vw;
+            // Aligné sur l'entrée qui l'ouvre, sans sortir de la fenêtre.
+            let offset = (sub_offset - 6.0)
+                .min(vh - MARGIN - top - height)
+                .max(MARGIN - top);
+            div()
+                .absolute()
+                .top(px(offset))
+                .when(on_right, |d| d.left(px(MENU_W + GAP)))
+                .when(!on_right, |d| d.right(px(MENU_W + GAP)))
+                .occlude()
+                .child(self.submenu_panel(s, cx))
+        });
         let panel = div()
-            .flex()
-            .items_start()
-            .gap(px(4.0))
+            .id("menu-layer")
+            .relative()
+            .w(px(MENU_W))
+            .occlude()
+            .track_focus(&self.overlay_focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                this.menu_key(ev, window, cx)
+            }))
             .child(menu)
-            .children(sub.map(|s| div().mt(px((sub_offset - 6.0).max(0.0))).child(s)));
+            .children(sub);
         Some(
             deferred(
-                anchored()
-                    .position(state.position)
-                    .anchor(state.corner)
-                    .snap_to_window_with_margin(px(8.0))
+                // Le sous-menu déborde du menu : un clic « dehors » se détecte donc
+                // sur un calque plein écran, que le menu et le sous-menu masquent.
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .on_any_mouse_down(cx.listener(|this, _, _, cx| {
+                        this.menu = None;
+                        cx.notify();
+                    }))
                     .child(
-                        div()
-                            .id("menu-layer")
-                            .occlude()
-                            .track_focus(&self.overlay_focus)
-                            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                                this.menu_key(ev, window, cx)
-                            }))
-                            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                                this.menu = None;
-                                cx.notify();
-                            }))
+                        anchored()
+                            .position(state.position)
+                            .anchor(state.corner)
+                            .snap_to_window_with_margin(px(MARGIN))
                             .child(panel),
                     ),
             )
