@@ -7,6 +7,7 @@
 mod decode;
 mod engine;
 mod source;
+mod spectrum;
 
 pub use decode::{Decoder, TrackInfo, probe};
 pub use engine::{PlaybackState, Player, PlayerEvent, Status};

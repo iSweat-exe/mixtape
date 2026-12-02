@@ -63,6 +63,53 @@ pub fn from_bgra(width: u32, height: u32, bgra: Vec<u8>) -> Option<Arc<RenderIma
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
 }
 
+/// Taille de l'image du visualiseur : floue et étirée, inutile d'aller plus haut.
+const VIZ_W: u32 = 192;
+const VIZ_H: u32 = 108;
+
+/// Image d'un visualiseur audio : une barre par niveau (0 à 1), du bas vers le
+/// haut, dégradées de `fg` posées sur `bg`, puis très floutées. `blur` est un
+/// rayon en pixels d'écran, comme dans les réglages.
+pub fn visualizer_frame(levels: &[f32], bg: Color, fg: Color, blur: f32) -> Arc<RenderImage> {
+    let mut img = RgbaImage::from_pixel(VIZ_W, VIZ_H, Rgba([bg.b, bg.g, bg.r, 255]));
+    let n = levels.len().max(1) as u32;
+    let slot = VIZ_W as f32 / n as f32;
+    let top = fg.mix(Color::WHITE, 0.35);
+    for (i, level) in levels.iter().enumerate() {
+        let height = (level.clamp(0.0, 1.0) * VIZ_H as f32 * 0.85).round() as u32;
+        if height == 0 {
+            continue;
+        }
+        let x0 = (i as f32 * slot + slot * 0.12).round() as u32;
+        let x1 = (((i + 1) as f32 * slot) - slot * 0.12).round() as u32;
+        for y in (VIZ_H - height)..VIZ_H {
+            // 0 au pied de la barre, 1 à son sommet.
+            let t = (VIZ_H - 1 - y) as f32 / height as f32;
+            let c = fg.mix(top, t);
+            // Plus lumineux près du sommet, éteint au pied.
+            let strength = 0.45 + 0.55 * t;
+            let px = Rgba([
+                lerp_u8(bg.b, c.b, strength),
+                lerp_u8(bg.g, c.g, strength),
+                lerp_u8(bg.r, c.r, strength),
+                255,
+            ]);
+            for x in x0..x1.min(VIZ_W) {
+                img.put_pixel(x, y, px);
+            }
+        }
+    }
+    // Toujours doux, même avec un flou réglé au plus bas.
+    let sigma = (blur.max(24.0) * VIZ_W as f32 / REFERENCE_WIDTH).max(2.0);
+    Arc::new(RenderImage::new(vec![Frame::new(imageops::fast_blur(
+        &img, sigma,
+    ))]))
+}
+
+fn lerp_u8(a: u8, b: u8, t: f32) -> u8 {
+    (f32::from(a) + (f32::from(b) - f32::from(a)) * t.clamp(0.0, 1.0)).round() as u8
+}
+
 fn to_render_image(mut rgba: RgbaImage) -> RenderImage {
     // GPUI attend du BGRA.
     for p in rgba.pixels_mut() {

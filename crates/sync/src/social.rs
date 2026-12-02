@@ -55,6 +55,10 @@ pub struct SocialLog {
     /// Amis retirés : on ne les montre plus.
     #[serde(default)]
     pub removed: Vec<PublicKey>,
+    /// Membres bannis d'une playlist dont on est propriétaire : exclus, et jamais
+    /// réinvités (ni à la main, ni par l'offre automatique des playlists « Amis »).
+    #[serde(default)]
+    pub banned: Vec<(PlaylistId, PublicKey)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -232,6 +236,43 @@ impl Node {
             &st.social,
             now_ms(),
         )
+    }
+
+    /// Exclut un membre d'une de mes playlists et l'empêche d'y être réinvité
+    /// (propriétaire seulement). Il perd l'accès comme avec `set_role(None)`.
+    pub fn ban(&self, id: &PlaylistId, user: PublicKey) -> Result<()> {
+        self.set_role(id, user, None)?;
+        {
+            let mut st = self.inner.lock();
+            if !st.social.banned.contains(&(*id, user)) {
+                st.social.banned.push((*id, user));
+            }
+            self.inner.save_social(&st.social);
+        }
+        self.inner.emit(Event::PlaylistsChanged);
+        Ok(())
+    }
+
+    /// Lève le bannissement : le membre peut de nouveau être invité.
+    pub fn unban(&self, id: &PlaylistId, user: PublicKey) {
+        {
+            let mut st = self.inner.lock();
+            st.social.banned.retain(|b| *b != (*id, user));
+            self.inner.save_social(&st.social);
+        }
+        self.inner.emit(Event::PlaylistsChanged);
+    }
+
+    /// Membres bannis de cette playlist.
+    pub fn banned(&self, id: &PlaylistId) -> Vec<PublicKey> {
+        self.inner
+            .lock()
+            .social
+            .banned
+            .iter()
+            .filter(|(p, _)| p == id)
+            .map(|(_, u)| *u)
+            .collect()
     }
 
     /// Retire un ami : il perd l'accès à mes playlists (ses ajouts restent) et

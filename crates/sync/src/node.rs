@@ -900,6 +900,7 @@ impl Inner {
                 .filter(|(id, e)| {
                     e.pl.acl().owner() == me
                         && e.pl.acl().role(&user).is_none()
+                        && !st.social.banned.contains(&(**id, user))
                         && e.pl.settings().visibility == crate::playlist::Visibility::Friends
                         && !st.offered.contains(&(**id, *user.as_bytes()))
                 })
@@ -941,6 +942,9 @@ impl Inner {
     }
 
     pub(crate) fn offer_inner(&self, id: &PlaylistId, user: PublicKey, role: Role) -> Result<()> {
+        if self.lock().social.banned.contains(&(*id, user)) {
+            return Err(Error::Forbidden("membre banni de cette playlist"));
+        }
         let invite = self.make_invite(id, role, Duration::from_secs(7 * 24 * 3600), true)?;
         if self.send_to_user(&user, Frame::Offer { invite }) {
             self.lock().offered.insert((*id, *user.as_bytes()));

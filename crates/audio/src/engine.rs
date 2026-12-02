@@ -5,7 +5,7 @@
 //! appliquant le volume. Pause, vidage après un déplacement et position passent
 //! par des atomiques, pour ne jamais bloquer le thread temps réel.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -72,7 +72,14 @@ struct Shared {
     /// Position de départ (après chargement ou déplacement), en secondes × 1e6.
     base_micros: AtomicU64,
     rate: u32,
+    /// Dernières valeurs mono envoyées à la sortie (avant le volume), en
+    /// anneau, pour les visualiseurs. Écrit par le rappel audio sans verrou.
+    tap: Box<[AtomicU32]>,
+    tap_pos: AtomicUsize,
 }
+
+/// Taille de l'anneau de capture (puissance de deux, au moins une fenêtre d'analyse).
+const TAP_LEN: usize = 4096;
 
 impl Shared {
     fn set_state(&self, state: PlaybackState) {
@@ -140,6 +147,8 @@ impl Player {
             }),
             base_micros: AtomicU64::new(0),
             rate,
+            tap: (0..TAP_LEN).map(|_| AtomicU32::new(0)).collect(),
+            tap_pos: AtomicUsize::new(0),
         });
 
         let capacity = (rate as f32 * BUFFER_SECONDS) as usize * channels;
@@ -279,6 +288,24 @@ impl Player {
     pub fn sample_rate(&self) -> u32 {
         self.inner.shared.rate
     }
+
+    /// Niveaux de 0 à 1 de `bands` bandes de fréquences (grave → aigu) du son
+    /// en cours de lecture. Tout à zéro en pause. Indépendant du volume.
+    pub fn spectrum(&self, bands: usize) -> Vec<f32> {
+        let s = &self.inner.shared;
+        if s.paused.load(Ordering::Relaxed) {
+            return vec![0.0; bands];
+        }
+        let end = s.tap_pos.load(Ordering::Relaxed);
+        let window = crate::spectrum::WINDOW;
+        let samples: Vec<f32> = (0..window)
+            .map(|i| {
+                let idx = (end + TAP_LEN - window + i) % TAP_LEN;
+                f32::from_bits(s.tap[idx].load(Ordering::Relaxed))
+            })
+            .collect();
+        crate::spectrum::analyze(&samples, s.rate, bands)
+    }
 }
 
 fn build<T>(
@@ -313,9 +340,17 @@ where
                 let available = available - available % channels;
                 if let Ok(chunk) = consumer.read_chunk(available) {
                     let (a, b) = chunk.as_slices();
-                    for (dst, src) in out.iter_mut().zip(a.iter().chain(b.iter())) {
+                    let mut tap = shared.tap_pos.load(Ordering::Relaxed);
+                    for (i, (dst, src)) in out.iter_mut().zip(a.iter().chain(b.iter())).enumerate()
+                    {
                         *dst = T::from_sample(*src * volume);
+                        // Un échantillon par image (premier canal) pour le visualiseur.
+                        if i % channels == 0 {
+                            shared.tap[tap % TAP_LEN].store(src.to_bits(), Ordering::Relaxed);
+                            tap = tap.wrapping_add(1);
+                        }
                     }
+                    shared.tap_pos.store(tap % TAP_LEN, Ordering::Relaxed);
                     chunk.commit_all();
                 }
                 out[available..].fill(silence);
