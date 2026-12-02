@@ -170,7 +170,13 @@ impl SoundCloud {
                 let track = self.track(id)?;
                 let candidates = track.stream_candidates();
                 if candidates.is_empty() {
-                    return Err(Error::Unsupported("aucun flux lisible pour ce titre"));
+                    return Err(Error::Unsupported(
+                        if track.media.transcodings.iter().any(|t| t.format.protocol.contains("encrypted")) {
+                            "flux chiffré (DRM) : SoundCloud ne propose pas de version lisible de ce titre"
+                        } else {
+                            "aucun flux lisible pour ce titre"
+                        },
+                    ));
                 }
                 // Chaque version est essayée à son tour : SoundCloud en retire
                 // parfois une (404) alors qu'une autre répond encore.

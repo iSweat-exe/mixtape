@@ -288,9 +288,15 @@ impl AppShell {
             ProviderId::SoundCloud if self.provider_usable(ProviderId::SoundCloud) => {
                 let soundcloud = self.soundcloud.clone();
                 let id = track.id.parse::<u64>().unwrap_or_default();
-                self.resolve_and_load(generation, autoplay, cx, move || {
-                    soundcloud.stream(id).map_err(|e| e.to_string())
-                });
+                // Titre protégé (flux chiffrés) ou sans flux lisible : on tente
+                // son équivalent sur YouTube Music plutôt que d'échouer.
+                self.resolve_and_load_with_fallback(
+                    generation,
+                    autoplay,
+                    cx,
+                    Some(track.clone()),
+                    move || soundcloud.stream(id).map_err(|e| e.to_string()),
+                );
             }
             ProviderId::YtMusic => self.load_ytmusic(track.id, generation, autoplay, cx),
             ProviderId::Spotify => self.load_spotify(track, generation, autoplay, cx),
@@ -305,6 +311,19 @@ impl AppShell {
         generation: u64,
         autoplay: bool,
         cx: &mut Context<Self>,
+        resolve: impl FnOnce() -> Result<AudioSource, String> + Send + 'static,
+    ) {
+        self.resolve_and_load_with_fallback(generation, autoplay, cx, None, resolve);
+    }
+
+    /// Comme `resolve_and_load`, mais si le service échoue et que `fallback`
+    /// est fourni, cherche l'équivalent de cette piste sur YouTube Music.
+    pub(super) fn resolve_and_load_with_fallback(
+        &mut self,
+        generation: u64,
+        autoplay: bool,
+        cx: &mut Context<Self>,
+        fallback: Option<TrackRef>,
         resolve: impl FnOnce() -> Result<AudioSource, String> + Send + 'static,
     ) {
         let Some(player) = self.player.clone() else {
@@ -326,6 +345,12 @@ impl AppShell {
                 shell.resolving = None;
                 match result {
                     Ok(spec) => shell.current_load = player.load(spec, !autoplay),
+                    Err(e) if fallback.is_some() => {
+                        tracing::warn!("flux introuvable : {e} ; recherche d'un équivalent");
+                        if let Some(track) = fallback {
+                            shell.load_via_fallback(track, generation, autoplay, cx);
+                        }
+                    }
                     Err(e) => {
                         tracing::warn!("flux introuvable : {e}");
                         // `yt-dlp` manquant : boîte de dialogue au lieu d'une erreur.
