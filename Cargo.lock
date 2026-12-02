@@ -5915,11 +5915,14 @@ name = "mixtape-audio"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "js-sys",
  "rtrb",
  "rubato",
  "symphonia",
  "thiserror 2.0.21",
  "ureq",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -6097,6 +6100,7 @@ name = "mixtape-web"
 version = "0.1.0"
 dependencies = [
  "log",
+ "mixtape-audio",
  "mixtape-core",
  "mixtape-platform",
  "mixtape-ui",

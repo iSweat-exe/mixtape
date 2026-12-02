@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 # Tout est propre à wasm : sur les autres cibles le crate est vide.
 [target.'cfg(target_family = "wasm")'.dependencies]
+mixtape-audio.workspace = true
 mixtape-core.workspace = true
 mixtape-platform.workspace = true
 mixtape-ui.workspace = true

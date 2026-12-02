@@ -1,5 +1,9 @@
 //! Vue de démonstration : quelques composants du design system, avec des données factices.
 
+use std::io::Cursor;
+use std::time::Duration;
+
+use mixtape_audio::{MediaHandle, PlaybackState, Player, SourceSpec, tone_wav};
 use mixtape_core::ProviderId;
 use mixtape_platform::{Location, Request};
 use mixtape_ui::components::{Button, ButtonVariant, Cover, TrackRow, TrackState, format_duration};
@@ -14,6 +18,10 @@ pub struct Demo {
     launches: u32,
     /// Résultat d'un `fetch` de la page elle-même, par le trait `Http`.
     http: String,
+    /// Moteur audio Web Audio, créé au premier clic (le navigateur l'exige).
+    player: Option<Player>,
+    /// Dernier message d'erreur audio, s'il y en a un.
+    audio_error: Option<String>,
 }
 
 const LAUNCHES_FILE: &str = "launches.txt";
@@ -48,7 +56,82 @@ impl Demo {
         })
         .detach();
 
-        Self { launches, http: "fetch en cours…".into() }
+        // Rafraîchit l'état de lecture (position, niveau) dix fois par seconde.
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_millis(100)).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        Self {
+            launches,
+            http: "fetch en cours…".into(),
+            player: None,
+            audio_error: None,
+        }
+    }
+
+    /// Lecture / pause. Le premier appel crée le moteur, depuis un clic.
+    fn toggle(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        let player = match &self.player {
+            Some(p) => p.clone(),
+            None => match Player::new() {
+                Ok(p) => {
+                    self.player = Some(p.clone());
+                    p
+                }
+                Err(e) => {
+                    self.audio_error = Some(e.to_string());
+                    cx.notify();
+                    return;
+                }
+            },
+        };
+        match player.status().state {
+            PlaybackState::Playing => player.pause(),
+            PlaybackState::Paused => player.play(),
+            PlaybackState::Loading => {}
+            PlaybackState::Idle | PlaybackState::Ended | PlaybackState::Error(_) => {
+                // Un son généré en mémoire, à 44,1 kHz : la sortie du navigateur est
+                // souvent à 48 kHz, ce qui exerce aussi le rééchantillonnage.
+                let wav = tone_wav(&[440.0, 660.0], 6.0, 44_100);
+                let len = wav.len() as u64;
+                let spec = SourceSpec::Media {
+                    media: MediaHandle::new(Box::new(Cursor::new(wav)), len),
+                    container: Some("wav".into()),
+                };
+                player.load(spec, false);
+            }
+        }
+        self.audio_error = None;
+        cx.notify();
+    }
+
+    fn audio_line(&self) -> String {
+        if let Some(e) = &self.audio_error {
+            return format!("Audio : erreur · {e}");
+        }
+        let Some(player) = &self.player else {
+            return "Audio : cliquez sur Lecture (le navigateur exige un geste)".into();
+        };
+        let status = player.status();
+        let level = player.spectrum(8).into_iter().fold(0.0f32, f32::max);
+        let duration = status.duration.map_or(0.0, |d| d.as_secs_f32());
+        format!(
+            "Audio : {:?} · {:.1} s / {:.1} s · {} Hz · niveau {:.2}",
+            status.state,
+            status.position.as_secs_f32(),
+            duration,
+            player.sample_rate(),
+            level
+        )
     }
 }
 
@@ -65,6 +148,11 @@ impl Render for Demo {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let playing = self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.status().state == PlaybackState::Playing);
+        let audio_line = self.audio_line();
         let theme = cx.theme();
         let colors = &theme.colors;
 
@@ -114,6 +202,12 @@ impl Render for Demo {
                                         "Storage : ouverture n°{} · Http : {}",
                                         self.launches, self.http
                                     )),
+                            )
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(colors.text_secondary.hsla())
+                                    .child(audio_line),
                             ),
                     ),
             )
@@ -121,7 +215,11 @@ impl Render for Demo {
                 div()
                     .flex()
                     .gap_2()
-                    .child(Button::new("play").label("Lecture"))
+                    .child(
+                        Button::new("play")
+                            .label(if playing { "Pause" } else { "Lecture" })
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle(cx))),
+                    )
                     .child(
                         Button::new("shuffle")
                             .label("Aléatoire")
