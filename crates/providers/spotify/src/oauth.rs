@@ -31,7 +31,10 @@ pub struct Token {
 }
 
 impl std::fmt::Debug for Token {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("Token")
             .field("expires_at", &self.expires_at)
             .finish_non_exhaustive()
@@ -123,7 +126,10 @@ fn decode(s: &str) -> String {
 }
 
 /// Paramètres de la requête (`/chemin?a=1&b=2`).
-fn query_param(target: &str, key: &str) -> Option<String> {
+fn query_param(
+    target: &str,
+    key: &str,
+) -> Option<String> {
     let query = target.split_once('?')?.1;
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -155,7 +161,11 @@ const PAGE_ERR: &str = "<!doctype html><meta charset=utf-8><title>Mixtape</title
 <body style=\"font-family:system-ui;background:#141210;color:#f3ede4;display:grid;place-items:center;height:100vh;margin:0\">\
 <div style=\"text-align:center\"><h2>Connexion refusée</h2><p>Revenez dans Mixtape pour réessayer.</p></div>";
 
-fn respond(stream: &mut TcpStream, status: &str, body: &str) {
+fn respond(
+    stream: &mut TcpStream,
+    status: &str,
+    body: &str,
+) {
     let _ = write!(
         stream,
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -172,7 +182,11 @@ enum Callback {
     Ignored,
 }
 
-fn read_callback(mut stream: TcpStream, path: &str, state: &str) -> Callback {
+fn read_callback(
+    mut stream: TcpStream,
+    path: &str,
+    state: &str,
+) -> Callback {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut line = String::new();
@@ -198,16 +212,15 @@ fn read_callback(mut stream: TcpStream, path: &str, state: &str) -> Callback {
 
 /// Ouvre la page de consentement et attend le code. Bloquant : à lancer en
 /// arrière-plan. `cancel` interrompt l'attente.
-pub fn authorize(client: &Client<'_>, scopes: &[&str], cancel: &AtomicBool) -> Result<Token> {
+pub fn authorize(
+    client: &Client<'_>,
+    scopes: &[&str],
+    cancel: &AtomicBool,
+) -> Result<Token> {
     let listener = TcpListener::bind(("127.0.0.1", client.port)).map_err(|e| {
-        Error::Other(format!(
-            "port {} indisponible pour la connexion Spotify : {e}",
-            client.port
-        ))
+        Error::Other(format!("port {} indisponible pour la connexion Spotify : {e}", client.port))
     })?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| Error::Other(e.to_string()))?;
+    listener.set_nonblocking(true).map_err(|e| Error::Other(e.to_string()))?;
 
     let verifier = random_string(96);
     let state = random_string(24);
@@ -254,7 +267,10 @@ pub fn authorize(client: &Client<'_>, scopes: &[&str], cancel: &AtomicBool) -> R
 
 /// Nouveau jeton d'accès à partir du jeton de renouvellement. Spotify peut en
 /// renvoyer un nouveau : sinon on garde l'ancien.
-pub fn refresh(client_id: &str, refresh_token: &str) -> Result<Token> {
+pub fn refresh(
+    client_id: &str,
+    refresh_token: &str,
+) -> Result<Token> {
     request_token(
         &[
             ("grant_type", "refresh_token"),
@@ -265,7 +281,10 @@ pub fn refresh(client_id: &str, refresh_token: &str) -> Result<Token> {
     )
 }
 
-fn request_token(form: &[(&str, &str)], previous_refresh: Option<&str>) -> Result<Token> {
+fn request_token(
+    form: &[(&str, &str)],
+    previous_refresh: Option<&str>,
+) -> Result<Token> {
     let mut response = agent()
         .post(TOKEN_URL)
         .header("Accept", "application/json")
@@ -313,19 +332,12 @@ mod tests {
         );
         let v = random_string(96);
         assert_eq!(v.len(), 96);
-        assert!(
-            v.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
-        );
+        assert!(v.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b)));
     }
 
     #[test]
     fn builds_authorize_url() {
-        let client = Client {
-            client_id: "abc",
-            port: 8899,
-            path: "/callback",
-        };
+        let client = Client { client_id: "abc", port: 8899, path: "/callback" };
         let url = authorize_url(&client, &["a-b", "c"], "CH", "ST");
         assert!(url.starts_with(AUTHORIZE_URL));
         assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8899%2Fcallback"));

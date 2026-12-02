@@ -1,34 +1,22 @@
 //! Structure de l'application : barre de titre, barre latérale, zone centrale,
 //! barre de lecture, et leurs variantes selon la largeur de la fenêtre.
 
+mod chrome;
 mod collection;
-mod dragdrop;
-mod home;
-mod import_page;
-mod library_page;
-mod manage;
-mod mini;
-mod narrow;
-mod overlay;
+mod integrations;
+mod overlays;
+mod p2p;
 mod pages;
-mod playback;
-mod planned;
-mod player_bar;
-mod playlist_page;
-mod polish;
-mod queue_page;
-mod search;
-mod settings_page;
-mod sharing;
-mod sidebar;
-mod social;
-mod spotify;
-mod states;
-mod sync_view;
-mod visuals;
+mod player;
+mod screens;
 mod widgets;
-mod ytdlp;
-mod ytmusic;
+
+use chrome::{mini, player_bar};
+use integrations::{import_page, spotify, ytdlp, ytmusic};
+use overlays::{dragdrop, manage, overlay, polish};
+use p2p::{sharing, social};
+use player::{playback, visuals};
+use screens::{home, library_page, search, settings_page};
 
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -252,7 +240,10 @@ pub struct AppShell {
 const TICK: Duration = Duration::from_millis(200);
 
 impl AppShell {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let appearance = cx.observe_window_appearance(window, |_, window, cx| {
             let appearance = mixtape_ui::theme::appearance_of(window.appearance());
             mixtape_ui::theme::set_appearance(appearance, cx);
@@ -286,9 +277,7 @@ impl AppShell {
         })
         .detach();
         // `yt-dlp --version` prend un moment : vérifié en arrière-plan.
-        let check = cx
-            .background_executor()
-            .spawn(async { mixtape_ytmusic::yt_dlp_available() });
+        let check = cx.background_executor().spawn(async { mixtape_ytmusic::yt_dlp_available() });
         cx.spawn(async move |this, cx| {
             let found = check.await;
             let _ = this.update(cx, |shell, cx| {
@@ -405,7 +394,11 @@ impl AppShell {
         }
     }
 
-    fn navigate(&mut self, screen: Screen, cx: &mut Context<Self>) {
+    fn navigate(
+        &mut self,
+        screen: Screen,
+        cx: &mut Context<Self>,
+    ) {
         if self.screen != screen {
             self.polish.history.push(self.screen);
             if self.polish.history.len() > 50 {
@@ -416,7 +409,11 @@ impl AppShell {
     }
 
     /// Navigation sans mémoriser l'écran quitté (retour arrière).
-    fn navigate_no_history(&mut self, screen: Screen, cx: &mut Context<Self>) {
+    fn navigate_no_history(
+        &mut self,
+        screen: Screen,
+        cx: &mut Context<Self>,
+    ) {
         if self.screen != screen {
             self.selected_rows.clear();
             self.banner_seed = mixtape_core::now_ms();
@@ -449,7 +446,11 @@ impl AppShell {
     }
 
     /// Ouvre la playlist numéro `index` de `playlists`.
-    fn open_lib_playlist(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn open_lib_playlist(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(id) = self.playlists.get(index).map(|p| p.id) {
             self.navigate(Screen::Shared(id), cx);
         }
@@ -459,30 +460,27 @@ impl AppShell {
 impl AppShell {
     /// Ce qu'affiche le lecteur plein écran : la piste en cours, sinon la piste
     /// de démonstration à 1:42 avec ses paroles d'exemple.
-    fn full_view(&self, window_height: f32) -> FullView {
+    fn full_view(
+        &self,
+        window_height: f32,
+    ) -> FullView {
         let session = self.online_friends();
         let cover_size = fullscreen::cover_size_for(window_height);
         // Fond « visualiseur » : le même visuel que l'application, en direct.
         let backdrop = if self.visualizer_active() {
-            self.visuals
-                .current
-                .clone()
-                .map(|current| fullscreen::Backdrop {
-                    current,
-                    previous: None,
-                    generation: 0,
-                    live: true,
-                })
+            self.visuals.current.clone().map(|current| fullscreen::Backdrop {
+                current,
+                previous: None,
+                generation: 0,
+                live: true,
+            })
         } else {
-            self.visuals
-                .full
-                .clone()
-                .map(|current| fullscreen::Backdrop {
-                    current,
-                    previous: self.visuals.full_previous.clone(),
-                    generation: self.visuals.full_generation,
-                    live: false,
-                })
+            self.visuals.full.clone().map(|current| fullscreen::Backdrop {
+                current,
+                previous: self.visuals.full_previous.clone(),
+                generation: self.visuals.full_generation,
+                live: false,
+            })
         };
         let upcoming = self
             .queue
@@ -523,9 +521,7 @@ impl AppShell {
                     still: self.settings.appearance.reduce_motion,
                     backdrop: backdrop.clone(),
                     cover_size,
-                    top_inset: mixtape_ui::chrome::Platform::current()
-                        .titlebar_height()
-                        .into(),
+                    top_inset: mixtape_ui::chrome::Platform::current().titlebar_height().into(),
                 }
             }
             None => FullView {
@@ -550,9 +546,7 @@ impl AppShell {
                 still: self.settings.appearance.reduce_motion,
                 backdrop: backdrop.clone(),
                 cover_size,
-                top_inset: mixtape_ui::chrome::Platform::current()
-                    .titlebar_height()
-                    .into(),
+                top_inset: mixtape_ui::chrome::Platform::current().titlebar_height().into(),
             },
         }
     }
@@ -561,7 +555,10 @@ impl AppShell {
     /// temps écoulé depuis (le moteur n'est lu que cinq fois par seconde, trop peu
     /// pour balayer un mot). Jamais au-delà de 400 ms, ni pendant une pause ou un
     /// chargement.
-    fn smooth_position(&self, n: &playback::NowPlaying) -> u64 {
+    fn smooth_position(
+        &self,
+        n: &playback::NowPlaying,
+    ) -> u64 {
         let playing = self.resolving.is_none()
             && matches!(
                 self.status.as_ref().map(|s| &s.state),
@@ -572,14 +569,15 @@ impl AppShell {
         }
         let extra = self.status_at.elapsed().as_millis().min(400) as u64;
         let position = n.position_ms + extra;
-        if n.duration_ms > 0 {
-            position.min(n.duration_ms)
-        } else {
-            position
-        }
+        if n.duration_ms > 0 { position.min(n.duration_ms) } else { position }
     }
 
-    fn full_event(&mut self, ev: PlayerEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn full_event(
+        &mut self,
+        ev: PlayerEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match ev {
             PlayerEvent::Close => self.full_player = None,
             PlayerEvent::Tab(tab) => self.full_player = Some(tab),
@@ -597,7 +595,11 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(super) fn open_full_player(&mut self, tab: FullTab, cx: &mut Context<Self>) {
+    pub(super) fn open_full_player(
+        &mut self,
+        tab: FullTab,
+        cx: &mut Context<Self>,
+    ) {
         self.full_player = Some(tab);
         self.menu = None;
         self.sync_visuals(cx);
@@ -606,13 +608,14 @@ impl AppShell {
 
     /// Barre de titre : sur un fond d'image (ou le lecteur plein écran), le même
     /// voile que la barre latérale et la barre de lecture.
-    fn title_bar(&self, full_player: bool, cx: &App) -> TitleBar {
+    fn title_bar(
+        &self,
+        full_player: bool,
+        cx: &App,
+    ) -> TitleBar {
         let c = &cx.theme().colors;
-        let over_image = if full_player {
-            self.visuals.full.is_some()
-        } else {
-            self.visuals.current.is_some()
-        };
+        let over_image =
+            if full_player { self.visuals.full.is_some() } else { self.visuals.current.is_some() };
         if !over_image {
             return TitleBar::new();
         }
@@ -622,7 +625,12 @@ impl AppShell {
     }
 
     /// Raccourcis globaux : Ctrl+K (palette), Échap (ferme la couche du dessus).
-    fn on_root_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_root_key(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let k = &ev.keystroke;
         if (k.modifiers.control || k.modifiers.platform) && k.key == "k" {
             self.open_modal(Modal::Palette { selected: 0 }, window, cx);
@@ -651,7 +659,11 @@ impl AppShell {
 
     /// Halo ambiant : le dégradé, ou le repli quand l'image choisie n'est pas
     /// (encore) prête. Teinté par la piste en cours pour le fond « pochette ».
-    fn ambient(&self, layout: Layout, cx: &App) -> Option<Ambient> {
+    fn ambient(
+        &self,
+        layout: Layout,
+        cx: &App,
+    ) -> Option<Ambient> {
         let a = &self.settings.appearance;
         let choice = self.background_choice(cx);
         let tint = match choice {
@@ -671,7 +683,11 @@ impl AppShell {
 }
 
 impl Render for AppShell {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
         let viewport = f32::from(window.viewport_size().width);
         let layout = match Layout::for_width(window.viewport_size().width) {
@@ -722,12 +738,10 @@ impl Render for AppShell {
             .text_size(px(theme.typography.size_md))
             // Fichiers ou dossiers déposés sur la fenêtre : ajoutés à la file.
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_2().border_color(accent))
-            .on_drag_move(
-                cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    this.drag.file_over = Some(std::time::Instant::now());
-                    cx.notify();
-                }),
-            )
+            .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
+                this.drag.file_over = Some(std::time::Instant::now());
+                cx.notify();
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.drag.file_over = None;
                 this.add_paths(paths.paths().to_vec(), cx);
@@ -754,19 +768,9 @@ impl Render for AppShell {
             // La barre de titre est posée sur le lecteur : le fond flouté passe dessous.
             return root
                 .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .child(fullscreen::full_player(&view, tab, &emit, cx)),
+                    div().flex_1().min_h_0().child(fullscreen::full_player(&view, tab, &emit, cx)),
                 )
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .w_full()
-                        .child(self.title_bar(true, cx)),
-                )
+                .child(div().absolute().top_0().left_0().w_full().child(self.title_bar(true, cx)))
                 .children(modal);
         }
         if !self.settings.app.onboarded {
@@ -835,7 +839,10 @@ impl Fade {
 
     /// Efface `message` une fois son délai passé. Un nouveau message relance
     /// le délai. Renvoie `true` quand il vient d'être effacé (à redessiner).
-    fn expire(&mut self, message: &mut Option<(bool, String)>) -> bool {
+    fn expire(
+        &mut self,
+        message: &mut Option<(bool, String)>,
+    ) -> bool {
         if *message != self.shown {
             self.shown = message.clone();
             self.since = Some(std::time::Instant::now());

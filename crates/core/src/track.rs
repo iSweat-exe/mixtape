@@ -70,7 +70,10 @@ impl ProviderId {
 }
 
 impl fmt::Display for ProviderId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         f.write_str(self.as_str())
     }
 }
@@ -79,7 +82,10 @@ impl fmt::Display for ProviderId {
 pub struct ParseProviderIdError(pub String);
 
 impl fmt::Display for ParseProviderIdError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         write!(f, "provider inconnu : {:?}", self.0)
     }
 }
@@ -113,7 +119,10 @@ pub struct TrackRef {
 }
 
 impl TrackRef {
-    pub fn new(provider: ProviderId, id: impl Into<String>) -> Self {
+    pub fn new(
+        provider: ProviderId,
+        id: impl Into<String>,
+    ) -> Self {
         Self {
             provider,
             id: id.into(),
@@ -127,13 +136,19 @@ impl TrackRef {
 
     /// Deux références désignent la même piste si service et identifiant sont égaux,
     /// quelles que soient les métadonnées copiées.
-    pub fn same_track(&self, other: &TrackRef) -> bool {
+    pub fn same_track(
+        &self,
+        other: &TrackRef,
+    ) -> bool {
         self.provider == other.provider && self.id == other.id
     }
 }
 
 impl fmt::Display for TrackRef {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         write!(f, "{}:{}", self.provider, self.id)
     }
 }

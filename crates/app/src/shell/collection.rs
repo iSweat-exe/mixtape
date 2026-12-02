@@ -119,7 +119,10 @@ fn link_rank(l: LinkKind) -> u8 {
 }
 
 /// Phrase courte d'une activité, sans le nom de l'auteur.
-pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
+pub(super) fn activity_action(
+    a: &Activity,
+    mine: bool,
+) -> String {
     let you = mine.to_string();
     let title = |t: &TrackRef| t.title.clone().unwrap_or_else(|| t.id.clone());
     match &a.kind {
@@ -134,11 +137,7 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
             None => t!("activity-revoked", name = person(pseudo.as_deref(), user)),
         },
         ActivityKind::Added(tracks) if tracks.len() == 1 => {
-            format!(
-                "{} « {} »",
-                t!("activity-added-one", you = you),
-                title(&tracks[0])
-            )
+            format!("{} « {} »", t!("activity-added-one", you = you), title(&tracks[0]))
         }
         ActivityKind::Added(tracks) => t!("activity-added", count = tracks.len(), you = you),
         ActivityKind::Removed(tracks) => format!(
@@ -165,11 +164,7 @@ pub(super) fn activity_action(a: &Activity, mine: bool) -> String {
         }
         ActivityKind::LinksRevoked => t!("activity-links-revoked"),
         ActivityKind::ListenedTogether { title, .. } => {
-            format!(
-                "{} « {title} » {}",
-                t!("activity-listened"),
-                t!("activity-with-you")
-            )
+            format!("{} « {title} » {}", t!("activity-listened"), t!("activity-with-you"))
         }
     }
 }
@@ -198,11 +193,7 @@ impl AppShell {
                     let mine = Some(m.user) == me;
                     LibMember {
                         user: m.user,
-                        name: if mine {
-                            t!("you")
-                        } else {
-                            person(m.pseudo.as_deref(), &m.user)
-                        },
+                        name: if mine { t!("you") } else { person(m.pseudo.as_deref(), &m.user) },
                         role: m.role,
                         me: mine,
                         link: if mine { None } else { link_of(&m.user) },
@@ -219,40 +210,23 @@ impl AppShell {
             } else {
                 PlaylistKind::Local
             };
-            let total_ms: u64 = v
-                .tracks
-                .iter()
-                .map(|t| u64::from(t.track.duration_ms.unwrap_or(0)))
-                .sum();
+            let total_ms: u64 =
+                v.tracks.iter().map(|t| u64::from(t.track.duration_ms.unwrap_or(0))).sum();
             let (monogram, color) = super::widgets::playlist_cover(v);
-            let color = v
-                .settings
-                .color
-                .map(super::polish::color_u32)
-                .unwrap_or(color);
-            let cover = v
-                .settings
-                .cover
-                .as_deref()
-                .and_then(super::manage::cover_path);
+            let color = v.settings.color.map(super::polish::color_u32).unwrap_or(color);
+            let cover = v.settings.cover.as_deref().and_then(super::manage::cover_path);
             let status = match kind {
                 PlaylistKind::Shared if online > 0 => t!("lib-online", count = online),
                 PlaylistKind::Shared => t!("lib-offline"),
                 PlaylistKind::Local => t!("lib-local"),
                 PlaylistKind::Imported => t!("lib-imported"),
             };
-            let others: Vec<&str> = members
-                .iter()
-                .filter(|m| !m.me)
-                .map(|m| m.name.as_str())
-                .take(3)
-                .collect();
+            let others: Vec<&str> =
+                members.iter().filter(|m| !m.me).map(|m| m.name.as_str()).take(3).collect();
             let card_meta = match kind {
-                PlaylistKind::Shared => t!(
-                    "lib-card-shared",
-                    tracks = v.tracks.len(),
-                    names = others.join(", ")
-                ),
+                PlaylistKind::Shared => {
+                    t!("lib-card-shared", tracks = v.tracks.len(), names = others.join(", "))
+                }
                 _ => t!("atp-meta-local", tracks = v.tracks.len()),
             };
             out.push(LibPlaylist {
@@ -281,30 +255,19 @@ impl AppShell {
         let super::Screen::Shared(id) = self.screen else {
             return;
         };
-        let Some(view) = self
-            .sharing
-            .playlists()
-            .iter()
-            .find(|p| p.id == id)
-            .cloned()
-        else {
+        let Some(view) = self.sharing.playlists().iter().find(|p| p.id == id).cloned() else {
             self.playlist_rows.clear();
             self.history.clear();
             return;
         };
         let me = self.sharing.me_key();
         let premium = self.spotify.can_stream();
-        let unsent_since = self
-            .sharing
-            .service_handle()
-            .and_then(|s| s.node().unsent_since(&id));
+        let unsent_since = self.sharing.service_handle().and_then(|s| s.node().unsent_since(&id));
         // Correspondance incertaine en attente : la ligne propose « Utiliser ».
-        let pending = self.pending_match.as_ref().map(|m| {
-            (
-                m.original.to_string(),
-                m.options.first().map(|(_, s)| (s * 100.0) as u8),
-            )
-        });
+        let pending = self
+            .pending_match
+            .as_ref()
+            .map(|m| (m.original.to_string(), m.options.first().map(|(_, s)| (s * 100.0) as u8)));
         self.playlist_rows = view
             .tracks
             .iter()
@@ -379,27 +342,24 @@ impl AppShell {
 
 impl AppShell {
     /// Pistes visées par un menu (ligne, sélection, file).
-    pub(super) fn target_tracks(&self, target: super::overlay::MenuTarget) -> Vec<TrackRef> {
+    pub(super) fn target_tracks(
+        &self,
+        target: super::overlay::MenuTarget,
+    ) -> Vec<TrackRef> {
         use super::overlay::MenuTarget;
         match target {
-            MenuTarget::PlaylistRow(row) => self
-                .playlist_rows
-                .get(row)
-                .map(|r| vec![r.track.clone()])
-                .unwrap_or_default(),
+            MenuTarget::PlaylistRow(row) => {
+                self.playlist_rows.get(row).map(|r| vec![r.track.clone()]).unwrap_or_default()
+            }
             MenuTarget::Selection => self
                 .selected_rows
                 .iter()
                 .filter_map(|r| self.playlist_rows.get(*r))
                 .map(|r| r.track.clone())
                 .collect(),
-            MenuTarget::QueueRow(i) => self
-                .queue
-                .tracks()
-                .get(i)
-                .and_then(|t| self.enrich(t))
-                .into_iter()
-                .collect(),
+            MenuTarget::QueueRow(i) => {
+                self.queue.tracks().get(i).and_then(|t| self.enrich(t)).into_iter().collect()
+            }
             MenuTarget::Remote => self
                 .menu_remote
                 .as_ref()
@@ -420,11 +380,8 @@ impl AppShell {
         let Some(id) = self.playlists.get(index).map(|p| p.id) else {
             return;
         };
-        let items: Vec<(TrackRef, Option<String>)> = tracks
-            .iter()
-            .filter_map(|t| self.enrich(t))
-            .map(|t| (t, None))
-            .collect();
+        let items: Vec<(TrackRef, Option<String>)> =
+            tracks.iter().filter_map(|t| self.enrich(t)).map(|t| (t, None)).collect();
         if items.is_empty() {
             return;
         }
@@ -432,7 +389,11 @@ impl AppShell {
     }
 
     /// Retire des lignes de la playlist ouverte (de la dernière à la première).
-    pub(super) fn remove_rows(&mut self, mut rows: Vec<usize>, cx: &mut gpui::Context<Self>) {
+    pub(super) fn remove_rows(
+        &mut self,
+        mut rows: Vec<usize>,
+        cx: &mut gpui::Context<Self>,
+    ) {
         let super::Screen::Shared(id) = self.screen else {
             return;
         };
@@ -447,7 +408,12 @@ impl AppShell {
         self.rebuild_rows();
     }
 
-    pub(super) fn move_row(&mut self, from: usize, to: usize, cx: &mut gpui::Context<Self>) {
+    pub(super) fn move_row(
+        &mut self,
+        from: usize,
+        to: usize,
+        cx: &mut gpui::Context<Self>,
+    ) {
         let super::Screen::Shared(id) = self.screen else {
             return;
         };
@@ -480,7 +446,11 @@ impl AppShell {
     }
 
     /// Copie un lien d'invitation (éditeur, 7 jours) de la playlist `index`.
-    pub(super) fn copy_invite(&mut self, index: usize, cx: &mut gpui::Context<Self>) {
+    pub(super) fn copy_invite(
+        &mut self,
+        index: usize,
+        cx: &mut gpui::Context<Self>,
+    ) {
         let Some(id) = self.playlists.get(index).map(|p| p.id) else {
             return;
         };
@@ -498,7 +468,10 @@ impl AppShell {
     }
 
     /// Clé du membre numéro `index` de la playlist ouverte.
-    pub(super) fn member_key(&self, index: usize) -> Option<PublicKey> {
+    pub(super) fn member_key(
+        &self,
+        index: usize,
+    ) -> Option<PublicKey> {
         self.open_playlist_index()
             .and_then(|i| self.playlists.get(i))
             .and_then(|p| p.members.get(index))
@@ -506,7 +479,10 @@ impl AppShell {
     }
 
     /// « Utiliser » : accepte l'équivalent proposé pour la piste en cours.
-    pub(super) fn accept_pending_match(&mut self, cx: &mut gpui::Context<Self>) {
+    pub(super) fn accept_pending_match(
+        &mut self,
+        cx: &mut gpui::Context<Self>,
+    ) {
         self.answer_match(true, cx);
         self.rebuild_rows();
     }
@@ -515,19 +491,13 @@ impl AppShell {
 impl AppShell {
     /// Le nom montré aux amis (Réglages › Réseau), sinon « Vous ».
     pub(super) fn my_name(&self) -> String {
-        self.settings
-            .network
-            .pseudo()
-            .unwrap_or_else(|| t!("you-capital"))
+        self.settings.network.pseudo().unwrap_or_else(|| t!("you-capital"))
     }
 
     /// Avatar de l'utilisateur, couleur tirée de sa clé.
     pub(super) fn me_peer(&self) -> mixtape_ui::components::Peer {
         let name = self.my_name();
-        let online = self
-            .sharing
-            .service_handle()
-            .is_some_and(|s| s.node().is_online());
+        let online = self.sharing.service_handle().is_some_and(|s| s.node().is_online());
         let color = super::polish::color_u32(
             super::polish::AVATAR_COLORS
                 [self.settings.app.color % super::polish::AVATAR_COLORS.len()],
@@ -549,7 +519,11 @@ impl AppShell {
     }
 
     /// Lit une piste seule (vue chez un ami, dans une notification…).
-    pub(super) fn play_track_ref(&mut self, track: &TrackRef, cx: &mut gpui::Context<Self>) {
+    pub(super) fn play_track_ref(
+        &mut self,
+        track: &TrackRef,
+        cx: &mut gpui::Context<Self>,
+    ) {
         self.ensure_catalog(track);
         self.play_collection(std::slice::from_ref(&track.id), 0, None, cx);
     }

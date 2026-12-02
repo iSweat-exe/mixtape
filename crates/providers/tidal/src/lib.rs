@@ -35,17 +35,17 @@ const NOT_READY: &str = "Tidal : pas encore disponible";
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
     /// Identifiant client que l'utilisateur crée chez Tidal (officiel, PKCE : pas de secret).
-    Developer {
-        client_id: String,
-        refresh_token: Option<String>,
-    },
+    Developer { client_id: String, refresh_token: Option<String> },
     /// Session obtenue par code d'appareil (non officiel).
     DeviceSession { refresh_token: String },
 }
 
 // Jamais de jeton dans les journaux.
 impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         match self {
             Self::Developer { .. } => f.write_str("Credentials::Developer(..)"),
             Self::DeviceSession { .. } => f.write_str("Credentials::DeviceSession(..)"),
@@ -93,15 +93,25 @@ impl Provider for Tidal {
         Maturity::Planned
     }
 
-    async fn search(&self, _query: &str, _kind: Kind) -> Result<Vec<Item>> {
+    async fn search(
+        &self,
+        _query: &str,
+        _kind: Kind,
+    ) -> Result<Vec<Item>> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn resolve(&self, _track: &TrackRef) -> Result<TrackMeta> {
+    async fn resolve(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<TrackMeta> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn open_stream(&self, _track: &TrackRef) -> Result<AudioSource> {
+    async fn open_stream(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<AudioSource> {
         Err(Error::Unsupported(NOT_READY))
     }
 
@@ -136,21 +146,9 @@ mod tests {
     fn every_call_says_not_ready() {
         let p = Tidal::new(None);
         let track = TrackRef::new(ID, "1");
-        assert!(matches!(
-            block_on(p.search("x", Kind::Track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.resolve(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.open_stream(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.user_playlists()),
-            Err(Error::Unsupported(_))
-        ));
+        assert!(matches!(block_on(p.search("x", Kind::Track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.resolve(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.open_stream(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.user_playlists()), Err(Error::Unsupported(_))));
     }
 }

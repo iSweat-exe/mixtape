@@ -53,11 +53,7 @@ pub enum PlayerEvent {
 }
 
 enum Command {
-    Load {
-        spec: SourceSpec,
-        load_id: u64,
-        paused: bool,
-    },
+    Load { spec: SourceSpec, load_id: u64, paused: bool },
     Seek(Duration),
     Stop,
 }
@@ -82,7 +78,10 @@ struct Shared {
 const TAP_LEN: usize = 4096;
 
 impl Shared {
-    fn set_state(&self, state: PlaybackState) {
+    fn set_state(
+        &self,
+        state: PlaybackState,
+    ) {
         self.status.lock().unwrap_or_else(|e| e.into_inner()).state = state;
     }
 }
@@ -108,7 +107,10 @@ impl Drop for PlayerInner {
 }
 
 impl std::fmt::Debug for Player {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("Player")
             .field("rate", &self.inner.shared.rate)
             .finish_non_exhaustive()
@@ -125,9 +127,7 @@ impl Player {
         let device = host
             .default_output_device()
             .ok_or_else(|| Error::Output("aucune sortie audio".into()))?;
-        let config = device
-            .default_output_config()
-            .map_err(|e| Error::Output(e.to_string()))?;
+        let config = device.default_output_config().map_err(|e| Error::Output(e.to_string()))?;
         let rate = config.sample_rate();
         let channels = config.channels() as usize;
         let format = config.sample_format();
@@ -173,11 +173,9 @@ impl Player {
                         "format de sortie non pris en charge : {other:?}"
                     ))),
                 };
-                let stream = match stream.and_then(|s| {
-                    s.play()
-                        .map(|_| s)
-                        .map_err(|e| Error::Output(e.to_string()))
-                }) {
+                let stream = match stream
+                    .and_then(|s| s.play().map(|_| s).map_err(|e| Error::Output(e.to_string())))
+                {
                     Ok(s) => {
                         let _ = ready_tx.send(Ok(()));
                         s
@@ -216,13 +214,13 @@ impl Player {
 
     /// Charge une source et la lit (ou la laisse en pause). Renvoie l'identifiant
     /// de chargement, repris par les événements.
-    pub fn load(&self, spec: SourceSpec, paused: bool) -> u64 {
+    pub fn load(
+        &self,
+        spec: SourceSpec,
+        paused: bool,
+    ) -> u64 {
         let load_id = self.inner.next_load.fetch_add(1, Ordering::Relaxed);
-        let _ = self.inner.commands.send(Command::Load {
-            spec,
-            load_id,
-            paused,
-        });
+        let _ = self.inner.commands.send(Command::Load { spec, load_id, paused });
         load_id
     }
 
@@ -244,7 +242,10 @@ impl Player {
         s.paused.store(true, Ordering::Relaxed);
     }
 
-    pub fn seek(&self, position: Duration) {
+    pub fn seek(
+        &self,
+        position: Duration,
+    ) {
         let _ = self.inner.commands.send(Command::Seek(position));
     }
 
@@ -253,17 +254,13 @@ impl Player {
     }
 
     /// Volume linéaire entre 0 et 1, appliqué immédiatement.
-    pub fn set_volume(&self, volume: f32) {
-        let v = if volume.is_nan() {
-            0.0
-        } else {
-            volume.clamp(0.0, 1.0)
-        };
+    pub fn set_volume(
+        &self,
+        volume: f32,
+    ) {
+        let v = if volume.is_nan() { 0.0 } else { volume.clamp(0.0, 1.0) };
         // Courbe perceptive : un curseur à mi-course sonne « à moitié ».
-        self.inner
-            .shared
-            .volume
-            .store((v * v).to_bits(), Ordering::Relaxed);
+        self.inner.shared.volume.store((v * v).to_bits(), Ordering::Relaxed);
     }
 
     /// État courant, position calculée à partir des échantillons réellement joués.
@@ -291,7 +288,10 @@ impl Player {
 
     /// Niveaux de 0 à 1 de `bands` bandes de fréquences (grave → aigu) du son
     /// en cours de lecture. Tout à zéro en pause. Indépendant du volume.
-    pub fn spectrum(&self, bands: usize) -> Vec<f32> {
+    pub fn spectrum(
+        &self,
+        bands: usize,
+    ) -> Vec<f32> {
         let s = &self.inner.shared;
         if s.paused.load(Ordering::Relaxed) {
             return vec![0.0; bands];
@@ -354,9 +354,7 @@ where
                     chunk.commit_all();
                 }
                 out[available..].fill(silence);
-                shared
-                    .frames_played
-                    .fetch_add((available / channels) as u64, Ordering::Relaxed);
+                shared.frames_played.fetch_add((available / channels) as u64, Ordering::Relaxed);
             },
             move |err| {
                 let _ = events.send(PlayerEvent::OutputError(err.to_string()));
@@ -381,11 +379,7 @@ struct DeferredSeek {
 impl DeferredSeek {
     fn new(position: Duration) -> Self {
         let now = Instant::now();
-        Self {
-            position,
-            deadline: now + SEEK_RETRY_WINDOW,
-            last_try: now,
-        }
+        Self { position, deadline: now + SEEK_RETRY_WINDOW, last_try: now }
     }
 
     fn expired(&self) -> bool {
@@ -418,9 +412,7 @@ fn decoder_loop(
     let reset_output = |shared: &Shared, base: Duration| {
         shared.flush.store(true, Ordering::Release);
         shared.frames_played.store(0, Ordering::Relaxed);
-        shared
-            .base_micros
-            .store(base.as_micros() as u64, Ordering::Relaxed);
+        shared.base_micros.store(base.as_micros() as u64, Ordering::Relaxed);
     };
 
     // Déplacement refusé : le flux (HLS de SoundCloud…) n'autorise que l'avant
@@ -429,19 +421,20 @@ fn decoder_loop(
     let mut deferred_seek: Option<DeferredSeek> = None;
 
     // Déplace le décodeur et remet la sortie à zéro. `false` si le flux refuse.
-    let apply_seek = |d: &mut Decoder, position: Duration, pending: &mut Vec<f32>, eof: &mut bool| {
-        let Ok(actual) = d.seek(position) else {
-            return false;
+    let apply_seek =
+        |d: &mut Decoder, position: Duration, pending: &mut Vec<f32>, eof: &mut bool| {
+            let Ok(actual) = d.seek(position) else {
+                return false;
+            };
+            pending.clear();
+            *eof = false;
+            reset_output(&shared, actual);
+            let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+            if st.state == PlaybackState::Ended {
+                st.state = PlaybackState::Paused;
+            }
+            true
         };
-        pending.clear();
-        *eof = false;
-        reset_output(&shared, actual);
-        let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
-        if st.state == PlaybackState::Ended {
-            st.state = PlaybackState::Paused;
-        }
-        true
-    };
 
     loop {
         if shared.shutdown.load(Ordering::Relaxed) {
@@ -469,11 +462,7 @@ fn decoder_loop(
         };
 
         match command {
-            Some(Command::Load {
-                spec,
-                load_id: id,
-                paused,
-            }) => {
+            Some(Command::Load { spec, load_id: id, paused }) => {
                 load_id = id;
                 deferred_seek = None;
                 shared.paused.store(true, Ordering::Relaxed);
@@ -487,11 +476,8 @@ fn decoder_loop(
                             let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
                             st.info = d.info().clone();
                             st.duration = d.info().duration;
-                            st.state = if paused {
-                                PlaybackState::Paused
-                            } else {
-                                PlaybackState::Playing
-                            };
+                            st.state =
+                                if paused { PlaybackState::Paused } else { PlaybackState::Playing };
                         }
                         shared.paused.store(paused, Ordering::Relaxed);
                         decoder = Some(d);
@@ -499,10 +485,8 @@ fn decoder_loop(
                     Err(e) => {
                         decoder = None;
                         shared.set_state(PlaybackState::Error(e.to_string()));
-                        let _ = events.send(PlayerEvent::Failed {
-                            load_id,
-                            message: e.to_string(),
-                        });
+                        let _ =
+                            events.send(PlayerEvent::Failed { load_id, message: e.to_string() });
                     }
                 }
                 continue;
@@ -554,10 +538,7 @@ fn decoder_loop(
                 Ok(more) => eof = !more,
                 Err(e) => {
                     shared.set_state(PlaybackState::Error(e.to_string()));
-                    let _ = events.send(PlayerEvent::Failed {
-                        load_id,
-                        message: e.to_string(),
-                    });
+                    let _ = events.send(PlayerEvent::Failed { load_id, message: e.to_string() });
                     decoder = None;
                     continue;
                 }

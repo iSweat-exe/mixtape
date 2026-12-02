@@ -70,7 +70,6 @@ mixtape-soundcloud = { workspace = true, optional = true }
 mixtape-applemusic = { workspace = true, optional = true }
 mixtape-deezer = { workspace = true, optional = true }
 mixtape-tidal = { workspace = true, optional = true }
-dirs.workspace = true
 keyring.workspace = true
 serde.workspace = true
 toml.workspace = true

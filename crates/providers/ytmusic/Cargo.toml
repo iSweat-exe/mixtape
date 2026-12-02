@@ -21,7 +21,6 @@ mixtape-provider.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
-dirs.workspace = true
 # Vérification du binaire yt-dlp téléchargé.
 sha2 = "0.10"
 sha1_smol = "1"

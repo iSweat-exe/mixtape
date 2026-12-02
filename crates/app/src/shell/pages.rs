@@ -15,7 +15,10 @@ pub(super) struct DraggedRow {
 }
 
 impl AppShell {
-    pub(super) fn page(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn page(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match self.screen {
             Screen::Home => self.home(cx).into_any_element(),
             Screen::Queue => self.queue_page(cx).into_any_element(),
@@ -36,7 +39,11 @@ impl AppShell {
         }
     }
 
-    pub(super) fn add_files_button(&self, id: &'static str, cx: &mut Context<Self>) -> Button {
+    pub(super) fn add_files_button(
+        &self,
+        id: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Button {
         Button::new(id)
             .label(t!("player-add-files"))
             .icon(IconName::Plus)
@@ -51,7 +58,11 @@ impl AppShell {
 pub(super) struct DragGhost(pub SharedString);
 
 impl Render for DragGhost {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
         div()
             .px(px(12.0))
@@ -72,7 +83,11 @@ impl Render for DragGhost {
 pub(super) struct Tip(pub SharedString);
 
 impl Render for Tip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let theme = cx.theme();
         div()
             .px(px(8.0))

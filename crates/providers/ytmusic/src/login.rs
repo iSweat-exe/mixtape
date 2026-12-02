@@ -47,7 +47,10 @@ pub fn run_login_window(title: &str) -> Option<Cookies> {
     result
 }
 
-fn run(title: &str, profile: &std::path::Path) -> Option<Cookies> {
+fn run(
+    title: &str,
+    profile: &std::path::Path,
+) -> Option<Cookies> {
     let event_loop = EventLoopBuilder::<()>::new().build();
     let window = WindowBuilder::new()
         .with_title(title)
@@ -66,11 +69,7 @@ fn run(title: &str, profile: &std::path::Path) -> Option<Cookies> {
     #[allow(deprecated)]
     event_loop.run_return_compat(move |event, _, flow| {
         *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
+        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
             *flow = ControlFlow::Exit;
             return;
         }
@@ -106,14 +105,18 @@ fn run(title: &str, profile: &std::path::Path) -> Option<Cookies> {
 /// `run_return` existe partout sauf sur certaines plateformes mobiles ; on garde
 /// un nom unique pour l'appel ci-dessus.
 trait RunReturnCompat {
-    fn run_return_compat<F>(self, f: F)
-    where
+    fn run_return_compat<F>(
+        self,
+        f: F,
+    ) where
         F: FnMut(Event<'_, ()>, &tao::event_loop::EventLoopWindowTarget<()>, &mut ControlFlow);
 }
 
 impl RunReturnCompat for tao::event_loop::EventLoop<()> {
-    fn run_return_compat<F>(mut self, f: F)
-    where
+    fn run_return_compat<F>(
+        mut self,
+        f: F,
+    ) where
         F: FnMut(Event<'_, ()>, &tao::event_loop::EventLoopWindowTarget<()>, &mut ControlFlow),
     {
         use tao::platform::run_return::EventLoopExtRunReturn;

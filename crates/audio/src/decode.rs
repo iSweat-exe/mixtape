@@ -46,10 +46,11 @@ pub struct Decoder {
 }
 
 impl std::fmt::Debug for Decoder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Decoder")
-            .field("info", &self.info)
-            .finish_non_exhaustive()
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.debug_struct("Decoder").field("info", &self.info).finish_non_exhaustive()
     }
 }
 
@@ -61,29 +62,21 @@ fn open_reader(spec: &SourceSpec) -> Result<Box<dyn FormatReader>, Error> {
         hint.with_extension(&ext);
     }
     symphonia::default::get_probe()
-        .probe(
-            &hint,
-            mss,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
+        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| Error::Unsupported(e.to_string()))
 }
 
-fn read_info(reader: &mut dyn FormatReader, track_duration: Option<Duration>) -> TrackInfo {
-    let mut info = TrackInfo {
-        duration: track_duration,
-        ..TrackInfo::default()
-    };
+fn read_info(
+    reader: &mut dyn FormatReader,
+    track_duration: Option<Duration>,
+) -> TrackInfo {
+    let mut info = TrackInfo { duration: track_duration, ..TrackInfo::default() };
     // Les étiquettes peuvent être réparties sur plusieurs révisions (ID3 en tête,
     // bloc INFO, commentaires Vorbis…) : on les parcourt toutes.
     let mut metadata = reader.metadata();
     loop {
         if let Some(revision) = metadata.current() {
-            let tracks = revision
-                .per_track
-                .iter()
-                .flat_map(|t| t.metadata.tags.iter());
+            let tracks = revision.per_track.iter().flat_map(|t| t.metadata.tags.iter());
             for tag in revision.media.tags.iter().chain(tracks) {
                 let (slot, value) = match &tag.std {
                     Some(StandardTag::TrackTitle(v)) => (&mut info.title, v),
@@ -107,9 +100,7 @@ fn read_info(reader: &mut dyn FormatReader, track_duration: Option<Duration>) ->
 /// Lit les étiquettes et la durée d'une source, sans la décoder.
 pub fn probe(spec: &SourceSpec) -> Result<TrackInfo, Error> {
     let mut reader = open_reader(spec)?;
-    let duration = reader
-        .default_track(TrackType::Audio)
-        .and_then(track_duration);
+    let duration = reader.default_track(TrackType::Audio).and_then(track_duration);
     Ok(read_info(reader.as_mut(), duration))
 }
 
@@ -122,7 +113,11 @@ fn track_duration(track: &symphonia::core::formats::Track) -> Option<Duration> {
 
 impl Decoder {
     /// Ouvre une source et prépare la conversion vers `out_rate` Hz, `out_channels` canaux.
-    pub fn open(spec: &SourceSpec, out_rate: u32, out_channels: usize) -> Result<Self, Error> {
+    pub fn open(
+        spec: &SourceSpec,
+        out_rate: u32,
+        out_channels: usize,
+    ) -> Result<Self, Error> {
         let mut reader = open_reader(spec)?;
         let track = reader
             .default_track(TrackType::Audio)
@@ -179,17 +174,14 @@ impl Decoder {
     }
 
     /// Va à `position`. Renvoie la position réellement atteinte.
-    pub fn seek(&mut self, position: Duration) -> Result<Duration, Error> {
+    pub fn seek(
+        &mut self,
+        position: Duration,
+    ) -> Result<Duration, Error> {
         let time = Time::try_from_secs_f64(position.as_secs_f64()).unwrap_or_default();
         let seeked = self
             .reader
-            .seek(
-                SeekMode::Accurate,
-                SeekTo::Time {
-                    time,
-                    track_id: Some(self.track_id),
-                },
-            )
+            .seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) })
             .map_err(|e| Error::Decode(e.to_string()))?;
         self.decoder.reset();
         if let Some(r) = &mut self.resampler {
@@ -203,11 +195,8 @@ impl Decoder {
             .iter()
             .find(|t| t.id == self.track_id)
             .and_then(|t| t.time_base);
-        let to_secs = |ts| {
-            time_base
-                .and_then(|tb| tb.calc_time(ts))
-                .map(|t| t.as_secs_f64().max(0.0))
-        };
+        let to_secs =
+            |ts| time_base.and_then(|tb| tb.calc_time(ts)).map(|t| t.as_secs_f64().max(0.0));
         match (to_secs(seeked.actual_ts), to_secs(seeked.required_ts)) {
             (Some(actual), Some(required)) if required > actual => {
                 self.skip_frames = ((required - actual) * f64::from(self.in_rate)).round() as u64;
@@ -226,7 +215,10 @@ impl Decoder {
 
     /// Ajoute à `out` des échantillons entrelacés au format de sortie. Renvoie
     /// `false` quand la source est épuisée (et tout a été rendu).
-    pub fn decode_into(&mut self, out: &mut Vec<f32>) -> Result<bool, Error> {
+    pub fn decode_into(
+        &mut self,
+        out: &mut Vec<f32>,
+    ) -> Result<bool, Error> {
         if self.finished {
             return Ok(false);
         }
@@ -282,9 +274,8 @@ impl Decoder {
                     let frames = r.input_frames_next();
                     let input = InterleavedSlice::new(&self.pending[..frames * ch], ch, frames)
                         .map_err(|e| Error::Decode(e.to_string()))?;
-                    let resampled = r
-                        .process(&input, None)
-                        .map_err(|e| Error::Decode(e.to_string()))?;
+                    let resampled =
+                        r.process(&input, None).map_err(|e| Error::Decode(e.to_string()))?;
                     out.extend_from_slice(&resampled.take_data());
                     self.pending.drain(..frames * ch);
                 }
@@ -320,7 +311,12 @@ impl Decoder {
 
 /// Convertit des échantillons entrelacés de `from` canaux vers `to` canaux :
 /// mono → copié sur les deux premiers, plus de canaux → les deux premiers gardés.
-fn map_channels(input: &[f32], from: usize, to: usize, out: &mut Vec<f32>) {
+fn map_channels(
+    input: &[f32],
+    from: usize,
+    to: usize,
+    out: &mut Vec<f32>,
+) {
     if from == to {
         out.extend_from_slice(input);
         return;

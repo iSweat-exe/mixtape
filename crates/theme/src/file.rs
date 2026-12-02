@@ -45,7 +45,10 @@ pub struct PartialTokens {
 }
 
 impl PartialTokens {
-    pub fn or(self, parent: PartialTokens) -> PartialTokens {
+    pub fn or(
+        self,
+        parent: PartialTokens,
+    ) -> PartialTokens {
         PartialTokens {
             colors: self.colors.or(parent.colors),
             providers: self.providers.or(parent.providers),
@@ -101,15 +104,11 @@ impl ThemeFile {
         let file: ThemeFile =
             toml::from_str(source).map_err(|e| ThemeError::Parse(e.to_string()))?;
         if file.meta.schema > SCHEMA_VERSION {
-            return Err(ThemeError::UnsupportedSchema {
-                found: file.meta.schema,
-            });
+            return Err(ThemeError::UnsupportedSchema { found: file.meta.schema });
         }
         let id = &file.meta.id;
         let valid_id = !id.is_empty()
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         if !valid_id {
             return Err(ThemeError::InvalidId(id.clone()));
         }

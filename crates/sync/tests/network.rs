@@ -14,7 +14,11 @@ fn track(id: &str) -> TrackRef {
     t
 }
 
-async fn node(pseudo: &str, store: Option<Store>, identity: Option<Identity>) -> Node {
+async fn node(
+    pseudo: &str,
+    store: Option<Store>,
+    identity: Option<Identity>,
+) -> Node {
     Node::spawn(
         identity.unwrap_or_else(Identity::generate),
         Some(pseudo.into()),
@@ -26,7 +30,10 @@ async fn node(pseudo: &str, store: Option<Store>, identity: Option<Identity>) ->
 }
 
 /// Attend qu'une condition devienne vraie (la diffusion est asynchrone).
-async fn eventually(what: &str, mut f: impl FnMut() -> bool) {
+async fn eventually(
+    what: &str,
+    mut f: impl FnMut() -> bool,
+) {
     for _ in 0..200 {
         if f() {
             return;
@@ -36,7 +43,10 @@ async fn eventually(what: &str, mut f: impl FnMut() -> bool) {
     panic!("délai dépassé : {what}");
 }
 
-fn ids(n: &Node, id: &PlaylistId) -> Vec<String> {
+fn ids(
+    n: &Node,
+    id: &PlaylistId,
+) -> Vec<String> {
     n.playlist(id)
         .map(|v| v.tracks.into_iter().map(|t| t.track.id).collect())
         .unwrap_or_default()
@@ -51,26 +61,15 @@ async fn two_devices_edit_offline_then_converge_online() {
     for t in ["a", "b", "c"] {
         ines.push_track(&id, &track(t)).unwrap();
     }
-    let link = ines
-        .invite(&id, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link = ines.invite(&id, Role::Editor, Duration::from_secs(3600), false).unwrap();
     assert_eq!(bob.join(&link).await.unwrap(), id);
-    eventually("Bob reçoit la playlist", || {
-        ids(&bob, &id) == ["a", "b", "c"]
-    })
-    .await;
+    eventually("Bob reçoit la playlist", || ids(&bob, &id) == ["a", "b", "c"]).await;
 
     // En ligne : une édition se propage en direct.
     bob.push_track(&id, &track("live")).unwrap();
-    eventually("Inès voit l'ajout de Bob", || {
-        ids(&ines, &id).contains(&"live".into())
-    })
-    .await;
+    eventually("Inès voit l'ajout de Bob", || ids(&ines, &id).contains(&"live".into())).await;
     let diag = ines.diagnostics();
-    assert!(
-        diag.peers.iter().any(|p| p.link == LinkKind::Direct),
-        "{diag:#?}"
-    );
+    assert!(diag.peers.iter().any(|p| p.link == LinkKind::Direct), "{diag:#?}");
 
     // Hors ligne : chacun édite de son côté.
     ines.set_online(false).await;
@@ -81,25 +80,15 @@ async fn two_devices_edit_offline_then_converge_online() {
     bob.push_track(&id, &track("e")).unwrap();
     bob.set_title(&id, "Route du soir (v2)").unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_ne!(
-        ines.deep_value(&id),
-        bob.deep_value(&id),
-        "rien ne passe hors ligne"
-    );
+    assert_ne!(ines.deep_value(&id), bob.deep_value(&id), "rien ne passe hors ligne");
 
     // De retour en ligne : rattrapage par vecteurs de version, convergence.
     ines.set_online(true).await;
     bob.set_online(true).await;
-    eventually("convergence", || {
-        ines.deep_value(&id) == bob.deep_value(&id)
-    })
-    .await;
+    eventually("convergence", || ines.deep_value(&id) == bob.deep_value(&id)).await;
     let merged = ids(&ines, &id);
     for expected in ["d", "e", "live"] {
-        assert!(
-            merged.contains(&expected.to_string()),
-            "{expected} manquant : {merged:?}"
-        );
+        assert!(merged.contains(&expected.to_string()), "{expected} manquant : {merged:?}");
     }
     assert!(!merged.contains(&"b".to_string()));
     assert_eq!(ines.playlist(&id).unwrap().title, "Route du soir (v2)");
@@ -118,14 +107,10 @@ async fn friends_keep_syncing_when_the_owner_is_away() {
     let carol = node("Carol", None, None).await;
     let id = ines.create_playlist("Samedi").unwrap();
     ines.push_track(&id, &track("a")).unwrap();
-    let link_bob = ines
-        .invite(&id, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link_bob = ines.invite(&id, Role::Editor, Duration::from_secs(3600), false).unwrap();
     bob.join(&link_bob).await.unwrap();
     eventually("Bob synchronisé", || ids(&bob, &id) == ["a"]).await;
-    let link_carol = ines
-        .invite(&id, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link_carol = ines.invite(&id, Role::Editor, Duration::from_secs(3600), false).unwrap();
     carol.join(&link_carol).await.unwrap();
     eventually("Carol synchronisée", || ids(&carol, &id) == ["a"]).await;
 
@@ -142,10 +127,7 @@ async fn friends_keep_syncing_when_the_owner_is_away() {
 
     // Au retour d'Inès, elle rattrape tout.
     ines.set_online(true).await;
-    eventually("Inès rattrape", || {
-        ines.deep_value(&id) == bob.deep_value(&id)
-    })
-    .await;
+    eventually("Inès rattrape", || ines.deep_value(&id) == bob.deep_value(&id)).await;
     ines.shutdown().await;
     bob.shutdown().await;
     carol.shutdown().await;
@@ -156,25 +138,15 @@ async fn expired_or_forged_invites_are_refused() {
     let ines = node("Inès", None, None).await;
     let bob = node("Bob", None, None).await;
     let id = ines.create_playlist("Privée").unwrap();
-    let expired = ines
-        .invite(&id, Role::Editor, Duration::ZERO, false)
-        .unwrap();
-    assert!(matches!(
-        bob.join(&expired).await,
-        Err(Error::InviteExpired)
-    ));
+    let expired = ines.invite(&id, Role::Editor, Duration::ZERO, false).unwrap();
+    assert!(matches!(bob.join(&expired).await, Err(Error::InviteExpired)));
     assert!(bob.join("mixtape://join/nimporte-quoi").await.is_err());
     assert!(bob.playlists().is_empty());
 
     // Un lecteur rejoint, mais ne peut rien modifier.
-    let reader = ines
-        .invite(&id, Role::Reader, Duration::from_secs(60), false)
-        .unwrap();
+    let reader = ines.invite(&id, Role::Reader, Duration::from_secs(60), false).unwrap();
     bob.join(&reader).await.unwrap();
-    assert!(matches!(
-        bob.push_track(&id, &track("x")),
-        Err(Error::Forbidden(_))
-    ));
+    assert!(matches!(bob.push_track(&id, &track("x")), Err(Error::Forbidden(_))));
     ines.shutdown().await;
     bob.shutdown().await;
 }
@@ -183,22 +155,12 @@ async fn expired_or_forged_invites_are_refused() {
 async fn local_copy_survives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let identity = Identity::generate();
-    let n = node(
-        "Inès",
-        Some(Store::open(dir.path()).unwrap()),
-        Some(identity.clone()),
-    )
-    .await;
+    let n = node("Inès", Some(Store::open(dir.path()).unwrap()), Some(identity.clone())).await;
     let id = n.create_playlist("Gardée").unwrap();
     n.push_track(&id, &track("a")).unwrap();
     n.shutdown().await;
 
-    let n2 = node(
-        "Inès",
-        Some(Store::open(dir.path()).unwrap()),
-        Some(identity),
-    )
-    .await;
+    let n2 = node("Inès", Some(Store::open(dir.path()).unwrap()), Some(identity)).await;
     assert_eq!(ids(&n2, &id), ["a"]);
     assert_eq!(n2.playlist(&id).unwrap().my_role, Some(Role::Owner));
     n2.push_track(&id, &track("b")).unwrap();
@@ -211,26 +173,16 @@ async fn friends_playlists_are_offered_and_links_can_be_revoked() {
     let ines = node("Inès", None, None).await;
     let bob = node("Bob", None, None).await;
     let shared = ines.create_playlist("Commune").unwrap();
-    let link = ines
-        .invite(&shared, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link = ines.invite(&shared, Role::Editor, Duration::from_secs(3600), false).unwrap();
     bob.join(&link).await.unwrap();
     // Une seconde playlist, visible des amis : Bob se la voit proposer.
     let friends = ines.create_playlist("Pour les amis").unwrap();
     let mut settings = ines.playlist(&friends).unwrap().settings;
     settings.visibility = mixtape_sync::Visibility::Friends;
     ines.set_settings(&friends, &settings).unwrap();
-    ines.offer(&friends, bob.identity().user(), Role::Editor)
-        .unwrap();
-    eventually("Bob reçoit l'offre", || {
-        bob.offers().iter().any(|o| o.playlist == friends)
-    })
-    .await;
-    let offer = bob
-        .offers()
-        .into_iter()
-        .find(|o| o.playlist == friends)
-        .unwrap();
+    ines.offer(&friends, bob.identity().user(), Role::Editor).unwrap();
+    eventually("Bob reçoit l'offre", || bob.offers().iter().any(|o| o.playlist == friends)).await;
+    let offer = bob.offers().into_iter().find(|o| o.playlist == friends).unwrap();
     assert_eq!(bob.join(&offer.to_link()).await.unwrap(), friends);
 
     // Révocation : le lien émis avant ne fait plus entrer personne ; Bob reste.
@@ -257,9 +209,7 @@ async fn failed_rejoin_keeps_the_local_copy_and_long_histories_arrive() {
     for i in 0..600 {
         ines.push_track(&id, &track(&format!("t{i}"))).unwrap();
     }
-    let link = ines
-        .invite(&id, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link = ines.invite(&id, Role::Editor, Duration::from_secs(3600), false).unwrap();
     bob.join(&link).await.unwrap();
     eventually("Bob reçoit les 600 pistes", || ids(&bob, &id).len() == 600).await;
 
@@ -268,11 +218,7 @@ async fn failed_rejoin_keeps_the_local_copy_and_long_histories_arrive() {
     bob.set_online(false).await;
     bob.set_online(true).await;
     assert!(bob.join(&link).await.is_err());
-    assert_eq!(
-        ids(&bob, &id).len(),
-        600,
-        "la copie locale n'est pas effacée"
-    );
+    assert_eq!(ids(&bob, &id).len(), 600, "la copie locale n'est pas effacée");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

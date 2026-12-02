@@ -13,7 +13,11 @@ const FLOOR_DB: f32 = -62.0;
 
 /// Niveaux de 0 à 1 de `bands` bandes, du grave à l'aigu, pour des
 /// échantillons mono (`WINDOW` valeurs, la plus récente en dernier).
-pub(crate) fn analyze(samples: &[f32], rate: u32, bands: usize) -> Vec<f32> {
+pub(crate) fn analyze(
+    samples: &[f32],
+    rate: u32,
+    bands: usize,
+) -> Vec<f32> {
     if bands == 0 {
         return Vec::new();
     }
@@ -59,7 +63,10 @@ pub(crate) fn analyze(samples: &[f32], rate: u32, bands: usize) -> Vec<f32> {
 }
 
 /// FFT itérative de Cooley-Tukey (taille : puissance de deux).
-fn fft(re: &mut [f32], im: &mut [f32]) {
+fn fft(
+    re: &mut [f32],
+    im: &mut [f32],
+) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {
@@ -101,10 +108,11 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
 mod tests {
     use super::*;
 
-    fn sine(hz: f32, rate: u32) -> Vec<f32> {
-        (0..WINDOW)
-            .map(|i| (2.0 * PI * hz * i as f32 / rate as f32).sin())
-            .collect()
+    fn sine(
+        hz: f32,
+        rate: u32,
+    ) -> Vec<f32> {
+        (0..WINDOW).map(|i| (2.0 * PI * hz * i as f32 / rate as f32).sin()).collect()
     }
 
     #[test]
@@ -125,10 +133,7 @@ mod tests {
             .unwrap();
         let ratio = (HIGHEST_HZ / LOWEST_HZ).powf(1.0 / 32.0);
         let expected = ((1_000.0f32 / LOWEST_HZ).ln() / ratio.ln()).floor() as usize;
-        assert!(
-            loudest.abs_diff(expected) <= 1,
-            "bande {loudest}, attendue {expected}"
-        );
+        assert!(loudest.abs_diff(expected) <= 1, "bande {loudest}, attendue {expected}");
         assert!(levels[loudest] > 0.8, "niveau {}", levels[loudest]);
         assert!(levels[0] < 0.3 && levels[31] < 0.3);
     }

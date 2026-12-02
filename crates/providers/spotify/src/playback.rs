@@ -41,7 +41,10 @@ const ACCOUNT_TYPE_WAIT: Duration = Duration::from_secs(5);
 pub struct PlaybackCredentials(pub String);
 
 impl std::fmt::Debug for PlaybackCredentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.write_str("PlaybackCredentials(..)")
     }
 }
@@ -61,7 +64,10 @@ pub struct Stream {
 }
 
 impl std::fmt::Debug for Stream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("Stream")
             .field("len", &self.len)
             .field("container", &self.container)
@@ -122,7 +128,10 @@ pub struct PlaybackLogin {
 
 /// Connexion de librespot : consentement dans le navigateur, puis identifiants
 /// réutilisables. Bloquant.
-pub(crate) fn login(rt: &Runtime, cancel: &AtomicBool) -> Result<PlaybackLogin> {
+pub(crate) fn login(
+    rt: &Runtime,
+    cancel: &AtomicBool,
+) -> Result<PlaybackLogin> {
     let client = oauth::Client {
         client_id: CLIENT_ID,
         port: REDIRECT_PORT,
@@ -140,10 +149,7 @@ pub(crate) fn login(rt: &Runtime, cancel: &AtomicBool) -> Result<PlaybackLogin> 
         session.shutdown();
         let json = serde_json::to_string(&credentials)
             .map_err(|e| Error::Other(format!("identifiants Spotify : {e}")))?;
-        Ok(PlaybackLogin {
-            credentials: PlaybackCredentials(json),
-            premium,
-        })
+        Ok(PlaybackLogin { credentials: PlaybackCredentials(json), premium })
     })
 }
 
@@ -155,13 +161,19 @@ pub(crate) struct Streamer {
 }
 
 impl std::fmt::Debug for Streamer {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("Streamer").finish_non_exhaustive()
     }
 }
 
 impl Streamer {
-    pub fn new(rt: Arc<Runtime>, credentials: &PlaybackCredentials) -> Option<Self> {
+    pub fn new(
+        rt: Arc<Runtime>,
+        credentials: &PlaybackCredentials,
+    ) -> Option<Self> {
         Some(Self {
             rt,
             credentials: credentials.parse()?,
@@ -190,28 +202,25 @@ impl Streamer {
     }
 
     /// Ouvre le fichier audio d'une piste. Bloquant.
-    pub fn open(&self, track_id: &str) -> Result<Stream> {
+    pub fn open(
+        &self,
+        track_id: &str,
+    ) -> Result<Stream> {
         let rt = self.rt.clone();
         self.rt.block_on(async {
             let session = self.session().await?;
-            if session
-                .get_user_attribute("type")
-                .is_some_and(|t| t != "premium")
-            {
+            if session.get_user_attribute("type").is_some_and(|t| t != "premium") {
                 return Err(Error::PremiumRequired);
             }
             let id = SpotifyId::from_base62(track_id)
                 .map_err(|_| Error::NotFound(format!("spotify:track:{track_id}")))?;
-            let item = AudioItem::get_file(&session, SpotifyUri::Track { id })
-                .await
-                .map_err(map_err)?;
+            let item =
+                AudioItem::get_file(&session, SpotifyUri::Track { id }).await.map_err(map_err)?;
             let item = available(&session, item).await?;
-            let (format, file_id) = FORMATS
-                .iter()
-                .find_map(|f| item.files.get(f).map(|id| (*f, *id)))
-                .ok_or_else(|| {
-                    Error::Other("aucun format audio lisible pour cette piste".into())
-                })?;
+            let (format, file_id) =
+                FORMATS.iter().find_map(|f| item.files.get(f).map(|id| (*f, *id))).ok_or_else(
+                    || Error::Other("aucun format audio lisible pour cette piste".into()),
+                )?;
             let (kbytes_per_second, container, offset) = format_info(format);
             let file = AudioFile::open(&session, file_id, kbytes_per_second * 1024)
                 .await
@@ -256,7 +265,10 @@ fn format_info(format: AudioFileFormat) -> (usize, &'static str, u64) {
 }
 
 /// Piste lisible, ou sa remplaçante (même titre réédité, autre pays…).
-async fn available(session: &Session, item: AudioItem) -> Result<AudioItem> {
+async fn available(
+    session: &Session,
+    item: AudioItem,
+) -> Result<AudioItem> {
     if let Err(e) = &item.availability {
         return Err(Error::NotFound(format!("piste indisponible : {e}")));
     }
@@ -293,24 +305,24 @@ impl<T: Read + Seek> Subfile<T> {
         rt: Arc<Runtime>,
     ) -> io::Result<Self> {
         inner.seek(SeekFrom::Start(offset))?;
-        Ok(Self {
-            inner,
-            offset,
-            len,
-            _session: session,
-            _rt: rt,
-        })
+        Ok(Self { inner, offset, len, _session: session, _rt: rt })
     }
 }
 
 impl<T: Read> Read for Subfile<T> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+    fn read(
+        &mut self,
+        buf: &mut [u8],
+    ) -> io::Result<usize> {
         self.inner.read(buf)
     }
 }
 
 impl<T: Seek> Seek for Subfile<T> {
-    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+    fn seek(
+        &mut self,
+        pos: SeekFrom,
+    ) -> io::Result<u64> {
         let target = match pos {
             SeekFrom::Start(p) => SeekFrom::Start(p + self.offset),
             SeekFrom::End(d) => SeekFrom::Start(
@@ -346,10 +358,7 @@ mod tests {
         assert_eq!(f.seek(SeekFrom::Current(-1)).unwrap(), len - 0xa7 - 1);
         f.read_exact(&mut b[..1]).unwrap();
         assert_eq!(b[0], 255);
-        assert!(
-            f.seek(SeekFrom::End(-(len as i64))).is_err(),
-            "avant le début"
-        );
+        assert!(f.seek(SeekFrom::End(-(len as i64))).is_err(), "avant le début");
     }
 
     #[test]
@@ -361,9 +370,6 @@ mod tests {
         };
         let p = PlaybackCredentials(serde_json::to_string(&c).unwrap());
         assert_eq!(p.parse(), Some(c));
-        assert!(
-            !format!("{p:?}").contains("ana"),
-            "rien de sensible dans Debug"
-        );
+        assert!(!format!("{p:?}").contains("ana"), "rien de sensible dans Debug");
     }
 }

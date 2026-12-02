@@ -25,11 +25,7 @@ pub struct Presence {
     /// Services connectés (identifiants `spotify`, `ytmusic`…).
     pub providers: Vec<String>,
     /// Photo de profil : petite image JPEG ou PNG (voir [`AVATAR_MAX_BYTES`]).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        with = "crate::codec::b64_opt"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::codec::b64_opt")]
     pub avatar: Option<Vec<u8>>,
 }
 
@@ -116,11 +112,8 @@ pub(crate) fn build_friends<'a>(
     let mut friends: BTreeMap<[u8; 32], Friend> = BTreeMap::new();
     for pl in playlists {
         let view = pl.view();
-        let members: Vec<(PublicKey, Option<String>)> = view
-            .members
-            .iter()
-            .map(|m| (m.user, m.pseudo.clone()))
-            .collect();
+        let members: Vec<(PublicKey, Option<String>)> =
+            view.members.iter().map(|m| (m.user, m.pseudo.clone())).collect();
         for m in &view.members {
             if &m.user == me || log.removed.contains(&m.user) {
                 continue;
@@ -183,7 +176,11 @@ use crate::{Result, now_ms};
 
 impl Node {
     /// Ce que j'écoute et mes services, annoncés aux amis connectés.
-    pub fn set_presence(&self, listening: Option<TrackRef>, providers: Vec<String>) {
+    pub fn set_presence(
+        &self,
+        listening: Option<TrackRef>,
+        providers: Vec<String>,
+    ) {
         let listening = listening.filter(|t| t.provider.is_shareable()).map(Track);
         self.update_presence(|p| {
             p.listening = listening;
@@ -193,19 +190,21 @@ impl Node {
 
     /// Photo de profil (petite image), annoncée aux amis avec la présence ;
     /// `None` la retire.
-    pub fn set_avatar(&self, avatar: Option<Vec<u8>>) {
+    pub fn set_avatar(
+        &self,
+        avatar: Option<Vec<u8>>,
+    ) {
         let avatar = avatar.filter(|a| a.len() <= AVATAR_MAX_BYTES);
         self.update_presence(|p| p.avatar = avatar);
     }
 
     /// Modifie ma présence et l'envoie aux amis connectés si elle a changé.
-    fn update_presence(&self, change: impl FnOnce(&mut Presence)) {
+    fn update_presence(
+        &self,
+        change: impl FnOnce(&mut Presence),
+    ) {
         let presence = {
-            let mut mine = self
-                .inner
-                .my_presence
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut mine = self.inner.my_presence.lock().unwrap_or_else(|e| e.into_inner());
             let mut next = mine.clone();
             next.pseudo = self.inner.pseudo.clone();
             change(&mut next);
@@ -240,7 +239,11 @@ impl Node {
 
     /// Exclut un membre d'une de mes playlists et l'empêche d'y être réinvité
     /// (propriétaire seulement). Il perd l'accès comme avec `set_role(None)`.
-    pub fn ban(&self, id: &PlaylistId, user: PublicKey) -> Result<()> {
+    pub fn ban(
+        &self,
+        id: &PlaylistId,
+        user: PublicKey,
+    ) -> Result<()> {
         self.set_role(id, user, None)?;
         {
             let mut st = self.inner.lock();
@@ -254,7 +257,11 @@ impl Node {
     }
 
     /// Lève le bannissement : le membre peut de nouveau être invité.
-    pub fn unban(&self, id: &PlaylistId, user: PublicKey) {
+    pub fn unban(
+        &self,
+        id: &PlaylistId,
+        user: PublicKey,
+    ) {
         {
             let mut st = self.inner.lock();
             st.social.banned.retain(|b| *b != (*id, user));
@@ -264,7 +271,10 @@ impl Node {
     }
 
     /// Membres bannis de cette playlist.
-    pub fn banned(&self, id: &PlaylistId) -> Vec<PublicKey> {
+    pub fn banned(
+        &self,
+        id: &PlaylistId,
+    ) -> Vec<PublicKey> {
         self.inner
             .lock()
             .social
@@ -277,7 +287,10 @@ impl Node {
 
     /// Retire un ami : il perd l'accès à mes playlists (ses ajouts restent) et
     /// n'apparaît plus dans la liste.
-    pub fn remove_friend(&self, user: PublicKey) -> Result<()> {
+    pub fn remove_friend(
+        &self,
+        user: PublicKey,
+    ) -> Result<()> {
         let me = self.inner.identity.user();
         let owned: Vec<PlaylistId> = self
             .inner

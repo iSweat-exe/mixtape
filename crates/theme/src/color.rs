@@ -17,11 +17,20 @@ impl Color {
     pub const BLACK: Color = Color::rgb(0, 0, 0);
     pub const WHITE: Color = Color::rgb(255, 255, 255);
 
-    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+    pub const fn rgb(
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> Self {
         Self { r, g, b, a: 255 }
     }
 
-    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
+    pub const fn rgba(
+        r: u8,
+        g: u8,
+        b: u8,
+        a: u8,
+    ) -> Self {
         Self { r, g, b, a }
     }
 
@@ -34,36 +43,38 @@ impl Color {
     pub fn relative_luminance(self) -> f64 {
         fn linear(channel: u8) -> f64 {
             let c = f64::from(channel) / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
+            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
         }
         0.2126 * linear(self.r) + 0.7152 * linear(self.g) + 0.0722 * linear(self.b)
     }
 
     /// Rapport de contraste WCAG entre deux couleurs opaques, de 1:1 à 21:1.
-    pub fn contrast_ratio(self, other: Color) -> f64 {
+    pub fn contrast_ratio(
+        self,
+        other: Color,
+    ) -> f64 {
         let (a, b) = (self.relative_luminance(), other.relative_luminance());
         let (hi, lo) = if a >= b { (a, b) } else { (b, a) };
         (hi + 0.05) / (lo + 0.05)
     }
 
     /// Couleur obtenue en posant `self` (éventuellement translucide) sur un fond opaque.
-    pub fn over(self, background: Color) -> Color {
+    pub fn over(
+        self,
+        background: Color,
+    ) -> Color {
         let alpha = f64::from(self.a) / 255.0;
         let mix =
             |fg: u8, bg: u8| (f64::from(fg) * alpha + f64::from(bg) * (1.0 - alpha)).round() as u8;
-        Color::rgb(
-            mix(self.r, background.r),
-            mix(self.g, background.g),
-            mix(self.b, background.b),
-        )
+        Color::rgb(mix(self.r, background.r), mix(self.g, background.g), mix(self.b, background.b))
     }
 
     /// Mélange linéaire : `t = 0` donne `self`, `t = 1` donne `other` (alpha compris).
-    pub fn mix(self, other: Color, t: f32) -> Color {
+    pub fn mix(
+        self,
+        other: Color,
+        t: f32,
+    ) -> Color {
         let t = t.clamp(0.0, 1.0);
         let lerp = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
         Color::rgba(
@@ -77,7 +88,12 @@ impl Color {
     /// Version de `self` lisible sur `background` : on la mélange progressivement
     /// vers `toward` (en général `text_primary`) jusqu'à atteindre `min_ratio`.
     /// Sert aux textes colorés (danger, succès…) et à l'accent dérivé d'une pochette.
-    pub fn readable_on(self, background: Color, toward: Color, min_ratio: f64) -> Color {
+    pub fn readable_on(
+        self,
+        background: Color,
+        toward: Color,
+        min_ratio: f64,
+    ) -> Color {
         let background = background.over(Color::BLACK);
         (0..=20)
             .map(|step| self.mix(toward, step as f32 / 20.0))
@@ -90,12 +106,11 @@ impl Color {
 pub struct ParseColorError(pub String);
 
 impl fmt::Display for ParseColorError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "couleur invalide {:?} : attendu #RRGGBB ou #RRGGBBAA",
-            self.0
-        )
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
+        write!(f, "couleur invalide {:?} : attendu #RRGGBB ou #RRGGBBAA", self.0)
     }
 }
 
@@ -117,7 +132,10 @@ impl FromStr for Color {
 }
 
 impl fmt::Display for Color {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         write!(f, "#{:02X}{:02X}{:02X}", self.r, self.g, self.b)?;
         if self.a != 255 {
             write!(f, "{:02X}", self.a)?;
@@ -161,10 +179,7 @@ mod tests {
     fn mix_and_readable() {
         assert_eq!(Color::BLACK.mix(Color::WHITE, 0.0), Color::BLACK);
         assert_eq!(Color::BLACK.mix(Color::WHITE, 1.0), Color::WHITE);
-        assert_eq!(
-            Color::BLACK.mix(Color::WHITE, 0.5),
-            Color::rgb(128, 128, 128)
-        );
+        assert_eq!(Color::BLACK.mix(Color::WHITE, 0.5), Color::rgb(128, 128, 128));
 
         // Le « danger » de Bobine (#E77B6B) sur fond clair : trop pâle, on le fonce.
         let danger: Color = "#E77B6B".parse().unwrap();
@@ -176,10 +191,7 @@ mod tests {
         assert_ne!(fixed, ink, "on garde une teinte rouge");
 
         // Déjà lisible : inchangé.
-        assert_eq!(
-            Color::WHITE.readable_on(Color::BLACK, Color::WHITE, 4.5),
-            Color::WHITE
-        );
+        assert_eq!(Color::WHITE.readable_on(Color::BLACK, Color::WHITE, 4.5), Color::WHITE);
     }
 
     #[test]

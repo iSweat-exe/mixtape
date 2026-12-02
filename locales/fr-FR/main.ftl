@@ -1301,7 +1301,7 @@ invite-friends-empty = Ajoutez des amis pour les inviter ici en un clic.
 invite-friend-send = Inviter
 invite-friend-sent = Envoyée
 invite-sent-ok = Invitation envoyée à { $name }.
-invite-sent-fail = { $name } est hors ligne : envoyez-lui plutôt le lien.
+invite-sent-fail = { $name } est hors ligne : envoyez-lui plutôt le lien.
 invite-or-link = Ou partager un lien
 
 menu-role-header = Rôle dans cette playlist

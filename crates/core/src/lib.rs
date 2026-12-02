@@ -3,9 +3,12 @@
 //! Ce crate ne contient que nos propres types : aucun type GPUI, Loro ou iroh n'y entre,
 //! pour que ces choix restent réversibles.
 
+pub mod feed;
+pub mod layout;
 pub mod player;
 pub mod queue;
 pub mod track;
+pub mod version;
 
 pub use player::{Playback, PlayerState};
 pub use queue::{Queue, RepeatMode};
@@ -13,7 +16,10 @@ pub use track::{ParseProviderIdError, ProviderId, TrackMeta, TrackRef};
 
 /// Écrit un fichier d'un coup : fichier temporaire voisin puis renommage, pour
 /// qu'une coupure en plein milieu ne laisse jamais un fichier tronqué.
-pub fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn atomic_write(
+    path: &std::path::Path,
+    bytes: &[u8],
+) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     std::fs::write(&tmp, bytes)?;
@@ -40,16 +46,9 @@ mod tests {
         atomic_write(&path, b"un").unwrap();
         atomic_write(&path, b"deux").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"deux");
-        let names: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name())
-            .collect();
-        assert_eq!(
-            names.len(),
-            1,
-            "pas de fichier temporaire oublié : {names:?}"
-        );
+        let names: Vec<_> =
+            std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(names.len(), 1, "pas de fichier temporaire oublié : {names:?}");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

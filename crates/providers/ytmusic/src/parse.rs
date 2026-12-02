@@ -16,7 +16,11 @@ const DOT: &str = " • ";
 
 /// Tous les objets `key` de l'arbre, dans l'ordre du document (sans descendre
 /// dans un objet trouvé).
-pub fn collect<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a Value>) {
+pub fn collect<'a>(
+    v: &'a Value,
+    key: &str,
+    out: &mut Vec<&'a Value>,
+) {
     match v {
         Value::Object(map) => {
             if let Some(found) = map.get(key) {
@@ -36,7 +40,10 @@ pub fn collect<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a Value>) {
     }
 }
 
-fn first<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+fn first<'a>(
+    v: &'a Value,
+    key: &str,
+) -> Option<&'a Value> {
     let mut out = Vec::new();
     collect(v, key, &mut out);
     out.into_iter().next()
@@ -48,17 +55,12 @@ pub fn text(v: &Value) -> Option<String> {
         return Some(s.to_owned());
     }
     let runs = v.get("runs")?.as_array()?;
-    let s: String = runs
-        .iter()
-        .filter_map(|r| r.get("text").and_then(Value::as_str))
-        .collect();
+    let s: String = runs.iter().filter_map(|r| r.get("text").and_then(Value::as_str)).collect();
     (!s.is_empty()).then_some(s)
 }
 
 fn runs(v: &Value) -> &[Value] {
-    v.get("runs")
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
+    v.get("runs").and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
 /// Plus grande vignette d'un objet qui en contient.
@@ -70,11 +72,7 @@ pub fn thumbnail(v: &Value) -> Option<String> {
     })?;
     let url = best.get("url")?.as_str()?;
     // Les URL sans schéma (`//lh3…`) arrivent parfois.
-    Some(if url.starts_with("//") {
-        format!("https:{url}")
-    } else {
-        url.to_owned()
-    })
+    Some(if url.starts_with("//") { format!("https:{url}") } else { url.to_owned() })
 }
 
 /// `(browseId, pageType)` d'un lien de navigation.
@@ -105,7 +103,10 @@ pub fn parse_duration(s: &str) -> Option<u32> {
     total.checked_mul(1000)
 }
 
-fn flex_column(item: &Value, i: usize) -> Option<&Value> {
+fn flex_column(
+    item: &Value,
+    i: usize,
+) -> Option<&Value> {
     item.get("flexColumns")?
         .as_array()?
         .get(i)?
@@ -114,9 +115,7 @@ fn flex_column(item: &Value, i: usize) -> Option<&Value> {
 }
 
 fn video_id(item: &Value) -> Option<String> {
-    let direct = item
-        .pointer("/playlistItemData/videoId")
-        .and_then(Value::as_str);
+    let direct = item.pointer("/playlistItemData/videoId").and_then(Value::as_str);
     let from_title = flex_column(item, 0)
         .and_then(|t| runs(t).first())
         .and_then(|r| r.pointer("/navigationEndpoint/watchEndpoint/videoId"))
@@ -137,10 +136,7 @@ pub fn song(item: &Value) -> Option<Song> {
 
     // Sous-titre(s) : colonnes suivantes, découpées sur « • ».
     let mut segments: Vec<Vec<&Value>> = vec![Vec::new()];
-    let columns = item
-        .get("flexColumns")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
+    let columns = item.get("flexColumns").and_then(Value::as_array).map_or(0, Vec::len);
     for c in 1..columns {
         if let Some(t) = flex_column(item, c) {
             for run in runs(t) {
@@ -156,16 +152,11 @@ pub fn song(item: &Value) -> Option<Song> {
     for run in segments.iter().flatten() {
         let label = run.get("text").and_then(Value::as_str).unwrap_or_default();
         match browse(run) {
-            Some((id, page)) if page.contains("ARTIST") || page.contains("USER_CHANNEL") => artists
-                .push(ArtistRef {
-                    id: Some(id),
-                    name: label.to_owned(),
-                }),
+            Some((id, page)) if page.contains("ARTIST") || page.contains("USER_CHANNEL") => {
+                artists.push(ArtistRef { id: Some(id), name: label.to_owned() })
+            }
             Some((id, page)) if page.contains("ALBUM") => {
-                album = Some(AlbumRef {
-                    id,
-                    title: label.to_owned(),
-                })
+                album = Some(AlbumRef { id, title: label.to_owned() })
             }
             _ => {
                 if let Some(d) = parse_duration(label) {
@@ -178,10 +169,8 @@ pub fn song(item: &Value) -> Option<Song> {
     if artists.is_empty()
         && let Some(seg) = segments.iter().find(|s| !s.is_empty())
     {
-        let name: String = seg
-            .iter()
-            .filter_map(|r| r.get("text").and_then(Value::as_str))
-            .collect();
+        let name: String =
+            seg.iter().filter_map(|r| r.get("text").and_then(Value::as_str)).collect();
         let generic = ["Song", "Video", "Titre", "Vidéo", "Episode"];
         if !name.is_empty() && parse_duration(&name).is_none() && !generic.contains(&name.as_str())
         {
@@ -191,11 +180,7 @@ pub fn song(item: &Value) -> Option<Song> {
     // Durée dans la colonne fixe (pages d'album et de playlist).
     if duration_ms.is_none() {
         let mut fixed = Vec::new();
-        collect(
-            item,
-            "musicResponsiveListItemFixedColumnRenderer",
-            &mut fixed,
-        );
+        collect(item, "musicResponsiveListItemFixedColumnRenderer", &mut fixed);
         duration_ms = fixed
             .iter()
             .filter_map(|f| f.get("text").and_then(text))
@@ -234,9 +219,7 @@ fn browse_items(response: &Value) -> Vec<(String, String, &Value)> {
         .filter_map(|item| {
             let (id, page) = browse(item).or_else(|| {
                 // Lignes de liste : le lien est sur le titre.
-                flex_column(item, 0)
-                    .and_then(|t| runs(t).first())
-                    .and_then(browse)
+                flex_column(item, 0).and_then(|t| runs(t).first()).and_then(browse)
             })?;
             Some((id, page, item))
         })
@@ -244,21 +227,12 @@ fn browse_items(response: &Value) -> Vec<(String, String, &Value)> {
 }
 
 fn item_title(item: &Value) -> Option<String> {
-    item.get("title")
-        .and_then(text)
-        .or_else(|| flex_column(item, 0).and_then(text))
+    item.get("title").and_then(text).or_else(|| flex_column(item, 0).and_then(text))
 }
 
 fn item_subtitle(item: &Value) -> Vec<String> {
-    let src = item
-        .get("subtitle")
-        .or_else(|| flex_column(item, 1))
-        .map(runs)
-        .unwrap_or(&[]);
-    let joined: String = src
-        .iter()
-        .filter_map(|r| r.get("text").and_then(Value::as_str))
-        .collect();
+    let src = item.get("subtitle").or_else(|| flex_column(item, 1)).map(runs).unwrap_or(&[]);
+    let joined: String = src.iter().filter_map(|r| r.get("text").and_then(Value::as_str)).collect();
     joined
         .split(DOT)
         .map(str::trim)
@@ -367,14 +341,14 @@ fn header(response: &Value) -> Option<&Value> {
 }
 
 /// Page d'un artiste : nom, titres populaires, albums.
-pub fn artist_page(id: &str, response: &Value) -> ArtistPage {
+pub fn artist_page(
+    id: &str,
+    response: &Value,
+) -> ArtistPage {
     let head = header(response);
     ArtistPage {
         id: id.to_owned(),
-        name: head
-            .and_then(|h| h.get("title"))
-            .and_then(text)
-            .unwrap_or_default(),
+        name: head.and_then(|h| h.get("title")).and_then(text).unwrap_or_default(),
         thumbnail: head.and_then(thumbnail),
         songs: songs(response),
         albums: albums(response),
@@ -382,23 +356,18 @@ pub fn artist_page(id: &str, response: &Value) -> ArtistPage {
 }
 
 /// Page d'un album ou d'une playlist : en-tête et pistes.
-pub fn album_page(id: &str, response: &Value) -> AlbumPage {
+pub fn album_page(
+    id: &str,
+    response: &Value,
+) -> AlbumPage {
     let head = header(response);
-    let title = head
-        .and_then(|h| h.get("title"))
-        .and_then(text)
-        .unwrap_or_default();
+    let title = head.and_then(|h| h.get("title")).and_then(text).unwrap_or_default();
     // Artiste : « straplineTextOne » (format récent) ou sous-titre.
     let strap = head.and_then(|h| h.get("straplineTextOne")).and_then(text);
     let sub: Vec<String> = head
         .and_then(|h| h.get("subtitle"))
         .and_then(text)
-        .map(|s| {
-            s.split(DOT)
-                .map(str::trim)
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
+        .map(|s| s.split(DOT).map(str::trim).map(str::to_owned).collect::<Vec<_>>())
         .unwrap_or_default();
     let year = sub.iter().find(|s| is_year(s)).cloned();
     let artist = strap
@@ -414,19 +383,13 @@ pub fn album_page(id: &str, response: &Value) -> AlbumPage {
     // Les pistes d'album n'ont souvent ni artiste ni pochette : on reprend ceux de l'album.
     for t in &mut tracks {
         if t.artists.is_empty() && !artist.is_empty() {
-            t.artists.push(ArtistRef {
-                id: None,
-                name: artist.clone(),
-            });
+            t.artists.push(ArtistRef { id: None, name: artist.clone() });
         }
         if t.thumbnail.is_none() {
             t.thumbnail = thumb.clone();
         }
         if t.album.is_none() && id.starts_with("MPRE") {
-            t.album = Some(AlbumRef {
-                id: id.to_owned(),
-                title: title.clone(),
-            });
+            t.album = Some(AlbumRef { id: id.to_owned(), title: title.clone() });
         }
     }
     AlbumPage {

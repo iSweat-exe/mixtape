@@ -85,7 +85,10 @@ pub struct LoginOutcome {
 /// Connexion complète : API Web (Client ID de l'utilisateur), puis lecture
 /// (librespot) si le compte est Premium. Deux pages s'ouvrent dans le navigateur.
 /// Bloquant : à lancer en arrière-plan ; `cancel` interrompt l'attente.
-pub fn login(client_id: &str, cancel: &AtomicBool) -> Result<LoginOutcome> {
+pub fn login(
+    client_id: &str,
+    cancel: &AtomicBool,
+) -> Result<LoginOutcome> {
     let client_id = client_id.trim();
     if client_id.is_empty() {
         return Err(Error::Other("Client ID Spotify manquant".into()));
@@ -111,10 +114,7 @@ pub fn login(client_id: &str, cancel: &AtomicBool) -> Result<LoginOutcome> {
         }
     };
     Ok(LoginOutcome {
-        secrets: Secrets {
-            web_refresh: api.refresh_token(),
-            playback: credentials,
-        },
+        secrets: Secrets { web_refresh: api.refresh_token(), playback: credentials },
         account,
         playback,
     })
@@ -154,7 +154,10 @@ pub struct Config {
 }
 
 impl std::fmt::Debug for Config {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("Config")
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
@@ -183,40 +186,27 @@ impl Spotify {
 
     pub fn new(config: Option<Config>) -> Self {
         // Connexion officielle (API Web) et/ou lecture seule (non officielle).
-        let Some(config) = config
-            .filter(|c| !c.secrets.web_refresh.is_empty() || c.secrets.playback.is_some())
+        let Some(config) =
+            config.filter(|c| !c.secrets.web_refresh.is_empty() || c.secrets.playback.is_some())
         else {
             return Self::disconnected();
         };
-        let web = (!config.secrets.web_refresh.is_empty() && !config.client_id.is_empty()).then(
-            || {
+        let web =
+            (!config.secrets.web_refresh.is_empty() && !config.client_id.is_empty()).then(|| {
                 WebApi::from_refresh_token(
                     config.client_id.clone(),
                     config.secrets.web_refresh.clone(),
                     config.on_refresh.clone(),
                 )
-            },
-        );
-        let rt = config
-            .secrets
-            .playback
-            .as_ref()
-            .and_then(|_| playback::runtime().ok());
+            });
+        let rt = config.secrets.playback.as_ref().and_then(|_| playback::runtime().ok());
         let streamer = rt
             .clone()
             .zip(config.secrets.playback.as_ref())
             .and_then(|(rt, creds)| playback::Streamer::new(rt, creds));
-        let status = if streamer.is_some() {
-            PlaybackStatus::Ready
-        } else {
-            PlaybackStatus::Unavailable
-        };
-        Self {
-            web,
-            streamer,
-            playback: Mutex::new(status),
-            _rt: rt,
-        }
+        let status =
+            if streamer.is_some() { PlaybackStatus::Ready } else { PlaybackStatus::Unavailable };
+        Self { web, streamer, playback: Mutex::new(status), _rt: rt }
     }
 
     /// Compte connecté à l'API Web (connexion officielle).
@@ -230,13 +220,13 @@ impl Spotify {
     }
 
     pub fn playback_status(&self) -> PlaybackStatus {
-        self.playback
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.playback.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn set_playback(&self, status: PlaybackStatus) {
+    fn set_playback(
+        &self,
+        status: PlaybackStatus,
+    ) {
         *self.playback.lock().unwrap_or_else(|e| e.into_inner()) = status;
     }
 
@@ -275,7 +265,10 @@ impl Spotify {
         self.web()?.playlists()
     }
 
-    pub fn playlist(&self, id: &str) -> Result<PlaylistPage> {
+    pub fn playlist(
+        &self,
+        id: &str,
+    ) -> Result<PlaylistPage> {
         self.web()?.playlist(id)
     }
 
@@ -283,16 +276,26 @@ impl Spotify {
         self.web()?.liked()
     }
 
-    pub fn search_tracks(&self, query: &str, limit: u32) -> Result<Vec<Track>> {
+    pub fn search_tracks(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Track>> {
         self.web()?.search_tracks(query, limit)
     }
 
-    pub fn track(&self, id: &str) -> Result<Track> {
+    pub fn track(
+        &self,
+        id: &str,
+    ) -> Result<Track> {
         self.web()?.track(id)
     }
 
     /// Flux audio d'une piste, via librespot (bloquant).
-    pub fn stream(&self, id: &str) -> Result<AudioSource> {
+    pub fn stream(
+        &self,
+        id: &str,
+    ) -> Result<AudioSource> {
         let streamer = self.streamer.as_ref().ok_or(Error::PremiumRequired)?;
         match streamer.open(id) {
             Ok(s) => Ok(AudioSource::Media {
@@ -329,21 +332,25 @@ impl Provider for Spotify {
         }
     }
 
-    async fn search(&self, query: &str, kind: Kind) -> Result<Vec<Item>> {
+    async fn search(
+        &self,
+        query: &str,
+        kind: Kind,
+    ) -> Result<Vec<Item>> {
         if kind != Kind::Track {
             return Err(Error::Unsupported("recherche Spotify : pistes seulement"));
         }
         Ok(self
             .search_tracks(query, 10)?
             .into_iter()
-            .map(|t| Item::Track {
-                track: t.track_ref(),
-                meta: t.meta(),
-            })
+            .map(|t| Item::Track { track: t.track_ref(), meta: t.meta() })
             .collect())
     }
 
-    async fn resolve(&self, track: &TrackRef) -> Result<TrackMeta> {
+    async fn resolve(
+        &self,
+        track: &TrackRef,
+    ) -> Result<TrackMeta> {
         // Sans API Web (connexion non officielle) : métadonnées publiques de la piste.
         match self.track(&track.id) {
             Err(Error::NotAuthenticated) => public::track(&track.id),
@@ -351,7 +358,10 @@ impl Provider for Spotify {
         }
     }
 
-    async fn open_stream(&self, track: &TrackRef) -> Result<AudioSource> {
+    async fn open_stream(
+        &self,
+        track: &TrackRef,
+    ) -> Result<AudioSource> {
         self.stream(&track.id)
     }
 
@@ -404,10 +414,7 @@ mod tests {
     fn nothing_saved_means_disconnected() {
         let s = Spotify::new(Some(Config {
             client_id: String::new(),
-            secrets: Secrets {
-                web_refresh: String::new(),
-                playback: None,
-            },
+            secrets: Secrets { web_refresh: String::new(), playback: None },
             on_refresh: None,
         }));
         assert!(!s.is_connected() && !s.has_playback());
@@ -417,10 +424,7 @@ mod tests {
     fn web_only_account_cannot_stream() {
         let s = Spotify::new(Some(Config {
             client_id: "cid".into(),
-            secrets: Secrets {
-                web_refresh: "r".into(),
-                playback: None,
-            },
+            secrets: Secrets { web_refresh: "r".into(), playback: None },
             on_refresh: None,
         }));
         assert!(s.is_connected());

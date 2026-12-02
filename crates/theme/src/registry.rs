@@ -80,16 +80,17 @@ impl ThemeRegistry {
     }
 
     /// Ajoute un thème depuis son texte TOML et renvoie son identifiant.
-    pub fn add(&mut self, source: &str, origin: Origin) -> Result<String, ThemeError> {
+    pub fn add(
+        &mut self,
+        source: &str,
+        origin: Origin,
+    ) -> Result<String, ThemeError> {
         let file = ThemeFile::parse(source)?;
         let id = file.meta.id.clone();
         if let Some(existing) = self.entries.get(&id) {
             return Err(match &existing.origin {
                 Origin::BuiltIn => ThemeError::Reserved(id),
-                Origin::User(other) => ThemeError::Duplicate {
-                    id,
-                    other: other.clone(),
-                },
+                Origin::User(other) => ThemeError::Duplicate { id, other: other.clone() },
             });
         }
         self.entries.insert(id.clone(), Entry { file, origin });
@@ -99,15 +100,16 @@ impl ThemeRegistry {
     /// Charge tous les `*.toml` d'un dossier. Un fichier invalide est noté dans
     /// [`errors`](Self::errors) sans empêcher le chargement des autres. Un dossier
     /// absent n'est pas une erreur.
-    pub fn load_dir(&mut self, dir: &Path) {
+    pub fn load_dir(
+        &mut self,
+        dir: &Path,
+    ) {
         let read = match std::fs::read_dir(dir) {
             Ok(read) => read,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(e) => {
-                self.errors.push(FileError {
-                    path: dir.to_owned(),
-                    error: ThemeError::Io(e.to_string()),
-                });
+                self.errors
+                    .push(FileError { path: dir.to_owned(), error: ThemeError::Io(e.to_string()) });
                 return;
             }
         };
@@ -132,7 +134,10 @@ impl ThemeRegistry {
         &self.errors
     }
 
-    pub fn contains(&self, id: &str) -> bool {
+    pub fn contains(
+        &self,
+        id: &str,
+    ) -> bool {
         self.entries.contains_key(id)
     }
 
@@ -147,7 +152,10 @@ impl ThemeRegistry {
     }
 
     /// Résout un thème en suivant sa chaîne `extends`.
-    pub fn resolve(&self, id: &str) -> Result<Theme, ThemeError> {
+    pub fn resolve(
+        &self,
+        id: &str,
+    ) -> Result<Theme, ThemeError> {
         let mut chain: Vec<&Entry> = Vec::new();
         let mut visited: Vec<&str> = Vec::new();
         let mut current = id;
@@ -194,9 +202,7 @@ impl ThemeRegistry {
             Some(typography),
             Some(motion),
             Some(background),
-        ) = (
-            colors, providers, syntax, shape, space, typography, motion, background,
-        )
+        ) = (colors, providers, syntax, shape, space, typography, motion, background)
         else {
             return Err(ThemeError::Missing(missing));
         };
@@ -218,6 +224,5 @@ impl ThemeRegistry {
 }
 
 pub(crate) fn is_theme_file(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
 }

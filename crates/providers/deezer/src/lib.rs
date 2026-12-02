@@ -6,7 +6,7 @@
 //! pas écrite : chaque appel répond « pas encore disponible », et les pistes
 //! Deezer reçues d'un ami passent par le repli vers un service jouable.
 //!
-//! Officiel : OAuth 2 avec l'application que l'utilisateur crée chez Deezer ; l'API publique ne donne que les métadonnées et des extraits de 30 s **(à vérifier : ouverture de nouvelles applications)**. Non officiel : le cookie `arl` d'une session web donne le flux complet, dans une zone grise des conditions d'utilisation, avec des flux chiffrés ; à n'ajouter qu'après décision juridique (voir `.dev/licences-tierces.md`).
+//! Officiel : OAuth 2 avec l'application que l'utilisateur crée chez Deezer ; l'API publique ne donne que les métadonnées et des extraits de 30 s **(à vérifier : ouverture de nouvelles applications)**. Non officiel : le cookie `arl` d'une session web donne le flux complet, dans une zone grise des conditions d'utilisation, avec des flux chiffrés ; à n'ajouter qu'après décision juridique (voir `docs/legal/licences-tierces.md`).
 //!
 //! Pour terminer l'intégration : remplir [`Deezer`] (recherche, métadonnées,
 //! flux), passer [`Provider::maturity`] à `Ready`, puis brancher la connexion dans
@@ -35,18 +35,17 @@ const NOT_READY: &str = "Deezer : pas encore disponible";
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
     /// Application de l'utilisateur (officiel).
-    App {
-        app_id: String,
-        app_secret: String,
-        access_token: Option<String>,
-    },
+    App { app_id: String, app_secret: String, access_token: Option<String> },
     /// Cookie `arl` d'une session web (non officiel).
     WebSession { arl: String },
 }
 
 // Jamais de secret ni de cookie dans les journaux.
 impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         match self {
             Self::App { .. } => f.write_str("Credentials::App(..)"),
             Self::WebSession { .. } => f.write_str("Credentials::WebSession(..)"),
@@ -94,15 +93,25 @@ impl Provider for Deezer {
         Maturity::Planned
     }
 
-    async fn search(&self, _query: &str, _kind: Kind) -> Result<Vec<Item>> {
+    async fn search(
+        &self,
+        _query: &str,
+        _kind: Kind,
+    ) -> Result<Vec<Item>> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn resolve(&self, _track: &TrackRef) -> Result<TrackMeta> {
+    async fn resolve(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<TrackMeta> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn open_stream(&self, _track: &TrackRef) -> Result<AudioSource> {
+    async fn open_stream(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<AudioSource> {
         Err(Error::Unsupported(NOT_READY))
     }
 
@@ -137,21 +146,9 @@ mod tests {
     fn every_call_says_not_ready() {
         let p = Deezer::new(None);
         let track = TrackRef::new(ID, "1");
-        assert!(matches!(
-            block_on(p.search("x", Kind::Track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.resolve(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.open_stream(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.user_playlists()),
-            Err(Error::Unsupported(_))
-        ));
+        assert!(matches!(block_on(p.search("x", Kind::Track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.resolve(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.open_stream(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.user_playlists()), Err(Error::Unsupported(_))));
     }
 }

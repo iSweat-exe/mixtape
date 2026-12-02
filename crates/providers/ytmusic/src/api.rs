@@ -38,13 +38,19 @@ pub const FILTER_ARTISTS: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 pub struct Cookies(pub String);
 
 impl std::fmt::Debug for Cookies {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.write_str("Cookies(..)")
     }
 }
 
 impl Cookies {
-    fn get(&self, name: &str) -> Option<&str> {
+    fn get(
+        &self,
+        name: &str,
+    ) -> Option<&str> {
         self.0.split(';').find_map(|kv| {
             let (k, v) = kv.trim().split_once('=')?;
             (k == name).then_some(v)
@@ -57,12 +63,14 @@ impl Cookies {
     }
 
     fn sapisid(&self) -> Option<&str> {
-        self.get("__Secure-3PAPISID")
-            .or_else(|| self.get("SAPISID"))
+        self.get("__Secure-3PAPISID").or_else(|| self.get("SAPISID"))
     }
 
     /// En-tête `Authorization` attendu par le site : `SAPISIDHASH ts_sha1(ts sapisid origin)`.
-    pub fn authorization(&self, now_secs: u64) -> Option<String> {
+    pub fn authorization(
+        &self,
+        now_secs: u64,
+    ) -> Option<String> {
         let sapisid = self.sapisid()?;
         let digest = sha1_smol::Sha1::from(format!("{now_secs} {sapisid} {ORIGIN}"))
             .digest()
@@ -84,7 +92,11 @@ fn map_status(status: u16) -> Error {
     }
 }
 
-pub fn post_json(url: &str, headers: &[(&str, String)], body: &Value) -> Result<Value> {
+pub fn post_json(
+    url: &str,
+    headers: &[(&str, String)],
+    body: &Value,
+) -> Result<Value> {
     let mut request = agent()
         .post(url)
         .header("Content-Type", "application/json")
@@ -92,9 +104,7 @@ pub fn post_json(url: &str, headers: &[(&str, String)], body: &Value) -> Result<
     for (k, v) in headers {
         request = request.header(*k, v.as_str());
     }
-    let mut response = request
-        .send(body.to_string())
-        .map_err(|e| Error::Network(e.to_string()))?;
+    let mut response = request.send(body.to_string()).map_err(|e| Error::Network(e.to_string()))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
         return Err(map_status(status));
@@ -141,9 +151,7 @@ pub fn music_call(
         headers.push(("X-Goog-Visitor-Id", v.to_owned()));
     }
     if let Some(c) = cookies {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         headers.push(("Cookie", c.0.clone()));
         headers.push(("X-Goog-AuthUser", "0".to_owned()));
         headers.push(("X-Origin", ORIGIN.to_owned()));

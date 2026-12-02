@@ -54,7 +54,10 @@ impl YtMusic {
         Self::with_endpoints(cookies, Endpoints::default())
     }
 
-    pub fn with_endpoints(cookies: Option<Cookies>, endpoints: Endpoints) -> Self {
+    pub fn with_endpoints(
+        cookies: Option<Cookies>,
+        endpoints: Endpoints,
+    ) -> Self {
         Self {
             endpoints,
             cookies: cookies.filter(Cookies::is_valid),
@@ -69,12 +72,12 @@ impl YtMusic {
         self.cookies.is_some()
     }
 
-    fn call(&self, method: &str, body: serde_json::Value) -> Result<serde_json::Value> {
-        let visitor = self
-            .visitor
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+    fn call(
+        &self,
+        method: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let visitor = self.visitor.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let response = api::music_call(
             &self.endpoints,
             self.cookies.as_ref(),
@@ -90,7 +93,10 @@ impl YtMusic {
         Ok(response)
     }
 
-    fn remember(&self, songs: &[Song]) {
+    fn remember(
+        &self,
+        songs: &[Song],
+    ) {
         let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
         for s in songs {
             seen.insert(s.video_id.clone(), s.clone());
@@ -98,34 +104,37 @@ impl YtMusic {
     }
 
     /// Titres seuls (filtre « Titres » du site). Bloquant.
-    pub fn search_songs(&self, query: &str) -> Result<Vec<Song>> {
-        let r = self.call(
-            "search",
-            json!({ "query": query, "params": api::FILTER_SONGS }),
-        )?;
+    pub fn search_songs(
+        &self,
+        query: &str,
+    ) -> Result<Vec<Song>> {
+        let r = self.call("search", json!({ "query": query, "params": api::FILTER_SONGS }))?;
         let songs = parse::songs(&r);
         self.remember(&songs);
         Ok(songs)
     }
 
     /// Titres, albums et artistes. Bloquant.
-    pub fn search_all(&self, query: &str) -> Result<SearchResults> {
+    pub fn search_all(
+        &self,
+        query: &str,
+    ) -> Result<SearchResults> {
         let songs = self.search_songs(query)?;
         // Albums et artistes : recherche sans filtre (meilleurs résultats de chaque type).
         let (albums, artists) = match self.call("search", json!({ "query": query })) {
             Ok(r) => (parse::albums(&r), parse::artists(&r)),
             Err(_) => (Vec::new(), Vec::new()),
         };
-        Ok(SearchResults {
-            songs,
-            albums,
-            artists,
-        })
+        Ok(SearchResults { songs, albums, artists })
     }
 
     /// Photo d'un artiste : celle de sa page si on la connaît, sinon celle du
     /// premier artiste trouvé sous ce nom exact (casse et espaces ignorés). Bloquant.
-    pub fn artist_photo(&self, name: &str, id: Option<&str>) -> Result<Option<String>> {
+    pub fn artist_photo(
+        &self,
+        name: &str,
+        id: Option<&str>,
+    ) -> Result<Option<String>> {
         if let Some(id) = id.filter(|id| !id.is_empty())
             && let Ok(page) = self.artist(id)
             && page.thumbnail.is_some()
@@ -133,10 +142,7 @@ impl YtMusic {
             return Ok(page.thumbnail);
         }
         let wanted = name.trim().to_lowercase();
-        let r = self.call(
-            "search",
-            json!({ "query": name, "params": api::FILTER_ARTISTS }),
-        )?;
+        let r = self.call("search", json!({ "query": name, "params": api::FILTER_ARTISTS }))?;
         Ok(parse::artists(&r)
             .into_iter()
             .find(|a| a.name.trim().to_lowercase() == wanted)
@@ -144,7 +150,10 @@ impl YtMusic {
     }
 
     /// Page d'un artiste. Bloquant.
-    pub fn artist(&self, id: &str) -> Result<ArtistPage> {
+    pub fn artist(
+        &self,
+        id: &str,
+    ) -> Result<ArtistPage> {
         let r = self.call("browse", json!({ "browseId": id }))?;
         let page = parse::artist_page(id, &r);
         self.remember(&page.songs);
@@ -152,7 +161,10 @@ impl YtMusic {
     }
 
     /// Page d'un album (`MPREb_…`) ou d'une playlist (identifiant sans `VL`). Bloquant.
-    pub fn album(&self, id: &str) -> Result<AlbumPage> {
+    pub fn album(
+        &self,
+        id: &str,
+    ) -> Result<AlbumPage> {
         let browse_id = if id.starts_with("MPRE") || id.starts_with("VL") {
             id.to_owned()
         } else {
@@ -187,7 +199,11 @@ impl YtMusic {
 
     /// Crée une playlist privée dans la bibliothèque du compte connecté et
     /// renvoie son identifiant. Bloquant.
-    pub fn create_playlist(&self, title: &str, video_ids: &[String]) -> Result<String> {
+    pub fn create_playlist(
+        &self,
+        title: &str,
+        video_ids: &[String],
+    ) -> Result<String> {
         if self.cookies.is_none() {
             return Err(Error::NotAuthenticated);
         }
@@ -207,11 +223,12 @@ impl YtMusic {
     }
 
     /// Source audio d'une vidéo. Bloquant.
-    pub fn stream(&self, video_id: &str) -> Result<AudioSource> {
+    pub fn stream(
+        &self,
+        video_id: &str,
+    ) -> Result<AudioSource> {
         if video_id.is_empty()
-            || !video_id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
         {
             return Err(Error::NotFound(video_id.to_owned()));
         }
@@ -230,12 +247,7 @@ impl YtMusic {
     /// partiraient anonymes et seraient limitées d'emblée : on en obtient un
     /// par un appel `browse` léger. Un échec n'empêche pas la lecture.
     fn ensure_visitor(&self) -> Option<String> {
-        let current = || {
-            self.visitor
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .clone()
-        };
+        let current = || self.visitor.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if current().is_none() {
             let _ = self.call("browse", json!({ "browseId": "FEmusic_home" }));
         }
@@ -244,16 +256,18 @@ impl YtMusic {
 
     /// Réponse brute d'une page (diagnostic).
     #[doc(hidden)]
-    pub fn debug_browse(&self, browse_id: &str) -> Result<serde_json::Value> {
+    pub fn debug_browse(
+        &self,
+        browse_id: &str,
+    ) -> Result<serde_json::Value> {
         self.call("browse", json!({ "browseId": browse_id }))
     }
 
-    pub fn cached(&self, video_id: &str) -> Option<Song> {
-        self.seen
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(video_id)
-            .cloned()
+    pub fn cached(
+        &self,
+        video_id: &str,
+    ) -> Option<Song> {
+        self.seen.lock().unwrap_or_else(|e| e.into_inner()).get(video_id).cloned()
     }
 }
 
@@ -281,36 +295,28 @@ impl Provider for YtMusic {
         }
     }
 
-    async fn search(&self, query: &str, kind: Kind) -> Result<Vec<Item>> {
+    async fn search(
+        &self,
+        query: &str,
+        kind: Kind,
+    ) -> Result<Vec<Item>> {
         match kind {
             Kind::Track => Ok(self
                 .search_songs(query)?
                 .into_iter()
-                .map(|s| Item::Track {
-                    track: s.track_ref(),
-                    meta: s.meta(),
-                })
+                .map(|s| Item::Track { track: s.track_ref(), meta: s.meta() })
                 .collect()),
             Kind::Album => Ok(self
                 .search_all(query)?
                 .albums
                 .into_iter()
-                .map(|a| Item::Album {
-                    provider: ID,
-                    id: a.id,
-                    title: a.title,
-                    artist: a.artist,
-                })
+                .map(|a| Item::Album { provider: ID, id: a.id, title: a.title, artist: a.artist })
                 .collect()),
             Kind::Artist => Ok(self
                 .search_all(query)?
                 .artists
                 .into_iter()
-                .map(|a| Item::Artist {
-                    provider: ID,
-                    id: a.id,
-                    name: a.name,
-                })
+                .map(|a| Item::Artist { provider: ID, id: a.id, name: a.name })
                 .collect()),
             Kind::Playlist => Err(Error::Unsupported(
                 "YouTube Music : recherche de playlists pas encore prise en charge",
@@ -318,7 +324,10 @@ impl Provider for YtMusic {
         }
     }
 
-    async fn resolve(&self, track: &TrackRef) -> Result<TrackMeta> {
+    async fn resolve(
+        &self,
+        track: &TrackRef,
+    ) -> Result<TrackMeta> {
         let id = video_id(track)?;
         if let Some(s) = self.cached(id) {
             return Ok(s.meta());
@@ -335,7 +344,10 @@ impl Provider for YtMusic {
         })
     }
 
-    async fn open_stream(&self, track: &TrackRef) -> Result<AudioSource> {
+    async fn open_stream(
+        &self,
+        track: &TrackRef,
+    ) -> Result<AudioSource> {
         self.stream(video_id(track)?)
     }
 
@@ -344,12 +356,7 @@ impl Provider for YtMusic {
             .library()?
             .playlists
             .into_iter()
-            .map(|p| PlaylistRef {
-                provider: ID,
-                id: p.id,
-                title: p.title,
-                track_count: None,
-            })
+            .map(|p| PlaylistRef { provider: ID, id: p.id, title: p.title, track_count: None })
             .collect())
     }
 }

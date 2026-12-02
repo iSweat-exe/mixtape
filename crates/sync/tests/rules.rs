@@ -19,7 +19,10 @@ fn ids(pl: &SharedPlaylist) -> Vec<String> {
 }
 
 /// Échange complet entre deux copies, dans les deux sens.
-fn sync(a: &mut SharedPlaylist, b: &mut SharedPlaylist) {
+fn sync(
+    a: &mut SharedPlaylist,
+    b: &mut SharedPlaylist,
+) {
     let acl_a: Vec<_> = a.acl_entries().cloned().collect();
     let acl_b: Vec<_> = b.acl_entries().cloned().collect();
     a.ingest_acl(acl_b).unwrap();
@@ -49,21 +52,17 @@ fn owner_and_editor() -> (Identity, SharedPlaylist, Identity, SharedPlaylist) {
 }
 
 /// Mise à jour valide et signée, fabriquée hors des garde-fous de `SharedPlaylist`.
-fn forged_update(author: &Identity, pl: &SharedPlaylist) -> SignedUpdate {
+fn forged_update(
+    author: &Identity,
+    pl: &SharedPlaylist,
+) -> SignedUpdate {
     let doc = loro::LoroDoc::new();
     doc.set_peer_id(peer_id_of(&author.device())).unwrap();
     doc.get_text("title").insert(0, "Piratée ").unwrap();
     doc.commit();
     let end = *doc.oplog_vv().get(&peer_id_of(&author.device())).unwrap();
     let payload = doc.export(loro::ExportMode::all_updates()).unwrap();
-    SignedUpdate::sign(
-        *pl.id(),
-        author.cert().clone(),
-        author.device_secret(),
-        0,
-        end,
-        payload,
-    )
+    SignedUpdate::sign(*pl.id(), author.cert().clone(), author.device_secret(), 0, end, payload)
 }
 
 #[test]
@@ -94,32 +93,20 @@ fn readers_cannot_edit_and_forged_updates_are_quarantined() {
     let mut carol_pl = SharedPlaylist::from_parts(*owner.id(), carol.clone(), [join], []).unwrap();
     sync(&mut owner, &mut carol_pl);
     assert_eq!(carol_pl.my_role(), Some(Role::Reader));
-    assert!(
-        carol_pl.push_track(&track("x")).is_err(),
-        "un lecteur ne modifie pas"
-    );
+    assert!(carol_pl.push_track(&track("x")).is_err(), "un lecteur ne modifie pas");
 
     // Lecteur qui contourne son application : signé, mais refusé partout.
     let before = owner.deep_value();
-    owner
-        .ingest_updates([forged_update(&carol, &owner)])
-        .unwrap();
+    owner.ingest_updates([forged_update(&carol, &owner)]).unwrap();
     assert_eq!(owner.deep_value(), before);
     assert_eq!(owner.rejections()[0].reason, RejectReason::ReadOnly);
 
     // Inconnu : signé, mais refusé. L'admettre ensuite ne blanchit pas ce
     // qu'il a fait avant : un rôle accordé ne vaut que pour la suite.
     let mallory = Identity::generate();
-    owner
-        .ingest_updates([forged_update(&mallory, &owner)])
-        .unwrap();
+    owner.ingest_updates([forged_update(&mallory, &owner)]).unwrap();
     assert_eq!(owner.deep_value(), before);
-    assert!(
-        owner
-            .rejections()
-            .iter()
-            .any(|r| r.reason == RejectReason::NotMember)
-    );
+    assert!(owner.rejections().iter().any(|r| r.reason == RejectReason::NotMember));
     owner.set_role(mallory.user(), Some(Role::Editor)).unwrap();
     assert!(!owner.view().title.contains("Piratée"));
 
@@ -169,20 +156,9 @@ fn revocation_is_deterministic_whatever_the_arrival_order() {
 
     assert_eq!(forward.deep_value(), backward.deep_value());
     let kept = ids(&forward);
-    assert!(
-        kept.contains(&"avant".to_string()),
-        "éditions d'avant la révocation acquises"
-    );
-    assert!(
-        !kept.contains(&"après".to_string()),
-        "éditions d'après la révocation refusées"
-    );
-    assert!(
-        forward
-            .rejections()
-            .iter()
-            .any(|r| r.reason == RejectReason::Revoked)
-    );
+    assert!(kept.contains(&"avant".to_string()), "éditions d'avant la révocation acquises");
+    assert!(!kept.contains(&"après".to_string()), "éditions d'après la révocation refusées");
+    assert!(forward.rejections().iter().any(|r| r.reason == RejectReason::Revoked));
     assert!(matches!(revoke.body, AclBody::SetRole { role: None, .. }));
     let _ = owner_id;
 }

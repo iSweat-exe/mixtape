@@ -6,7 +6,10 @@ fn lang(s: &str) -> LanguageIdentifier {
     s.parse().unwrap()
 }
 
-fn tracks(l: &Localizer, count: i64) -> String {
+fn tracks(
+    l: &Localizer,
+    count: i64,
+) -> String {
     let mut args = FluentArgs::new();
     args.set("count", count);
     l.format("playlist-tracks", Some(&args))
@@ -26,29 +29,15 @@ fn plurals_follow_each_language() {
 
 #[test]
 fn negotiation_and_fallback_chain() {
-    let ids = |l: &Localizer| {
-        l.languages()
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-    };
+    let ids = |l: &Localizer| l.languages().iter().map(ToString::to_string).collect::<Vec<_>>();
 
     // fr-CA n'est pas livré : on retient fr-FR, puis l'anglais.
-    assert_eq!(
-        ids(&Localizer::new(&[lang("fr-CA")], Pseudo::Off)),
-        ["fr-FR", "en"]
-    );
-    assert_eq!(
-        ids(&Localizer::new(&[lang("fr")], Pseudo::Off)),
-        ["fr-FR", "en"]
-    );
+    assert_eq!(ids(&Localizer::new(&[lang("fr-CA")], Pseudo::Off)), ["fr-FR", "en"]);
+    assert_eq!(ids(&Localizer::new(&[lang("fr")], Pseudo::Off)), ["fr-FR", "en"]);
     assert_eq!(ids(&Localizer::new(&[lang("de-DE")], Pseudo::Off)), ["en"]);
     assert_eq!(ids(&Localizer::new(&[], Pseudo::Off)), ["en"]);
     assert_eq!(
-        ids(&Localizer::new(
-            &[lang("de"), lang("en-GB"), lang("fr")],
-            Pseudo::Off
-        )),
+        ids(&Localizer::new(&[lang("de"), lang("en-GB"), lang("fr")], Pseudo::Off)),
         ["en", "fr-FR"],
         "l'ordre de préférence de l'utilisateur est respecté"
     );
@@ -65,11 +54,7 @@ fn missing_key_falls_back_to_english_never_raw_key() {
     assert_eq!(l.format("only-en", None), "Only in English");
     assert!(l.has("only-en"));
     assert!(!l.has("absent"));
-    assert_eq!(
-        l.format("absent", None),
-        "absent",
-        "dernier recours : la clé"
-    );
+    assert_eq!(l.format("absent", None), "absent", "dernier recours : la clé");
 }
 
 #[test]
@@ -103,24 +88,15 @@ fn pseudo_localization_changes_text_but_not_variables() {
     let pseudo = Localizer::new(&[lang("en")], Pseudo::Elongated);
     let text = tracks(&pseudo, 3);
     assert_ne!(text, "3 tracks");
-    assert!(
-        text.starts_with('3'),
-        "les variables ne sont pas transformées : {text}"
-    );
-    assert!(
-        text.chars().count() > "3 tracks".chars().count(),
-        "texte allongé : {text}"
-    );
+    assert!(text.starts_with('3'), "les variables ne sont pas transformées : {text}");
+    assert!(text.chars().count() > "3 tracks".chars().count(), "texte allongé : {text}");
 }
 
 #[test]
 fn language_names_and_list() {
     assert_eq!(language_name(&lang("fr-FR")), "Français");
     assert_eq!(language_name(&lang("en")), "English");
-    let available: Vec<_> = available_languages()
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    let available: Vec<_> = available_languages().iter().map(ToString::to_string).collect();
     assert_eq!(available, ["en", "fr-FR"]);
 }
 
@@ -132,17 +108,10 @@ fn global_state_and_macro() {
     assert_eq!(t!("language-name"), "Français");
 
     set_pseudo(Pseudo::Elongated);
-    assert_eq!(
-        current().languages()[0],
-        lang("fr-FR"),
-        "la langue est conservée"
-    );
+    assert_eq!(current().languages()[0], lang("fr-FR"), "la langue est conservée");
     assert_ne!(t!("language-name"), "Français");
 
     set_pseudo(Pseudo::Off);
     set_languages(&[lang("en")]);
-    assert_eq!(
-        t!("share-invite", friend = "Sam", playlist = "Mix"),
-        "Sam invited you to “Mix”"
-    );
+    assert_eq!(t!("share-invite", friend = "Sam", playlist = "Mix"), "Sam invited you to “Mix”");
 }

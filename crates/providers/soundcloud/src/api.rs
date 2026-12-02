@@ -32,7 +32,10 @@ fn agent() -> ureq::Agent {
     mixtape_provider::http_agent(Duration::from_secs(20))
 }
 
-fn map_status(status: u16, url: &str) -> Error {
+fn map_status(
+    status: u16,
+    url: &str,
+) -> Error {
     match status {
         401 | 403 => Error::NotAuthenticated,
         404 => Error::NotFound(url.to_owned()),
@@ -41,7 +44,10 @@ fn map_status(status: u16, url: &str) -> Error {
     }
 }
 
-fn get_json<T: for<'de> Deserialize<'de>>(url: &str, auth: Option<&str>) -> Result<T> {
+fn get_json<T: for<'de> Deserialize<'de>>(
+    url: &str,
+    auth: Option<&str>,
+) -> Result<T> {
     let mut request = agent()
         .get(url)
         .header("User-Agent", USER_AGENT)
@@ -88,7 +94,11 @@ fn default_expiry() -> u64 {
     3600
 }
 
-pub fn fetch_token(ep: &Endpoints, client_id: &str, client_secret: &str) -> Result<Token> {
+pub fn fetch_token(
+    ep: &Endpoints,
+    client_id: &str,
+    client_secret: &str,
+) -> Result<Token> {
     let basic = base64(format!("{client_id}:{client_secret}").as_bytes());
     let mut response = agent()
         .post(&ep.token)
@@ -144,7 +154,11 @@ pub fn official_search(
     Ok(get_json::<Page>(&url, Some(auth))?.tracks())
 }
 
-pub fn official_track(ep: &Endpoints, auth: &str, id: u64) -> Result<Track> {
+pub fn official_track(
+    ep: &Endpoints,
+    auth: &str,
+    id: u64,
+) -> Result<Track> {
     get_json(&format!("{}/tracks/{id}", ep.official), Some(auth))
 }
 
@@ -158,7 +172,10 @@ struct Streams {
 /// Les adresses de flux de l'API officielle demandent l'autorisation et
 /// redirigent vers le CDN : on suit la redirection nous-mêmes pour ne pas
 /// envoyer le jeton au CDN.
-fn follow_once(url: &str, auth: &str) -> Result<String> {
+fn follow_once(
+    url: &str,
+    auth: &str,
+) -> Result<String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .http_status_as_error(false)
@@ -184,13 +201,14 @@ fn follow_once(url: &str, auth: &str) -> Result<String> {
     }
 }
 
-pub fn official_stream(ep: &Endpoints, auth: &str, id: u64) -> Result<AudioSource> {
+pub fn official_stream(
+    ep: &Endpoints,
+    auth: &str,
+    id: u64,
+) -> Result<AudioSource> {
     let streams: Streams = get_json(&format!("{}/tracks/{id}/streams", ep.official), Some(auth))?;
     if let Some(u) = streams.http_mp3_128_url {
-        return Ok(AudioSource::Http {
-            url: follow_once(&u, auth)?,
-            headers: Vec::new(),
-        });
+        return Ok(AudioSource::Http { url: follow_once(&u, auth)?, headers: Vec::new() });
     }
     let (u, container) = match (streams.hls_mp3_128_url, streams.hls_aac_160_url) {
         (Some(u), _) => (u, "mp3"),
@@ -206,7 +224,12 @@ pub fn official_stream(ep: &Endpoints, auth: &str, id: u64) -> Result<AudioSourc
 
 // ---------------------------------------------------------------- API v2 (client_id)
 
-pub fn v2_search(ep: &Endpoints, client_id: &str, query: &str, limit: usize) -> Result<Vec<Track>> {
+pub fn v2_search(
+    ep: &Endpoints,
+    client_id: &str,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<Track>> {
     let url = format!(
         "{}/search/tracks?q={}&limit={limit}&client_id={}",
         ep.v2,
@@ -216,15 +239,12 @@ pub fn v2_search(ep: &Endpoints, client_id: &str, query: &str, limit: usize) -> 
     Ok(get_json::<Page>(&url, None)?.tracks())
 }
 
-pub fn v2_track(ep: &Endpoints, client_id: &str, id: u64) -> Result<Track> {
-    get_json(
-        &format!(
-            "{}/tracks/{id}?client_id={}",
-            ep.v2,
-            percent_encode(client_id)
-        ),
-        None,
-    )
+pub fn v2_track(
+    ep: &Endpoints,
+    client_id: &str,
+    id: u64,
+) -> Result<Track> {
+    get_json(&format!("{}/tracks/{id}?client_id={}", ep.v2, percent_encode(client_id)), None)
 }
 
 #[derive(Deserialize)]
@@ -232,7 +252,11 @@ struct StreamUrl {
     url: String,
 }
 
-pub fn v2_stream(client_id: &str, track: &Track, choice: &StreamChoice) -> Result<AudioSource> {
+pub fn v2_stream(
+    client_id: &str,
+    track: &Track,
+    choice: &StreamChoice,
+) -> Result<AudioSource> {
     let mut url = format!("{}?client_id={}", choice.url, percent_encode(client_id));
     if let Some(auth) = &track.track_authorization {
         url.push_str(&format!("&track_authorization={}", percent_encode(auth)));
@@ -245,9 +269,6 @@ pub fn v2_stream(client_id: &str, track: &Track, choice: &StreamChoice) -> Resul
             container: Some(choice.container.into()),
         }
     } else {
-        AudioSource::Http {
-            url,
-            headers: Vec::new(),
-        }
+        AudioSource::Http { url, headers: Vec::new() }
     })
 }

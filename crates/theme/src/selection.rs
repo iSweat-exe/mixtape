@@ -28,7 +28,10 @@ impl Default for ThemeChoice {
 }
 
 impl ThemeChoice {
-    pub fn theme_id(&self, appearance: Appearance) -> &str {
+    pub fn theme_id(
+        &self,
+        appearance: Appearance,
+    ) -> &str {
         match (self, appearance) {
             (Self::Fixed(id), _) => id,
             (Self::FollowSystem { light, .. }, Appearance::Light) => light,

@@ -8,16 +8,13 @@
 // leurs chemins à travers gpui-kit, et sert de réexport pour le binaire.
 pub extern crate gpui_kit as gpui;
 
-pub mod assets;
-pub mod backdrop;
-pub mod chrome;
-mod color;
 pub mod components;
-pub mod fonts;
-pub mod glow;
-pub mod i18n;
-pub mod icons;
-pub mod theme;
+mod foundation;
+mod render;
+
+use foundation::color;
+pub use foundation::{assets, fonts, i18n, icons, theme};
+pub use render::{backdrop, chrome, glow};
 
 gpui::actions!(
     mixtape,
@@ -69,7 +66,10 @@ pub fn keyboard_navigation(root: gpui::Div) -> gpui::Div {
 }
 
 /// Initialise polices et thème. À appeler une fois, avant d'ouvrir une fenêtre.
-pub fn init(options: InitOptions, cx: &mut gpui::App) -> InitReport {
+pub fn init(
+    options: InitOptions,
+    cx: &mut gpui::App,
+) -> InitReport {
     let mut report = InitReport::default();
     match fonts::load_embedded(cx) {
         Ok(n) => report.fonts_loaded = n,

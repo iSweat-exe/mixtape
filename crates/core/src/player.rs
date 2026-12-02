@@ -18,21 +18,16 @@ pub struct PlayerState {
 
 impl Default for PlayerState {
     fn default() -> Self {
-        Self {
-            playback: Playback::Stopped,
-            position_ms: 0,
-            volume: 1.0,
-        }
+        Self { playback: Playback::Stopped, position_ms: 0, volume: 1.0 }
     }
 }
 
 impl PlayerState {
-    pub fn set_volume(&mut self, volume: f32) {
-        self.volume = if volume.is_nan() {
-            0.0
-        } else {
-            volume.clamp(0.0, 1.0)
-        };
+    pub fn set_volume(
+        &mut self,
+        volume: f32,
+    ) {
+        self.volume = if volume.is_nan() { 0.0 } else { volume.clamp(0.0, 1.0) };
     }
 }
 

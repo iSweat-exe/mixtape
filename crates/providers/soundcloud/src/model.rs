@@ -105,10 +105,7 @@ impl Track {
         TrackRef {
             provider: ProviderId::SoundCloud,
             id: self.id.to_string(),
-            isrc: self
-                .publisher_metadata
-                .as_ref()
-                .and_then(|m| m.isrc.clone()),
+            isrc: self.publisher_metadata.as_ref().and_then(|m| m.isrc.clone()),
             title: Some(self.title.clone()),
             artist: Some(self.artist()),
             duration_ms: u32::try_from(self.duration).ok(),
@@ -122,10 +119,7 @@ impl Track {
             artists: vec![self.artist()],
             album: self.album(),
             duration_ms: u32::try_from(self.duration).ok(),
-            isrc: self
-                .publisher_metadata
-                .as_ref()
-                .and_then(|m| m.isrc.clone()),
+            isrc: self.publisher_metadata.as_ref().and_then(|m| m.isrc.clone()),
             artwork_url: self.artwork(),
         }
     }
@@ -206,20 +200,10 @@ mod tests {
     #[test]
     fn parses_track_and_prefers_full_mp3() {
         let t: Track = serde_json::from_str(TRACK).unwrap();
-        assert_eq!(
-            t.artist(),
-            "Odile Ferrant",
-            "artiste éditeur avant le pseudo"
-        );
-        assert_eq!(
-            t.artwork().as_deref(),
-            Some("https://i1.sndcdn.com/artworks-abc-t500x500.jpg")
-        );
+        assert_eq!(t.artist(), "Odile Ferrant", "artiste éditeur avant le pseudo");
+        assert_eq!(t.artwork().as_deref(), Some("https://i1.sndcdn.com/artworks-abc-t500x500.jpg"));
         let s = t.best_stream().unwrap();
-        assert_eq!(
-            s.url, "https://api-v2.example/hls-mp3",
-            "l'extrait progressif est écarté"
-        );
+        assert_eq!(s.url, "https://api-v2.example/hls-mp3", "l'extrait progressif est écarté");
         assert!(s.hls);
         assert_eq!(s.container, "mp3");
         assert!(t.is_playable());
@@ -235,9 +219,7 @@ mod tests {
     #[test]
     fn opus_only_or_blocked_is_not_playable() {
         let mut t: Track = serde_json::from_str(TRACK).unwrap();
-        t.media
-            .transcodings
-            .retain(|x| x.preset.starts_with("opus"));
+        t.media.transcodings.retain(|x| x.preset.starts_with("opus"));
         assert!(t.best_stream().is_none());
         assert!(!t.is_playable());
 
@@ -253,10 +235,7 @@ mod tests {
         let t: Track = serde_json::from_str(json).unwrap();
         assert_eq!(t.artist(), "neon.calme");
         assert!(t.artwork().is_none());
-        assert!(
-            t.best_stream().is_none(),
-            "l'API officielle donne les flux à part"
-        );
+        assert!(t.best_stream().is_none(), "l'API officielle donne les flux à part");
     }
 
     #[test]
@@ -264,10 +243,7 @@ mod tests {
         let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
                         "user": { "username": "x", "avatar_url": "https://i1.sndcdn.com/avatars-1-large.jpg" } }"#;
         let t: Track = serde_json::from_str(json).unwrap();
-        assert_eq!(
-            t.artwork().as_deref(),
-            Some("https://i1.sndcdn.com/avatars-1-t500x500.jpg")
-        );
+        assert_eq!(t.artwork().as_deref(), Some("https://i1.sndcdn.com/avatars-1-t500x500.jpg"));
         let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
                         "user": { "username": "x", "avatar_url": "https://a1.sndcdn.com/images/default_avatar_large.png" } }"#;
         let t: Track = serde_json::from_str(json).unwrap();

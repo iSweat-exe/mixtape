@@ -1,0 +1,51 @@
+[package]
+name = "mixtape-installer"
+description = "Installeur et désinstalleur de Mixtape (GPUI) : installation rapide, options, signature de la charge utile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+name = "mixtape_installer"
+path = "src/lib.rs"
+
+# L'installeur lui-même. La charge utile (zip signé) lui est accolée après la
+# compilation par `mixtape-pack` ; sans elle, il tourne en mode démonstration.
+[[bin]]
+name = "mixtape-setup"
+path = "src/main.rs"
+
+# Outil de publication : fabrique le zip, le signe et l'accole à l'installeur.
+[[bin]]
+name = "mixtape-pack"
+path = "src/bin/pack.rs"
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-i18n.workspace = true
+# Interface : GPUI seul, sans le design system de l'app (l'installeur a sa palette).
+gpui-kit.workspace = true
+futures.workspace = true
+dirs.workspace = true
+# `RenderImage` du halo de la barre latérale (pas de codec : un tampon de pixels).
+image.workspace = true
+zip.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ed25519-dalek.workspace = true
+sha2.workspace = true
+fs4.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+# Icône et version dans les ressources de l'exécutable.
+winresource = "0.1"
+
+[dev-dependencies]
+tempfile.workspace = true

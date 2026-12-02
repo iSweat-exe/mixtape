@@ -21,13 +21,9 @@ fn stored() -> Option<Cookies> {
 #[test]
 #[ignore]
 fn library_with_stored_session() {
-    let Some(c) = stored() else {
-        panic!("aucune session enregistrée")
-    };
+    let Some(c) = stored() else { panic!("aucune session enregistrée") };
     let names: Vec<&str> =
-        c.0.split(';')
-            .filter_map(|kv| kv.trim().split_once('=').map(|x| x.0))
-            .collect();
+        c.0.split(';').filter_map(|kv| kv.trim().split_once('=').map(|x| x.0)).collect();
     println!("cookies ({} car.) : {names:?}", c.0.len());
     println!("valide : {}", c.is_valid());
     let yt = YtMusic::new(Some(c));
@@ -52,10 +48,8 @@ fn library_with_stored_session() {
                             .map(|p| format!("{}={}", p["key"], p["value"]))
                             .collect::<Vec<_>>()
                     });
-                let top: Vec<&String> = v
-                    .as_object()
-                    .map(|o| o.keys().collect())
-                    .unwrap_or_default();
+                let top: Vec<&String> =
+                    v.as_object().map(|o| o.keys().collect()).unwrap_or_default();
                 let s = v.to_string();
                 let count = |k: &str| s.matches(k).count();
                 println!(
@@ -93,9 +87,7 @@ fn library_with_stored_session() {
                 for m in msgs {
                     println!(
                         "  texte : {:?} / {:?}",
-                        m.get("text")
-                            .or(m.get("title"))
-                            .and_then(mixtape_ytmusic::parse::text),
+                        m.get("text").or(m.get("title")).and_then(mixtape_ytmusic::parse::text),
                         m.get("subtext").map(|x| x
                             .to_string()
                             .chars()

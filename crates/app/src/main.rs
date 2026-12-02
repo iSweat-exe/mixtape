@@ -3,23 +3,16 @@
 // affiche les logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod artwork;
-mod atelier;
-mod atelier_gallery;
-mod avatars;
-mod demo;
-mod dialogs;
-mod fullscreen;
-mod library;
-mod likes;
-mod logging;
-mod lyrics;
-mod notify;
-mod providers;
-mod resume;
-mod settings;
+mod data;
+mod dev;
+mod services;
 mod shell;
-mod update;
+mod views;
+
+use data::{artwork, avatars, demo, library, likes, resume, settings};
+use dev::{atelier, atelier_gallery};
+use services::{logging, lyrics, notify, providers, update};
+use views::{dialogs, fullscreen};
 
 use std::path::PathBuf;
 
@@ -61,16 +54,12 @@ fn main() {
         .filter(|a| !a.starts_with("--") && !shell::is_invite_link(a))
         .map(PathBuf::from)
         .collect();
-    let user_themes_dir = dirs::config_dir().map(|d| d.join("mixtape").join("themes"));
+    let user_themes_dir = mixtape_core::layout::themes_dir();
 
     gpui::application().with_assets(Assets).run(move |cx| {
         gpui::init(cx);
         let report = mixtape_ui::init(
-            InitOptions {
-                user_themes_dir,
-                fonts_dir: None,
-                theme: Default::default(),
-            },
+            InitOptions { user_themes_dir, fonts_dir: None, theme: Default::default() },
             cx,
         );
         if let Some(e) = report.fonts_error.as_ref().or(report.watch_error.as_ref()) {
@@ -78,11 +67,8 @@ fn main() {
         }
 
         let mut options = chrome::window_options(t!("app-name"));
-        options.window_bounds = Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(1440.0), px(900.0)),
-            cx,
-        )));
+        options.window_bounds =
+            Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.0), px(900.0)), cx)));
         let opened = if atelier {
             gpui::open_window(options, cx, |window, cx| {
                 cx.new(|cx| atelier::Atelier::new(window, cx))

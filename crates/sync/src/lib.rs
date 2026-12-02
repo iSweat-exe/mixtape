@@ -18,22 +18,26 @@
 //! Loro reste confiné ici : le reste de l'app ne voit que nos propres types
 //! ([`PlaylistView`], [`TrackEntry`], [`mixtape_core::TrackRef`]).
 
-pub mod acl;
-pub mod activity;
-mod codec;
-pub mod config;
+mod access;
+mod crypto;
 mod error;
-pub mod invite;
-pub mod keys;
-mod link;
-pub mod listen;
-pub mod node;
-pub mod playlist;
-mod service;
-mod session;
+mod listening;
+mod network;
+mod playlists;
 pub mod social;
-pub mod store;
-pub mod update;
+mod storage;
+
+pub use access::{acl, invite};
+pub use crypto::keys;
+pub use listening::listen;
+pub use network::{config, node};
+pub use playlists::{activity, playlist, update};
+pub use storage::store;
+
+use access::link;
+use crypto::codec;
+use listening::session;
+use network::service;
 
 pub use acl::{AclEntry, Capability, Member, PlaylistId, Role, SignedCapability};
 pub use activity::{Activity, ActivityKind, Undo, Version};

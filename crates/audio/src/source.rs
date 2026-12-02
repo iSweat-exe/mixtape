@@ -51,11 +51,11 @@ pub struct MediaHandle {
 }
 
 impl MediaHandle {
-    pub fn new(reader: Box<dyn ReadSeek>, len: u64) -> Self {
-        Self {
-            reader: Arc::new(Mutex::new(Some(reader))),
-            len,
-        }
+    pub fn new(
+        reader: Box<dyn ReadSeek>,
+        len: u64,
+    ) -> Self {
+        Self { reader: Arc::new(Mutex::new(Some(reader))), len }
     }
 
     fn take(&self) -> Option<Box<dyn ReadSeek>> {
@@ -64,7 +64,10 @@ impl MediaHandle {
 }
 
 impl PartialEq for MediaHandle {
-    fn eq(&self, other: &Self) -> bool {
+    fn eq(
+        &self,
+        other: &Self,
+    ) -> bool {
         Arc::ptr_eq(&self.reader, &other.reader)
     }
 }
@@ -72,10 +75,11 @@ impl PartialEq for MediaHandle {
 impl Eq for MediaHandle {}
 
 impl std::fmt::Debug for MediaHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MediaHandle")
-            .field("len", &self.len)
-            .finish_non_exhaustive()
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.debug_struct("MediaHandle").field("len", &self.len).finish_non_exhaustive()
     }
 }
 
@@ -86,20 +90,20 @@ struct MediaReader {
 }
 
 impl Read for MediaReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.inner
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .read(buf)
+    fn read(
+        &mut self,
+        buf: &mut [u8],
+    ) -> io::Result<usize> {
+        self.inner.get_mut().unwrap_or_else(|e| e.into_inner()).read(buf)
     }
 }
 
 impl Seek for MediaReader {
-    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
-        self.inner
-            .get_mut()
-            .unwrap_or_else(|e| e.into_inner())
-            .seek(pos)
+    fn seek(
+        &mut self,
+        pos: SeekFrom,
+    ) -> io::Result<u64> {
+        self.inner.get_mut().unwrap_or_else(|e| e.into_inner()).seek(pos)
     }
 }
 
@@ -137,13 +141,8 @@ impl SourceSpec {
             SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
             SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
             SourceSpec::Media { media, .. } => {
-                let reader = media
-                    .take()
-                    .ok_or_else(|| Error::Open("flux déjà lu".into()))?;
-                Ok(Box::new(MediaReader {
-                    inner: Mutex::new(reader),
-                    len: media.len,
-                }))
+                let reader = media.take().ok_or_else(|| Error::Open("flux déjà lu".into()))?;
+                Ok(Box::new(MediaReader { inner: Mutex::new(reader), len: media.len }))
             }
         }
     }
@@ -167,17 +166,21 @@ fn agent() -> &'static ureq::Agent {
 /// Au-delà, le téléchargement s'arrête en erreur plutôt que d'épuiser la mémoire.
 const MAX_BUFFER: usize = 1 << 30;
 
-fn get(url: &str, headers: &[(String, String)]) -> Result<ureq::http::Response<ureq::Body>, Error> {
+fn get(
+    url: &str,
+    headers: &[(String, String)],
+) -> Result<ureq::http::Response<ureq::Body>, Error> {
     let mut request = agent().get(url);
     for (k, v) in headers {
         request = request.header(k.as_str(), v.as_str());
     }
-    request
-        .call()
-        .map_err(|e| Error::Open(format!("{url}: {e}")))
+    request.call().map_err(|e| Error::Open(format!("{url}: {e}")))
 }
 
-fn get_text(url: &str, headers: &[(String, String)]) -> Result<String, Error> {
+fn get_text(
+    url: &str,
+    headers: &[(String, String)],
+) -> Result<String, Error> {
     get(url, headers)?
         .into_body()
         .read_to_string()
@@ -197,7 +200,10 @@ pub struct HlsPlaylist {
 
 impl HlsPlaylist {
     /// Lit une liste HLS. Les adresses relatives sont résolues par rapport à `base`.
-    pub fn parse(text: &str, base: &str) -> Self {
+    pub fn parse(
+        text: &str,
+        base: &str,
+    ) -> Self {
         let mut playlist = HlsPlaylist::default();
         let mut next_is_variant = false;
         for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -224,7 +230,10 @@ impl HlsPlaylist {
 }
 
 /// Valeur d'un attribut `NOM=valeur` ou `NOM="valeur"` d'une ligne HLS.
-fn attribute(attrs: &str, name: &str) -> Option<String> {
+fn attribute(
+    attrs: &str,
+    name: &str,
+) -> Option<String> {
     let mut rest = attrs;
     while !rest.is_empty() {
         let (key, after) = rest.split_once('=')?;
@@ -246,17 +255,18 @@ fn attribute(attrs: &str, name: &str) -> Option<String> {
 }
 
 /// Résout une adresse relative par rapport à l'adresse de la liste.
-pub(crate) fn resolve(base: &str, url: &str) -> String {
+pub(crate) fn resolve(
+    base: &str,
+    url: &str,
+) -> String {
     if url.starts_with("http://") || url.starts_with("https://") {
         return url.to_owned();
     }
     let base = base.split(['?', '#']).next().unwrap_or(base);
     if let Some(path) = url.strip_prefix('/') {
         // Même origine (schéma + hôte).
-        let origin_end = base
-            .find("://")
-            .map(|i| i + 3)
-            .and_then(|s| base[s..].find('/').map(|p| s + p));
+        let origin_end =
+            base.find("://").map(|i| i + 3).and_then(|s| base[s..].find('/').map(|p| s + p));
         let origin = origin_end.map_or(base, |e| &base[..e]);
         return format!("{origin}/{path}");
     }
@@ -277,7 +287,10 @@ struct Download {
 struct Finish(std::sync::Weak<(Mutex<Download>, Condvar)>);
 
 impl Finish {
-    fn done(&self, error: Option<String>) {
+    fn done(
+        &self,
+        error: Option<String>,
+    ) {
         let Some(shared) = self.0.upgrade() else {
             return;
         };
@@ -307,18 +320,19 @@ pub(crate) struct StreamSource {
 }
 
 impl StreamSource {
-    fn http(url: &str, headers: &[(String, String)]) -> Result<Self, Error> {
+    fn http(
+        url: &str,
+        headers: &[(String, String)],
+    ) -> Result<Self, Error> {
         let response = get(url, headers)?;
         let len = response.body().content_length();
-        Ok(Self::spawn(
-            len,
-            Some(response),
-            Vec::new(),
-            headers.to_vec(),
-        ))
+        Ok(Self::spawn(len, Some(response), Vec::new(), headers.to_vec()))
     }
 
-    fn hls(url: &str, headers: &[(String, String)]) -> Result<Self, Error> {
+    fn hls(
+        url: &str,
+        headers: &[(String, String)],
+    ) -> Result<Self, Error> {
         let mut playlist = HlsPlaylist::parse(&get_text(url, headers)?, url);
         // Liste maîtresse : on prend la première variante.
         if let Some(variant) = playlist.variants.first().cloned() {
@@ -344,64 +358,54 @@ impl StreamSource {
     ) -> Self {
         let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
         let writer = Arc::clone(&shared);
-        let spawned = thread::Builder::new()
-            .name("mixtape-download".into())
-            .spawn(move || {
-                // Quoi qu'il arrive (fin, erreur, panique), le lecteur est réveillé.
-                let guard = Finish(Arc::downgrade(&writer));
-                let finish = |error: Option<String>| guard.done(error);
-                let responses = first
-                    .into_iter()
-                    .map(Ok)
-                    .chain(urls.iter().map(|u| get(u, &headers)));
-                for response in responses {
-                    let response = match response {
-                        Ok(r) => r,
-                        Err(e) => return finish(Some(e.to_string())),
-                    };
-                    let mut reader = response
-                        .into_body()
-                        .into_with_config()
-                        .limit(u64::MAX)
-                        .reader();
-                    let mut chunk = vec![0u8; 64 * 1024];
-                    loop {
-                        // Plus personne ne lit : on arrête le téléchargement.
-                        if Arc::strong_count(&writer) == 1 {
-                            return;
-                        }
-                        match reader.read(&mut chunk) {
-                            Ok(0) => break,
-                            Ok(n) => {
-                                let (lock, cvar) = &*writer;
-                                let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
-                                if dl.data.len() + n > MAX_BUFFER {
-                                    drop(dl);
-                                    return finish(Some("flux trop volumineux".into()));
-                                }
-                                dl.data.extend_from_slice(&chunk[..n]);
+        let spawned = thread::Builder::new().name("mixtape-download".into()).spawn(move || {
+            // Quoi qu'il arrive (fin, erreur, panique), le lecteur est réveillé.
+            let guard = Finish(Arc::downgrade(&writer));
+            let finish = |error: Option<String>| guard.done(error);
+            let responses = first.into_iter().map(Ok).chain(urls.iter().map(|u| get(u, &headers)));
+            for response in responses {
+                let response = match response {
+                    Ok(r) => r,
+                    Err(e) => return finish(Some(e.to_string())),
+                };
+                let mut reader = response.into_body().into_with_config().limit(u64::MAX).reader();
+                let mut chunk = vec![0u8; 64 * 1024];
+                loop {
+                    // Plus personne ne lit : on arrête le téléchargement.
+                    if Arc::strong_count(&writer) == 1 {
+                        return;
+                    }
+                    match reader.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let (lock, cvar) = &*writer;
+                            let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
+                            if dl.data.len() + n > MAX_BUFFER {
                                 drop(dl);
-                                cvar.notify_all();
+                                return finish(Some("flux trop volumineux".into()));
                             }
-                            Err(e) => return finish(Some(e.to_string())),
+                            dl.data.extend_from_slice(&chunk[..n]);
+                            drop(dl);
+                            cvar.notify_all();
                         }
+                        Err(e) => return finish(Some(e.to_string())),
                     }
                 }
-                finish(None);
-            });
+            }
+            finish(None);
+        });
         if let Err(e) = spawned {
             Finish(Arc::downgrade(&shared)).done(Some(format!("téléchargement impossible : {e}")));
         }
-        Self {
-            shared,
-            len,
-            pos: 0,
-        }
+        Self { shared, len, pos: 0 }
     }
 }
 
 impl Read for StreamSource {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+    fn read(
+        &mut self,
+        buf: &mut [u8],
+    ) -> io::Result<usize> {
         let (lock, cvar) = &*self.shared;
         let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
         let pos = self.pos as usize;
@@ -422,7 +426,10 @@ impl Read for StreamSource {
 }
 
 impl Seek for StreamSource {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+    fn seek(
+        &mut self,
+        to: SeekFrom,
+    ) -> io::Result<u64> {
         let target = match to {
             SeekFrom::Start(p) => p as i128,
             SeekFrom::Current(d) => self.pos as i128 + d as i128,
@@ -443,10 +450,7 @@ impl Seek for StreamSource {
             }
         };
         if target < 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "position négative",
-            ));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "position négative"));
         }
         self.pos = target as u64;
         Ok(self.pos)
@@ -473,11 +477,7 @@ impl MediaSource for StreamSource {
 
 impl StreamSource {
     fn download_done(&self) -> bool {
-        self.shared
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .done
+        self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).done
     }
 }
 
@@ -516,11 +516,7 @@ mod tests {
     #[test]
     fn a_running_download_without_length_is_forward_only() {
         let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
-        let source = StreamSource {
-            shared,
-            len: None,
-            pos: 0,
-        };
+        let source = StreamSource { shared, len: None, pos: 0 };
         assert!(!source.is_seekable());
         assert_eq!(source.byte_len(), None);
     }
@@ -537,10 +533,7 @@ mod tests {
     #[test]
     fn media_opens_once() {
         let media = MediaHandle::new(Box::new(io::Cursor::new(vec![1u8, 2, 3])), 3);
-        let spec = SourceSpec::Media {
-            media: media.clone(),
-            container: Some("ogg".into()),
-        };
+        let spec = SourceSpec::Media { media: media.clone(), container: Some("ogg".into()) };
         assert_eq!(spec.extension_hint().as_deref(), Some("ogg"));
         assert_eq!(spec, spec.clone());
         let mut source = spec.open().unwrap();
@@ -551,27 +544,15 @@ mod tests {
         source.read_exact(&mut b).unwrap();
         assert_eq!(b[0], 3);
         assert!(spec.open().is_err(), "un flux ne s'ouvre qu'une fois");
-        assert_ne!(
-            media,
-            MediaHandle::new(Box::new(io::Cursor::new(Vec::new())), 0)
-        );
+        assert_ne!(media, MediaHandle::new(Box::new(io::Cursor::new(Vec::new())), 0));
     }
 
     #[test]
     fn resolves_urls() {
         let base = "https://cdn.example.com/media/a/playlist.m3u8?sig=1";
-        assert_eq!(
-            resolve(base, "seg1.mp3"),
-            "https://cdn.example.com/media/a/seg1.mp3"
-        );
-        assert_eq!(
-            resolve(base, "/x/seg.mp3"),
-            "https://cdn.example.com/x/seg.mp3"
-        );
-        assert_eq!(
-            resolve(base, "https://other.net/s.mp3"),
-            "https://other.net/s.mp3"
-        );
+        assert_eq!(resolve(base, "seg1.mp3"), "https://cdn.example.com/media/a/seg1.mp3");
+        assert_eq!(resolve(base, "/x/seg.mp3"), "https://cdn.example.com/x/seg.mp3");
+        assert_eq!(resolve(base, "https://other.net/s.mp3"), "https://other.net/s.mp3");
     }
 
     #[test]
@@ -579,10 +560,7 @@ mod tests {
         let text = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"800@0\"\n#EXTINF:10.0,\nseg-0.m4s\n#EXTINF:10.0,\nseg-1.m4s\n#EXT-X-ENDLIST\n";
         let p = HlsPlaylist::parse(text, "https://h.net/a/list.m3u8");
         assert_eq!(p.init.as_deref(), Some("https://h.net/a/init.mp4"));
-        assert_eq!(
-            p.segments,
-            ["https://h.net/a/seg-0.m4s", "https://h.net/a/seg-1.m4s"]
-        );
+        assert_eq!(p.segments, ["https://h.net/a/seg-0.m4s", "https://h.net/a/seg-1.m4s"]);
         assert!(!p.encrypted && p.variants.is_empty());
     }
 

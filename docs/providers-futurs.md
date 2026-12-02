@@ -3,7 +3,7 @@
 État au 2026-12-02. Aujourd'hui : Spotify (librespot + API Web), YouTube Music
 (API web interne, `yt-dlp` en secours), SoundCloud (API officielle *ou* `client_id`
 web, signalé « non officiel » dans les réglages). Voir la section 2 de
-`Architecture P2P, providers audio, thèmes et i18n.md`.
+`docs/architecture.md`.
 
 > Les points marqués **(à vérifier)** viennent de ma connaissance des services, pas
 > d'un essai : conditions d'API, quotas et CGU changent. À contrôler avant de coder.
@@ -99,15 +99,15 @@ vont dans le coffre du système (`keyring`), jamais dans `settings.toml`.
    choix de voie, avec peu de risque.
 4. **Deezer**, **Tidal**, **Qobuz** : seulement si la demande est là, et en
    voie officielle d'abord ; la voie non officielle y touche à des flux protégés.
-   Décision juridique à prendre (même logique que `.dev/licences-tierces.md`).
+   Décision juridique à prendre (même logique que `docs/legal/licences-tierces.md`).
 
 ### Points d'attention communs
 
-- **Repli entre services** (`crates/provider/src/matching.rs`) : un nouveau service
+- **Repli entre services** (`crates/providers/common/src/matching.rs`) : un nouveau service
   sans ISRC cherchable (`isrc_search: false`) tombe sur la correspondance par
   titre, artiste et durée. Prévoir des jeux de tests par service.
 - **Écoute partagée** : un invité doit pouvoir lire la piste de l'hôte avec *son*
   compte. Un service sans équivalent chez l'invité passe par le repli ; plus il y
   a de services, plus ce repli compte.
-- **Import** (`crates/provider/src/import.rs`) : chaque service qui expose des
+- **Import** (`crates/providers/common/src/import.rs`) : chaque service qui expose des
   playlists devrait pouvoir servir de source d'import, pas seulement Spotify.

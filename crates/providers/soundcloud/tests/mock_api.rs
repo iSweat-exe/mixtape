@@ -42,11 +42,7 @@ fn serve(n: usize) -> (String, Seen) {
             let path = line.split_whitespace().nth(1).unwrap_or("").to_owned();
             let (status, extra, body): (&str, String, String) = if path.starts_with("/oauth/token")
             {
-                (
-                    "200 OK",
-                    String::new(),
-                    r#"{"access_token":"tok-9","expires_in":3600}"#.into(),
-                )
+                ("200 OK", String::new(), r#"{"access_token":"tok-9","expires_in":3600}"#.into())
             } else if path.starts_with("/search/tracks") || path.starts_with("/tracks?") {
                 if path.contains("client_id=bad") {
                     ("401 Unauthorized", String::new(), "{}".into())
@@ -62,17 +58,9 @@ fn serve(n: usize) -> (String, Seen) {
             } else if path.starts_with("/media/43/gone") {
                 ("404 Not Found", String::new(), "{}".into())
             } else if path.starts_with("/media/43/aac") {
-                (
-                    "200 OK",
-                    String::new(),
-                    format!(r#"{{"url":"{b}/cdn/43/aac.m3u8"}}"#),
-                )
+                ("200 OK", String::new(), format!(r#"{{"url":"{b}/cdn/43/aac.m3u8"}}"#))
             } else if path.starts_with("/media/42/stream/hls") {
-                (
-                    "200 OK",
-                    String::new(),
-                    format!(r#"{{"url":"{b}/cdn/42/playlist.m3u8"}}"#),
-                )
+                ("200 OK", String::new(), format!(r#"{{"url":"{b}/cdn/42/playlist.m3u8"}}"#))
             } else if path.starts_with("/tracks/42/streams") {
                 (
                     "200 OK",
@@ -80,11 +68,7 @@ fn serve(n: usize) -> (String, Seen) {
                     format!(r#"{{"http_mp3_128_url":"{b}/tracks/42/stream"}}"#),
                 )
             } else if path.starts_with("/tracks/42/stream") {
-                (
-                    "302 Found",
-                    format!("Location: {b}/cdn/42.mp3\r\n"),
-                    String::new(),
-                )
+                ("302 Found", format!("Location: {b}/cdn/42.mp3\r\n"), String::new())
             } else {
                 ("404 Not Found", String::new(), "{}".into())
             };
@@ -163,10 +147,7 @@ fn web_client_id_search_and_hls_stream() {
 #[test]
 fn official_api_uses_token_and_hides_it_from_cdn() {
     let (base, seen) = serve(4);
-    let creds = Credentials::Official {
-        client_id: "app".into(),
-        client_secret: "s3cret".into(),
-    };
+    let creds = Credentials::Official { client_id: "app".into(), client_secret: "s3cret".into() };
     let sc = SoundCloud::with_endpoints(Some(creds), endpoints(&base));
     assert_eq!(sc.search_tracks("ressac", 5).unwrap().len(), 1);
     match sc.stream(42).unwrap() {
@@ -179,53 +160,30 @@ fn official_api_uses_token_and_hides_it_from_cdn() {
     let log = seen.lock().unwrap();
     // Jeton demandé une seule fois, en Basic (« app:s3cret »), puis utilisé en OAuth.
     assert!(log[0].0.starts_with("POST /oauth/token"));
-    assert!(
-        log[0].1.contains("authorization: basic yxbwonmzy3jlda=="),
-        "{}",
-        log[0].1
-    );
+    assert!(log[0].1.contains("authorization: basic yxbwonmzy3jlda=="), "{}", log[0].1);
     assert!(log[1].1.contains("authorization: oauth tok-9"));
-    assert_eq!(
-        log.iter()
-            .filter(|(l, _)| l.contains("/oauth/token"))
-            .count(),
-        1
-    );
+    assert_eq!(log.iter().filter(|(l, _)| l.contains("/oauth/token")).count(), 1);
 }
 
 #[test]
 fn errors_are_reported() {
     let sc = SoundCloud::new(None);
-    assert!(matches!(
-        sc.search_tracks("x", 1),
-        Err(Error::NotAuthenticated)
-    ));
+    assert!(matches!(sc.search_tracks("x", 1), Err(Error::NotAuthenticated)));
 
     let (base, _) = serve(1);
-    let sc = SoundCloud::with_endpoints(
-        Some(Credentials::WebClientId("bad".into())),
-        endpoints(&base),
-    );
-    assert!(matches!(
-        sc.search_tracks("x", 1),
-        Err(Error::NotAuthenticated)
-    ));
+    let sc =
+        SoundCloud::with_endpoints(Some(Credentials::WebClientId("bad".into())), endpoints(&base));
+    assert!(matches!(sc.search_tracks("x", 1), Err(Error::NotAuthenticated)));
 }
 
 #[test]
 fn falls_back_when_a_stream_version_is_gone() {
     let (base, seen) = serve(3);
-    let sc = SoundCloud::with_endpoints(
-        Some(Credentials::WebClientId("cid".into())),
-        endpoints(&base),
-    );
+    let sc =
+        SoundCloud::with_endpoints(Some(Credentials::WebClientId("cid".into())), endpoints(&base));
     match sc.stream(43).unwrap() {
         AudioSource::Hls { url, container, .. } => {
-            assert_eq!(
-                url,
-                format!("{base}/cdn/43/aac.m3u8"),
-                "deuxième version utilisée"
-            );
+            assert_eq!(url, format!("{base}/cdn/43/aac.m3u8"), "deuxième version utilisée");
             assert_eq!(container.as_deref(), Some("m4a"));
         }
         other => panic!("HLS attendu, reçu {other:?}"),

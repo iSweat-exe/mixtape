@@ -24,9 +24,8 @@ pub const ID: ProviderId = ProviderId::AppleMusic;
 pub const API_BASE: &str = "https://api.music.apple.com/v1";
 
 /// Modes de connexion, l'officiel d'abord.
-pub const AUTH_MODES: &[AuthMode] = &[
-    AuthMode::official(AuthKind::DeveloperToken, "auth-applemusic-musickit"),
-];
+pub const AUTH_MODES: &[AuthMode] =
+    &[AuthMode::official(AuthKind::DeveloperToken, "auth-applemusic-musickit")];
 
 const NOT_READY: &str = "Apple Music : pas encore disponible";
 
@@ -46,7 +45,10 @@ pub enum Credentials {
 
 // Jamais de clé ni de jeton dans les journaux.
 impl std::fmt::Debug for Credentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.write_str("Credentials::DeveloperToken(..)")
     }
 }
@@ -91,16 +93,28 @@ impl Provider for AppleMusic {
         Maturity::Planned
     }
 
-    async fn search(&self, _query: &str, _kind: Kind) -> Result<Vec<Item>> {
+    async fn search(
+        &self,
+        _query: &str,
+        _kind: Kind,
+    ) -> Result<Vec<Item>> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn resolve(&self, _track: &TrackRef) -> Result<TrackMeta> {
+    async fn resolve(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<TrackMeta> {
         Err(Error::Unsupported(NOT_READY))
     }
 
-    async fn open_stream(&self, _track: &TrackRef) -> Result<AudioSource> {
-        Err(Error::Unsupported("Apple Music : flux protégé (DRM), lecture impossible hors des kits d'Apple"))
+    async fn open_stream(
+        &self,
+        _track: &TrackRef,
+    ) -> Result<AudioSource> {
+        Err(Error::Unsupported(
+            "Apple Music : flux protégé (DRM), lecture impossible hors des kits d'Apple",
+        ))
     }
 
     async fn user_playlists(&self) -> Result<Vec<PlaylistRef>> {
@@ -133,21 +147,9 @@ mod tests {
     fn every_call_says_not_ready() {
         let p = AppleMusic::new(None);
         let track = TrackRef::new(ID, "1");
-        assert!(matches!(
-            block_on(p.search("x", Kind::Track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.resolve(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.open_stream(&track)),
-            Err(Error::Unsupported(_))
-        ));
-        assert!(matches!(
-            block_on(p.user_playlists()),
-            Err(Error::Unsupported(_))
-        ));
+        assert!(matches!(block_on(p.search("x", Kind::Track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.resolve(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.open_stream(&track)), Err(Error::Unsupported(_))));
+        assert!(matches!(block_on(p.user_playlists()), Err(Error::Unsupported(_))));
     }
 }

@@ -8,7 +8,11 @@ use std::time::Duration;
 use mixtape_audio::{Decoder, SourceSpec, probe};
 
 /// WAV PCM 16 bits, sinusoïde à 440 Hz.
-fn wav_bytes(rate: u32, channels: u16, seconds: f32) -> Vec<u8> {
+fn wav_bytes(
+    rate: u32,
+    channels: u16,
+    seconds: f32,
+) -> Vec<u8> {
     let frames = (rate as f32 * seconds) as u32;
     let data_len = frames * channels as u32 * 2;
     let mut out = Vec::with_capacity(44 + data_len as usize);
@@ -34,7 +38,12 @@ fn wav_bytes(rate: u32, channels: u16, seconds: f32) -> Vec<u8> {
     out
 }
 
-fn write_wav(dir: &Path, rate: u32, channels: u16, seconds: f32) -> SourceSpec {
+fn write_wav(
+    dir: &Path,
+    rate: u32,
+    channels: u16,
+    seconds: f32,
+) -> SourceSpec {
     let path = dir.join(format!("test-{rate}-{channels}.wav"));
     std::fs::write(&path, wav_bytes(rate, channels, seconds)).unwrap();
     SourceSpec::File(path)
@@ -51,7 +60,11 @@ fn decode_all(decoder: &mut Decoder) -> Vec<f32> {
 /// Note : symphonia 0.6.1 lit les blocs LIST/INFO des WAV mais les abandonne
 /// (`WavReader::try_new` ne garde que les métadonnées externes) ; on teste donc
 /// le chemin ID3, celui des MP3.
-fn with_id3(audio: Vec<u8>, title: &str, artist: &str) -> Vec<u8> {
+fn with_id3(
+    audio: Vec<u8>,
+    title: &str,
+    artist: &str,
+) -> Vec<u8> {
     let syncsafe = |n: u32| {
         [
             (n >> 21 & 0x7F) as u8,
@@ -85,11 +98,7 @@ fn probe_reads_tags() {
     let path = dir.path().join("tagged.wav");
     std::fs::write(
         &path,
-        with_id3(
-            wav_bytes(44_100, 2, 0.2),
-            "Lumière de verre",
-            "Les Quais Bleus",
-        ),
+        with_id3(wav_bytes(44_100, 2, 0.2), "Lumière de verre", "Les Quais Bleus"),
     )
     .unwrap();
     let info = probe(&SourceSpec::File(path)).unwrap();
@@ -192,11 +201,8 @@ fn hls_stream_concatenates_segments() {
             let (mut conn, _) = listener.accept().unwrap();
             let mut request = [0u8; 2048];
             let n = conn.read(&mut request).unwrap();
-            let line = String::from_utf8_lossy(&request[..n])
-                .lines()
-                .next()
-                .unwrap_or("")
-                .to_owned();
+            let line =
+                String::from_utf8_lossy(&request[..n]).lines().next().unwrap_or("").to_owned();
             let payload: Vec<u8> = if line.contains("list.m3u8") {
                 b"#EXTM3U
 #EXT-X-TARGETDURATION:1
@@ -251,11 +257,8 @@ fn hls_stream_seeks_back_once_downloaded() {
             let (mut conn, _) = listener.accept().unwrap();
             let mut request = [0u8; 2048];
             let n = conn.read(&mut request).unwrap();
-            let line = String::from_utf8_lossy(&request[..n])
-                .lines()
-                .next()
-                .unwrap_or("")
-                .to_owned();
+            let line =
+                String::from_utf8_lossy(&request[..n]).lines().next().unwrap_or("").to_owned();
             let payload: Vec<u8> = if line.contains("list.m3u8") {
                 b"#EXTM3U\n#EXTINF:0.25,\nseg0.wav\n#EXTINF:0.25,\nseg1.wav\n#EXT-X-ENDLIST\n"
                     .to_vec()

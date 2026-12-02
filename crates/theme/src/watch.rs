@@ -20,7 +20,10 @@ pub struct ThemeWatcher {
 
 impl ThemeWatcher {
     /// Crée le dossier s'il n'existe pas, puis l'observe.
-    pub fn spawn(dir: &Path, on_change: impl Fn() + Send + 'static) -> notify::Result<Self> {
+    pub fn spawn(
+        dir: &Path,
+        on_change: impl Fn() + Send + 'static,
+    ) -> notify::Result<Self> {
         std::fs::create_dir_all(dir).map_err(notify::Error::io)?;
         let mut debouncer = new_debouncer(DEBOUNCE, move |result: DebounceEventResult| {
             match result {
@@ -34,17 +37,16 @@ impl ThemeWatcher {
                 Err(_) => {}
             }
         })?;
-        debouncer
-            .watcher()
-            .watch(dir, RecursiveMode::NonRecursive)?;
-        Ok(Self {
-            _debouncer: debouncer,
-        })
+        debouncer.watcher().watch(dir, RecursiveMode::NonRecursive)?;
+        Ok(Self { _debouncer: debouncer })
     }
 }
 
 impl fmt::Debug for ThemeWatcher {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         f.debug_struct("ThemeWatcher").finish_non_exhaustive()
     }
 }

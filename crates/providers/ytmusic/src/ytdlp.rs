@@ -43,22 +43,21 @@ pub fn can_install() -> bool {
 
 /// Dossier où l'application range ses outils externes (`…/mixtape/bin`).
 pub fn install_dir() -> Option<PathBuf> {
-    dirs::data_local_dir().map(|d| d.join("mixtape").join("bin"))
+    mixtape_core::layout::tools_dir()
 }
 
 /// Chemin de la copie locale, qu'elle existe ou non.
 pub fn local_path() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "yt-dlp.exe"
-    } else {
-        "yt-dlp"
-    };
+    let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
     install_dir().map(|d| d.join(name))
 }
 
 /// Empreinte annoncée pour `asset` dans un fichier `SHA2-256SUMS`
 /// (lignes `empreinte  nom`, le nom pouvant être précédé de `*`).
-pub fn expected_hash(sums: &str, asset: &str) -> Option<String> {
+pub fn expected_hash(
+    sums: &str,
+    asset: &str,
+) -> Option<String> {
     sums.lines().find_map(|line| {
         let (hash, name) = line.split_once(char::is_whitespace)?;
         let name = name.trim().trim_start_matches('*');
@@ -142,11 +141,7 @@ pub fn install(progress: &Progress) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&partial);
         return Err(e);
     }
-    let digest: String = hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
+    let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if digest != expected {
         let _ = std::fs::remove_file(&partial);
         return Err("empreinte SHA-256 différente : fichier refusé".into());

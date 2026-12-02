@@ -20,7 +20,10 @@ const SINKS: &[&str] = &[
     "Button::new_label(\"",
 ];
 
-fn rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+fn rs_files(
+    dir: &Path,
+    out: &mut Vec<std::path::PathBuf>,
+) {
     for e in std::fs::read_dir(dir).unwrap().flatten() {
         let p = e.path();
         if p.is_dir() {
@@ -32,7 +35,10 @@ fn rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 }
 
 /// Texte de la chaîne littérale qui suit `at` dans `line`.
-fn literal(line: &str, at: usize) -> &str {
+fn literal(
+    line: &str,
+    at: usize,
+) -> &str {
     let rest = &line[at..];
     rest.split('"').next().unwrap_or_default()
 }

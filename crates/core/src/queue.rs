@@ -67,12 +67,18 @@ impl Queue {
         self.repeat
     }
 
-    pub fn set_repeat(&mut self, repeat: RepeatMode) {
+    pub fn set_repeat(
+        &mut self,
+        repeat: RepeatMode,
+    ) {
         self.repeat = repeat;
     }
 
     /// Ajoute à la fin de la file.
-    pub fn push(&mut self, track: TrackRef) {
+    pub fn push(
+        &mut self,
+        track: TrackRef,
+    ) {
         self.tracks.push(track);
         self.added.push(false);
         let index = self.tracks.len() - 1;
@@ -87,7 +93,10 @@ impl Queue {
         }
     }
 
-    pub fn extend(&mut self, tracks: impl IntoIterator<Item = TrackRef>) {
+    pub fn extend(
+        &mut self,
+        tracks: impl IntoIterator<Item = TrackRef>,
+    ) {
         for t in tracks {
             self.push(t);
         }
@@ -135,7 +144,10 @@ impl Queue {
     }
 
     /// Insère juste après la piste en cours (« Lire ensuite »).
-    pub fn insert_next(&mut self, track: TrackRef) {
+    pub fn insert_next(
+        &mut self,
+        track: TrackRef,
+    ) {
         let at = self.current_index().map_or(0, |i| i + 1);
         self.tracks.insert(at, track);
         self.added.insert(at, false);
@@ -150,7 +162,10 @@ impl Queue {
 
     /// « Ajouter à la file » : après la piste en cours et après les pistes déjà
     /// ajoutées, donc avant la suite de la playlist, dans l'ordre des ajouts.
-    pub fn add_to_queue(&mut self, track: TrackRef) {
+    pub fn add_to_queue(
+        &mut self,
+        track: TrackRef,
+    ) {
         let mut at = self.current_index().map_or(0, |i| i + 1);
         while self.added.get(at) == Some(&true) {
             at += 1;
@@ -170,7 +185,10 @@ impl Queue {
     }
 
     /// Vrai si la piste `index` (ordre affiché) a été ajoutée à la file.
-    pub fn is_added(&self, index: usize) -> bool {
+    pub fn is_added(
+        &self,
+        index: usize,
+    ) -> bool {
         self.added.get(index).copied().unwrap_or(false)
     }
 
@@ -201,7 +219,10 @@ impl Queue {
     }
 
     /// Lit la piste `index` (ordre affiché).
-    pub fn jump_to(&mut self, index: usize) -> Option<&TrackRef> {
+    pub fn jump_to(
+        &mut self,
+        index: usize,
+    ) -> Option<&TrackRef> {
         let p = self.order.iter().position(|&i| i == index)?;
         self.pos = Some(p);
         self.tracks.get(index)
@@ -248,7 +269,11 @@ impl Queue {
     }
 
     /// Déplace une piste dans l'ordre affiché. La piste en cours reste la même.
-    pub fn move_track(&mut self, from: usize, to: usize) {
+    pub fn move_track(
+        &mut self,
+        from: usize,
+        to: usize,
+    ) {
         if from >= self.tracks.len() || to >= self.tracks.len() || from == to {
             return;
         }
@@ -280,7 +305,10 @@ impl Queue {
 
     /// Retire une piste. Si c'était la piste en cours, la tête passe à la suivante
     /// (renvoie `true` pour que l'appelant relance la lecture).
-    pub fn remove(&mut self, index: usize) -> bool {
+    pub fn remove(
+        &mut self,
+        index: usize,
+    ) -> bool {
         if index >= self.tracks.len() {
             return false;
         }
@@ -315,14 +343,17 @@ impl Queue {
 
     /// Active ou désactive l'aléatoire. `seed` initialise le mélange (l'heure, par
     /// exemple) : ce crate n'a pas de source de hasard.
-    pub fn set_shuffle(&mut self, shuffle: bool, seed: u64) {
+    pub fn set_shuffle(
+        &mut self,
+        shuffle: bool,
+        seed: u64,
+    ) {
         self.shuffle = shuffle;
         let current = self.current_index();
         if shuffle {
             self.rng = seed | 1;
-            let mut rest: Vec<usize> = (0..self.tracks.len())
-                .filter(|&i| Some(i) != current)
-                .collect();
+            let mut rest: Vec<usize> =
+                (0..self.tracks.len()).filter(|&i| Some(i) != current).collect();
             // Fisher-Yates.
             for i in (1..rest.len()).rev() {
                 let j = (self.next_random() % (i as u64 + 1)) as usize;
@@ -374,11 +405,7 @@ mod tests {
         assert_eq!(q.advance().unwrap().id, "0");
         assert_eq!(q.advance().unwrap().id, "1");
         assert!(q.advance().is_none());
-        assert_eq!(
-            q.current_index(),
-            Some(1),
-            "la tête reste sur la dernière piste"
-        );
+        assert_eq!(q.current_index(), Some(1), "la tête reste sur la dernière piste");
         assert_eq!(q.back().unwrap().id, "0");
         assert!(q.back().is_none());
     }
@@ -400,16 +427,8 @@ mod tests {
         assert_eq!(q.back().unwrap().id, "1", "et revient à la fin");
 
         q.set_repeat(RepeatMode::One);
-        assert_eq!(
-            q.advance_auto().unwrap().id,
-            "1",
-            "fin de piste : on la rejoue"
-        );
-        assert_eq!(
-            q.advance().unwrap().id,
-            "0",
-            "Suivant passe quand même, en bouclant"
-        );
+        assert_eq!(q.advance_auto().unwrap().id, "1", "fin de piste : on la rejoue");
+        assert_eq!(q.advance().unwrap().id, "0", "Suivant passe quand même, en bouclant");
         q.set_repeat(RepeatMode::Off);
         q.jump_to(1);
         assert!(q.advance().is_none(), "sans répétition, la file s'arrête");
@@ -423,9 +442,7 @@ mod tests {
     }
 
     fn collection(n: usize) -> Vec<TrackRef> {
-        (0..n)
-            .map(|i| TrackRef::new(ProviderId::YtMusic, format!("p{i}")))
-            .collect()
+        (0..n).map(|i| TrackRef::new(ProviderId::YtMusic, format!("p{i}"))).collect()
     }
 
     #[test]
@@ -433,11 +450,7 @@ mod tests {
         let mut q = Queue::new();
         assert_eq!(q.play_next_collection(collection(4), 1).unwrap().id, "p1");
         assert_eq!(play_order(&q), ["p1", "p2", "p3"]);
-        assert_eq!(
-            q.back().unwrap().id,
-            "p0",
-            "celles d'avant restent derrière"
-        );
+        assert_eq!(q.back().unwrap().id, "p0", "celles d'avant restent derrière");
     }
 
     #[test]
@@ -445,11 +458,7 @@ mod tests {
         let mut q = queue(2);
         q.jump_to(0);
         q.set_shuffle(true, 7);
-        let start = q
-            .play_next_collection(collection(30), 4)
-            .unwrap()
-            .id
-            .clone();
+        let start = q.play_next_collection(collection(30), 4).unwrap().id.clone();
         assert_eq!(start, "p4", "la piste choisie d'abord");
         let order = play_order(&q);
         let playlist: Vec<&String> = order.iter().filter(|id| id.starts_with('p')).collect();
@@ -472,24 +481,13 @@ mod tests {
         assert_eq!(q.current_index(), Some(7));
         let mut seen: Vec<usize> = q.upcoming().collect();
         assert_eq!(seen.len(), 19);
-        assert_ne!(
-            seen,
-            (0..20).filter(|&i| i != 7).collect::<Vec<_>>(),
-            "mélangé"
-        );
+        assert_ne!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "mélangé");
         seen.sort_unstable();
-        assert_eq!(
-            seen,
-            (0..20).filter(|&i| i != 7).collect::<Vec<_>>(),
-            "chaque piste une fois"
-        );
+        assert_eq!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "chaque piste une fois");
 
         q.set_shuffle(false, 0);
         assert_eq!(q.current_index(), Some(7));
-        assert_eq!(
-            q.upcoming().collect::<Vec<_>>(),
-            (8..20).collect::<Vec<_>>()
-        );
+        assert_eq!(q.upcoming().collect::<Vec<_>>(), (8..20).collect::<Vec<_>>());
     }
 
     #[test]
@@ -499,10 +497,7 @@ mod tests {
         q.move_track(1, 3);
         assert_eq!(ids(&q), ["0", "2", "3", "1"]);
         assert_eq!(q.current().unwrap().id, "1");
-        assert!(
-            q.upcoming().next().is_none(),
-            "elle est maintenant la dernière"
-        );
+        assert!(q.upcoming().next().is_none(), "elle est maintenant la dernière");
 
         q.move_track(3, 0);
         assert_eq!(ids(&q), ["1", "0", "2", "3"]);

@@ -12,7 +12,10 @@ use mixtape_i18n::embedded_sources;
 /// Pour chaque message (et attribut `message.attr`), les variables utilisées.
 type Signature = BTreeMap<String, BTreeSet<String>>;
 
-fn signature(lang: &str, source: &str) -> (Signature, Vec<String>) {
+fn signature(
+    lang: &str,
+    source: &str,
+) -> (Signature, Vec<String>) {
     let resource = match parser::parse(source) {
         Ok(r) => r,
         Err((_, errors)) => panic!("{lang} : erreurs de syntaxe Fluent : {errors:?}"),
@@ -38,7 +41,11 @@ fn signature(lang: &str, source: &str) -> (Signature, Vec<String>) {
     (sig, texts)
 }
 
-fn walk_pattern(p: &Pattern<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+fn walk_pattern(
+    p: &Pattern<&str>,
+    vars: &mut BTreeSet<String>,
+    texts: &mut Vec<String>,
+) {
     for element in &p.elements {
         match element {
             PatternElement::TextElement { value } => texts.push((*value).to_owned()),
@@ -47,7 +54,11 @@ fn walk_pattern(p: &Pattern<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<
     }
 }
 
-fn walk_expression(e: &Expression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+fn walk_expression(
+    e: &Expression<&str>,
+    vars: &mut BTreeSet<String>,
+    texts: &mut Vec<String>,
+) {
     match e {
         Expression::Select { selector, variants } => {
             walk_inline(selector, vars, texts);
@@ -59,7 +70,11 @@ fn walk_expression(e: &Expression<&str>, vars: &mut BTreeSet<String>, texts: &mu
     }
 }
 
-fn walk_inline(e: &InlineExpression<&str>, vars: &mut BTreeSet<String>, texts: &mut Vec<String>) {
+fn walk_inline(
+    e: &InlineExpression<&str>,
+    vars: &mut BTreeSet<String>,
+    texts: &mut Vec<String>,
+) {
     let mut walk_args = |args: &CallArguments<&str>, vars: &mut BTreeSet<String>| {
         for a in &args.positional {
             walk_inline(a, vars, texts);
@@ -73,10 +88,7 @@ fn walk_inline(e: &InlineExpression<&str>, vars: &mut BTreeSet<String>, texts: &
             vars.insert(id.name.to_owned());
         }
         InlineExpression::FunctionReference { arguments, .. } => walk_args(arguments, vars),
-        InlineExpression::TermReference {
-            arguments: Some(arguments),
-            ..
-        } => {
+        InlineExpression::TermReference { arguments: Some(arguments), .. } => {
             walk_args(arguments, vars);
         }
         InlineExpression::Placeable { expression } => walk_expression(expression, vars, texts),
@@ -85,10 +97,7 @@ fn walk_inline(e: &InlineExpression<&str>, vars: &mut BTreeSet<String>, texts: &
 }
 
 fn reference() -> Signature {
-    let (_, en) = embedded_sources()
-        .iter()
-        .find(|(l, _)| *l == "en")
-        .expect("en livré");
+    let (_, en) = embedded_sources().iter().find(|(l, _)| *l == "en").expect("en livré");
     signature("en", en).0
 }
 
@@ -101,10 +110,7 @@ fn all_languages_match_english_keys_and_variables() {
         let missing: Vec<_> = reference.keys().filter(|k| !sig.contains_key(*k)).collect();
         let extra: Vec<_> = sig.keys().filter(|k| !reference.contains_key(*k)).collect();
         assert!(missing.is_empty(), "{lang} : clés manquantes {missing:?}");
-        assert!(
-            extra.is_empty(),
-            "{lang} : clés absentes de l'anglais {extra:?}"
-        );
+        assert!(extra.is_empty(), "{lang} : clés absentes de l'anglais {extra:?}");
         for (key, vars) in &reference {
             assert_eq!(&sig[key], vars, "{lang} : variables différentes pour {key}");
         }
@@ -113,10 +119,7 @@ fn all_languages_match_english_keys_and_variables() {
 
 #[test]
 fn french_typography() {
-    for (lang, source) in embedded_sources()
-        .iter()
-        .filter(|(l, _)| l.starts_with("fr"))
-    {
+    for (lang, source) in embedded_sources().iter().filter(|(l, _)| l.starts_with("fr")) {
         let (_, texts) = signature(lang, source);
         for text in texts {
             let chars: Vec<char> = text.chars().collect();

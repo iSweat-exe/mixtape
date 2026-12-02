@@ -18,17 +18,15 @@ fn track(id: &str) -> TrackRef {
 }
 
 async fn node(pseudo: &str) -> Node {
-    Node::spawn(
-        Identity::generate(),
-        Some(pseudo.into()),
-        NetworkConfig::local_only(),
-        None,
-    )
-    .await
-    .expect("démarrage du nœud")
+    Node::spawn(Identity::generate(), Some(pseudo.into()), NetworkConfig::local_only(), None)
+        .await
+        .expect("démarrage du nœud")
 }
 
-async fn eventually(what: &str, mut f: impl FnMut() -> bool) {
+async fn eventually(
+    what: &str,
+    mut f: impl FnMut() -> bool,
+) {
     for _ in 0..300 {
         if f() {
             return;
@@ -40,7 +38,10 @@ async fn eventually(what: &str, mut f: impl FnMut() -> bool) {
 
 use mixtape_core::now_ms;
 
-fn playing(id: &str, position_ms: u64) -> PlaybackState {
+fn playing(
+    id: &str,
+    position_ms: u64,
+) -> PlaybackState {
     PlaybackState {
         track: Track(track(id)),
         playing: true,
@@ -57,14 +58,9 @@ async fn three_devices_follow_the_same_playback() {
 
     // Inès est déjà amie (playlist partagée) : elle reçoit une invitation directe.
     let pl = sacha.create_playlist("Route du dimanche").unwrap();
-    let link = sacha
-        .invite(&pl, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link = sacha.invite(&pl, Role::Editor, Duration::from_secs(3600), false).unwrap();
     ines.join(&link).await.unwrap();
-    eventually("Sacha voit Inès connectée", || {
-        sacha.friends().iter().any(|f| f.online())
-    })
-    .await;
+    eventually("Sacha voit Inès connectée", || sacha.friends().iter().any(|f| f.online())).await;
 
     let mut ines_events = ines.subscribe();
     let session = sacha
@@ -73,9 +69,7 @@ async fn three_devices_follow_the_same_playback() {
         .unwrap();
     sacha.publish_playback(Some(playing("a", 30_000)), vec![track("b"), track("c")]);
 
-    sacha
-        .invite_to_listen(ines.identity().user())
-        .expect("Inès est connectée");
+    sacha.invite_to_listen(ines.identity().user()).expect("Inès est connectée");
     let invite = loop {
         match tokio::time::timeout(Duration::from_secs(10), ines_events.recv())
             .await
@@ -96,14 +90,11 @@ async fn three_devices_follow_the_same_playback() {
 
     // Tous les trois voient la même piste et les trois participants.
     for (name, n) in [("Sacha", &sacha), ("Inès", &ines), ("Marc", &marc)] {
-        eventually(
-            &format!("{name} voit trois participants et la piste a"),
-            || {
-                n.listening().is_some_and(|v| {
-                    v.participants.len() == 3 && v.now.as_ref().is_some_and(|s| s.track.0.id == "a")
-                })
-            },
-        )
+        eventually(&format!("{name} voit trois participants et la piste a"), || {
+            n.listening().is_some_and(|v| {
+                v.participants.len() == 3 && v.now.as_ref().is_some_and(|s| s.track.0.id == "a")
+            })
+        })
         .await;
     }
     // Horloge mesurée et position attendue cohérente (même machine : écart faible).
@@ -115,10 +106,7 @@ async fn three_devices_follow_the_same_playback() {
     .await;
     let host_pos = sacha.listening().unwrap().expected_position_ms().unwrap();
     let marc_pos = marc.listening().unwrap().expected_position_ms().unwrap();
-    assert!(
-        host_pos.abs_diff(marc_pos) < 500,
-        "{host_pos} vs {marc_pos}"
-    );
+    assert!(host_pos.abs_diff(marc_pos) < 500, "{host_pos} vs {marc_pos}");
 
     // L'hôte passe à la piste suivante : les invités suivent.
     sacha.publish_playback(Some(playing("b", 0)), vec![track("c")]);
@@ -143,8 +131,7 @@ async fn three_devices_follow_the_same_playback() {
 
     // Droits : « hôte seulement » interdit la pause, autorise le vote.
     assert!(marc.listen_command(Command::Pause).is_err());
-    marc.listen_command(Command::Vote("ytmusic:c".into()))
-        .unwrap();
+    marc.listen_command(Command::Vote("ytmusic:c".into())).unwrap();
     eventually("le vote de Marc est compté partout", || {
         ines.listening()
             .is_some_and(|v| v.upcoming.first().is_some_and(|u| u.votes == 1))
@@ -165,11 +152,7 @@ async fn three_devices_follow_the_same_playback() {
             .expect("commande reçue")
             .unwrap()
         {
-            Event::ListenCommand {
-                from,
-                cmd: Command::Pause,
-                ..
-            } => break from,
+            Event::ListenCommand { from, cmd: Command::Pause, .. } => break from,
             _ => continue,
         }
     };
@@ -177,8 +160,7 @@ async fn three_devices_follow_the_same_playback() {
 
     // Saut dans la piste et choix d'un titre : ils parviennent aussi à l'hôte.
     ines.listen_command(Command::Seek(42_000)).unwrap();
-    ines.listen_command(Command::Play(Track(track("d"))))
-        .unwrap();
+    ines.listen_command(Command::Play(Track(track("d")))).unwrap();
     let (mut seek, mut play) = (false, false);
     while !(seek && play) {
         match tokio::time::timeout(Duration::from_secs(10), host_events.recv())
@@ -186,14 +168,8 @@ async fn three_devices_follow_the_same_playback() {
             .expect("commandes reçues")
             .unwrap()
         {
-            Event::ListenCommand {
-                cmd: Command::Seek(42_000),
-                ..
-            } => seek = true,
-            Event::ListenCommand {
-                cmd: Command::Play(t),
-                ..
-            } if t.0.id == "d" => play = true,
+            Event::ListenCommand { cmd: Command::Seek(42_000), .. } => seek = true,
+            Event::ListenCommand { cmd: Command::Play(t), .. } if t.0.id == "d" => play = true,
             _ => continue,
         }
     }
@@ -209,10 +185,7 @@ async fn three_devices_follow_the_same_playback() {
 async fn an_uninvited_peer_is_ignored() {
     let host = node("Hôte").await;
     let guest = node("Invité").await;
-    let session = host
-        .start_listening("Soirée", None, GuestRights::ALL)
-        .await
-        .unwrap();
+    let session = host.start_listening("Soirée", None, GuestRights::ALL).await.unwrap();
     let link = host.listen_link(Duration::from_secs(60)).unwrap();
     let mut invite = mixtape_sync::ListenInvite::parse(&link).unwrap();
     // Capacité trafiquée (droits gonflés) : refusée avant même de se connecter.
@@ -227,10 +200,7 @@ async fn the_host_hands_over_to_a_guest() {
     let sacha = node("Sacha").await;
     let ines = node("Inès").await;
     let marc = node("Marc").await;
-    sacha
-        .start_listening("Relais", None, GuestRights::HOST_ONLY)
-        .await
-        .unwrap();
+    sacha.start_listening("Relais", None, GuestRights::HOST_ONLY).await.unwrap();
     sacha.publish_playback(Some(playing("a", 10_000)), vec![track("b")]);
     let link = sacha.listen_link(Duration::from_secs(600)).unwrap();
     ines.join_listening_link(&link).await.unwrap();
@@ -249,14 +219,12 @@ async fn the_host_hands_over_to_a_guest() {
     let ines_user = ines.identity().user();
     sacha.transfer_host(ines_user).unwrap();
     eventually("Inès est l'hôte chez elle", || {
-        ines.listening()
-            .is_some_and(|v| v.am_host && v.my_rights.skip)
+        ines.listening().is_some_and(|v| v.am_host && v.my_rights.skip)
     })
     .await;
     for n in [&sacha, &marc] {
         eventually("Inès est l'hôte chez les autres", || {
-            n.listening()
-                .is_some_and(|v| v.host == ines_user && !v.am_host)
+            n.listening().is_some_and(|v| v.host == ines_user && !v.am_host)
         })
         .await;
     }
@@ -280,10 +248,7 @@ async fn the_host_hands_over_to_a_guest() {
     // Fin par la nouvelle hôte : fermée chez tout le monde.
     ines.leave_listening();
     for (name, n) in [("Sacha", &sacha), ("Marc", &marc)] {
-        eventually(&format!("session fermée chez {name}"), || {
-            n.listening().is_none()
-        })
-        .await;
+        eventually(&format!("session fermée chez {name}"), || n.listening().is_none()).await;
     }
 }
 
@@ -294,15 +259,11 @@ async fn profile_photos_reach_friends() {
     // Photo posée avant la connexion : envoyée dès qu'Inès se connecte.
     sacha.set_avatar(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]));
     let pl = sacha.create_playlist("Amis").unwrap();
-    let link = sacha
-        .invite(&pl, Role::Editor, Duration::from_secs(3600), false)
-        .unwrap();
+    let link = sacha.invite(&pl, Role::Editor, Duration::from_secs(3600), false).unwrap();
     ines.join(&link).await.unwrap();
     let sacha_user = sacha.identity().user();
     let photo_of_sacha = |want: Option<Vec<u8>>| {
-        ines.friends()
-            .iter()
-            .any(|f| f.user == sacha_user && f.avatar == want)
+        ines.friends().iter().any(|f| f.user == sacha_user && f.avatar == want)
     };
     eventually("Inès reçoit la photo de Sacha", || {
         photo_of_sacha(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]))

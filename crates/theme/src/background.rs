@@ -69,7 +69,10 @@ pub struct BackgroundPartial {
 }
 
 impl BackgroundPartial {
-    pub fn or(self, parent: BackgroundPartial) -> BackgroundPartial {
+    pub fn or(
+        self,
+        parent: BackgroundPartial,
+    ) -> BackgroundPartial {
         BackgroundPartial {
             kind: self.kind.or(parent.kind),
             file: self.file.or(parent.file),
@@ -82,7 +85,10 @@ impl BackgroundPartial {
 
     /// Valeurs par défaut pour ce qui manque, bornes appliquées. Une image ou une
     /// vidéo sans fichier ajoute `background.file` aux jetons manquants.
-    pub fn resolve(self, missing: &mut Vec<String>) -> Option<Background> {
+    pub fn resolve(
+        self,
+        missing: &mut Vec<String>,
+    ) -> Option<Background> {
         let d = Background::default();
         let kind = self.kind.unwrap_or(d.kind);
         if matches!(kind, BackgroundKind::Image | BackgroundKind::Video) && self.file.is_none() {

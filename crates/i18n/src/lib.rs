@@ -80,7 +80,10 @@ pub struct Localizer {
 }
 
 impl fmt::Debug for Localizer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         f.debug_struct("Localizer")
             .field("languages", &self.languages)
             .field("pseudo", &self.pseudo)
@@ -90,7 +93,10 @@ impl fmt::Debug for Localizer {
 
 impl Localizer {
     /// Localiseur sur les langues livrées, négociées avec `requested`.
-    pub fn new(requested: &[LanguageIdentifier], pseudo: Pseudo) -> Self {
+    pub fn new(
+        requested: &[LanguageIdentifier],
+        pseudo: Pseudo,
+    ) -> Self {
         match Self::from_sources(EMBEDDED, requested, pseudo) {
             Ok(localizer) => localizer,
             // Couvert par les tests : n'arrive que si un fichier livré est cassé.
@@ -109,10 +115,7 @@ impl Localizer {
     ) -> Result<Self, I18nError> {
         let available = sources
             .iter()
-            .map(|(id, _)| {
-                id.parse()
-                    .map_err(|_| I18nError::InvalidLanguage((*id).to_owned()))
-            })
+            .map(|(id, _)| id.parse().map_err(|_| I18nError::InvalidLanguage((*id).to_owned())))
             .collect::<Result<Vec<LanguageIdentifier>, _>>()?;
         let default = DEFAULT_LANGUAGE;
         let negotiated = negotiate_languages(
@@ -128,10 +131,8 @@ impl Localizer {
             let Some(index) = available.iter().position(|a| a == lang) else {
                 continue; // repli par défaut absent des sources
             };
-            let resource_error = |details: String| I18nError::Resource {
-                lang: lang.to_string(),
-                details,
-            };
+            let resource_error =
+                |details: String| I18nError::Resource { lang: lang.to_string(), details };
             let resource = FluentResource::try_new(sources[index].1.to_owned())
                 .map_err(|(_, errors)| resource_error(format!("{errors:?}")))?;
             let mut bundle = FluentBundle::new_concurrent(vec![lang.clone()]);
@@ -145,11 +146,7 @@ impl Localizer {
             languages.push(lang.clone());
             bundles.push(bundle);
         }
-        Ok(Self {
-            languages,
-            bundles,
-            pseudo,
-        })
+        Ok(Self { languages, bundles, pseudo })
     }
 
     /// Langues effectivement utilisées, de la préférée au dernier repli.
@@ -162,21 +159,26 @@ impl Localizer {
     }
 
     /// Vrai si une des langues chargées définit ce message.
-    pub fn has(&self, key: &str) -> bool {
+    pub fn has(
+        &self,
+        key: &str,
+    ) -> bool {
         self.bundles.iter().any(|b| b.has_message(key))
     }
 
     /// Traduit `key`. Une clé absente de la langue préférée est prise dans la
     /// suivante ; absente partout, la clé elle-même est renvoyée.
-    pub fn format(&self, key: &str, args: Option<&FluentArgs<'_>>) -> String {
+    pub fn format(
+        &self,
+        key: &str,
+        args: Option<&FluentArgs<'_>>,
+    ) -> String {
         for bundle in &self.bundles {
             if let Some(message) = bundle.get_message(key)
                 && let Some(pattern) = message.value()
             {
                 let mut errors = Vec::new();
-                return bundle
-                    .format_pattern(pattern, args, &mut errors)
-                    .into_owned();
+                return bundle.format_pattern(pattern, args, &mut errors).into_owned();
             }
         }
         key.to_owned()
@@ -185,10 +187,7 @@ impl Localizer {
 
 /// Langues livrées avec l'application.
 pub fn available_languages() -> Vec<LanguageIdentifier> {
-    EMBEDDED
-        .iter()
-        .filter_map(|(id, _)| id.parse().ok())
-        .collect()
+    EMBEDDED.iter().filter_map(|(id, _)| id.parse().ok()).collect()
 }
 
 /// Nom d'une langue dans cette langue même (« Français », « English »), pour les réglages.
@@ -198,9 +197,7 @@ pub fn language_name(lang: &LanguageIdentifier) -> String {
 
 /// Langues préférées du système, de la plus à la moins préférée.
 pub fn system_languages() -> Vec<LanguageIdentifier> {
-    sys_locale::get_locales()
-        .filter_map(|l| l.parse().ok())
-        .collect()
+    sys_locale::get_locales().filter_map(|l| l.parse().ok()).collect()
 }
 
 static CURRENT: LazyLock<RwLock<Arc<Localizer>>> =

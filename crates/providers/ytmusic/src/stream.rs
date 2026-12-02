@@ -92,10 +92,7 @@ pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> 
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        return Err(Unplayable::Refused {
-            status: status.to_owned(),
-            reason,
-        });
+        return Err(Unplayable::Refused { status: status.to_owned(), reason });
     }
     let formats = response
         .pointer("/streamingData/adaptiveFormats")
@@ -142,10 +139,7 @@ impl ClientHealth {
     fn order(&self) -> Vec<PlayerClient> {
         let health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let cooling = |c: &PlayerClient| {
-            health
-                .failed
-                .get(c.name)
-                .is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
+            health.failed.get(c.name).is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
         };
         let mut clients: Vec<PlayerClient> = CLIENTS.to_vec();
         // Tri stable : dernier réussi, puis ordre d'origine, puis clients en cooldown.
@@ -153,13 +147,19 @@ impl ClientHealth {
         clients
     }
 
-    fn succeeded(&self, client: &PlayerClient) {
+    fn succeeded(
+        &self,
+        client: &PlayerClient,
+    ) {
         let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         health.last_ok = Some(client.name);
         health.failed.remove(client.name);
     }
 
-    fn rejected(&self, client: &PlayerClient) {
+    fn rejected(
+        &self,
+        client: &PlayerClient,
+    ) {
         let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         health.failed.insert(client.name, std::time::Instant::now());
         if health.last_ok == Some(client.name) {
@@ -260,7 +260,10 @@ pub fn open(
 
 /// Vrai si l'adresse sert le fichier au-delà du premier mégaoctet. Une adresse
 /// refusée d'emblée échoue aussi : une seule requête, au lieu de deux.
-fn direct_url_works(url: &str, user_agent: &str) -> bool {
+fn direct_url_works(
+    url: &str,
+    user_agent: &str,
+) -> bool {
     crate::api::agent()
         .get(url)
         .header("User-Agent", user_agent)
@@ -287,14 +290,14 @@ pub fn yt_dlp_available() -> bool {
 
 /// Lance la commande et attend sa sortie, au plus `limit` : au-delà, le
 /// processus est tué (un yt-dlp bloqué ne fige pas la lecture).
-fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::process::Output> {
+fn output_within(
+    mut cmd: Command,
+    limit: Duration,
+) -> std::io::Result<std::process::Output> {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child =
+        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     // Les sorties sont lues à part : un tuyau plein bloquerait le processus.
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
@@ -305,18 +308,8 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
             buf
         })
     };
-    let out = drain(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let err = drain(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
+    let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let deadline = std::time::Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -325,10 +318,7 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
         if std::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "yt-dlp ne répond plus",
-            ));
+            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "yt-dlp ne répond plus"));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
@@ -371,9 +361,7 @@ fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
             continue;
         }
         // Domaine, sous-domaines, chemin, HTTPS seulement, expiration, nom, valeur.
-        out.push_str(&format!(
-            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"
-        ));
+        out.push_str(&format!(".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"));
     }
     out
 }
@@ -427,9 +415,7 @@ fn yt_dlp(
     })?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
-        return Err(YtDlp::Failed(
-            err.lines().last().unwrap_or("échec").trim().to_owned(),
-        ));
+        return Err(YtDlp::Failed(err.lines().last().unwrap_or("échec").trim().to_owned()));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let url = stdout
@@ -437,10 +423,7 @@ fn yt_dlp(
         .map(str::trim)
         .find(|l| l.starts_with("http"))
         .ok_or_else(|| YtDlp::Failed("aucune adresse renvoyée".into()))?;
-    Ok(AudioSource::Http {
-        url: unthrottled(url),
-        headers: Vec::new(),
-    })
+    Ok(AudioSource::Http { url: unthrottled(url), headers: Vec::new() })
 }
 
 /// Sans plage demandée, googlevideo bride le débit à peine au-dessus du temps
@@ -470,10 +453,7 @@ mod tests {
         let text = netscape_cookies(&c);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "# Netscape HTTP Cookie File");
-        assert_eq!(
-            lines[1],
-            ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc"
-        );
+        assert_eq!(lines[1], ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc");
         // La valeur garde ses « = » ; les morceaux sans nom sont ignorés.
         assert!(lines[2].ends_with("\t__Secure-3PSID\tx=y"));
         assert_eq!(lines.len(), 3);
@@ -514,10 +494,7 @@ mod tests {
             unthrottled("https://g/v?a=1&clen=100&b=2"),
             "https://g/v?a=1&clen=100&b=2&range=0-99"
         );
-        assert_eq!(
-            unthrottled("https://g/v?range=0-5&clen=100"),
-            "https://g/v?range=0-5&clen=100"
-        );
+        assert_eq!(unthrottled("https://g/v?range=0-5&clen=100"), "https://g/v?range=0-5&clen=100");
         assert_eq!(unthrottled("https://g/v?a=1"), "https://g/v?a=1");
     }
 
@@ -525,10 +502,7 @@ mod tests {
     fn refusal_and_cipher() {
         let refused =
             json!({"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in"}});
-        assert!(matches!(
-            pick_format(&refused),
-            Err(Unplayable::Refused { .. })
-        ));
+        assert!(matches!(pick_format(&refused), Err(Unplayable::Refused { .. })));
         let cipher = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
             {"itag": 140, "mimeType": "audio/mp4", "signatureCipher": "s=..."}]}});
         assert_eq!(pick_format(&cipher), Err(Unplayable::NoDirectUrl));

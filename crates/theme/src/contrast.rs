@@ -15,7 +15,10 @@ pub struct ContrastWarning {
 }
 
 impl fmt::Display for ContrastWarning {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         write!(
             f,
             "contraste insuffisant entre {} et {} : {:.2}:1 (WCAG AA : {WCAG_AA}:1)",
@@ -30,19 +33,9 @@ pub fn check_contrast(theme: &Theme) -> Vec<ContrastWarning> {
     let c = &theme.colors;
     let pairs = [
         ("text_primary", c.text_primary, "surface", c.surface),
-        (
-            "text_primary",
-            c.text_primary,
-            "surface_raised",
-            c.surface_raised,
-        ),
+        ("text_primary", c.text_primary, "surface_raised", c.surface_raised),
         ("text_secondary", c.text_secondary, "surface", c.surface),
-        (
-            "text_secondary",
-            c.text_secondary,
-            "surface_raised",
-            c.surface_raised,
-        ),
+        ("text_secondary", c.text_secondary, "surface_raised", c.surface_raised),
         ("on_accent", c.on_accent, "accent", c.accent),
     ];
     let base = c.surface.over(crate::Color::BLACK);

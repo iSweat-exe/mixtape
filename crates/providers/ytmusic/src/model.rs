@@ -28,11 +28,7 @@ pub struct Song {
 
 impl Song {
     pub fn artist(&self) -> String {
-        self.artists
-            .iter()
-            .map(|a| a.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
+        self.artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 
     pub fn track_ref(&self) -> TrackRef {

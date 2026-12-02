@@ -106,7 +106,10 @@ pub struct WebApi {
 }
 
 impl std::fmt::Debug for WebApi {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
         f.debug_struct("WebApi")
             .field("client_id", &self.client_id)
             .finish_non_exhaustive()
@@ -114,7 +117,11 @@ impl std::fmt::Debug for WebApi {
 }
 
 impl WebApi {
-    pub fn new(client_id: String, token: Token, on_refresh: Option<OnRefreshToken>) -> Self {
+    pub fn new(
+        client_id: String,
+        token: Token,
+        on_refresh: Option<OnRefreshToken>,
+    ) -> Self {
         Self {
             client_id,
             token: Mutex::new(token),
@@ -151,7 +158,10 @@ impl WebApi {
     /// le renouvellement, exprès : Spotify peut remplacer le jeton de
     /// renouvellement, et deux renouvellements simultanés avec l'ancien
     /// invalideraient la session.
-    fn access(&self, force: bool) -> Result<String> {
+    fn access(
+        &self,
+        force: bool,
+    ) -> Result<String> {
         let mut token = self.lock_token();
         if force || token.access.is_empty() || token.stale() {
             let fresh = oauth::refresh(&self.client_id, &token.refresh)?;
@@ -165,12 +175,11 @@ impl WebApi {
         Ok(token.access.clone())
     }
 
-    fn get(&self, url: &str) -> Result<Value> {
-        let url = if url.starts_with("https://") {
-            url.to_owned()
-        } else {
-            format!("{API}{url}")
-        };
+    fn get(
+        &self,
+        url: &str,
+    ) -> Result<Value> {
+        let url = if url.starts_with("https://") { url.to_owned() } else { format!("{API}{url}") };
         let mut retried = false;
         loop {
             let access = self.access(retried)?;
@@ -204,23 +213,20 @@ impl WebApi {
     }
 
     /// Parcourt une liste paginée (`items` + `next`), jusqu'à `max` éléments.
-    fn paged(&self, first: &str, max: usize, mut each: impl FnMut(&Value)) -> Result<()> {
+    fn paged(
+        &self,
+        first: &str,
+        max: usize,
+        mut each: impl FnMut(&Value),
+    ) -> Result<()> {
         let mut next = Some(first.to_owned());
         let mut seen = 0;
         while let Some(url) = next.take() {
             let before = seen;
             let page = self.get(&url)?;
             // Réponse d'une recherche : la page est sous `tracks`.
-            let page = page
-                .get("tracks")
-                .filter(|t| t.get("items").is_some())
-                .unwrap_or(&page);
-            for item in page
-                .get("items")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            let page = page.get("tracks").filter(|t| t.get("items").is_some()).unwrap_or(&page);
+            for item in page.get("items").and_then(Value::as_array).into_iter().flatten() {
                 each(item);
                 seen += 1;
             }
@@ -238,12 +244,7 @@ impl WebApi {
 
     /// Compte connecté (mis en cache).
     pub fn account(&self) -> Result<Account> {
-        if let Some(a) = self
-            .account
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        {
+        if let Some(a) = self.account.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             return Ok(a);
         }
         let account = parse_account(&self.get("/me")?)
@@ -253,22 +254,20 @@ impl WebApi {
     }
 
     pub fn cached_account(&self) -> Option<Account> {
-        self.account
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.account.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn playlists(&self) -> Result<Vec<Playlist>> {
         let mut out = Vec::new();
-        self.paged("/me/playlists?limit=50", 500, |p| {
-            out.extend(parse_playlist(p))
-        })?;
+        self.paged("/me/playlists?limit=50", 500, |p| out.extend(parse_playlist(p)))?;
         Ok(out)
     }
 
     /// Playlist et ses pistes (les épisodes et fichiers locaux sont ignorés).
-    pub fn playlist(&self, id: &str) -> Result<PlaylistPage> {
+    pub fn playlist(
+        &self,
+        id: &str,
+    ) -> Result<PlaylistPage> {
         let id = check_id(id)?;
         let head = self.get(&format!(
             "/playlists/{id}?fields=id,name,description,owner(display_name,id),images,tracks(total)"
@@ -295,13 +294,15 @@ impl WebApi {
     /// Titres likés.
     pub fn liked(&self) -> Result<Vec<Track>> {
         let mut tracks = Vec::new();
-        self.paged("/me/tracks?limit=50", MAX_TRACKS, |item| {
-            tracks.extend(item_track(item))
-        })?;
+        self.paged("/me/tracks?limit=50", MAX_TRACKS, |item| tracks.extend(item_track(item)))?;
         Ok(tracks)
     }
 
-    pub fn search_tracks(&self, query: &str, limit: u32) -> Result<Vec<Track>> {
+    pub fn search_tracks(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<Track>> {
         let v = self.get(&format!(
             "/search?type=track&limit={}&q={}",
             limit.clamp(1, 10),
@@ -315,7 +316,10 @@ impl WebApi {
             .collect())
     }
 
-    pub fn track(&self, id: &str) -> Result<Track> {
+    pub fn track(
+        &self,
+        id: &str,
+    ) -> Result<Track> {
         let id = check_id(id)?;
         parse_track(&self.get(&format!("/tracks/{id}"))?)
             .ok_or_else(|| Error::NotFound(format!("spotify:track:{id}")))
@@ -323,14 +327,14 @@ impl WebApi {
 }
 
 fn path_of(url: &str) -> &str {
-    url.strip_prefix(API)
-        .unwrap_or(url)
-        .split('?')
-        .next()
-        .unwrap_or("")
+    url.strip_prefix(API).unwrap_or(url).split('?').next().unwrap_or("")
 }
 
-fn map_status(status: u16, retry_after: Option<&str>, path: &str) -> Error {
+fn map_status(
+    status: u16,
+    retry_after: Option<&str>,
+    path: &str,
+) -> Error {
     match status {
         401 => Error::NotAuthenticated,
         403 => Error::Other(format!(
@@ -376,7 +380,10 @@ fn clean_description(s: &str) -> String {
         .to_owned()
 }
 
-fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+fn str_of<'a>(
+    v: &'a Value,
+    key: &str,
+) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
@@ -392,10 +399,7 @@ fn best_image(v: &Value) -> Option<String> {
 
 pub(crate) fn parse_account(v: &Value) -> Option<Account> {
     let id = str_of(v, "id")?.to_owned();
-    let name = str_of(v, "display_name")
-        .filter(|n| !n.is_empty())
-        .unwrap_or(&id)
-        .to_owned();
+    let name = str_of(v, "display_name").filter(|n| !n.is_empty()).unwrap_or(&id).to_owned();
     let product = match str_of(v, "product") {
         Some("premium") => Product::Premium,
         _ => Product::Free,
@@ -418,11 +422,7 @@ pub(crate) fn parse_track(v: &Value) -> Option<Track> {
         artists: v
             .get("artists")
             .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| str_of(x, "name").map(str::to_owned))
-                    .collect()
-            })
+            .map(|a| a.iter().filter_map(|x| str_of(x, "name").map(str::to_owned)).collect())
             .unwrap_or_default(),
         album: album.and_then(|a| str_of(a, "name")).map(str::to_owned),
         duration_ms: v
@@ -435,10 +435,7 @@ pub(crate) fn parse_track(v: &Value) -> Option<Track> {
             .and_then(Value::as_str)
             .map(str::to_ascii_uppercase),
         artwork_url: album.and_then(best_image),
-        playable: v
-            .get("is_playable")
-            .and_then(Value::as_bool)
-            .unwrap_or(true),
+        playable: v.get("is_playable").and_then(Value::as_bool).unwrap_or(true),
     })
 }
 

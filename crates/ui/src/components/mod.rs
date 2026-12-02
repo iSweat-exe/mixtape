@@ -1,26 +1,15 @@
 //! Composants du design system. Mesures reprises de l'« Atelier des composants »
 //! de la maquette ; les couleurs viennent toutes du thème courant.
 
-mod ambient;
-mod avatar;
-mod badge;
-mod banner;
-mod button;
-mod controls;
-mod cover;
-mod empty_state;
-mod equalizer;
-mod focus;
-mod icon;
-mod icon_button;
-mod logo;
-mod menu;
-mod slider;
-mod switch;
-mod text_field;
-mod toast;
-mod tone;
-mod track_row;
+mod common;
+mod feedback;
+mod inputs;
+mod media;
+
+use common::{focus, icon};
+use feedback::{badge, banner, empty_state, toast, tone};
+use inputs::{button, controls, icon_button, menu, slider, switch, text_field};
+use media::{ambient, avatar, cover, equalizer, logo, track_row};
 
 pub use ambient::Ambient;
 pub use avatar::{Avatar, AvatarSize, Peer, PresenceStack};
@@ -60,11 +49,7 @@ pub enum ForcedState {
 pub fn format_duration(ms: u64) -> String {
     let total = (ms + 500) / 1000;
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
-    }
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 #[cfg(test)]

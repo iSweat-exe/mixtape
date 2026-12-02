@@ -109,10 +109,9 @@ fn outcome(reply: Reply) -> Result<PlaybackOutcome> {
         }),
         Reply::Error(message) => Err(Error::Other(message)),
         // Sortie sans un mot : librespot a refusé le compte et arrêté l'enfant.
-        Reply::FreeAccount | Reply::Silent => Ok(PlaybackOutcome {
-            credentials: None,
-            playback: PlaybackStatus::PremiumRequired,
-        }),
+        Reply::FreeAccount | Reply::Silent => {
+            Ok(PlaybackOutcome { credentials: None, playback: PlaybackStatus::PremiumRequired })
+        }
     }
 }
 

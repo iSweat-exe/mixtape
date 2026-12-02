@@ -24,7 +24,11 @@ pub struct ThemeManager {
 
 impl ThemeManager {
     /// `user_dir` est le dossier `themes/` de la configuration utilisateur.
-    pub fn new(user_dir: Option<PathBuf>, choice: ThemeChoice, appearance: Appearance) -> Self {
+    pub fn new(
+        user_dir: Option<PathBuf>,
+        choice: ThemeChoice,
+        appearance: Appearance,
+    ) -> Self {
         let builtins = ThemeRegistry::with_builtins();
         let fallback_id = match appearance {
             Appearance::Light => DEFAULT_LIGHT,
@@ -59,12 +63,18 @@ impl ThemeManager {
         self.apply()
     }
 
-    pub fn set_choice(&mut self, choice: ThemeChoice) -> bool {
+    pub fn set_choice(
+        &mut self,
+        choice: ThemeChoice,
+    ) -> bool {
         self.choice = choice;
         self.apply()
     }
 
-    pub fn set_appearance(&mut self, appearance: Appearance) -> bool {
+    pub fn set_appearance(
+        &mut self,
+        appearance: Appearance,
+    ) -> bool {
         self.appearance = appearance;
         self.apply()
     }

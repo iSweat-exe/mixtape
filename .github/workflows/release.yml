@@ -1,5 +1,15 @@
-# Paquets Windows, macOS et Linux pour une étiquette `vX.Y.Z`, publiés dans la
-# release GitHub avec le flux de mises à jour `latest.json` que l'app lit.
+# Publication d'une version : étiquette `vX.Y.Z` ou `vX.Y.Z-dev.N` / `-alpha.N` /
+# `-beta.N` / `-rc.N` (SemVer, voir crates/core/src/version.rs).
+#
+# - Windows : l'installeur Mixtape (crates/installer), signé ed25519.
+# - macOS, Linux : paquets cargo-packager.
+# - Le flux de mises à jour `update.json` est regénéré à chaque publication
+#   depuis les releases GitHub (`mixtape-pack feed`) et déposé dans la release
+#   fixe `updates`, dont l'adresse ne change jamais.
+#
+# Secrets du dépôt : MIXTAPE_SIGNING_KEY (graine ed25519, 64 caractères
+# hexadécimaux ; `mixtape-pack key` en donne la clé publique). Sans elle, les
+# installeurs ne sont pas signés (à éviter en production).
 name: Release
 
 on:
@@ -11,19 +21,85 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # L'app vérifie ce flux (voir crates/app/src/update.rs).
-  MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+  # L'app vérifie ce flux (voir crates/app/src/services/update.rs).
+  MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.json
 
 jobs:
-  package:
+  # Refuse une étiquette qui n'est pas du SemVer ou qui ne correspond pas à la
+  # version du projet : l'installeur et l'app l'affichent et la comparent.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|alpha|beta|rc)(\.[0-9]+)?)?$ ]]; then
+            echo "::error::étiquette « $GITHUB_REF_NAME » invalide (attendu vX.Y.Z ou vX.Y.Z-dev|alpha|beta|rc[.N])"
+            exit 1
+          fi
+          project=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if [ "$project" != "$tag" ]; then
+            echo "::error::l'étiquette ($tag) ne correspond pas à la version de Cargo.toml ($project)"
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          case "$tag" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+  windows:
+    name: Installeur · Windows
+    needs: check
+    runs-on: windows-latest
+    env:
+      MIXTAPE_SIGNING_KEY: ${{ secrets.MIXTAPE_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Application
+        run: cargo build --release -p mixtape
+      - name: Outil de publication
+        run: cargo build --release -p mixtape-installer --bin mixtape-pack
+      - name: Clé publique de vérification
+        shell: bash
+        run: |
+          if [ -n "$MIXTAPE_SIGNING_KEY" ]; then
+            echo "MIXTAPE_SIGNING_PUBKEY=$(target/release/mixtape-pack.exe key)" >> "$GITHUB_ENV"
+          else
+            echo "::warning::MIXTAPE_SIGNING_KEY absent : installeur NON signé"
+          fi
+      - name: Installeur
+        run: cargo build --release -p mixtape-installer --bin mixtape-setup
+      - name: Assemblage et signature
+        shell: bash
+        run: |
+          mkdir -p dist
+          target/release/mixtape-pack.exe build \
+            --setup target/release/mixtape-setup.exe \
+            --app target/release/mixtape.exe \
+            --include locales=locales --include themes=themes \
+            --out "dist/Mixtape_${{ needs.check.outputs.version }}_x64-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: dist/*
+      # Pour le job du flux (il tourne sous Windows : pas de recompilation).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tool-pack
+          path: target/release/mixtape-pack.exe
+
+  unix:
     name: Paquet · ${{ matrix.platform }}
+    needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            platform: windows-x86_64
-            formats: nsis
           - os: macos-latest
             platform: darwin-aarch64
             formats: dmg
@@ -47,42 +123,49 @@ jobs:
       - name: Paquet
         working-directory: crates/app
         run: cargo packager --release --formats ${{ matrix.formats }}
-      - name: Empreintes et morceau du flux
-        shell: bash
-        run: |
-          cd target/packages
-          for f in *; do
-            [ -f "$f" ] || continue
-            case "$f" in
-              *.exe|*.dmg|*.AppImage) main="$f" ;;
-            esac
-          done
-          sha=$(sha256sum "$main" 2>/dev/null || shasum -a 256 "$main")
-          sha=${sha%% *}
-          size=$(wc -c < "$main" | tr -d ' ')
-          url="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$main"
-          printf '{"%s":{"url":"%s","sha256":"%s","size":%s}}' \
-            "${{ matrix.platform }}" "$url" "$sha" "$size" > "platform-${{ matrix.platform }}.json"
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.platform }}
           path: target/packages/*
 
   publish:
-    needs: package
-    runs-on: ubuntu-latest
+    needs: [check, windows, unix]
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: package-*
           merge-multiple: true
-      - name: Flux de mises à jour
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          jq -s --arg v "$version" --arg n "Voir les notes de version." \
-            '{version: $v, notes: $n, platforms: (add)}' dist/platform-*.json > dist/latest.json
-          rm dist/platform-*.json
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/*
-          generate_release_notes: true
+          name: tool-pack
+          path: tool
+      - name: Release
+        shell: bash
+        run: |
+          flags=""
+          if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
+          # GitHub ne marque jamais une préversion « latest » : `releases/latest` reste le dernier stable.
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" \
+            --generate-notes --verify-tag $flags
+      # Le flux est regénéré depuis TOUTES les releases : la plus récente de
+      # chaque canal (dev, alpha, beta, rc, stable) y figure. Rien à éditer à la main.
+      - name: Flux de mises à jour
+        shell: bash
+        run: |
+          gh api "repos/$GH_REPO/releases" --paginate > releases.json
+          tool/mixtape-pack.exe feed --releases releases.json --out update.json --legacy latest.json
+          cat update.json
+          # Release fixe qui porte le flux ; jamais « latest » pour ne pas masquer un vrai stable.
+          gh release view updates >/dev/null 2>&1 || \
+            gh release create updates --title "Flux de mises à jour" --latest=false --prerelease \
+              --notes "Fichiers générés automatiquement à chaque publication. Ne pas modifier."
+          gh release upload updates update.json latest.json --clobber
+          # Clients d'avant les canaux : ils lisent releases/latest/download/latest.json.
+          if [ "${{ needs.check.outputs.prerelease }}" = "false" ]; then
+            gh release upload "$GITHUB_REF_NAME" latest.json --clobber
+          fi

@@ -13,7 +13,11 @@
 
 Add topic files in `docs/learnings/` and list them here.
 
+- `docs/architecture.md` : architecture P2P, providers audio, thèmes et i18n
 - `docs/providers-futurs.md` : providers à ajouter, connexion officielle ou non officielle (2026-12-02)
+- `docs/legal/licences-tierces.md` : inventaire des licences tierces (relecture juridique)
+- `docs/roadmap/milestones.md` : jalons du projet
+- `docs/notes/optimisations-fluidite.md` : notes sur la fluidité de l'interface
 
 ---
 

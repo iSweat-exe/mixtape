@@ -9,12 +9,7 @@ use mixtape_ytmusic::YtMusic;
 fn search_album_artist_stream() {
     let yt = YtMusic::new(None);
     let r = yt.search_all("Daft Punk Get Lucky").expect("recherche");
-    println!(
-        "{} titres, {} albums, {} artistes",
-        r.songs.len(),
-        r.albums.len(),
-        r.artists.len()
-    );
+    println!("{} titres, {} albums, {} artistes", r.songs.len(), r.albums.len(), r.artists.len());
     for s in r.songs.iter().take(3) {
         println!(
             "  {} — {} [{:?}] {:?} {:?}",
@@ -69,20 +64,12 @@ fn spotify_track_plays_through_ytmusic() {
             .unwrap();
     let meta = mixtape_spotify::public::track(&id).expect("métadonnées Spotify");
     let want = mixtape_spotify::public::track_ref(&id, &meta);
-    println!(
-        "Spotify : {:?} — {:?} ({:?} ms)",
-        want.title, want.artist, want.duration_ms
-    );
+    println!("Spotify : {:?} — {:?} ({:?} ms)", want.title, want.artist, want.duration_ms);
 
     let yt = YtMusic::new(None);
     let found = futures::executor::block_on(find_equivalent(&yt, &want)).expect("recherche");
-    let Match::Certain(c) = found else {
-        panic!("correspondance non sûre : {found:?}")
-    };
-    println!(
-        "YouTube Music : {} — {:?} ({})",
-        c.meta.title, c.meta.artists, c.track.id
-    );
+    let Match::Certain(c) = found else { panic!("correspondance non sûre : {found:?}") };
+    println!("YouTube Music : {} — {:?} ({})", c.meta.title, c.meta.artists, c.track.id);
     let AudioSource::Http { url, headers } = yt.stream(&c.track.id).expect("flux") else {
         panic!()
     };
@@ -101,8 +88,7 @@ fn artist_photos_are_found_by_name() {
         assert!(url.is_some_and(|u| u.starts_with("https://")), "{name}");
     }
     assert_eq!(
-        yt.artist_photo("zzqx artiste qui n'existe pas 93821", None)
-            .expect("recherche"),
+        yt.artist_photo("zzqx artiste qui n'existe pas 93821", None).expect("recherche"),
         None
     );
 }

@@ -12,13 +12,8 @@ use crate::ID;
 /// ou d'une URI (`spotify:track:ID`).
 pub fn track_id(link: &str) -> Option<String> {
     let link = link.trim();
-    let rest = link
-        .strip_prefix("spotify:track:")
-        .or_else(|| link.split("/track/").nth(1))?;
-    let id: String = rest
-        .chars()
-        .take_while(char::is_ascii_alphanumeric)
-        .collect();
+    let rest = link.strip_prefix("spotify:track:").or_else(|| link.split("/track/").nth(1))?;
+    let id: String = rest.chars().take_while(char::is_ascii_alphanumeric).collect();
     (id.len() == 22).then_some(id)
 }
 
@@ -29,19 +24,11 @@ pub fn parse_embed(html: &str) -> Option<TrackMeta> {
     let end = start + html[start..].find("</script>")?;
     let data: Value = serde_json::from_str(&html[start..end]).ok()?;
     let e = data.pointer("/props/pageProps/state/data/entity")?;
-    let title = e
-        .get("name")
-        .or_else(|| e.get("title"))?
-        .as_str()?
-        .to_owned();
+    let title = e.get("name").or_else(|| e.get("title"))?.as_str()?.to_owned();
     let artists = e
         .get("artists")
         .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.get("name")?.as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|a| a.iter().filter_map(|x| x.get("name")?.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
     let artwork_url = e
         .pointer("/visualIdentity/image")
@@ -55,10 +42,7 @@ pub fn parse_embed(html: &str) -> Option<TrackMeta> {
         title,
         artists,
         album: None,
-        duration_ms: e
-            .get("duration")
-            .and_then(Value::as_u64)
-            .and_then(|d| u32::try_from(d).ok()),
+        duration_ms: e.get("duration").and_then(Value::as_u64).and_then(|d| u32::try_from(d).ok()),
         isrc: None,
         artwork_url,
     })
@@ -70,10 +54,7 @@ pub fn playlist_id(link: &str) -> Option<String> {
     let rest = link
         .strip_prefix("spotify:playlist:")
         .or_else(|| link.split("/playlist/").nth(1))?;
-    let id: String = rest
-        .chars()
-        .take_while(char::is_ascii_alphanumeric)
-        .collect();
+    let id: String = rest.chars().take_while(char::is_ascii_alphanumeric).collect();
     (id.len() == 22).then_some(id)
 }
 
@@ -107,10 +88,7 @@ pub fn parse_playlist_embed(html: &str) -> Option<(String, Vec<PublicTrack>)> {
                 .get("subtitle")
                 .and_then(Value::as_str)
                 .map(|s| {
-                    s.split(',')
-                        .map(|a| a.trim().to_owned())
-                        .filter(|a| !a.is_empty())
-                        .collect()
+                    s.split(',').map(|a| a.trim().to_owned()).filter(|a| !a.is_empty()).collect()
                 })
                 .unwrap_or_default();
             let id = t
@@ -156,10 +134,7 @@ fn fetch(url: &str) -> Result<String> {
         404 => return Err(Error::NotFound(url.to_owned())),
         s => return Err(Error::Network(format!("Spotify a répondu {s}"))),
     }
-    response
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| Error::Network(e.to_string()))
+    response.body_mut().read_to_string().map_err(|e| Error::Network(e.to_string()))
 }
 
 /// Métadonnées publiques d'une piste (bloquant).
@@ -170,7 +145,10 @@ pub fn track(id: &str) -> Result<TrackMeta> {
 }
 
 /// Référence complète (métadonnées copiées) pour une piste Spotify.
-pub fn track_ref(id: &str, meta: &TrackMeta) -> TrackRef {
+pub fn track_ref(
+    id: &str,
+    meta: &TrackMeta,
+) -> TrackRef {
     TrackRef {
         provider: ID,
         id: id.to_owned(),
@@ -190,16 +168,10 @@ mod tests {
     fn links() {
         let id = "69kOkLUCkxIZYexIgSG8rq";
         assert_eq!(
-            track_id(&format!(
-                "https://open.spotify.com/intl-fr/track/{id}?si=abc"
-            ))
-            .as_deref(),
+            track_id(&format!("https://open.spotify.com/intl-fr/track/{id}?si=abc")).as_deref(),
             Some(id)
         );
-        assert_eq!(
-            track_id(&format!("spotify:track:{id}")).as_deref(),
-            Some(id)
-        );
+        assert_eq!(track_id(&format!("spotify:track:{id}")).as_deref(), Some(id));
         assert_eq!(track_id("https://open.spotify.com/album/xyz"), None);
         assert_eq!(track_id("get lucky"), None);
     }
