@@ -4,6 +4,17 @@ Audit de la crate `mixtape` (provider YouTube Music) — rate limits, age-gate, 
 
 ---
 
+## Suivi (2026-12-02)
+
+Relecture de l'audit contre le code :
+
+- **Appliqué** — `visitorData` garanti avant `stream()` (`YtMusic::ensure_visitor`) ; clients d'application mémorisés (`stream::ClientHealth`) : le dernier qui a réussi passe en premier, un client dont l'adresse est refusée passe en dernier pendant 3 min. `direct_url_works` reste appelé pour chaque piste (l'adresse est propre à la piste) : le cache « par client » décrit plus bas aurait supprimé ce test, et n'a donc pas été retenu tel quel.
+- **Corrigé hors audit** — messages « réservé aux adultes » avec une longue suite d'espaces.
+- **Non retenu** — P3 « raison perdue » (déjà conservée dans `Unplayable::Refused`), P3 `Cookies::get` (une valeur de cookie ne contient pas de `;`), P3 debounce (déjà présent dans `shell/search.rs`).
+- **Reste à décider** — P2 téléchargement de `yt-dlp` (choix produit : le code le veut « jamais embarqué ») ; P2 `library()` sur `logged_in() == None` (une bibliothèque vide est aujourd'hui volontairement valide).
+
+---
+
 ## Contexte
 
 La crate suit la même architecture que `ytm-rs` : navigation via l'API web interne InnerTube (`WEB_REMIX`), flux via clients d'application (`VISIONOS`, `ANDROID_VR`, `IOS`) puis fallback `yt-dlp`. L'architecture est saine. Les problèmes décrits (rate limits, age-gate, installation `yt-dlp`) viennent de causes précises et localisées, listées ci-dessous par priorité.

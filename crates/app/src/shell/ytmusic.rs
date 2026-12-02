@@ -158,6 +158,8 @@ impl AppShell {
             ProviderId::SoundCloud => self.soundcloud.is_configured(),
             // Compte Premium connecté à librespot ; sinon, repli.
             ProviderId::Spotify => self.spotify.can_stream(),
+            // Prévus, pas encore branchés : leurs pistes passent par le repli.
+            ProviderId::AppleMusic | ProviderId::Deezer | ProviderId::Tidal => false,
         }
     }
 
@@ -657,6 +659,18 @@ impl AppShell {
                     .items_center()
                     .gap(px(12.0))
                     .child(action)
+                    .when(!self.yt_dlp && mixtape_ytmusic::ytdlp::can_install(), |d| {
+                        d.child(
+                            Button::new("ytm-ytdlp-install")
+                                .label(t!("ytm-ytdlp-install"))
+                                .variant(ButtonVariant::Secondary)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| {
+                                        this.offer_ytdlp_install(window, cx)
+                                    }),
+                                ),
+                        )
+                    })
                     .children(self.browse.account_message.clone().map(|(ok, text)| {
                         div()
                             .text_size(px(13.0))

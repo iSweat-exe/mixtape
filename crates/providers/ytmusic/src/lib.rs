@@ -16,6 +16,7 @@ pub mod login;
 mod model;
 pub mod parse;
 mod stream;
+pub mod ytdlp;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -44,6 +45,8 @@ pub struct YtMusic {
     visitor: Mutex<Option<String>>,
     /// Pistes vues récemment, pour `resolve` sans nouvel appel.
     seen: Mutex<HashMap<String, Song>>,
+    /// Quels clients d'application marchent en ce moment (voir [`stream`]).
+    clients: stream::ClientHealth,
 }
 
 impl YtMusic {
@@ -57,6 +60,7 @@ impl YtMusic {
             cookies: cookies.filter(Cookies::is_valid),
             visitor: Mutex::new(None),
             seen: Mutex::new(HashMap::new()),
+            clients: stream::ClientHealth::default(),
         }
     }
 
@@ -211,17 +215,31 @@ impl YtMusic {
         {
             return Err(Error::NotFound(video_id.to_owned()));
         }
-        let visitor = self
-            .visitor
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let visitor = self.ensure_visitor();
         stream::open(
             &self.endpoints,
             video_id,
             visitor.as_deref(),
             self.cookies.as_ref(),
+            &self.clients,
         )
+    }
+
+    /// `visitorData` de la session. Sans lui (lecture lancée avant toute
+    /// navigation : reprise au démarrage, lien direct), les requêtes `player`
+    /// partiraient anonymes et seraient limitées d'emblée : on en obtient un
+    /// par un appel `browse` léger. Un échec n'empêche pas la lecture.
+    fn ensure_visitor(&self) -> Option<String> {
+        let current = || {
+            self.visitor
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        };
+        if current().is_none() {
+            let _ = self.call("browse", json!({ "browseId": "FEmusic_home" }));
+        }
+        current()
     }
 
     /// Réponse brute d'une page (diagnostic).

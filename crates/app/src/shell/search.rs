@@ -857,6 +857,7 @@ impl AppShell {
             )
     }
 
+    // Refactor this shit
     pub(super) fn search_page(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let width = self.main_width;
         let all: Vec<RemoteTrack> = self

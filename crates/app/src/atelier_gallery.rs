@@ -510,6 +510,7 @@ impl Atelier {
             .child(div().grid().grid_cols(2).gap_x(px(40.0)).gap_y(px(36.0)).children(items))
     }
 
+    // TODO : Refactor this shit 
     pub(crate) fn menus_gallery(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let c = &theme.colors;
         let enter = t!("key-enter");

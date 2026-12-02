@@ -40,7 +40,7 @@ pub enum Event {
 
 pub type Emit = Rc<dyn Fn(Event, &mut Window, &mut App)>;
 
-fn on(emit: &Emit, ev: Event) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+pub(crate) fn on(emit: &Emit, ev: Event) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let emit = emit.clone();
     move |_, window, cx| emit(ev.clone(), window, cx)
 }

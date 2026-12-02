@@ -1266,6 +1266,7 @@ impl AppShell {
             .child(self.spotify_account_card(cx))
             .child(self.ytmusic_account_card(cx))
             .child(card)
+            .children(self.planned_providers_card(cx))
     }
 }
 

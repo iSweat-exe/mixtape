@@ -119,15 +119,64 @@ pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> 
         .ok_or(Unplayable::NoDirectUrl)
 }
 
+/// Durée pendant laquelle un client dont l'adresse a été refusée passe après les autres.
+const CLIENT_COOLDOWN: Duration = Duration::from_secs(180);
+
+/// Mémoire des clients d'application : celui qui a réussi en dernier est essayé
+/// d'abord, ceux dont l'adresse vient d'être refusée (jeton anti-robot) passent
+/// après. Évite de refaire, titre après titre, les mêmes essais voués à l'échec.
+#[derive(Debug, Default)]
+pub struct ClientHealth {
+    inner: std::sync::Mutex<Health>,
+}
+
+#[derive(Debug, Default)]
+struct Health {
+    last_ok: Option<&'static str>,
+    failed: std::collections::HashMap<&'static str, std::time::Instant>,
+}
+
+impl ClientHealth {
+    /// Clients dans l'ordre d'essai. Aucun n'est jamais exclu : en cooldown, un
+    /// client passe seulement en dernier.
+    fn order(&self) -> Vec<PlayerClient> {
+        let health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let cooling = |c: &PlayerClient| {
+            health
+                .failed
+                .get(c.name)
+                .is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
+        };
+        let mut clients: Vec<PlayerClient> = CLIENTS.to_vec();
+        // Tri stable : dernier réussi, puis ordre d'origine, puis clients en cooldown.
+        clients.sort_by_key(|c| (cooling(c), health.last_ok != Some(c.name)));
+        clients
+    }
+
+    fn succeeded(&self, client: &PlayerClient) {
+        let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        health.last_ok = Some(client.name);
+        health.failed.remove(client.name);
+    }
+
+    fn rejected(&self, client: &PlayerClient) {
+        let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        health.failed.insert(client.name, std::time::Instant::now());
+        if health.last_ok == Some(client.name) {
+            health.last_ok = None;
+        }
+    }
+}
+
 /// Flux audio d'une vidéo : clients d'application, puis `yt-dlp`.
 pub fn open(
     endpoints: &Endpoints,
     video_id: &str,
     visitor: Option<&str>,
     cookies: Option<&crate::api::Cookies>,
+    health: &ClientHealth,
 ) -> Result<AudioSource> {
-    let mut last = None;
-    for client in CLIENTS {
+    for client in &health.order() {
         let mut c = json!({
             "clientName": client.name,
             "clientVersion": client.version,
@@ -159,31 +208,22 @@ pub fn open(
             // YouTube coupe souvent ces adresses (jeton anti-robot exigé au-delà du
             // premier mégaoctet, ou dès la première requête) : on vérifie avant.
             Ok(Ok(format)) if direct_url_works(&format.url, client.user_agent) => {
+                health.succeeded(client);
                 return Ok(AudioSource::Http {
                     url: unthrottled(&format.url),
                     headers: vec![("User-Agent".into(), client.user_agent.into())],
                 });
             }
-            Ok(Ok(_)) => last = Some(Unplayable::NoDirectUrl),
-            Ok(Err(e)) => last = Some(e),
-            Err(e) => {
-                last = Some(Unplayable::Refused {
-                    status: "ERROR".into(),
-                    reason: e.to_string(),
-                })
-            }
+            // Adresse refusée : ce client passe après les autres un moment.
+            Ok(Ok(_)) => health.rejected(client),
+            // Vidéo refusée ou réponse en erreur : client suivant, puis `yt-dlp`.
+            Ok(Err(_)) | Err(_) => {}
         }
     }
     match yt_dlp(video_id, cookies) {
         Ok(source) => Ok(source),
-        Err(YtDlp::Missing) => Err(match last {
-            Some(Unplayable::Refused { reason, .. }) if !reason.is_empty() => Error::Other(
-                format!("YouTube refuse ce titre ({reason}). Installer yt-dlp peut aider."),
-            ),
-            _ => Error::Unsupported(
-                "aucun flux direct pour ce titre ; installez yt-dlp pour le lire",
-            ),
-        }),
+        // L'application propose alors de l'installer (voir `crate::ytdlp`).
+        Err(YtDlp::Missing) => Err(Error::ToolMissing("yt-dlp")),
         // YouTube réclame une session pour prouver qu'on n'est pas un robot.
         Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") && !e.contains("your age") => {
             Err(Error::Other(if cookies.is_some() {
@@ -196,10 +236,12 @@ pub fn open(
         // Vidéo réservée aux adultes : seule une session de compte majeur la lit.
         Err(YtDlp::Failed(e)) if e.contains("age-restricted") || e.contains("confirm your age") => {
             Err(Error::Other(if cookies.is_some() {
-                "Titre réservé aux adultes sur YouTube : le compte YouTube Music connecté                  n'est pas vérifié majeur (et aucun équivalent trouvé sur SoundCloud)"
+                "Titre réservé aux adultes sur YouTube : le compte YouTube Music connecté \
+                 n'est pas vérifié majeur (et aucun équivalent trouvé sur SoundCloud)"
                     .into()
             } else {
-                "Titre réservé aux adultes sur YouTube : connectez un compte YouTube Music                  majeur dans Réglages › Comptes (aucun équivalent trouvé sur SoundCloud)"
+                "Titre réservé aux adultes sur YouTube : connectez un compte YouTube Music \
+                 majeur dans Réglages › Comptes (aucun équivalent trouvé sur SoundCloud)"
                     .into()
             }))
         }
@@ -298,8 +340,12 @@ fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<std::proc
 }
 
 fn command() -> Command {
+    // La copie installée par l'application d'abord, puis celle du PATH.
+    let exe = crate::ytdlp::local_path()
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| "yt-dlp".into());
     #[allow(unused_mut)]
-    let mut cmd = Command::new("yt-dlp");
+    let mut cmd = Command::new(exe);
     // Messages en UTF-8 même sur une console Windows (sinon « you�re »).
     cmd.env("PYTHONIOENCODING", "utf-8");
     #[cfg(windows)]
@@ -445,6 +491,21 @@ mod tests {
             ]}
         });
         assert_eq!(pick_format(&r).unwrap().itag, 140);
+    }
+
+    #[test]
+    fn clients_are_ordered_by_health() {
+        let health = ClientHealth::default();
+        let names = |h: &ClientHealth| h.order().iter().map(|c| c.name).collect::<Vec<_>>();
+        assert_eq!(names(&health), ["VISIONOS", "ANDROID_VR", "IOS"]);
+        // Le dernier réussi passe en tête.
+        health.succeeded(&CLIENTS[1]);
+        assert_eq!(names(&health), ["ANDROID_VR", "VISIONOS", "IOS"]);
+        // Un client refusé passe en dernier, sans être exclu.
+        health.rejected(&CLIENTS[1]);
+        assert_eq!(names(&health), ["VISIONOS", "IOS", "ANDROID_VR"]);
+        health.succeeded(&CLIENTS[1]);
+        assert_eq!(names(&health)[0], "ANDROID_VR");
     }
 
     #[test]

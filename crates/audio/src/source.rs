@@ -454,18 +454,76 @@ impl Seek for StreamSource {
 }
 
 impl MediaSource for StreamSource {
+    /// Longueur connue, ou téléchargement terminé : tout est alors en mémoire et
+    /// le flux se repositionne (un flux HLS, sans longueur annoncée, devient
+    /// repositionnable en arrière une fois reçu). Tant que la longueur est
+    /// inconnue et le téléchargement en cours, seul l'avant est possible, et la
+    /// détection du format ne tente pas de lire la fin du fichier.
     fn is_seekable(&self) -> bool {
-        self.len.is_some()
+        self.len.is_some() || self.download_done()
     }
 
     fn byte_len(&self) -> Option<u64> {
-        self.len
+        self.len.or_else(|| {
+            let dl = self.shared.0.lock().unwrap_or_else(|e| e.into_inner());
+            (dl.done && dl.error.is_none()).then_some(dl.data.len() as u64)
+        })
+    }
+}
+
+impl StreamSource {
+    fn download_done(&self) -> bool {
+        self.shared
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .done
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_without_length_seeks_once_downloaded() {
+        use std::io::Write;
+        use std::net::TcpListener;
+        // Réponse sans `Content-Length`, close-delimited : comme un flux HLS.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request);
+            socket
+                .write_all(b"HTTP/1.0 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n")
+                .unwrap();
+            socket.write_all(&[7u8; 4096]).unwrap();
+        });
+        let mut source =
+            StreamSource::http(&format!("http://{addr}/stream"), &[]).expect("connexion locale");
+        server.join().unwrap();
+        // Attend la fin du téléchargement.
+        let mut all = Vec::new();
+        source.read_to_end(&mut all).unwrap();
+        assert_eq!(all.len(), 4096);
+        assert!(source.is_seekable(), "tout est reçu : retour en arrière permis");
+        assert_eq!(source.byte_len(), Some(4096));
+        assert_eq!(source.seek(SeekFrom::Start(10)).unwrap(), 10);
+    }
+
+    #[test]
+    fn a_running_download_without_length_is_forward_only() {
+        let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
+        let source = StreamSource {
+            shared,
+            len: None,
+            pos: 0,
+        };
+        assert!(!source.is_seekable());
+        assert_eq!(source.byte_len(), None);
+    }
 
     #[test]
     fn a_failed_download_wakes_the_reader() {

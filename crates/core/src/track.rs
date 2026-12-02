@@ -9,16 +9,46 @@ pub enum ProviderId {
     Spotify,
     YtMusic,
     SoundCloud,
+    // Services prévus : le code les connaît (références de pistes, réglages,
+    // repli) mais leur lecture n'est pas encore branchée. Voir `PLANNED` et
+    // `docs/providers-futurs.md`.
+    AppleMusic,
+    Deezer,
+    Tidal,
     /// Fichier sur l'ordinateur de l'utilisateur. Jamais partagé avec les amis :
     /// son identifiant est un chemin local.
     Local,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 4] = [Self::Spotify, Self::YtMusic, Self::SoundCloud, Self::Local];
+    pub const ALL: [ProviderId; 7] = [
+        Self::Spotify,
+        Self::YtMusic,
+        Self::SoundCloud,
+        Self::AppleMusic,
+        Self::Deezer,
+        Self::Tidal,
+        Self::Local,
+    ];
 
     /// Les services de streaming, sans les fichiers locaux.
-    pub const SERVICES: [ProviderId; 3] = [Self::Spotify, Self::YtMusic, Self::SoundCloud];
+    pub const SERVICES: [ProviderId; 6] = [
+        Self::Spotify,
+        Self::YtMusic,
+        Self::SoundCloud,
+        Self::AppleMusic,
+        Self::Deezer,
+        Self::Tidal,
+    ];
+
+    /// Services prévus, pas encore jouables : ni connexion ni lecture. Leurs
+    /// pistes (venues d'un ami) passent par le repli vers un service jouable.
+    pub const PLANNED: [ProviderId; 3] = [Self::AppleMusic, Self::Deezer, Self::Tidal];
+
+    /// Vrai si le service est prévu mais pas encore intégré.
+    pub const fn is_planned(self) -> bool {
+        matches!(self, Self::AppleMusic | Self::Deezer | Self::Tidal)
+    }
 
     /// Vrai si une piste de cette source peut voyager dans une playlist partagée.
     pub const fn is_shareable(self) -> bool {
@@ -31,6 +61,9 @@ impl ProviderId {
             Self::Spotify => "spotify",
             Self::YtMusic => "ytmusic",
             Self::SoundCloud => "soundcloud",
+            Self::AppleMusic => "applemusic",
+            Self::Deezer => "deezer",
+            Self::Tidal => "tidal",
             Self::Local => "local",
         }
     }
@@ -125,7 +158,17 @@ mod tests {
         for p in ProviderId::ALL {
             assert_eq!(p.as_str().parse::<ProviderId>(), Ok(p));
         }
-        assert!("deezer".parse::<ProviderId>().is_err());
+        assert!("napster".parse::<ProviderId>().is_err());
+    }
+
+    #[test]
+    fn planned_services_are_known_but_not_integrated() {
+        for p in ProviderId::PLANNED {
+            assert!(p.is_planned() && p.is_shareable());
+            assert!(ProviderId::SERVICES.contains(&p));
+        }
+        assert!(!ProviderId::SoundCloud.is_planned() && !ProviderId::Local.is_planned());
+        assert_eq!("tidal".parse(), Ok(ProviderId::Tidal));
     }
 
     #[test]

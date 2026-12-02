@@ -19,6 +19,12 @@ static YTMUSIC: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/ytmusic.svg")));
 static SOUNDCLOUD: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/soundcloud.svg")));
+static APPLEMUSIC: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/applemusic.svg")));
+static DEEZER: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/deezer.svg")));
+static TIDAL: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/tidal.svg")));
 static LOCAL: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../assets/icons/local.svg")));
 
@@ -44,6 +50,9 @@ pub fn service_icon_sized(provider: ProviderId, height: f32) -> Img {
         ProviderId::Spotify => (&*SPOTIFY, 14.0),
         ProviderId::YtMusic => (&*YTMUSIC, 16.0),
         ProviderId::SoundCloud => (&*SOUNDCLOUD, 20.0),
+        ProviderId::AppleMusic => (&*APPLEMUSIC, 14.0),
+        ProviderId::Deezer => (&*DEEZER, 14.0),
+        ProviderId::Tidal => (&*TIDAL, 14.0),
         ProviderId::Local => (&*LOCAL, 14.0),
     };
     let scale = height / 14.0;

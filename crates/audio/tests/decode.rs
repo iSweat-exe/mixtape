@@ -237,6 +237,59 @@ Connection: close
     server.join().unwrap();
 }
 
+/// Régression : revenir en arrière dans un flux HLS (SoundCloud) était refusé,
+/// la source sans longueur annoncée se disant non repositionnable.
+#[test]
+fn hls_stream_seeks_back_once_downloaded() {
+    let body = wav_bytes(48_000, 2, 0.5);
+    let (a, b) = body.split_at(body.len() / 2);
+    let (a, b) = (a.to_vec(), b.to_vec());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut request = [0u8; 2048];
+            let n = conn.read(&mut request).unwrap();
+            let line = String::from_utf8_lossy(&request[..n])
+                .lines()
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            let payload: Vec<u8> = if line.contains("list.m3u8") {
+                b"#EXTM3U\n#EXTINF:0.25,\nseg0.wav\n#EXTINF:0.25,\nseg1.wav\n#EXT-X-ENDLIST\n"
+                    .to_vec()
+            } else if line.contains("seg0") {
+                a.clone()
+            } else {
+                b.clone()
+            };
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload.len()
+            );
+            conn.write_all(header.as_bytes()).unwrap();
+            conn.write_all(&payload).unwrap();
+        }
+    });
+    let spec = SourceSpec::Hls {
+        url: format!("http://{addr}/piste/list.m3u8"),
+        headers: Vec::new(),
+        container: Some("wav".into()),
+    };
+    let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
+    // Tout lu : le téléchargement est terminé.
+    let _ = decode_all(&mut decoder);
+    server.join().unwrap();
+    let reached = decoder
+        .seek(Duration::from_millis(100))
+        .expect("retour en arrière permis une fois le flux reçu");
+    assert!(reached <= Duration::from_millis(110));
+    let rest = decode_all(&mut decoder);
+    // Reste ≈ 0,4 s de son stéréo à 48 kHz.
+    assert!(rest.len() > 30_000, "relecture après le saut : {}", rest.len());
+}
+
 /// Dossier temporaire minimal (évite une dépendance pour quelques tests).
 struct TempDir(std::path::PathBuf);
 

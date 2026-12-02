@@ -196,7 +196,7 @@ impl Settings {
         match toml::from_str(&text) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("réglages illisibles, mis de côté : {e}");
+                tracing::warn!("réglages illisibles, mis de côté : {e}");
                 let _ = std::fs::rename(&path, path.with_extension("toml.bak"));
                 Self::default()
             }

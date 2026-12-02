@@ -18,6 +18,9 @@ pub(super) fn provider_name(p: ProviderId) -> String {
         ProviderId::Spotify => "Spotify".into(),
         ProviderId::YtMusic => "YouTube Music".into(),
         ProviderId::SoundCloud => "SoundCloud".into(),
+        ProviderId::AppleMusic => "Apple Music".into(),
+        ProviderId::Deezer => "Deezer".into(),
+        ProviderId::Tidal => "Tidal".into(),
         ProviderId::Local => t!("provider-local"),
     }
 }

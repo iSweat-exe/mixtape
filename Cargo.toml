@@ -12,13 +12,16 @@ members = [
     "crates/providers/spotify",
     "crates/providers/ytmusic",
     "crates/providers/soundcloud",
+    "crates/providers/applemusic",
+    "crates/providers/deezer",
+    "crates/providers/tidal",
 ]
 default-members = ["crates/app"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Crates internes
@@ -32,6 +35,10 @@ mixtape-provider = { path = "crates/provider" }
 mixtape-spotify = { path = "crates/providers/spotify" }
 mixtape-ytmusic = { path = "crates/providers/ytmusic" }
 mixtape-soundcloud = { path = "crates/providers/soundcloud" }
+# Services prévus (squelettes, voir docs/providers-futurs.md)
+mixtape-applemusic = { path = "crates/providers/applemusic" }
+mixtape-deezer = { path = "crates/providers/deezer" }
+mixtape-tidal = { path = "crates/providers/tidal" }
 
 # Externes
 async-trait = "0.1"
@@ -41,7 +48,7 @@ toml = "1"
 notify-debouncer-mini = "0.8"
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
-fluent-langneg = "0.13"  # même version que fluent-bundle 0.16 (types de langue partagés)
+fluent-langneg = "0.13"
 fluent-pseudo = "0.3"
 unic-langid = { version = "0.9", features = ["macros"] }
 sys-locale = "0.3"
@@ -61,6 +68,9 @@ rubato = "5"
 ureq = "3"
 serde_json = "1"
 keyring = "4"
+# Journal : console en dev, fichier en release. `log` (GPUI) et `tracing` (iroh) y passent.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter", "tracing-log"] }
 gpui-kit = { version = "=0.11.0", default-features = false, features = ["x11"] }
 
 [workspace.lints.rust]
@@ -68,14 +78,39 @@ unsafe_code = "forbid"
 missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
-dbg_macro = "warn"
+# Groupe général de vérifications
+all = { level = "warn", priority = -1 }
+
+# Complexité et maintenabilité
+too_many_arguments = "warn"
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+type_complexity = "warn"
+large_enum_variant = "warn"
+
+# Gestion des erreurs et des paniques
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unimplemented = "warn"
 todo = "warn"
 
-# GPUI non optimisé est plusieurs fois plus lent au rendu : les dépendances sont
-# compilées optimisées même en développement (le code du projet reste rapide à
-# recompiler).
+# Qualité du code
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
 [profile.dev]
 opt-level = 1
+debug = 1
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

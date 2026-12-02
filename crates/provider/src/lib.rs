@@ -38,6 +38,14 @@ pub fn percent_encode(input: &str) -> String {
     out
 }
 
+/// Début du message de [`Error::ToolMissing`].
+pub const TOOL_MISSING_PREFIX: &str = "outil requis : ";
+
+/// Nom de l'outil manquant, si ce message vient de [`Error::ToolMissing`].
+pub fn missing_tool(message: &str) -> Option<&str> {
+    message.strip_prefix(TOOL_MISSING_PREFIX)
+}
+
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +56,11 @@ pub enum Error {
     PremiumRequired,
     #[error("introuvable : {0}")]
     NotFound(String),
+    /// Un outil externe facultatif manque (`yt-dlp`) : l'application propose de
+    /// l'installer. Le texte commence par [`TOOL_MISSING_PREFIX`], pour que
+    /// l'interface le reconnaisse même passé en chaîne.
+    #[error("outil requis : {0}")]
+    ToolMissing(&'static str),
     #[error("non pris en charge par ce provider : {0}")]
     Unsupported(&'static str),
     #[error("erreur réseau : {0}")]
@@ -160,10 +173,86 @@ impl fmt::Debug for AudioSource {
     }
 }
 
+/// Façon de se connecter à un service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AuthKind {
+    /// Aucune connexion (service ouvert).
+    None,
+    /// Clé d'API que l'utilisateur crée lui-même chez le service.
+    ApiKey,
+    /// OAuth 2 classique (code d'autorisation) avec l'identifiant et le secret
+    /// d'une application que l'utilisateur crée lui-même chez le service.
+    OAuthCode,
+    /// OAuth 2 avec PKCE : navigateur, puis retour sur une adresse locale.
+    OAuthPkce,
+    /// OAuth « code d'appareil » : l'utilisateur saisit un code sur le site du service.
+    DeviceCode,
+    /// Cookies d'une session web ouverte dans une fenêtre de connexion
+    /// (comme YouTube Music).
+    WebviewCookies,
+    /// Identifiant public du client web du service (comme le `client_id` de SoundCloud).
+    WebClientId,
+    /// Adresse d'un serveur et compte (Subsonic, Jellyfin…).
+    ServerLogin,
+    /// Jeton de développeur que l'utilisateur signe avec sa propre clé privée
+    /// (Apple Music).
+    DeveloperToken,
+}
+
+/// Un mode de connexion proposé par un service.
+///
+/// Chaque service en déclare un ou deux, l'officiel d'abord ; la page Comptes
+/// s'en sert pour proposer le choix et pour signaler les modes non officiels,
+/// sans code propre à chaque service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AuthMode {
+    pub kind: AuthKind,
+    /// `false` : signalé « non officiel » (peut cesser de marcher, CGU du service).
+    pub official: bool,
+    /// Clé de la phrase d'explication dans les fichiers de langue.
+    pub label_key: &'static str,
+}
+
+impl AuthMode {
+    pub const fn official(kind: AuthKind, label_key: &'static str) -> Self {
+        Self {
+            kind,
+            official: true,
+            label_key,
+        }
+    }
+
+    pub const fn unofficial(kind: AuthKind, label_key: &'static str) -> Self {
+        Self {
+            kind,
+            official: false,
+            label_key,
+        }
+    }
+}
+
+/// Où en est l'intégration d'un service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Maturity {
+    /// Recherche, lecture et connexion fonctionnent.
+    Ready,
+    /// Squelette : types, modes de connexion et points d'entrée sont en place,
+    /// pas la communication avec le service.
+    Planned,
+}
+
 #[async_trait]
 pub trait Provider: Send + Sync {
     fn id(&self) -> ProviderId;
     fn capabilities(&self) -> Capabilities;
+    /// Modes de connexion, l'officiel d'abord. Vide : aucune connexion.
+    fn auth_modes(&self) -> &'static [AuthMode] {
+        &[]
+    }
+    /// Avancement de l'intégration (par défaut : prête).
+    fn maturity(&self) -> Maturity {
+        Maturity::Ready
+    }
     async fn search(&self, query: &str, kind: Kind) -> Result<Vec<Item>>;
     async fn resolve(&self, track: &TrackRef) -> Result<TrackMeta>;
     async fn open_stream(&self, track: &TrackRef) -> Result<AudioSource>;

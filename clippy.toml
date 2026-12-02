@@ -1,0 +1,8 @@
+# Maximum de paramètres avant avertissement
+too-many-arguments-threshold = 6
+
+# Maximum de lignes par fonction
+# too-many-lines-threshold = 100
+
+# Complexité cognitive maximale
+# cognitive-complexity-threshold = 20

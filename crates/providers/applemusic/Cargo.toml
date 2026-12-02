@@ -1,0 +1,18 @@
+[package]
+name = "mixtape-applemusic"
+description = "Provider Apple Music (squelette) : types, modes de connexion et points d'entrée ; pas encore de communication avec le service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+futures.workspace = true

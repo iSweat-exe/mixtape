@@ -193,6 +193,7 @@ impl AppShell {
             if self.social.following.as_deref() != Some(&key)
                 || now.saturating_sub(self.social.followed_at) > REFOLLOW_MS
             {
+                tracing::debug!(track = %key, "écoute partagée : l'invité suit la piste de l'hôte");
                 self.ensure_catalog(host);
                 self.social.applying_host = true;
                 self.play_collection(std::slice::from_ref(&host.id), 0, None, cx);
@@ -231,6 +232,15 @@ impl AppShell {
             }
         }
         let Some(expected) = view.expected_position_ms() else {
+            // Horloge pas encore calée (aucun ping abouti) : on ne peut pas se
+            // recaler, mais le titre est chargé. Sans ce rapport, le statut
+            // « mise en mémoire tampon » resterait affiché chez l'hôte.
+            let status = if state.playing {
+                ListenStatus::Listening
+            } else {
+                ListenStatus::Paused
+            };
+            node.report_listen_status(status, None, provider_s, substitute);
             return;
         };
         let local = np.as_ref().map(|n| n.position_ms).unwrap_or(0);
@@ -360,7 +370,10 @@ impl AppShell {
     /// Peut-on choisir ce qui joue ? Non pour un invité d'une session sans le
     /// droit de piloter : il peut seulement proposer des titres (« + »).
     pub(in crate::shell) fn can_pick_tracks(&self) -> bool {
-        !self.guest_denied(&Command::Skip)
+        // Un invité qui suit l'hôte applique le choix de l'hôte : ce n'est pas
+        // lui qui choisit. Sans cette exception, une session « l'hôte pilote »
+        // ne lançait jamais la piste de l'hôte chez l'invité, resté en attente.
+        self.social.applying_host || !self.guest_denied(&Command::Skip)
     }
 
     /// Chez un invité, les boutons du lecteur deviennent des demandes à l'hôte.

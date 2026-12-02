@@ -81,6 +81,8 @@ pub enum Modal {
     InviteToPlaylist {
         user: mixtape_sync::PublicKey,
     },
+    /// `yt-dlp` manque pour lire un titre : proposition de l'installer.
+    YtDlp,
 }
 
 /// Ce sur quoi porte un menu contextuel.
@@ -290,6 +292,9 @@ pub(super) fn track_link(t: &TrackRef) -> String {
         ProviderId::Spotify => format!("https://open.spotify.com/track/{}", t.id),
         ProviderId::YtMusic => format!("https://music.youtube.com/watch?v={}", t.id),
         ProviderId::SoundCloud => format!("https://api.soundcloud.com/tracks/{}", t.id),
+        ProviderId::AppleMusic => format!("https://music.apple.com/song/{}", t.id),
+        ProviderId::Deezer => format!("https://www.deezer.com/track/{}", t.id),
+        ProviderId::Tidal => format!("https://tidal.com/browse/track/{}", t.id),
         ProviderId::Local => t.title.clone().unwrap_or_else(|| t.id.clone()),
     }
 }
@@ -329,6 +334,9 @@ impl AppShell {
     }
 
     pub(super) fn close_overlays(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.modal, Some(Modal::YtDlp)) {
+            self.ytdlp_dialog_closed();
+        }
         self.modal = None;
         self.menu = None;
         window.focus(&self.overlay_focus, cx);
@@ -471,6 +479,7 @@ impl AppShell {
                 self.social_modal_event(m, ev, window, cx);
             }
             (Modal::ImportMissing, ev) => self.import_modal_event(ev, window, cx),
+            (Modal::YtDlp, ev) => self.ytdlp_event(ev, window, cx),
             (Modal::WhatsNew { .. }, Event::Pick(slide)) => {
                 self.modal = Some(Modal::WhatsNew { slide });
             }
@@ -549,6 +558,7 @@ impl AppShell {
             Modal::ImportMissing => self.import_dialog(&emit, cx),
             Modal::WhatsNew { slide } => self.whats_new_dialog(*slide, &emit, cx),
             Modal::Shortcuts => self.shortcuts_dialog(&emit, cx),
+            Modal::YtDlp => self.ytdlp_dialog(&emit, cx),
             Modal::ShareLink { .. } | Modal::JoinLink => self.sharing_dialog(&modal, &emit, cx)?,
         };
         let width = match modal {

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
@@ -331,6 +331,42 @@ where
         .map_err(|e| Error::Output(e.to_string()))
 }
 
+/// Délai pendant lequel un déplacement refusé est retenté.
+const SEEK_RETRY_WINDOW: Duration = Duration::from_secs(20);
+/// Intervalle entre deux tentatives.
+const SEEK_RETRY_EVERY: Duration = Duration::from_millis(250);
+
+/// Déplacement demandé que la source a refusé (flux encore en téléchargement).
+struct DeferredSeek {
+    position: Duration,
+    deadline: Instant,
+    last_try: Instant,
+}
+
+impl DeferredSeek {
+    fn new(position: Duration) -> Self {
+        let now = Instant::now();
+        Self {
+            position,
+            deadline: now + SEEK_RETRY_WINDOW,
+            last_try: now,
+        }
+    }
+
+    fn expired(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+
+    /// Vrai si l'intervalle est écoulé (et le compte repart).
+    fn due(&mut self) -> bool {
+        if self.last_try.elapsed() < SEEK_RETRY_EVERY {
+            return false;
+        }
+        self.last_try = Instant::now();
+        true
+    }
+}
+
 fn decoder_loop(
     commands: Receiver<Command>,
     events: Sender<PlayerEvent>,
@@ -352,9 +388,39 @@ fn decoder_loop(
             .store(base.as_micros() as u64, Ordering::Relaxed);
     };
 
+    // Déplacement refusé : le flux (HLS de SoundCloud…) n'autorise que l'avant
+    // tant qu'il n'est pas entièrement reçu. On réessaie quelques secondes plutôt
+    // que d'ignorer la demande (sans quoi un retour en arrière ne faisait rien).
+    let mut deferred_seek: Option<DeferredSeek> = None;
+
+    // Déplace le décodeur et remet la sortie à zéro. `false` si le flux refuse.
+    let apply_seek = |d: &mut Decoder, position: Duration, pending: &mut Vec<f32>, eof: &mut bool| {
+        let Ok(actual) = d.seek(position) else {
+            return false;
+        };
+        pending.clear();
+        *eof = false;
+        reset_output(&shared, actual);
+        let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+        if st.state == PlaybackState::Ended {
+            st.state = PlaybackState::Paused;
+        }
+        true
+    };
+
     loop {
         if shared.shutdown.load(Ordering::Relaxed) {
             return;
+        }
+        if let Some(retry) = &mut deferred_seek {
+            if retry.expired() {
+                deferred_seek = None;
+            } else if retry.due()
+                && let Some(d) = decoder.as_mut()
+                && apply_seek(d, retry.position, &mut pending, &mut eof)
+            {
+                deferred_seek = None;
+            }
         }
         // Sans piste, on attend une commande ; sinon on la regarde sans bloquer.
         let command = if decoder.is_none() || eof {
@@ -374,6 +440,7 @@ fn decoder_loop(
                 paused,
             }) => {
                 load_id = id;
+                deferred_seek = None;
                 shared.paused.store(true, Ordering::Relaxed);
                 reset_output(&shared, Duration::ZERO);
                 pending.clear();
@@ -406,22 +473,18 @@ fn decoder_loop(
                 continue;
             }
             Some(Command::Seek(position)) => {
-                if let Some(d) = &mut decoder {
-                    // Une source non repositionnable (flux sans longueur) refuse le
-                    // déplacement : on continue alors là où on en était.
-                    if let Ok(actual) = d.seek(position) {
-                        pending.clear();
-                        eof = false;
-                        reset_output(&shared, actual);
-                        let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
-                        if st.state == PlaybackState::Ended {
-                            st.state = PlaybackState::Paused;
-                        }
-                    }
+                deferred_seek = None;
+                if let Some(d) = &mut decoder
+                    && !apply_seek(d, position, &mut pending, &mut eof)
+                {
+                    // Source pas encore repositionnable : on continue là où on en
+                    // était, et on réessaie un peu plus tard.
+                    deferred_seek = Some(DeferredSeek::new(position));
                 }
                 continue;
             }
             Some(Command::Stop) => {
+                deferred_seek = None;
                 decoder = None;
                 pending.clear();
                 shared.paused.store(true, Ordering::Relaxed);

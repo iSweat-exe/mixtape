@@ -12,6 +12,7 @@ mod narrow;
 mod overlay;
 mod pages;
 mod playback;
+mod planned;
 mod player_bar;
 mod playlist_page;
 mod polish;
@@ -26,6 +27,7 @@ mod states;
 mod sync_view;
 mod visuals;
 mod widgets;
+mod ytdlp;
 mod ytmusic;
 
 use std::collections::{BTreeSet, HashMap};
@@ -158,6 +160,8 @@ pub struct AppShell {
     spotify_state: SpotifyState,
     /// `yt-dlp` trouvé dans le PATH (secours pour les flux YouTube).
     yt_dlp: bool,
+    /// Proposition d'installer `yt-dlp` quand un titre en a besoin.
+    ytdlp_install: ytdlp::YtDlpInstall,
     /// Repli : piste d'un autre service (`provider:id`) → équivalent YouTube Music.
     matches: HashMap<String, TrackRef>,
     /// Correspondance incertaine à faire confirmer.
@@ -339,6 +343,7 @@ impl AppShell {
             spotify,
             spotify_state,
             yt_dlp: false,
+            ytdlp_install: ytdlp::YtDlpInstall::default(),
             matches: HashMap::new(),
             pending_match: None,
             queue_context: None,

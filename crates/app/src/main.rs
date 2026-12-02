@@ -1,3 +1,8 @@
+// Release : application graphique, sans fenêtre de console (les logs vont dans
+// un fichier, voir `logging`). En développement, la console reste ouverte et
+// affiche les logs.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod artwork;
 mod atelier;
 mod atelier_gallery;
@@ -7,8 +12,10 @@ mod dialogs;
 mod fullscreen;
 mod library;
 mod likes;
+mod logging;
 mod lyrics;
 mod notify;
+mod providers;
 mod resume;
 mod settings;
 mod shell;
@@ -29,10 +36,15 @@ fn main() {
             .nth(1)
             .unwrap_or_else(|| "Mixtape".into());
         if let Some(cookies) = mixtape_ytmusic::login::run_login_window(&title) {
-            println!("{}{}", mixtape_ytmusic::login::OUTPUT_PREFIX, cookies.0);
+            // Sortie lue par le processus parent : ce n'est pas un log.
+            #[allow(clippy::print_stdout)]
+            {
+                println!("{}{}", mixtape_ytmusic::login::OUTPUT_PREFIX, cookies.0);
+            }
         }
         return;
     }
+    logging::init();
     // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
     let atelier = std::env::args().any(|a| a == "--atelier");
     // Lien d'invitation ouvert par le système (schéma `mixtape://join/…`).
@@ -56,7 +68,7 @@ fn main() {
             cx,
         );
         if let Some(e) = report.fonts_error.as_ref().or(report.watch_error.as_ref()) {
-            eprintln!("avertissement : {e}");
+            tracing::warn!("{e}");
         }
 
         let mut options = chrome::window_options(t!("app-name"));
@@ -84,7 +96,7 @@ fn main() {
             .map(|_| ())
         };
         if let Err(e) = opened {
-            eprintln!("impossible d'ouvrir la fenêtre : {e}");
+            tracing::error!("impossible d'ouvrir la fenêtre : {e}");
             cx.quit();
             return;
         }

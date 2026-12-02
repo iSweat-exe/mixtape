@@ -204,6 +204,7 @@ impl AppShell {
         }
         self.sync_visuals(cx);
         self.sharing_tick(cx);
+        self.ytdlp_tick(cx);
         // Titres aimés : fiches au catalogue pour les lire et les afficher.
         if !self.likes_cataloged {
             self.likes_cataloged = true;
@@ -245,9 +246,11 @@ impl AppShell {
                     }
                 }
                 PlayerEvent::Failed { load_id, message } if load_id == self.current_load => {
+                    tracing::warn!(load_id, "lecture impossible : {message}");
                     self.playback_error = Some(message);
                 }
                 PlayerEvent::OutputError(message) => {
+                    tracing::error!("sortie audio : {message}");
                     self.audio_error = Some(message);
                     cx.notify();
                 }
@@ -323,7 +326,11 @@ impl AppShell {
                 shell.resolving = None;
                 match result {
                     Ok(spec) => shell.current_load = player.load(spec, !autoplay),
-                    Err(e) => shell.playback_error = Some(e),
+                    Err(e) => {
+                        tracing::warn!("flux introuvable : {e}");
+                        // `yt-dlp` manquant : boîte de dialogue au lieu d'une erreur.
+                        shell.playback_error = shell.playback_failure(e, cx);
+                    }
                 }
                 cx.notify();
             });
@@ -421,6 +428,20 @@ impl AppShell {
 
     pub(super) fn seek_to(&mut self, position: Duration, cx: &mut Context<Self>) {
         if self.guest_seek(position, cx) {
+            return;
+        }
+        // Piste terminée : le moteur n'a plus de flux à repositionner. On la
+        // recharge et on saute à la position demandée, au lieu de la rejouer
+        // depuis le début (ou de ne rien faire).
+        let ended = self.resolving.is_none()
+            && self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.state == PlaybackState::Ended);
+        if ended && let Some(track) = self.queue.current().cloned() {
+            let ms = position.as_millis() as u64;
+            self.resume_at = (ms > 0).then_some((track, ms));
+            self.load_current(true, cx);
             return;
         }
         if let Some(player) = &self.player {
