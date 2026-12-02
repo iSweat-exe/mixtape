@@ -1,0 +1,21 @@
+[package]
+name = "mixtape-web"
+description = "Spike : le design system Mixtape (GPUI) dans le navigateur, via WebAssembly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Tout est propre à wasm : sur les autres cibles le crate est vide.
+[target.'cfg(target_family = "wasm")'.dependencies]
+mixtape-core.workspace = true
+mixtape-platform.workspace = true
+mixtape-ui.workspace = true
+wasm-bindgen = "0.2"
+log = "0.4"

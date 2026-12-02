@@ -1,8 +1,7 @@
 //! Reprise d'un lancement à l'autre : dernière piste jouée, position dans la
 //! piste et volume, gardés sur cet appareil.
 
-use std::path::PathBuf;
-
+use mixtape_platform::{Location, Storage};
 use mixtape_sync::Track;
 use serde::{Deserialize, Serialize};
 
@@ -30,17 +29,17 @@ impl Default for Resume {
     }
 }
 
-fn default_path() -> Option<PathBuf> {
-    mixtape_core::layout::resume_file()
-}
+const FILE: &str = mixtape_core::layout::names::RESUME;
 
 pub fn load() -> Resume {
-    load_from(default_path())
+    load_from(mixtape_platform::current().storage.as_ref())
 }
 
-fn load_from(path: Option<PathBuf>) -> Resume {
-    let mut resume: Resume = path
-        .and_then(|p| std::fs::read(p).ok())
+fn load_from(storage: &dyn Storage) -> Resume {
+    let mut resume: Resume = storage
+        .read(Location::Data, FILE)
+        .ok()
+        .flatten()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
     if !resume.volume.is_finite() {
@@ -51,23 +50,17 @@ fn load_from(path: Option<PathBuf>) -> Resume {
 }
 
 pub fn save(resume: &Resume) {
-    save_to(default_path(), resume);
+    save_to(mixtape_platform::current().storage.as_ref(), resume);
 }
 
-/// Écrit d'abord un fichier temporaire : jamais de reprise à moitié écrite.
+/// L'écriture est atomique (c'est le contrat de [`Storage::write`]) : jamais de
+/// reprise à moitié écrite.
 fn save_to(
-    path: Option<PathBuf>,
+    storage: &dyn Storage,
     resume: &Resume,
 ) {
-    let (Some(path), Ok(json)) = (path, serde_json::to_vec(resume)) else {
-        return;
-    };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let tmp = path.with_extension("part");
-    if std::fs::write(&tmp, json).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
+    if let Ok(json) = serde_json::to_vec(resume) {
+        let _ = storage.write(Location::Data, FILE, &json);
     }
 }
 
@@ -78,19 +71,17 @@ mod tests {
 
     #[test]
     fn round_trip_and_defaults() {
-        let path = std::env::temp_dir().join("mixtape-resume-test.json");
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(load_from(Some(path.clone())), Resume::default());
+        let storage = mixtape_platform::MemoryStorage::default();
+        assert_eq!(load_from(&storage), Resume::default());
 
         let mut t = TrackRef::new(ProviderId::SoundCloud, "42");
         t.title = Some("Ressac".into());
         t.artwork_url = Some("https://i1.sndcdn.com/a-t500x500.jpg".into());
         let resume = Resume { volume: 0.35, track: Some(Track(t)), position_ms: 83_000 };
-        save_to(Some(path.clone()), &resume);
-        assert_eq!(load_from(Some(path.clone())), resume);
+        save_to(&storage, &resume);
+        assert_eq!(load_from(&storage), resume);
 
-        std::fs::write(&path, br#"{ "volume": 7.0 }"#).unwrap();
-        assert_eq!(load_from(Some(path.clone())).volume, 1.0, "volume borné");
-        let _ = std::fs::remove_file(&path);
+        storage.write(Location::Data, FILE, br#"{ "volume": 7.0 }"#).unwrap();
+        assert_eq!(load_from(&storage).volume, 1.0, "volume borné");
     }
 }

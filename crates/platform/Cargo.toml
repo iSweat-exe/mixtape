@@ -1,0 +1,38 @@
+[package]
+name = "mixtape-platform"
+description = "Ce que l'OS ou le navigateur fournit : stockage, coffre de secrets, HTTP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+thiserror.workspace = true
+
+# Bureau : système de fichiers, trousseau de l'OS, sockets.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mixtape-core.workspace = true
+ureq.workspace = true
+keyring.workspace = true
+
+# Navigateur : localStorage, fetch.
+[target.'cfg(target_family = "wasm")'.dependencies]
+data-encoding = "2"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "Window",
+    "Storage",
+    "Request",
+    "RequestInit",
+    "Response",
+    "Headers",
+] }
+
+[dev-dependencies]
+futures.workspace = true

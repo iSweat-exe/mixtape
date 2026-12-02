@@ -6,8 +6,9 @@
 //!   des membres et signe les clés de ses appareils ([`DeviceCert`]), pour
 //!   qu'un même utilisateur ait plusieurs appareils.
 //!
-//! Les deux restent dans le coffre de l'OS (Gestionnaire d'identification
-//! Windows, Trousseau macOS, Secret Service sous Linux).
+//! Les deux restent dans le coffre de la plateforme : le trousseau de l'OS
+//! (Gestionnaire d'identification Windows, Trousseau macOS, Secret Service sous
+//! Linux), voir `mixtape_platform`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -19,7 +20,6 @@ use serde::{Deserialize, Serialize};
 use crate::codec;
 use crate::{Error, Result};
 
-const KEYRING_SERVICE: &str = "mixtape";
 const DEVICE_ENTRY: &str = "sync-device-key";
 const USER_ENTRY: &str = "sync-user-key";
 
@@ -37,24 +37,23 @@ pub trait KeyStore: Send + Sync {
     ) -> Result<()>;
 }
 
-/// Coffre de l'OS, via `keyring`.
+/// Coffre de la plateforme (`mixtape_platform::SecretStore`) : le trousseau de
+/// l'OS sur le bureau. Les octets y sont gardés en base64.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OsKeyStore;
+
+fn key_err(e: impl std::fmt::Display) -> Error {
+    Error::KeyStore(e.to_string())
+}
 
 impl KeyStore for OsKeyStore {
     fn get(
         &self,
         name: &str,
     ) -> Result<Option<Vec<u8>>> {
-        let entry = keyring::Entry::new(KEYRING_SERVICE, name)
-            .map_err(|e| Error::KeyStore(e.to_string()))?;
-        match entry.get_password() {
-            Ok(text) => BASE64URL_NOPAD
-                .decode(text.as_bytes())
-                .map(Some)
-                .map_err(|e| Error::KeyStore(e.to_string())),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(Error::KeyStore(e.to_string())),
+        match mixtape_platform::current().secrets.get(name).map_err(key_err)? {
+            Some(text) => BASE64URL_NOPAD.decode(text.as_bytes()).map(Some).map_err(key_err),
+            None => Ok(None),
         }
     }
 
@@ -63,9 +62,10 @@ impl KeyStore for OsKeyStore {
         name: &str,
         secret: &[u8],
     ) -> Result<()> {
-        keyring::Entry::new(KEYRING_SERVICE, name)
-            .and_then(|e| e.set_password(&BASE64URL_NOPAD.encode(secret)))
-            .map_err(|e| Error::KeyStore(e.to_string()))
+        mixtape_platform::current()
+            .secrets
+            .set(name, &BASE64URL_NOPAD.encode(secret))
+            .map_err(key_err)
     }
 }
 
