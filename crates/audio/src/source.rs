@@ -5,8 +5,12 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
+#[cfg(not(target_family = "wasm"))]
+use std::sync::Condvar;
+#[cfg(not(target_family = "wasm"))]
 use std::thread;
+#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
 use symphonia::core::io::MediaSource;
@@ -138,8 +142,16 @@ impl SourceSpec {
                     .map_err(|e| Error::Open(format!("{}: {e}", path.display())))?;
                 Ok(Box::new(file))
             }
+#[cfg(not(target_family = "wasm"))]
             SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
+#[cfg(not(target_family = "wasm"))]
             SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
+            // Le navigateur ne sait ni bloquer ni ouvrir de socket : le flux doit être
+            // récupéré avant (fetch), puis confié sous forme de `Media`.
+            #[cfg(target_family = "wasm")]
+            SourceSpec::Http { .. } | SourceSpec::Hls { .. } => Err(Error::Open(
+                "flux réseau indisponible dans le navigateur : fournir un SourceSpec::Media".into(),
+            )),
             SourceSpec::Media { media, .. } => {
                 let reader = media.take().ok_or_else(|| Error::Open("flux déjà lu".into()))?;
                 Ok(Box::new(MediaReader { inner: Mutex::new(reader), len: media.len }))
@@ -151,6 +163,7 @@ impl SourceSpec {
 /// Client HTTP des flux : délais sur la connexion, la réponse et chaque lecture
 /// (un serveur muet en plein téléchargement finit en erreur au lieu de figer
 /// la lecture), sans limite sur la durée totale d'un long morceau.
+#[cfg(not(target_family = "wasm"))]
 fn agent() -> &'static ureq::Agent {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     AGENT.get_or_init(|| {
@@ -164,8 +177,10 @@ fn agent() -> &'static ureq::Agent {
 }
 
 /// Au-delà, le téléchargement s'arrête en erreur plutôt que d'épuiser la mémoire.
+#[cfg(not(target_family = "wasm"))]
 const MAX_BUFFER: usize = 1 << 30;
 
+#[cfg(not(target_family = "wasm"))]
 fn get(
     url: &str,
     headers: &[(String, String)],
@@ -177,6 +192,7 @@ fn get(
     request.call().map_err(|e| Error::Open(format!("{url}: {e}")))
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn get_text(
     url: &str,
     headers: &[(String, String)],
@@ -274,6 +290,7 @@ pub(crate) fn resolve(
     format!("{dir}/{url}")
 }
 
+#[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct Download {
     data: Vec<u8>,
@@ -284,8 +301,10 @@ struct Download {
 /// Marque le téléchargement terminé. Abandonné sans `done` (panique du fil),
 /// il le termine en erreur : le lecteur n'attend jamais indéfiniment. Garde
 /// une référence faible, pour que l'abandon du lecteur reste détectable.
+#[cfg(not(target_family = "wasm"))]
 struct Finish(std::sync::Weak<(Mutex<Download>, Condvar)>);
 
+#[cfg(not(target_family = "wasm"))]
 impl Finish {
     fn done(
         &self,
@@ -305,6 +324,7 @@ impl Finish {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Drop for Finish {
     fn drop(&mut self) {
         self.done(Some("téléchargement interrompu".into()));
@@ -313,12 +333,14 @@ impl Drop for Finish {
 
 /// Flux réseau lisible et repositionnable dans la partie déjà reçue. Une lecture
 /// au-delà attend que le téléchargement l'atteigne.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) struct StreamSource {
     shared: Arc<(Mutex<Download>, Condvar)>,
     len: Option<u64>,
     pos: u64,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl StreamSource {
     fn http(
         url: &str,
@@ -401,6 +423,7 @@ impl StreamSource {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Read for StreamSource {
     fn read(
         &mut self,
@@ -425,6 +448,7 @@ impl Read for StreamSource {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Seek for StreamSource {
     fn seek(
         &mut self,
@@ -457,6 +481,7 @@ impl Seek for StreamSource {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl MediaSource for StreamSource {
     /// Longueur connue, ou téléchargement terminé : tout est alors en mémoire et
     /// le flux se repositionne (un flux HLS, sans longueur annoncée, devient
@@ -475,6 +500,7 @@ impl MediaSource for StreamSource {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl StreamSource {
     fn download_done(&self) -> bool {
         self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).done

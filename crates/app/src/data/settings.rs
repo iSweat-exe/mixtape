@@ -7,10 +7,10 @@
 
 use std::path::PathBuf;
 
+use mixtape_platform::SecretStore;
 use mixtape_soundcloud::Credentials;
 use serde::{Deserialize, Serialize};
 
-const KEYRING_SERVICE: &str = mixtape_core::layout::KEYRING_SERVICE;
 const SOUNDCLOUD_SECRET: &str = "soundcloud-client-secret";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -263,25 +263,23 @@ impl Settings {
     }
 }
 
-fn entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, SOUNDCLOUD_SECRET).ok()
+/// Le coffre de la plateforme : trousseau de l'OS sur le bureau.
+fn secrets() -> &'static dyn SecretStore {
+    mixtape_platform::current().secrets.as_ref()
 }
 
 pub fn load_secret() -> Option<String> {
-    entry()?.get_password().ok().filter(|s| !s.is_empty())
+    secrets().get(SOUNDCLOUD_SECRET).ok().flatten().filter(|s| !s.is_empty())
 }
 
 /// Enregistre (ou efface, si vide) le secret SoundCloud dans le coffre du système.
 pub fn store_secret(secret: &str) -> Result<(), String> {
-    let entry = entry().ok_or("coffre du système indisponible")?;
-    if secret.is_empty() {
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(e.to_string()),
-        }
+    let result = if secret.is_empty() {
+        secrets().delete(SOUNDCLOUD_SECRET)
     } else {
-        entry.set_password(secret).map_err(|e| e.to_string())
-    }
+        secrets().set(SOUNDCLOUD_SECRET, secret)
+    };
+    result.map_err(|e| e.to_string())
 }
 
 // ------------------------------------------------------------ Secrets longs
@@ -292,17 +290,17 @@ pub fn store_secret(secret: &str) -> Result<(), String> {
 const CHUNK: usize = 1000;
 const MAX_CHUNKS: usize = 8;
 
-fn chunk_entry(
+fn chunk_name(
     prefix: &str,
     i: usize,
-) -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, &format!("{prefix}-{i}")).ok()
+) -> String {
+    format!("{prefix}-{i}")
 }
 
 fn load_chunked(prefix: &str) -> Option<String> {
     let mut text = String::new();
     for i in 0..MAX_CHUNKS {
-        match chunk_entry(prefix, i).and_then(|e| e.get_password().ok()) {
+        match secrets().get(&chunk_name(prefix, i)).ok().flatten() {
             Some(part) => text.push_str(&part),
             None => break,
         }
@@ -316,12 +314,7 @@ fn store_chunked(
     value: Option<&str>,
 ) -> Result<(), String> {
     for i in 0..MAX_CHUNKS {
-        if let Some(e) = chunk_entry(prefix, i) {
-            match e.delete_credential() {
-                Ok(()) | Err(keyring::Error::NoEntry) => {}
-                Err(err) => return Err(err.to_string()),
-            }
-        }
+        secrets().delete(&chunk_name(prefix, i)).map_err(|e| e.to_string())?;
     }
     let Some(value) = value.filter(|v| !v.is_empty()) else {
         return Ok(());
@@ -331,10 +324,7 @@ fn store_chunked(
         return Err("secret trop volumineux pour le coffre".into());
     }
     for (i, part) in parts.iter().enumerate() {
-        chunk_entry(prefix, i)
-            .ok_or("coffre du système indisponible")?
-            .set_password(part)
-            .map_err(|e| e.to_string())?;
+        secrets().set(&chunk_name(prefix, i), part).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

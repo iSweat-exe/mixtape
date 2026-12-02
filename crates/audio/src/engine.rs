@@ -1,4 +1,4 @@
-//! Moteur de lecture : un thread de décodage et un flux de sortie cpal, reliés
+//! Moteur de lecture du bureau : un thread de décodage et un flux de sortie cpal, reliés
 //! par un tampon circulaire sans verrou (rtrb).
 //!
 //! Le rappel audio ne fait qu'une chose : copier le tampon vers la carte son en
@@ -15,42 +15,8 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::status::{PlaybackState, PlayerEvent, Status};
 use crate::{Decoder, Error, SourceSpec, TrackInfo};
-
-/// État de lecture visible par l'interface.
-#[derive(Debug, Clone, PartialEq)]
-pub enum PlaybackState {
-    Idle,
-    Loading,
-    Playing,
-    Paused,
-    /// La piste est terminée (la suivante n'a pas encore été lancée).
-    Ended,
-    Error(String),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Status {
-    pub state: PlaybackState,
-    pub position: Duration,
-    pub duration: Option<Duration>,
-    pub info: TrackInfo,
-}
-
-/// Événements que l'interface doit traiter (passage à la piste suivante…).
-#[derive(Debug, Clone, PartialEq)]
-pub enum PlayerEvent {
-    /// La piste chargée par la commande numéro `load_id` est terminée.
-    Ended {
-        load_id: u64,
-    },
-    Failed {
-        load_id: u64,
-        message: String,
-    },
-    /// La sortie audio a signalé une erreur (périphérique débranché…).
-    OutputError(String),
-}
 
 enum Command {
     Load { spec: SourceSpec, load_id: u64, paused: bool },

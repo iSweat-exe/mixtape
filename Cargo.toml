@@ -16,6 +16,8 @@ members = [
     "crates/providers/applemusic",
     "crates/providers/deezer",
     "crates/providers/tidal",
+    "crates/platform",
+    "crates/web",
 ]
 default-members = ["crates/app"]
 
@@ -27,6 +29,7 @@ rust-version = "1.100.1"
 [workspace.dependencies]
 # Crates internes
 mixtape-core = { path = "crates/core" }
+mixtape-platform = { path = "crates/platform" }
 mixtape-theme = { path = "crates/theme" }
 mixtape-i18n = { path = "crates/i18n" }
 mixtape-ui = { path = "crates/ui" }
@@ -79,6 +82,14 @@ ed25519-dalek = "3"
 sha2 = "0.10"
 fs4 = "1"
 winreg = "0.56"
+
+# Web : `gpui-pre-web` active par défaut une feature (`wasm_thread`) qui exige Rust
+# nightly (via `gpui-pre-platform`, qui la propage). Les copies locales la désactivent.
+# `gpui-pre-platform` sert aussi au bureau : seule la feature par défaut change, et
+# `multithreaded` ne concerne que wasm.
+[patch.crates-io]
+gpui-pre-web = { path = "third_party/gpui-pre-web" }
+gpui-pre-platform = { path = "third_party/gpui-pre-platform" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
