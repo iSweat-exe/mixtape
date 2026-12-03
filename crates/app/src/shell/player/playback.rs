@@ -292,6 +292,7 @@ impl AppShell {
             cx.notify();
         }
         self.sync_visuals(cx);
+        self.sync_presence();
         self.sharing_tick(cx);
         self.ytdlp_tick(cx);
         // Titres aimés : fiches au catalogue pour les lire et les afficher.
@@ -911,12 +912,13 @@ fn needs_redraw(
     let Some(previous) = previous else {
         return true;
     };
-    if previous.state != next.state || previous.duration != next.duration || previous.info != next.info
+    if previous.state != next.state
+        || previous.duration != next.duration
+        || previous.info != next.info
     {
         return true;
     }
-    next.position < drawn_position
-        || next.position.saturating_sub(drawn_position) >= step
+    next.position < drawn_position || next.position.saturating_sub(drawn_position) >= step
 }
 
 #[cfg(test)]
@@ -942,7 +944,12 @@ mod tests {
 
     #[test]
     fn first_status_is_drawn() {
-        assert!(needs_redraw(None, &status(PlaybackState::Playing, 0), Duration::ZERO, POSITION_STEP));
+        assert!(needs_redraw(
+            None,
+            &status(PlaybackState::Playing, 0),
+            Duration::ZERO,
+            POSITION_STEP
+        ));
     }
 
     #[test]

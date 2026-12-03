@@ -25,6 +25,8 @@ pub enum SettingsTab {
     Network,
     /// Notifications du système : quand prévenir, aperçu.
     Notifications,
+    /// Discord Rich Presence : quoi montrer, aperçu.
+    Discord,
 }
 
 /// Formulaire du compte SoundCloud (valeurs non encore enregistrées).
@@ -133,6 +135,7 @@ impl AppShell {
             }
             SettingsTab::Network => self.network_tab(cx),
             SettingsTab::Notifications => self.notifications_tab(cx),
+            SettingsTab::Discord => self.discord_tab(cx),
         };
         let theme = cx.theme();
         let index = match self.settings_tab {
@@ -141,6 +144,7 @@ impl AppShell {
             SettingsTab::Accounts => 2,
             SettingsTab::Network => 3,
             SettingsTab::Notifications => 4,
+            SettingsTab::Discord => 5,
         };
         let tab = |value: SettingsTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -164,7 +168,8 @@ impl AppShell {
                     .tab(t!("settings-tab-language"), tab(SettingsTab::Language))
                     .tab(t!("settings-tab-accounts"), tab(SettingsTab::Accounts))
                     .tab(t!("settings-tab-network"), tab(SettingsTab::Network))
-                    .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications)),
+                    .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications))
+                    .tab(t!("settings-tab-discord"), tab(SettingsTab::Discord)),
             )
             .child(content)
     }

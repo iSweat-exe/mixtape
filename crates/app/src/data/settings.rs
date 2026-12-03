@@ -133,6 +133,47 @@ pub struct AudioSettings {
     pub output: Option<String>,
 }
 
+/// Réglages › Discord : montrer ce qu'on écoute sur son profil (Rich Presence), et quoi.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordSettings {
+    /// Désactivé par défaut : l'écoute devient visible des autres, à l'utilisateur de le vouloir.
+    pub enabled: bool,
+    /// Sinon, un texte neutre prend la place du titre.
+    pub show_title: bool,
+    pub show_artist: bool,
+    pub show_album: bool,
+    /// Pochette de la piste (à son adresse chez le service), sinon le logo.
+    pub show_artwork: bool,
+    /// Barre de progression et temps écoulé.
+    pub show_progress: bool,
+    /// Petite icône du service (Spotify, YouTube Music…).
+    pub show_service: bool,
+    /// Bouton « Écouter sur… » vers la piste, pour ceux qui la voient.
+    pub show_link: bool,
+    /// Garder l'activité pendant une pause (elle s'efface seule après dix minutes).
+    pub keep_when_paused: bool,
+    /// Montrer aussi les fichiers de l'ordinateur.
+    pub share_local_files: bool,
+}
+
+impl Default for DiscordSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            show_title: true,
+            show_artist: true,
+            show_album: true,
+            show_artwork: true,
+            show_progress: true,
+            show_service: true,
+            show_link: true,
+            keep_when_paused: true,
+            share_local_files: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -142,6 +183,7 @@ pub struct Settings {
     pub network: NetworkSettings,
     pub audio: AudioSettings,
     pub notifications: NotificationSettings,
+    pub discord: DiscordSettings,
     pub app: AppSettings,
 }
 
@@ -411,6 +453,7 @@ mod tests {
                 quiet_while_playing: true,
                 ..Default::default()
             },
+            discord: DiscordSettings { enabled: true, show_album: false, ..Default::default() },
             app: AppSettings {
                 onboarded: true,
                 last_version: "0.1.0".into(),

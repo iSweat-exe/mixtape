@@ -150,6 +150,9 @@ pub struct AppShell {
     /// Playlists de l'utilisateur (toutes tenues par le nœud de partage).
     playlists: Vec<LibPlaylist>,
     settings: Settings,
+    /// Discord Rich Presence : fil de connexion, et « une piste a été lue depuis le lancement ».
+    presence: crate::discord::Presence,
+    presence_armed: bool,
     soundcloud: Arc<SoundCloud>,
     ytmusic: Arc<YtMusic>,
     spotify: Arc<Spotify>,
@@ -260,6 +263,8 @@ impl AppShell {
         // Fermeture : la reprise est écrite tout de suite (position exacte).
         subscriptions.push(cx.on_app_quit(|shell, _| {
             shell.save_resume(true);
+            // Efface l'activité Discord tout de suite (sinon Discord s'en charge à la coupure).
+            shell.presence.shutdown(Duration::from_millis(500));
             async {}
         }));
 
@@ -346,6 +351,8 @@ impl AppShell {
             demo_tracks: demo::tracks(),
             playlists: Vec::new(),
             settings,
+            presence: crate::discord::Presence::start(),
+            presence_armed: false,
             soundcloud,
             ytmusic,
             spotify,
