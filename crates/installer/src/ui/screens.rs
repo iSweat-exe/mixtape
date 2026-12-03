@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use super::app::Installer;
-use super::motion::{out_back, out_cubic, out_quint, shake, tween};
+use mixtape_motion::{out_back, out_cubic, out_quint, shake, tween};
 use super::palette::{self as p, c, ca, mix, veil};
 use super::view::CONTENT_W;
 use super::widgets::{Button, ButtonKind, Service, badge, checkbox, link, service_icon};
@@ -988,8 +988,8 @@ fn success_badge(
                 eid(format!("pop-{nav}")),
                 Animation::new(Duration::from_millis(620)),
                 |el, t| {
-                    let s = out_back(super::motion::staggered(t, 80.0, 540.0));
-                    el.opacity(out_quint(super::motion::staggered(t, 80.0, 200.0)))
+                    let s = out_back(mixtape_motion::staggered(t, 80.0, 540.0));
+                    el.opacity(out_quint(mixtape_motion::staggered(t, 80.0, 200.0)))
                         .top(px((1.0 - s.min(1.0)) * 14.0))
                 },
             )
@@ -1009,7 +1009,7 @@ fn success_badge(
                 eid(format!("ripple-{nav}")),
                 Animation::new(Duration::from_millis(1100)),
                 |el, t| {
-                    let grow = out_cubic(super::motion::staggered(t, 250.0, 850.0));
+                    let grow = out_cubic(mixtape_motion::staggered(t, 250.0, 850.0));
                     let size = 52.0 + 44.0 * grow;
                     el.size(px(size))
                         .left(px((52.0 - size) / 2.0))

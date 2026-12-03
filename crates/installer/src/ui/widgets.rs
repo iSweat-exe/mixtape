@@ -6,7 +6,7 @@ use gpui::{
     Pixels, SharedString, Window, div, px, svg,
 };
 
-use super::motion::{out_back, tween};
+use mixtape_motion::{out_back, tween};
 use super::palette::{self as p, c, ca, mix, veil};
 
 /// Poignée de focus de l'élément `id`, gardée d'un rendu à l'autre, et vrai si

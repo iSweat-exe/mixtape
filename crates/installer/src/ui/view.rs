@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::app::Installer;
-use super::motion::{out_back, out_cubic, out_quint, tween};
+use mixtape_motion::{out_back, out_cubic, out_quint, tween};
 use super::palette::{self as p, c, ca, mix, veil};
 use super::screens::Screen;
 use super::widgets::{TitleButton, hover_state, logo};
@@ -445,7 +445,7 @@ impl Installer {
             children
                 .into_iter()
                 .enumerate()
-                .map(|(i, child)| super::motion::rise(child, i, nav, sign, cx))
+                .map(|(i, child)| mixtape_motion::rise(child, i, nav, sign, cx))
                 .collect()
         } else {
             children

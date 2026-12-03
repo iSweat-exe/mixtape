@@ -1,0 +1,14 @@
+[package]
+name = "mixtape-motion"
+description = "Mouvement partagé par l'app et l'installeur : courbes, interpolation, entrées échelonnées"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Pour `tween` et `rise` (les courbes pures n'en ont pas besoin).
+gpui-kit.workspace = true

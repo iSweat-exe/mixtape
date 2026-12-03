@@ -27,6 +27,7 @@ path = "src/bin/pack.rs"
 [dependencies]
 mixtape-core.workspace = true
 mixtape-i18n.workspace = true
+mixtape-motion.workspace = true
 # Interface : GPUI seul, sans le design system de l'app (l'installeur a sa palette).
 gpui-kit.workspace = true
 futures.workspace = true

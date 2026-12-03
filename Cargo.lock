@@ -5969,6 +5969,7 @@ dependencies = [
  "image",
  "mixtape-core",
  "mixtape-i18n",
+ "mixtape-motion",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5976,6 +5977,13 @@ dependencies = [
  "winreg",
  "winresource",
  "zip",
+]
+
+[[package]]
+name = "mixtape-motion"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
 ]
 
 [[package]]

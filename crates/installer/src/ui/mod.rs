@@ -4,7 +4,6 @@
 mod app;
 mod assets;
 mod glow;
-mod motion;
 mod palette;
 mod screens;
 mod view;

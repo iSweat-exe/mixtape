@@ -4,6 +4,7 @@ members = [
     "crates/app",
     "crates/installer",
     "crates/ui",
+    "crates/motion",
     "crates/theme",
     "crates/i18n",
     "crates/core",
@@ -33,6 +34,7 @@ mixtape-platform = { path = "crates/platform" }
 mixtape-theme = { path = "crates/theme" }
 mixtape-i18n = { path = "crates/i18n" }
 mixtape-ui = { path = "crates/ui" }
+mixtape-motion = { path = "crates/motion" }
 mixtape-audio = { path = "crates/audio" }
 mixtape-sync = { path = "crates/sync" }
 mixtape-provider = { path = "crates/providers/common" }
