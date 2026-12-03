@@ -278,17 +278,33 @@ impl AppShell {
                 _ => {}
             }
         }
-        let status = player.status();
+        self.observe_status(player.status(), cx);
+    }
+
+    /// Mémorise la lecture du moteur et redessine si quelque chose de visible change.
+    fn observe_status(
+        &mut self,
+        status: Status,
+        cx: &mut Context<Self>,
+    ) {
         if self.status.as_ref() != Some(&status) {
             // Toujours mémorisé (la position sert à l'extrapolation et à la reprise),
             // mais l'interface n'est redessinée que si quelque chose de visible change :
             // sinon chaque tick (5 par seconde) reconstruirait toute la page pour rien.
-            let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position);
+            // Lecteur plein écran ouvert : les paroles suivent chaque lecture du moteur.
+            let step = if self.full_player.is_some() { Duration::ZERO } else { POSITION_STEP };
+            let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position, step);
             if redraw {
                 self.drawn_position = status.position;
             }
+            let now = std::time::Instant::now();
+            self.clock.observe(
+                status.position.as_millis() as u64,
+                matches!(status.state, PlaybackState::Playing),
+                now,
+            );
             self.status = Some(status);
-            self.status_at = std::time::Instant::now();
+            self.status_at = now;
             if redraw {
                 cx.notify();
             }
@@ -462,8 +478,12 @@ impl AppShell {
                 self.load_current(true, cx);
             }
         }
-        self.status = Some(player.status());
-        self.status_at = std::time::Instant::now();
+        let status = player.status();
+        let now = std::time::Instant::now();
+        // Pause, reprise ou rechargement : l'horloge repart de la position lue.
+        self.clock.observe(status.position.as_millis() as u64, false, now);
+        self.status = Some(status);
+        self.status_at = now;
         cx.notify();
     }
 
@@ -810,11 +830,12 @@ const POSITION_STEP: Duration = Duration::from_millis(500);
 
 /// Le nouvel état du moteur change-t-il quelque chose de visible ? Tout changement
 /// d'état, de durée ou de piste, un saut de position (déplacement, reprise) ou une
-/// progression d'au moins `POSITION_STEP` depuis le dernier dessin.
+/// progression d'au moins `step` depuis le dernier dessin.
 fn needs_redraw(
     previous: Option<&Status>,
     next: &Status,
     drawn_position: Duration,
+    step: Duration,
 ) -> bool {
     let Some(previous) = previous else {
         return true;
@@ -824,7 +845,7 @@ fn needs_redraw(
         return true;
     }
     next.position < drawn_position
-        || next.position.saturating_sub(drawn_position) >= POSITION_STEP
+        || next.position.saturating_sub(drawn_position) >= step
 }
 
 #[cfg(test)]
@@ -834,7 +855,7 @@ mod tests {
     use mixtape_audio::{PlaybackState, Status, TrackInfo};
 
     // Pas de `use super::*` : il ramènerait la macro `gpui::test`, qui masque `#[test]`.
-    use super::needs_redraw;
+    use super::{POSITION_STEP, needs_redraw};
 
     fn status(
         state: PlaybackState,
@@ -850,34 +871,41 @@ mod tests {
 
     #[test]
     fn first_status_is_drawn() {
-        assert!(needs_redraw(None, &status(PlaybackState::Playing, 0), Duration::ZERO));
+        assert!(needs_redraw(None, &status(PlaybackState::Playing, 0), Duration::ZERO, POSITION_STEP));
     }
 
     #[test]
     fn small_progress_does_not_redraw() {
         let before = status(PlaybackState::Playing, 1_000);
         let after = status(PlaybackState::Playing, 1_200);
-        assert!(!needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+        assert!(!needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
     }
 
     #[test]
     fn progress_redraws_every_half_second() {
         let before = status(PlaybackState::Playing, 1_400);
         let after = status(PlaybackState::Playing, 1_600);
-        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
+    }
+
+    #[test]
+    fn full_player_follows_every_reading() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Playing, 1_200);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), Duration::ZERO));
     }
 
     #[test]
     fn state_change_redraws_at_once() {
         let before = status(PlaybackState::Playing, 1_000);
         let after = status(PlaybackState::Paused, 1_000);
-        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
     }
 
     #[test]
     fn seeking_backwards_redraws() {
         let before = status(PlaybackState::Playing, 90_000);
         let after = status(PlaybackState::Playing, 12_000);
-        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(90_000)));
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(90_000), POSITION_STEP));
     }
 }

@@ -124,8 +124,10 @@ pub struct AppShell {
     /// Réglages qui n'ont pas pu être enregistrés.
     settings_error: Option<String>,
     status: Option<Status>,
-    /// Quand `status` a été lu : les paroles mot par mot interpolent la position.
+    /// Quand `status` a été lu.
     status_at: std::time::Instant,
+    /// Horloge lissée de la lecture : les paroles mot par mot interpolent la position.
+    clock: player::clock::PlayClock,
     /// Position affichée au dernier dessin (voir `needs_redraw`).
     drawn_position: Duration,
     /// Identifiant du dernier chargement envoyé au moteur.
@@ -329,6 +331,7 @@ impl AppShell {
             settings_error: None,
             status: None,
             status_at: std::time::Instant::now(),
+            clock: player::clock::PlayClock::new(std::time::Instant::now()),
             drawn_position: Duration::ZERO,
             current_load: 0,
             volume,
@@ -560,10 +563,9 @@ impl AppShell {
         }
     }
 
-    /// Position de lecture à l'instant du dessin : la dernière lue, avancée du
-    /// temps écoulé depuis (le moteur n'est lu que cinq fois par seconde, trop peu
-    /// pour balayer un mot). Jamais au-delà de 400 ms, ni pendant une pause ou un
-    /// chargement.
+    /// Position de lecture à l'instant du dessin, donnée par l'horloge lissée (le
+    /// moteur n'est lu que cinq fois par seconde, trop peu pour balayer un mot).
+    /// Pas d'extrapolation pendant une pause ou un chargement.
     fn smooth_position(
         &self,
         n: &playback::NowPlaying,
@@ -576,8 +578,7 @@ impl AppShell {
         if !playing {
             return n.position_ms;
         }
-        let extra = self.status_at.elapsed().as_millis().min(400) as u64;
-        let position = n.position_ms + extra;
+        let position = self.clock.position_ms(std::time::Instant::now());
         if n.duration_ms > 0 { position.min(n.duration_ms) } else { position }
     }
 
