@@ -33,7 +33,7 @@
 </p>
 
 > [!WARNING]
-> **Version 0.1.0, au stade précoce.** Aucune version téléchargeable n'est publiée pour l'instant : il faut compiler l'application (voir [Installer](#installer)). Le support d'Apple Music, Deezer et Tidal n'existe que sous forme d'ébauche.
+> **Version 1.0.0-rc.1 (préversion).** Les installeurs sont dans les [Releases](../../releases) ; vous pouvez aussi compiler l'application (voir [Installer](#installer)). Le support d'Apple Music, Deezer et Tidal n'existe que sous forme d'ébauche.
 
 ## Pourquoi mixtape
 
