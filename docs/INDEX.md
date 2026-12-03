@@ -17,7 +17,7 @@ Add topic files in `docs/learnings/` and list them here.
 - `docs/providers-futurs.md` : providers à ajouter, connexion officielle ou non officielle (2026-12-02)
 - `docs/legal/licences-tierces.md` : inventaire des licences tierces (relecture juridique)
 - `docs/roadmap/milestones.md` : jalons du projet
-- `crates/web/README.md` : support web (spike GPUI/wasm), objectif final (progression persistante) et reste à faire (2026-12-02)
+- `crates/app-web/README.md` : support web (spike GPUI/wasm), objectif final (progression persistante) et reste à faire (2026-12-02)
 - `docs/notes/optimisations-fluidite.md` : notes sur la fluidité de l'interface
 
 ---

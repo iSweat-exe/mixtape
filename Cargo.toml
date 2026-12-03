@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/app",
+    "crates/app-desktop",
     "crates/installer",
     "crates/ui",
     "crates/motion",
@@ -10,22 +10,22 @@ members = [
     "crates/core",
     "crates/audio",
     "crates/share",
-    "crates/sync",
+    "crates/p2p",
     "crates/lyrics",
-    "crates/data",
+    "crates/userdata",
     "crates/desktop",
-    "crates/shell",
-    "crates/providers/common",
-    "crates/providers/spotify",
-    "crates/providers/ytmusic",
-    "crates/providers/soundcloud",
-    "crates/providers/applemusic",
-    "crates/providers/deezer",
-    "crates/providers/tidal",
+    "crates/app",
+    "crates/provider",
+    "crates/provider-spotify",
+    "crates/provider-ytmusic",
+    "crates/provider-soundcloud",
+    "crates/provider-applemusic",
+    "crates/provider-deezer",
+    "crates/provider-tidal",
     "crates/platform",
-    "crates/web",
+    "crates/app-web",
 ]
-default-members = ["crates/app"]
+default-members = ["crates/app-desktop"]
 
 [workspace.package]
 version = "1.0.0-rc.1"
@@ -42,19 +42,19 @@ mixtape-ui = { path = "crates/ui" }
 mixtape-motion = { path = "crates/motion" }
 mixtape-audio = { path = "crates/audio" }
 mixtape-share = { path = "crates/share" }
-mixtape-sync = { path = "crates/sync" }
+mixtape-p2p = { path = "crates/p2p" }
 mixtape-lyrics = { path = "crates/lyrics" }
-mixtape-data = { path = "crates/data" }
+mixtape-userdata = { path = "crates/userdata" }
 mixtape-desktop = { path = "crates/desktop" }
-mixtape-shell = { path = "crates/shell" }
-mixtape-provider = { path = "crates/providers/common" }
-mixtape-spotify = { path = "crates/providers/spotify" }
-mixtape-ytmusic = { path = "crates/providers/ytmusic" }
-mixtape-soundcloud = { path = "crates/providers/soundcloud" }
+mixtape-app = { path = "crates/app" }
+mixtape-provider = { path = "crates/provider" }
+mixtape-provider-spotify = { path = "crates/provider-spotify" }
+mixtape-provider-ytmusic = { path = "crates/provider-ytmusic" }
+mixtape-provider-soundcloud = { path = "crates/provider-soundcloud" }
 # Services prévus (squelettes, voir docs/providers-futurs.md)
-mixtape-applemusic = { path = "crates/providers/applemusic" }
-mixtape-deezer = { path = "crates/providers/deezer" }
-mixtape-tidal = { path = "crates/providers/tidal" }
+mixtape-provider-applemusic = { path = "crates/provider-applemusic" }
+mixtape-provider-deezer = { path = "crates/provider-deezer" }
+mixtape-provider-tidal = { path = "crates/provider-tidal" }
 
 # Externes
 async-trait = "0.1"

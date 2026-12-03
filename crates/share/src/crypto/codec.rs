@@ -106,7 +106,7 @@ pub fn signing_bytes<T: serde::Serialize>(
     body: &T,
 ) -> Vec<u8> {
     let mut out = Vec::with_capacity(64);
-    out.extend_from_slice(b"mixtape-sync/v1/");
+    out.extend_from_slice(b"mixtape-p2p/v1/");
     out.extend_from_slice(domain.as_bytes());
     out.push(0);
     out.extend_from_slice(&serde_json::to_vec(body).expect("sérialisation d'un type maison"));

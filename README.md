@@ -84,7 +84,7 @@ Il n'y a pas encore de version publiée. Pour compiler depuis les sources, il fa
 ```powershell
 git clone https://github.com/iSweat-exe/mixtape.git
 cd mixtape
-cargo build --release -p mixtape
+cargo build --release -p mixtape-app-desktop
 .\target\release\mixtape.exe
 ```
 
@@ -100,7 +100,7 @@ Où l'application range ses fichiers sous Windows : réglages et playlists dans 
 - Ce n'est pas un client officiel : aucun lien avec Spotify, YouTube Music ou SoundCloud.
 - Elle ne contourne pas l'abonnement : la lecture Spotify demande un compte Premium.
 - L'égaliseur des réglages est décoratif pour l'instant, il n'agit pas sur le son.
-- Pas de version macOS ni Linux annoncée, et pas de version web utilisable : le dossier [`crates/web`](crates/web/README.md) est un prototype qui affiche des données factices.
+- Pas de version macOS ni Linux annoncée, et pas de version web utilisable : le dossier [`crates/app-web`](crates/app-web/README.md) est un prototype qui affiche des données factices.
 - Certaines listes des réglages (sorties audio, aperçu d'apparence) montrent encore des exemples.
 
 ## Où en est le projet
@@ -109,17 +109,17 @@ Le projet est jeune et change vite. La feuille de route est dans [`docs/roadmap/
 
 | Dossier | Contenu |
 |---|---|
-| `crates/app` | le binaire du bureau : ligne de commande, journal, sous-processus de connexion |
-| `crates/shell` | l'application : écrans, barre de lecture, dialogues, atelier (partie à partager avec le web) |
-| `crates/data` | réglages, reprise de lecture, titres aimés, pochettes, avatars |
+| `crates/app-desktop` | le binaire du bureau : ligne de commande, journal, sous-processus de connexion |
+| `crates/app` | l'application : écrans, barre de lecture, dialogues, atelier (partie à partager avec le web) |
+| `crates/userdata` | réglages, reprise de lecture, titres aimés, pochettes, avatars |
 | `crates/lyrics` | paroles : modèle et lecteurs LRC/TTML/Lyricsfile, sources Unison et LRCLIB |
 | `crates/desktop` | services du bureau : Discord, notifications système, mises à jour |
 | `crates/ui` | le système de composants (GPUI) |
 | `crates/audio` | le moteur de lecture |
-| `crates/providers` | les services musicaux |
+| `crates/provider-*` | les services musicaux |
 | `crates/share` | le modèle du partage, sans réseau : clés, rôles, invitations, documents, écoute |
-| `crates/sync` | la synchronisation pair à pair (transport iroh) |
-| `crates/web` | prototype navigateur (WebAssembly) |
+| `crates/p2p` | la synchronisation pair à pair (transport iroh) |
+| `crates/app-web` | prototype navigateur (WebAssembly) |
 
 Pour explorer les composants sans lancer l'application : `mixtape --atelier`.
 

@@ -1,6 +1,6 @@
 [package]
-name = "mixtape"
-description = "Lecteur de bureau YouTube Music, SoundCloud et Spotify, avec playlists partagées en P2P (binaire : point d'entrée et services du poste)"
+name = "mixtape-app"
+description = "L'application sans point d'entrée : écrans, barre de lecture, dialogues, atelier des composants (GPUI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,54 +9,35 @@ publish = false
 [lints]
 workspace = true
 
-[[bin]]
-name = "mixtape"
-path = "src/main.rs"
-
-# Paquets Windows (NSIS), macOS (DMG) et Linux (AppImage, deb) : `cargo packager --release`.
-[package.metadata.packager]
-product-name = "Mixtape"
-identifier = "app.mixtape.desktop"
-category = "Music"
-description = "Playlists partagées entre amis, chacun avec son propre compte de streaming"
-before-packaging-command = "cargo build --release -p mixtape"
-out-dir = "../../target/packages"
-binaries = [{ path = "mixtape", main = true }]
-icons = [
-  "../../assets/app/icon-32.png",
-  "../../assets/app/icon-128.png",
-  "../../assets/app/icon-256.png",
-  "../../assets/app/icon-512.png",
-  "../../assets/app/icon.ico",
-]
-# Liens d'invitation et d'écoute ouverts par le système.
-deep-link-protocols = [{ schemes = ["mixtape"] }]
-
-[package.metadata.packager.nsis]
-installer-icon = "../../assets/app/icon.ico"
-installer-mode = "currentUser"
-
-[package.metadata.packager.deb]
-depends = ["libasound2", "libxkbcommon0", "libwayland-client0", "libvulkan1", "libdbus-1-3"]
-
 [features]
-default = ["applemusic", "deezer", "tidal"]
 # Services prévus : déclarés (connexion, capacités), pas encore jouables.
-applemusic = ["mixtape-shell/applemusic"]
-deezer = ["mixtape-shell/deezer"]
-tidal = ["mixtape-shell/tidal"]
+applemusic = ["dep:mixtape-provider-applemusic"]
+deezer = ["dep:mixtape-provider-deezer"]
+tidal = ["dep:mixtape-provider-tidal"]
 
-[target.'cfg(windows)'.build-dependencies]
-# Icône et version dans les ressources de l'exécutable Windows.
-winresource = "0.1"
-
-# Le binaire n'ajoute à `mixtape-shell` que ce qui n'a de sens que sur un poste :
-# arguments, journal sur disque, sous-processus de connexion.
 [dependencies]
-mixtape-shell.workspace = true
 mixtape-core.workspace = true
+mixtape-provider.workspace = true
+mixtape-theme.workspace = true
+mixtape-i18n.workspace = true
 mixtape-ui.workspace = true
-mixtape-spotify.workspace = true
-mixtape-ytmusic.workspace = true
+mixtape-audio.workspace = true
+mixtape-p2p.workspace = true
+mixtape-userdata.workspace = true
+mixtape-lyrics.workspace = true
+mixtape-provider-spotify.workspace = true
+mixtape-provider-ytmusic.workspace = true
+mixtape-provider-soundcloud.workspace = true
+mixtape-provider-applemusic = { workspace = true, optional = true }
+mixtape-provider-deezer = { workspace = true, optional = true }
+mixtape-provider-tidal = { workspace = true, optional = true }
+serde_json.workspace = true
+futures.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
+# Heure locale du fil d'activité (« 18:02 », « Hier »).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+image = { workspace = true, features = ["png", "jpeg", "webp"] }
+
+# Bureau seulement : Discord, notifications système, mises à jour. Voir `native.rs`.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mixtape-desktop.workspace = true

@@ -34,7 +34,7 @@ function Invoke-Native {
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
 Write-Host "Mixtape $version" -ForegroundColor Cyan
 
-Invoke-Native { cargo build --release -p mixtape }
+Invoke-Native { cargo build --release -p mixtape-app-desktop }
 Invoke-Native { cargo build --release -p mixtape-installer --bin mixtape-pack }
 
 if ($env:MIXTAPE_SIGNING_KEY) {

@@ -1,6 +1,6 @@
 //! Ce que l'interface voit d'une session d'écoute : participants, file, horloge.
 //!
-//! Des instantanés, construits par le nœud (`mixtape-sync`) à partir de l'état réseau.
+//! Des instantanés, construits par le nœud (`mixtape-p2p`) à partir de l'état réseau.
 
 use mixtape_core::TrackRef;
 

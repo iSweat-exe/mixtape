@@ -3,4 +3,4 @@
 .DS_Store
 /.key
 /dist
-/crates/web/www/pkg
+/crates/app-web/www/pkg

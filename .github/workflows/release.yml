@@ -21,7 +21,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # L'app vérifie ce flux (voir crates/app/src/services/update.rs).
+  # L'app vérifie ce flux (voir crates/app-desktop/src/services/update.rs).
   MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.json
   # Identifiant de l'application Discord (Rich Presence), compilé dans l'app.
   # Secret du dépôt MIXTAPE_DISCORD_APP_ID ; absent, le Rich Presence reste inactif.
@@ -64,7 +64,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Application
-        run: cargo build --release -p mixtape
+        run: cargo build --release -p mixtape-app-desktop
       - name: Outil de publication
         run: cargo build --release -p mixtape-installer --bin mixtape-pack
       - name: Clé publique de vérification
@@ -124,14 +124,14 @@ jobs:
       - name: cargo-packager
         run: cargo install cargo-packager --locked
       - name: Paquet
-        working-directory: crates/app
+        working-directory: crates/app-desktop
         run: cargo packager --release --formats ${{ matrix.formats }}
       # L'AppImage reste facultative : appimagetool refuse l'AppRun (mode 0744) que
       # cargo-packager génère. Elle ne doit pas empêcher la publication du reste.
       - name: Paquet AppImage (facultatif)
         if: runner.os == 'Linux'
         continue-on-error: true
-        working-directory: crates/app
+        working-directory: crates/app-desktop
         run: cargo packager --release --formats appimage
       - uses: actions/upload-artifact@v4
         with:

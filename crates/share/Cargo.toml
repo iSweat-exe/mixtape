@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 # Aucun réseau, aucun runtime : tout ce qui est ici doit pouvoir tourner dans un
-# navigateur. Le transport iroh est dans `mixtape-sync`.
+# navigateur. Le transport iroh est dans `mixtape-p2p`.
 [dependencies]
 mixtape-core.workspace = true
 mixtape-platform.workspace = true
@@ -27,7 +27,7 @@ getrandom = "0.3"
 # Navigateur : `getrandom` n'a pas de source d'aléa par défaut en wasm. Trois versions
 # sont dans le graphe (0.2 via `rand` 0.8, 0.3 ici, 0.4 via `iroh-base`) ; chacune
 # active son backend `crypto.getRandomValues`. Les versions 0.3 et 0.4 exigent en plus
-# `--cfg getrandom_backend="wasm_js"` dans RUSTFLAGS (voir crates/web/README.md).
+# `--cfg getrandom_backend="wasm_js"` dans RUSTFLAGS (voir crates/app-web/README.md).
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }

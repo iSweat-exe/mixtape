@@ -2,7 +2,7 @@
 //! documents Loro, écoute synchronisée et amis.
 //!
 //! Ce crate ne fait aucun réseau et n'a pas de runtime : il se compile pour le
-//! navigateur. Le transport (iroh, gossip, tokio) est dans `mixtape-sync`, qui
+//! navigateur. Le transport (iroh, gossip, tokio) est dans `mixtape-p2p`, qui
 //! réexporte tout ceci pour ses utilisateurs.
 //!
 //! Le crate se lit de bas en haut :
@@ -22,7 +22,7 @@
 //! ([`PlaylistView`], [`TrackEntry`], [`mixtape_core::TrackRef`]).
 //!
 //! `link` et `codec` décrivent le format sur le fil : ils sont publics pour
-//! `mixtape-sync`, pas pour l'interface.
+//! `mixtape-p2p`, pas pour l'interface.
 
 mod access;
 mod crypto;

@@ -5,7 +5,7 @@
 use mixtape_core::ProviderId;
 
 use super::activity::{Activity, Button, Timeline};
-use mixtape_data::settings::DiscordSettings;
+use mixtape_userdata::settings::DiscordSettings;
 
 /// Clé de l'image de l'application Discord, montrée quand il n'y a pas de pochette.
 pub const LOGO_KEY: &str = "mixtape";

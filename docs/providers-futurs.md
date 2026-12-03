@@ -14,9 +14,9 @@ Squelettes en place (2026-12-02), **sans communication avec les services** :
 
 | Service | Crate | Connexion officielle | Connexion non officielle |
 | --- | --- | --- | --- |
-| Apple Music | `crates/providers/applemusic` | Jeton de développeur signé avec sa propre clé MusicKit (`DeveloperToken`) | aucune prévue |
-| Deezer | `crates/providers/deezer` | Application créée par l'utilisateur, OAuth 2 (`OAuthCode`) | Cookie `arl` d'une session web (`WebviewCookies`) |
-| Tidal | `crates/providers/tidal` | Identifiant client, OAuth PKCE (`OAuthPkce`) | Code d'appareil (`DeviceCode`) |
+| Apple Music | `crates/provider-applemusic` | Jeton de développeur signé avec sa propre clé MusicKit (`DeveloperToken`) | aucune prévue |
+| Deezer | `crates/provider-deezer` | Application créée par l'utilisateur, OAuth 2 (`OAuthCode`) | Cookie `arl` d'une session web (`WebviewCookies`) |
+| Tidal | `crates/provider-tidal` | Identifiant client, OAuth PKCE (`OAuthPkce`) | Code d'appareil (`DeviceCode`) |
 
 Ce qui existe déjà :
 
@@ -28,7 +28,7 @@ Ce qui existe déjà :
 - Un crate par service (types d'identifiants sans secret dans les journaux,
   capacités, points d'entrée du trait qui répondent « pas encore disponible »),
   derrière une feature du crate `app` (`applemusic`, `deezer`, `tidal`).
-- `crates/app/src/providers.rs` (`planned()`), et la carte « Bientôt disponibles »
+- `crates/app-desktop/src/providers.rs` (`planned()`), et la carte « Bientôt disponibles »
   de Réglages › Comptes, qui affiche les modes de connexion, le non officiel signalé.
 - Icônes et noms d'affichage.
 
@@ -68,7 +68,7 @@ binaire (une app open source ne peut pas en cacher un).
 
 `AuthKind` / `AuthMode` existent déjà dans `mixtape-provider` (voir plus haut). Par nouveau
 service : une variante de `ProviderId` (`crates/core/src/track.rs`, y compris `ALL` et
-`SERVICES`), un crate `crates/providers/<nom>` derrière une feature du crate `app`, une
+`SERVICES`), un crate `crates/provider-<nom>` derrière une feature du crate `app`, une
 icône dans `assets/icons/` et dans `crates/ui/src/icons.rs`, le nom dans
 `shell/player_bar.rs`, les chaînes i18n, et une carte dans la page Comptes. Les secrets
 vont dans le coffre du système (`keyring`), jamais dans `settings.toml`.
@@ -103,11 +103,11 @@ vont dans le coffre du système (`keyring`), jamais dans `settings.toml`.
 
 ### Points d'attention communs
 
-- **Repli entre services** (`crates/providers/common/src/matching.rs`) : un nouveau service
+- **Repli entre services** (`crates/provider/src/matching.rs`) : un nouveau service
   sans ISRC cherchable (`isrc_search: false`) tombe sur la correspondance par
   titre, artiste et durée. Prévoir des jeux de tests par service.
 - **Écoute partagée** : un invité doit pouvoir lire la piste de l'hôte avec *son*
   compte. Un service sans équivalent chez l'invité passe par le repli ; plus il y
   a de services, plus ce repli compte.
-- **Import** (`crates/providers/common/src/import.rs`) : chaque service qui expose des
+- **Import** (`crates/provider/src/import.rs`) : chaque service qui expose des
   playlists devrait pouvoir servir de source d'import, pas seulement Spotify.
