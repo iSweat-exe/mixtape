@@ -1,7 +1,7 @@
 //! Barre latérale, complète (240 px) ou repliée (72 px).
 
 use mixtape_theme::{Color, ThemeKind};
-use mixtape_ui::components::{Avatar, Cover, Icon, IconButton, Logo};
+use mixtape_ui::components::{Avatar, Cover, Icon, IconButton, Logo, Surface};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
@@ -72,8 +72,7 @@ impl AppShell {
         let nav = div().flex().flex_col().gap(px(2.0)).children(Self::nav_items().into_iter().map(
             |(screen, icon, label)| {
                 let active = current == screen;
-                div()
-                    .id(SharedString::from(format!("nav-{screen:?}")))
+                Surface::new(SharedString::from(format!("nav-{screen:?}")))
                     .flex()
                     .items_center()
                     .gap(px(12.0))
@@ -81,18 +80,17 @@ impl AppShell {
                     .px(px(12.0))
                     .rounded(px(8.0))
                     .cursor_pointer()
-                    .when(active, |d| {
-                        d.bg(active_bg)
-                            .text_color(c.text_primary.hsla())
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(Icon::new(icon).color(c.accent.hsla()))
-                    })
-                    .when(!active, |d| {
-                        let fg = c.text_primary.hsla();
-                        d.text_color(c.text_secondary.hsla())
-                            .font_weight(FontWeight::MEDIUM)
-                            .hover(move |s| s.bg(hover_bg).text_color(fg))
-                            .child(Icon::new(icon))
+                    .hover_bg(hover_bg)
+                    .active_bg(active_bg)
+                    .rest_fg(c.text_secondary.hsla())
+                    .hover_fg(c.text_primary.hsla())
+                    .active_fg(c.text_primary.hsla())
+                    .active(active)
+                    .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                    .child(if active {
+                        Icon::new(icon).color(c.accent.hsla())
+                    } else {
+                        Icon::new(icon)
                     })
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
@@ -273,8 +271,7 @@ impl AppShell {
                     })),
             );
 
-        let import = div()
-            .id("import")
+        let import = Surface::new("import")
             .flex()
             .flex_none()
             .items_center()
@@ -286,9 +283,10 @@ impl AppShell {
             .border_dashed()
             .border_color(c.text_primary.alpha(0.18))
             .text_size(px(13.0))
-            .text_color(c.text_secondary.hsla())
+            .rest_fg(c.text_secondary.hsla())
+            .hover_fg(c.text_primary.hsla())
             .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
+            .hover_bg(hover_bg)
             .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
             .child(Icon::new(IconName::Import).size(px(16.0)))
             .child(t!("nav-import"));
@@ -355,8 +353,7 @@ impl AppShell {
         let hover_bg = c.text_primary.alpha(0.05);
         let divider = c.text_primary.alpha(0.07);
         let cell = |id: SharedString| {
-            div()
-                .id(id)
+            Surface::new(id)
                 .flex()
                 .flex_none()
                 .items_center()
@@ -371,13 +368,13 @@ impl AppShell {
                 let active = current == screen;
                 let tip = SharedString::from(label);
                 cell(SharedString::from(format!("navc-{screen:?}")))
-                    .when(active, |d| d.bg(active_bg).text_color(c.accent.hsla()))
-                    .when(!active, |d| {
-                        let fg = c.text_primary.hsla();
-                        d.text_color(c.text_secondary.hsla())
-                            .hover(move |s| s.bg(hover_bg).text_color(fg))
-                    })
-                    .tooltip(move |_, cx| tooltip(tip.clone(), cx))
+                    .hover_bg(hover_bg)
+                    .active_bg(active_bg)
+                    .rest_fg(c.text_secondary.hsla())
+                    .hover_fg(c.text_primary.hsla())
+                    .active_fg(c.accent.hsla())
+                    .active(active)
+                    .decorate(move |d| d.tooltip(move |_, cx| tooltip(tip.clone(), cx)))
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
                     .child(Icon::new(icon).size(px(20.0)))
             },
@@ -403,9 +400,10 @@ impl AppShell {
             .children(self.playlists.iter().enumerate().map(|(i, p)| {
                 let tip = SharedString::from(p.title.clone());
                 cell(SharedString::from(format!("plc-{i}")))
-                    .when(current == Screen::Shared(p.id), |d| d.bg(active_bg))
-                    .hover(move |s| s.bg(hover_bg))
-                    .tooltip(move |_, cx| tooltip(tip.clone(), cx))
+                    .hover_bg(hover_bg)
+                    .active_bg(active_bg)
+                    .active(current == Screen::Shared(p.id))
+                    .decorate(move |d| d.tooltip(move |_, cx| tooltip(tip.clone(), cx)))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(i, cx)))
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
@@ -419,9 +417,10 @@ impl AppShell {
             .border_1()
             .border_dashed()
             .border_color(c.text_primary.alpha(0.18))
-            .text_color(c.text_secondary.hsla())
-            .hover(move |s| s.bg(hover_bg))
-            .tooltip(move |_, cx| tooltip(import_tip.clone(), cx))
+            .rest_fg(c.text_secondary.hsla())
+            .hover_fg(c.text_primary.hsla())
+            .hover_bg(hover_bg)
+            .decorate(move |d| d.tooltip(move |_, cx| tooltip(import_tip.clone(), cx)))
             .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
             .child(Icon::new(IconName::Import));
 
