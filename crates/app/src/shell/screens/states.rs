@@ -303,7 +303,7 @@ impl AppShell {
             let Some(since) = node.unsent_since(&p.id) else {
                 continue;
             };
-            for a in node.activity(&p.id) {
+            for a in self.sharing.activity_of(&p.id).iter() {
                 if a.author == me && a.at_ms >= since {
                     let (sign, text) = match &a.kind {
                         ActivityKind::Added(t) => (

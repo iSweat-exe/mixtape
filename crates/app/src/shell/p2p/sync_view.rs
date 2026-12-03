@@ -101,11 +101,10 @@ impl AppShell {
     ) -> Vec<Activity> {
         let me = self.sharing.me_key();
         self.sharing
-            .service_handle()
-            .map(|s| s.node().activity(id))
-            .unwrap_or_default()
-            .into_iter()
+            .activity_of(id)
+            .iter()
             .filter(|a| a.at_ms > since && Some(a.author) != me)
+            .cloned()
             .collect()
     }
 
@@ -126,10 +125,10 @@ impl AppShell {
         &self,
         id: &PlaylistId,
     ) -> Vec<Conflict> {
-        let Some(s) = self.sharing.service_handle() else {
+        if self.sharing.service_handle().is_none() {
             return Vec::new();
-        };
-        let activity = s.node().activity(id);
+        }
+        let activity = self.sharing.activity_of(id);
         let tracks: Vec<TrackRef> = self
             .sharing
             .playlists()
@@ -429,11 +428,7 @@ impl AppShell {
                     })
             }));
 
-        let versions = self
-            .sharing
-            .service_handle()
-            .map(|s| s.node().versions(&id))
-            .unwrap_or_default();
+        let versions = self.sharing.versions_of(&id);
         let history = card(cx).child(heading(t!("changes-history"))).children(
             versions.iter().take(8).enumerate().map(|(i, v)| {
                 let vid = v.id.clone();
