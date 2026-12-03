@@ -120,15 +120,15 @@ mod tests {
 
     #[test]
     fn flags_accents_everywhere_in_regular_files() {
-        assert!(has_accent("let x = \"été\";", false));
-        assert!(has_accent("// système", false));
+        assert!(has_accent("let x = \"\u{e9}t\u{e9}\";", false));
+        assert!(has_accent("// syst\u{e8}me", false));
         assert!(!has_accent("// plain ASCII … — « »", false));
     }
 
     #[test]
     fn only_checks_comments_outside_quotes_in_allowed_files() {
-        assert!(!has_accent("let x = \"été\";", true));
-        assert!(!has_accent("// checks \"É\" uppercasing", true));
-        assert!(has_accent("// un commentaire en français é", true));
+        assert!(!has_accent("let x = \"\u{e9}t\u{e9}\";", true));
+        assert!(!has_accent("// checks \"\u{c9}\" uppercasing", true));
+        assert!(has_accent("// text with an accent \u{e9}", true));
     }
 }
