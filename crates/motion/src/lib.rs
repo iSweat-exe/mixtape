@@ -11,4 +11,4 @@ mod curves;
 mod widgets;
 
 pub use curves::{Tween, approach, out_back, out_cubic, out_quint, shake, staggered};
-pub use widgets::{MAX_STAGGER, Interact, RiseSpec, Slot, dur, enter, enter_page, fade, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring, rise, rise_with, tween};
+pub use widgets::{MAX_STAGGER, Interact, RiseSpec, Slot, dur, enter, enter_page, fade, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring, rise, rise_on, rise_with, tween};

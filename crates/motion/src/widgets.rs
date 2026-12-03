@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use gpui::prelude::*;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, Entity, Hsla,
-    MouseButton, Rgba, StatefulInteractiveElement, Window, div, px,
+    MouseButton, Rgba, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::curves::{Tween, out_cubic, out_quint, staggered};
@@ -142,6 +142,44 @@ pub fn enter(
         return child.into_any_element();
     }
     rise_with(RiseSpec::PAGE, Slot { scope, key, index }, child, 0.0, cx)
+}
+
+/// Anime l'élément lui-même (sans enveloppe : ses règles de flex restent
+/// intactes), pour un contenu qui change : nouvelle piste, nouveau message. Se
+/// rejoue quand `slot` change.
+pub fn rise_on<E: IntoElement + Styled + 'static>(
+    spec: RiseSpec,
+    slot: Slot,
+    element: E,
+    sign: f32,
+    cx: &App,
+) -> AnyElement {
+    let Slot { scope, key, index } = slot;
+    let id = ElementId::Name(format!("rise-on-{scope}-{key}-{index}").into());
+    if cx.reduce_motion() {
+        return element
+            .with_animation(
+                id,
+                Animation::new(Duration::from_millis(dur::SOFT)),
+                |el, t| el.opacity(t),
+            )
+            .into_any_element();
+    }
+    let delay = spec.base_ms + spec.step_ms * index as f32;
+    let duration = spec.duration_ms;
+    let distance = spec.distance;
+    element
+        .relative()
+        .with_animation(
+            id,
+            Animation::new(Duration::from_millis((delay + duration) as u64)),
+            move |el, t| {
+                let p = out_quint(staggered(t, delay, duration));
+                let el = el.opacity(p);
+                if sign == 0.0 { el.top(px((1.0 - p) * distance)) } else { el.left(px((1.0 - p) * distance * sign)) }
+            },
+        )
+        .into_any_element()
 }
 
 /// Entrée échelonnée avec un réglage donné. `sign` oriente un glissement

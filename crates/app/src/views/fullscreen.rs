@@ -10,7 +10,7 @@ use std::time::Duration;
 use mixtape_core::ProviderId;
 use mixtape_theme::Color;
 use mixtape_ui::components::{
-    Cover, Icon, IconButton, Peer, PresenceStack, Segmented, Slider, format_duration,
+    Cover, Icon, IconButton, Peer, PlayToggle, PresenceStack, Segmented, Slider, format_duration,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -271,28 +271,14 @@ pub fn full_player(
                         .on_click(on(emit, PlayerEvent::Previous)),
                 )
                 .child(
-                    div()
-                        .id("full-play")
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(60.0))
-                        .rounded_full()
-                        .bg(c.accent.hsla())
-                        .text_color(c.on_accent.hsla())
-                        .cursor_pointer()
-                        .shadow(vec![BoxShadow {
-                            color: c.accent.alpha(0.45),
-                            offset: point(px(0.0), px(8.0)),
-                            blur_radius: px(26.0),
-                            spread_radius: px(0.0),
-                            inset: false,
-                        }])
-                        .on_click(on(emit, PlayerEvent::Toggle))
-                        .child(
-                            Icon::new(if view.playing { IconName::Pause } else { IconName::Play })
-                                .size(px(24.0)),
-                        ),
+                    PlayToggle::new(
+                        "full-play",
+                        60.0,
+                        view.playing,
+                        if view.playing { t!("player-pause") } else { t!("player-play") },
+                    )
+                    .glow(c.accent.alpha(0.45))
+                    .on_click(on(emit, PlayerEvent::Toggle)),
                 )
                 .child(
                     IconButton::new("full-next", IconName::Next, t!("player-next"))

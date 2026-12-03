@@ -184,7 +184,7 @@ impl RenderOnce for IconButton {
 }
 
 /// Info-bulle minimale (libellé seul).
-pub(crate) struct TooltipText(pub SharedString);
+pub(in crate::components) struct TooltipText(pub SharedString);
 
 impl Render for TooltipText {
     fn render(

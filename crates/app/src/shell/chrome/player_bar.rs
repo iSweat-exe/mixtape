@@ -3,15 +3,21 @@
 use mixtape_core::{ProviderId, RepeatMode};
 use mixtape_theme::Color;
 use mixtape_ui::components::{
-    Button, ButtonSize, ButtonVariant, Cover, Equalizer, Icon, IconButton, Slider, format_duration,
+    Button, ButtonSize, ButtonVariant, Cover, Equalizer, Icon, IconButton, PlayToggle, Slider,
+    format_duration,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
+use mixtape_ui::motion::{RiseSpec, Slot, rise_on};
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use crate::shell::{AppShell, Layout, Screen};
 use mixtape_sync::Command;
+
+/// Entrée de la pochette et du titre à chaque nouvelle piste.
+const TRACK_RISE: RiseSpec =
+    RiseSpec { base_ms: 0.0, step_ms: 55.0, duration_ms: 380.0, distance: 16.0 };
 
 pub(in crate::shell) fn provider_name(p: ProviderId) -> String {
     match p {
@@ -31,36 +37,13 @@ impl AppShell {
         size: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
         let playing = self.is_playing();
         let enabled =
             self.player.is_some() && !self.queue.is_empty() && !self.guest_denied(&Command::Pause);
-        let label =
-            SharedString::from(if playing { t!("player-pause") } else { t!("player-play") });
-        let hover = c.accent.mix(Color::WHITE, 0.14).hsla();
-        div()
-            .id("play")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(size))
-            .rounded_full()
-            .bg(c.accent.hsla())
-            .text_color(c.on_accent.hsla())
-            .when(!enabled, |d| d.opacity(0.45))
-            .when(enabled, |d| {
-                d.cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .active(|s| s.opacity(0.9))
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
-            })
-            .tooltip(move |_, cx| cx.new(|_| crate::shell::pages::Tip(label.clone())).into())
-            .child(
-                Icon::new(if playing { IconName::Pause } else { IconName::Play })
-                    .size(px(size * 0.41)),
-            )
+        let label = if playing { t!("player-pause") } else { t!("player-play") };
+        PlayToggle::new(if size > 42.0 { "play" } else { "play-mini" }, size, playing, label)
+            .enabled(enabled)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
     }
 
     fn repeat_label(&self) -> String {
@@ -87,14 +70,25 @@ impl AppShell {
         let deny_skip = self.guest_denied(&Command::Skip);
 
         let left = match &now {
-            Some(now) => div()
+            Some(now) => {
+                // Nouvelle piste : pochette puis titre glissent en place, l'un après l'autre.
+                let track_key = {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    (&now.title, &now.artist).hash(&mut h);
+                    h.finish()
+                };
+                let slot = |index| Slot { scope: "bar-track", key: track_key, index };
+                div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap(px(12.0))
                 .min_w_0()
                 .flex_1()
-                .child(
+                .child(rise_on(
+                    TRACK_RISE,
+                    slot(0),
                     div()
                         .id("bar-cover")
                         .cursor_pointer()
@@ -106,8 +100,12 @@ impl AppShell {
                                 .size(px(52.0))
                                 .image(now.image.clone()),
                         ),
-                )
-                .child(
+                    1.0,
+                    cx,
+                ))
+                .child(rise_on(
+                    TRACK_RISE,
+                    slot(1),
                     div()
                         .flex()
                         .flex_col()
@@ -155,12 +153,16 @@ impl AppShell {
                                     }),
                             )
                         }),
-                )
+                    1.0,
+                    cx,
+                ))
                 .child(
-                    IconButton::new("like", IconName::Heart, t!("player-like")).ripple()
+                    IconButton::new("like", IconName::Heart, t!("player-like"))
+                        .ripple()
                         .active(self.is_liked())
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
-                ),
+                )
+            }
             None => div()
                 .flex()
                 .flex_row()
