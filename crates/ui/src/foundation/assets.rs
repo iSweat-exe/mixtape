@@ -101,6 +101,39 @@ icons! {
     Video => "video",
     Volume => "volume",
     Warning => "warning",
+    // Variantes « actives » (remplies, ou trait épaissi pour les glyphes en lignes) ;
+    // voir `IconName::filled`.
+    BellFill => "bell-fill",
+    FriendsFill => "friends-fill",
+    HeartFill => "heart-fill",
+    HomeFill => "home-fill",
+    LibraryFill => "library-fill",
+    LyricsFill => "lyrics-fill",
+    MessageFill => "message-fill",
+    PinFill => "pin-fill",
+    QueueFill => "queue-fill",
+    SearchFill => "search-fill",
+    UserFill => "user-fill",
+}
+
+impl IconName {
+    /// Variante « active » de l'icône (remplie), si elle existe.
+    pub fn filled(self) -> Option<IconName> {
+        Some(match self {
+            Self::Bell => Self::BellFill,
+            Self::Friends => Self::FriendsFill,
+            Self::Heart => Self::HeartFill,
+            Self::Home => Self::HomeFill,
+            Self::Library => Self::LibraryFill,
+            Self::Lyrics => Self::LyricsFill,
+            Self::Message => Self::MessageFill,
+            Self::Pin => Self::PinFill,
+            Self::Queue => Self::QueueFill,
+            Self::Search => Self::SearchFill,
+            Self::User => Self::UserFill,
+            _ => return None,
+        })
+    }
 }
 
 /// Source d'assets de l'application.
@@ -131,6 +164,16 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filled_variants_are_embedded_and_not_chained() {
+        for icon in IconName::ALL {
+            if let Some(fill) = icon.filled() {
+                assert!(load_icon(fill.path()).is_some(), "{icon:?}");
+                assert_eq!(fill.filled(), None, "{icon:?} : une variante n'a pas de variante");
+            }
+        }
+    }
 
     #[test]
     fn every_icon_is_embedded() {

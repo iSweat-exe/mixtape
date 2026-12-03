@@ -150,6 +150,7 @@ impl RenderOnce for IconButton {
         let bg = lerp_color(gpui::transparent_black(), hover_bg, hover);
         let icon_size = self.icon_size * (1.0 - 0.12 * press);
 
+        let icon_id = self.id.clone();
         div()
             .id(self.id)
             .relative()
@@ -173,7 +174,10 @@ impl RenderOnce for IconButton {
                     h(ev, window, cx);
                 })
             })
-            .child(Icon::new(self.icon).size(icon_size))
+            .child(Icon::new(self.icon).size(icon_size).active(
+                ElementId::NamedChild(std::sync::Arc::new(icon_id), "fill".into()),
+                self.active,
+            ))
             .children(wave)
             .when(focused, |b| b.child(ring(radius, cx)))
     }

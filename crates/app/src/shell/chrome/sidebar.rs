@@ -87,10 +87,10 @@ impl AppShell {
                     .active_fg(c.text_primary.hsla())
                     .active(active)
                     .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-                    .child(if active {
-                        Icon::new(icon).color(c.accent.hsla())
-                    } else {
-                        Icon::new(icon)
+                    .child({
+                        let icon = Icon::new(icon)
+                            .active(SharedString::from(format!("navi-{screen:?}")), active);
+                        if active { icon.color(c.accent.hsla()) } else { icon }
                     })
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
@@ -376,7 +376,10 @@ impl AppShell {
                     .active(active)
                     .decorate(move |d| d.tooltip(move |_, cx| tooltip(tip.clone(), cx)))
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
-                    .child(Icon::new(icon).size(px(20.0)))
+                    .child(Icon::new(icon).size(px(20.0)).active(
+                        SharedString::from(format!("navci-{screen:?}")),
+                        active,
+                    ))
             },
         ));
 
