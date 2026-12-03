@@ -89,6 +89,15 @@ impl RiseSpec {
         Self { base_ms: 0.0, step_ms: 0.0, duration_ms: 220.0, distance: 6.0 };
 }
 
+/// Identité d'une entrée : le groupe (`scope`), la visite de l'écran (`key`, qui
+/// change pour rejouer l'entrée) et le rang dans le groupe.
+#[derive(Debug, Clone, Copy)]
+pub struct Slot {
+    pub scope: &'static str,
+    pub key: u64,
+    pub index: usize,
+}
+
 /// Au-delà de ce rang, une entrée de page n'est plus animée : une longue liste
 /// ne doit pas s'étirer en cascade.
 pub const MAX_STAGGER: usize = 12;
@@ -103,7 +112,7 @@ pub fn rise(
     sign: f32,
     cx: &App,
 ) -> AnyElement {
-    rise_with("screen", RiseSpec::SCREEN, child, index, key, sign, cx)
+    rise_with(RiseSpec::SCREEN, Slot { scope: "screen", key, index }, child, sign, cx)
 }
 
 /// Entrée de la page entière : fondu et léger souffle, sous l'entrée de ses blocs.
@@ -112,7 +121,7 @@ pub fn enter_page(
     key: u64,
     cx: &App,
 ) -> AnyElement {
-    rise_with("page", RiseSpec::PAGE_SHELL, child, 0, key, 0.0, cx)
+    rise_with(RiseSpec::PAGE_SHELL, Slot { scope: "page", key, index: 0 }, child, 0.0, cx)
 }
 
 /// Entrée d'un bloc de page de l'app, du haut vers le bas. `scope` distingue les
@@ -128,20 +137,19 @@ pub fn enter(
     if index >= MAX_STAGGER {
         return child.into_any_element();
     }
-    rise_with(scope, RiseSpec::PAGE, child, index, key, 0.0, cx)
+    rise_with(RiseSpec::PAGE, Slot { scope, key, index }, child, 0.0, cx)
 }
 
 /// Entrée échelonnée avec un réglage donné. `sign` oriente un glissement
 /// horizontal ; à 0, l'élément monte seulement.
 pub fn rise_with(
-    scope: &'static str,
     spec: RiseSpec,
+    slot: Slot,
     child: impl IntoElement,
-    index: usize,
-    key: u64,
     sign: f32,
     cx: &App,
 ) -> AnyElement {
+    let Slot { scope, key, index } = slot;
     let id = ElementId::Name(format!("rise-{scope}-{key}-{index}").into());
     if cx.reduce_motion() {
         return div()
