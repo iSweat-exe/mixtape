@@ -80,7 +80,7 @@ pub(in crate::shell) struct ListenState {
 }
 
 /// Streaming services and the fallback between them.
-pub(in crate::shell) struct ServiceState {
+pub(in crate::shell) struct ProviderState {
     pub(in crate::shell) soundcloud: Arc<SoundCloud>,
     pub(in crate::shell) ytmusic: Arc<YtMusic>,
     pub(in crate::shell) spotify: Arc<Spotify>,

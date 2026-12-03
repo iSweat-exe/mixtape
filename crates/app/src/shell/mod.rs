@@ -54,7 +54,7 @@ use search::SearchState;
 use settings_page::{SettingsForm, SettingsTab};
 use spotify::SpotifyState;
 use state::{
-    LayerState, LibraryState, ListenState, PlaybackState, ResumeState, ServiceState, SystemState,
+    LayerState, LibraryState, ListenState, PlaybackState, ProviderState, ResumeState, SystemState,
 };
 use ytmusic::{BrowseState, PendingMatch, QueueContext};
 
@@ -116,7 +116,7 @@ pub struct AppShell {
     resume: ResumeState,
     lib: LibraryState,
     listens: ListenState,
-    services: ServiceState,
+    services: ProviderState,
     layer: LayerState,
     sys: SystemState,
     screen: Screen,
@@ -311,7 +311,7 @@ impl AppShell {
                 history_hidden: Default::default(),
                 history_cleared: HashMap::new(),
             },
-            services: ServiceState {
+            services: ProviderState {
                 soundcloud,
                 ytmusic,
                 spotify,
