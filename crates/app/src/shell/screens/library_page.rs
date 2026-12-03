@@ -27,6 +27,7 @@ pub enum LibraryTab {
     Liked,
     Albums,
     Artists,
+    History,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -718,6 +719,7 @@ impl AppShell {
             LibraryTab::Liked => self.liked_tab(cx),
             LibraryTab::Albums => self.collections_tab(true, cx),
             LibraryTab::Artists => self.collections_tab(false, cx),
+            LibraryTab::History => self.history_tab(cx),
         };
         let theme = cx.theme();
         let c = &theme.colors;
@@ -742,6 +744,7 @@ impl AppShell {
             LibraryTab::Liked => 1,
             LibraryTab::Albums => 2,
             LibraryTab::Artists => 3,
+            LibraryTab::History => 4,
         };
         let tab = |value: LibraryTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -858,7 +861,8 @@ impl AppShell {
                     .tab(t!("lib-tab-playlists"), tab(LibraryTab::Playlists))
                     .tab(t!("ytm-library-liked"), tab(LibraryTab::Liked))
                     .tab(t!("lib-tab-albums"), tab(LibraryTab::Albums))
-                    .tab(t!("lib-tab-artists"), tab(LibraryTab::Artists)),
+                    .tab(t!("lib-tab-artists"), tab(LibraryTab::Artists))
+                    .tab(t!("lib-tab-history"), tab(LibraryTab::History)),
             )
             .when(self.library_tab == LibraryTab::Playlists, |d| {
                 d.child(

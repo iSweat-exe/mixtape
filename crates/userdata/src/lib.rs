@@ -15,6 +15,7 @@
 
 pub mod artwork;
 pub mod avatars;
+pub mod history;
 pub mod library;
 pub mod likes;
 pub mod resume;

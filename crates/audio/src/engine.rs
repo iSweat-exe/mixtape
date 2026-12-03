@@ -1,9 +1,10 @@
 //! Desktop playback engine: a decoding thread and a cpal output stream, linked by
 //! a lock-free ring buffer (rtrb).
 //!
-//! The audio callback does one thing: copy the buffer to the sound card, applying
-//! the volume. Pause, flush after a seek and position go through atomics, so the
-//! real-time thread is never blocked.
+//! The decoding thread runs a [`Pipeline`] (tracks, normalization, crossfade, speed and
+//! pitch) and writes its output to the ring buffer. The audio callback applies the equalizer,
+//! the limiter and the volume, then copies to the sound card. Pause, flush after a seek and
+//! the equalizer settings go through atomics, so the real-time thread is never blocked.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -15,29 +16,45 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use crate::dsp::{EQ_BANDS, EqSettings, Equalizer, Limiter, Tuning};
+use crate::pipeline::{BoundaryKind, Pipeline, PreloadEvent, Segment, Track};
 use crate::status::{PlaybackState, PlayerEvent, Status};
-use crate::{Decoder, Error, SourceSpec, TrackInfo};
+use crate::{Error, SourceSpec, TrackInfo};
 
 enum Command {
     Load { spec: SourceSpec, load_id: u64, paused: bool },
+    Preload { spec: SourceSpec, load_id: u64 },
+    CancelPreload,
     Seek(Duration),
     Stop,
+    SetTuning(Tuning),
+    SetCrossfade(Duration),
+    SetNormalize(bool),
 }
 
 struct Shared {
     volume: AtomicU32,
     paused: AtomicBool,
     flush: AtomicBool,
+    /// Frames the sound card has played since the last reset (load, seek, stop).
     frames_played: AtomicU64,
     shutdown: AtomicBool,
     status: Mutex<Status>,
-    /// Start position (after load or seek), in seconds × 1e6.
-    base_micros: AtomicU64,
+    /// Where the audible part of the stream comes from (see `pipeline::Segment`).
+    segments: Mutex<Vec<Segment>>,
+    /// Identifier of the track opened ahead, 0 if none.
+    next_ready: AtomicU64,
     rate: u32,
     /// Last mono values sent to the output (before volume), in a ring, for
     /// visualizers. Written by the audio callback without a lock.
     tap: Box<[AtomicU32]>,
     tap_pos: AtomicUsize,
+    /// Equalizer settings, read by the audio callback when `eq_version` changes.
+    eq_version: AtomicU64,
+    eq_enabled: AtomicBool,
+    eq_preamp: AtomicU32,
+    eq_gains: [AtomicU32; EQ_BANDS],
+    limiter_on: AtomicBool,
 }
 
 /// Size of the capture ring (power of two, at least one analysis window).
@@ -49,6 +66,16 @@ impl Shared {
         state: PlaybackState,
     ) {
         self.status.lock().unwrap_or_else(|e| e.into_inner()).state = state;
+    }
+
+    fn eq_settings(&self) -> EqSettings {
+        EqSettings {
+            enabled: self.eq_enabled.load(Ordering::Relaxed),
+            preamp_db: f32::from_bits(self.eq_preamp.load(Ordering::Relaxed)),
+            gains_db: std::array::from_fn(|i| {
+                f32::from_bits(self.eq_gains[i].load(Ordering::Relaxed))
+            }),
+        }
     }
 }
 
@@ -165,10 +192,16 @@ impl Player {
                 duration: None,
                 info: TrackInfo::default(),
             }),
-            base_micros: AtomicU64::new(0),
+            segments: Mutex::new(Vec::new()),
+            next_ready: AtomicU64::new(0),
             rate,
             tap: (0..TAP_LEN).map(|_| AtomicU32::new(0)).collect(),
             tap_pos: AtomicUsize::new(0),
+            eq_version: AtomicU64::new(0),
+            eq_enabled: AtomicBool::new(false),
+            eq_preamp: AtomicU32::new(0.0f32.to_bits()),
+            eq_gains: std::array::from_fn(|_| AtomicU32::new(0.0f32.to_bits())),
+            limiter_on: AtomicBool::new(true),
         });
 
         let capacity = (rate as f32 * BUFFER_SECONDS) as usize * channels;
@@ -271,6 +304,78 @@ impl Player {
         let _ = self.inner.commands.send(Command::Stop);
     }
 
+    /// Opens a track in the background so that it follows the current one without a gap (or
+    /// with a crossfade, see `set_crossfade`). Returns its load identifier: when it takes over,
+    /// `PlayerEvent::Advanced` carries it. A new `load` or a `seek` during the crossfade drops it.
+    pub fn preload(
+        &self,
+        spec: SourceSpec,
+    ) -> u64 {
+        let load_id = self.inner.next_load.fetch_add(1, Ordering::Relaxed);
+        let _ = self.inner.commands.send(Command::Preload { spec, load_id });
+        load_id
+    }
+
+    /// Forgets the preloaded track (the queue changed, so the next track is not the same).
+    pub fn cancel_preload(&self) {
+        let _ = self.inner.commands.send(Command::CancelPreload);
+    }
+
+    /// Identifier of the preloaded track once it is opened and ready to follow.
+    pub fn next_load(&self) -> Option<u64> {
+        match self.inner.shared.next_ready.load(Ordering::Relaxed) {
+            0 => None,
+            id => Some(id),
+        }
+    }
+
+    /// Crossfade length between two tracks; zero turns it off.
+    pub fn set_crossfade(
+        &self,
+        length: Duration,
+    ) {
+        let _ = self.inner.commands.send(Command::SetCrossfade(length));
+    }
+
+    /// Brings every track toward the same loudness.
+    pub fn set_normalization(
+        &self,
+        on: bool,
+    ) {
+        let _ = self.inner.commands.send(Command::SetNormalize(on));
+    }
+
+    /// Playback speed and pitch.
+    pub fn set_tuning(
+        &self,
+        tuning: Tuning,
+    ) {
+        let _ = self.inner.commands.send(Command::SetTuning(tuning));
+    }
+
+    /// Equalizer settings, applied right away (the gains glide, no click).
+    pub fn set_equalizer(
+        &self,
+        settings: EqSettings,
+    ) {
+        let s = &self.inner.shared;
+        let settings = settings.clamped();
+        s.eq_enabled.store(settings.enabled, Ordering::Relaxed);
+        s.eq_preamp.store(settings.preamp_db.to_bits(), Ordering::Relaxed);
+        for (slot, gain) in s.eq_gains.iter().zip(settings.gains_db) {
+            slot.store(gain.to_bits(), Ordering::Relaxed);
+        }
+        s.eq_version.fetch_add(1, Ordering::Release);
+    }
+
+    /// Peak limiter at the end of the chain: it keeps the equalizer's boosts from clipping.
+    pub fn set_limiter(
+        &self,
+        on: bool,
+    ) {
+        self.inner.shared.limiter_on.store(on, Ordering::Relaxed);
+    }
+
     /// Linear volume between 0 and 1, applied immediately.
     pub fn set_volume(
         &self,
@@ -285,9 +390,17 @@ impl Player {
     pub fn status(&self) -> Status {
         let s = &self.inner.shared;
         let mut status = s.status.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let base = Duration::from_micros(s.base_micros.load(Ordering::Relaxed));
-        let played = s.frames_played.load(Ordering::Relaxed) as f64 / s.rate as f64;
-        status.position = base + Duration::from_secs_f64(played);
+        let played = s.frames_played.load(Ordering::Relaxed);
+        let segments = s.segments.lock().unwrap_or_else(|e| e.into_inner());
+        // The segment being heard: the last one that has started.
+        let heard =
+            segments.iter().rev().find(|seg| seg.start_frame <= played).or(segments.first());
+        if let Some(seg) = heard {
+            let seconds = (played - seg.start_frame.min(played)) as f64 / f64::from(s.rate);
+            status.position = seg.base + Duration::from_secs_f64(seconds * seg.tempo);
+            status.duration = seg.duration;
+            status.info = seg.info.clone();
+        }
         if let Some(d) = status.duration {
             status.position = status.position.min(d);
         }
@@ -326,6 +439,46 @@ impl Player {
     }
 }
 
+/// Frames the audio callback processes at a time (the scratch buffer is allocated once).
+const SCRATCH_FRAMES: usize = 4096;
+
+/// What the audio callback applies between the ring buffer and the volume.
+struct Dsp {
+    eq: Equalizer,
+    limiter: Limiter,
+    eq_seen: u64,
+    scratch: Vec<f32>,
+}
+
+impl Dsp {
+    fn new(
+        rate: u32,
+        channels: usize,
+    ) -> Self {
+        Self {
+            eq: Equalizer::new(rate, channels),
+            limiter: Limiter::new(rate, channels),
+            eq_seen: 0,
+            scratch: Vec::with_capacity(SCRATCH_FRAMES * channels),
+        }
+    }
+
+    /// Equalizer, then limiter, on `scratch`.
+    fn apply(
+        &mut self,
+        shared: &Shared,
+    ) {
+        let version = shared.eq_version.load(Ordering::Acquire);
+        if version != self.eq_seen {
+            self.eq_seen = version;
+            self.eq.set(shared.eq_settings());
+        }
+        self.limiter.set_enabled(shared.limiter_on.load(Ordering::Relaxed));
+        self.eq.process(&mut self.scratch);
+        self.limiter.process(&mut self.scratch);
+    }
+}
+
 fn build<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
@@ -338,6 +491,7 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let shared = Arc::clone(shared);
+    let mut dsp = Dsp::new(shared.rate, channels);
     device
         .build_output_stream::<T, _, _>(
             *config,
@@ -358,15 +512,24 @@ where
                 let available = available - available % channels;
                 if let Ok(chunk) = consumer.read_chunk(available) {
                     let (a, b) = chunk.as_slices();
+                    let mut source = a.iter().chain(b.iter()).copied();
                     let mut tap = shared.tap_pos.load(Ordering::Relaxed);
-                    for (i, (dst, src)) in out.iter_mut().zip(a.iter().chain(b.iter())).enumerate()
-                    {
-                        *dst = T::from_sample(*src * volume);
-                        // One sample per frame (first channel) for the visualizer.
-                        if i % channels == 0 {
-                            shared.tap[tap % TAP_LEN].store(src.to_bits(), Ordering::Relaxed);
-                            tap = tap.wrapping_add(1);
+                    let mut done = 0;
+                    while done < available {
+                        let n = (available - done).min(SCRATCH_FRAMES * channels);
+                        dsp.scratch.clear();
+                        dsp.scratch.extend(source.by_ref().take(n));
+                        dsp.apply(&shared);
+                        for (i, sample) in dsp.scratch.iter().enumerate() {
+                            out[done + i] = T::from_sample(*sample * volume);
+                            // One sample per frame (first channel) for the visualizer.
+                            if (done + i) % channels == 0 {
+                                shared.tap[tap % TAP_LEN]
+                                    .store(sample.to_bits(), Ordering::Relaxed);
+                                tap = tap.wrapping_add(1);
+                            }
                         }
+                        done += n;
                     }
                     shared.tap_pos.store(tap % TAP_LEN, Ordering::Relaxed);
                     chunk.commit_all();
@@ -414,8 +577,47 @@ impl DeferredSeek {
     }
 }
 
+/// Hands what the pipeline decided to the rest of the engine: where the audible part of the
+/// stream comes from, track changes, failed preloads.
+fn publish(
+    shared: &Shared,
+    pipe: &mut Pipeline,
+    events: &Sender<PlayerEvent>,
+) {
+    let boundaries = pipe.take_boundaries();
+    let played = shared.frames_played.load(Ordering::Relaxed);
+    {
+        let mut segments = shared.segments.lock().unwrap_or_else(|e| e.into_inner());
+        for boundary in boundaries {
+            if boundary.kind == BoundaryKind::Reset {
+                segments.clear();
+            }
+            if boundary.kind == BoundaryKind::Advance {
+                let _ = events.send(PlayerEvent::Advanced { load_id: boundary.segment.load_id });
+            }
+            segments.push(boundary.segment);
+        }
+        // Parts already behind the audible one are of no use.
+        while segments.len() >= 2 && segments[1].start_frame <= played {
+            segments.remove(0);
+        }
+    }
+    for event in pipe.take_preload_events() {
+        let PreloadEvent::Failed { load_id, message } = event;
+        let _ = events.send(PlayerEvent::PreloadFailed { load_id, message });
+    }
+    shared.next_ready.store(pipe.next_load().unwrap_or(0), Ordering::Relaxed);
+}
+
+/// Empties the ring buffer and restarts the count of frames played.
+fn reset_output(shared: &Shared) {
+    shared.flush.store(true, Ordering::Release);
+    shared.frames_played.store(0, Ordering::Relaxed);
+}
+
 #[allow(
     clippy::too_many_lines,
+    clippy::cognitive_complexity,
     reason = "single decoding loop: splitting it would separate shared state"
 )]
 fn decoder_loop(
@@ -425,55 +627,39 @@ fn decoder_loop(
     shared: Arc<Shared>,
     channels: usize,
 ) {
-    let mut decoder: Option<Decoder> = None;
-    let mut load_id = 0u64;
-    let mut eof = false;
-    let mut pending: Vec<f32> = Vec::new();
+    let mut pipe = Pipeline::new(shared.rate, channels);
     let capacity = producer.buffer().capacity();
-
-    let reset_output = |shared: &Shared, base: Duration| {
-        shared.flush.store(true, Ordering::Release);
-        shared.frames_played.store(0, Ordering::Relaxed);
-        shared.base_micros.store(base.as_micros() as u64, Ordering::Relaxed);
-    };
 
     // Seek refused: the stream (SoundCloud's HLS...) only allows forward seeks until
     // it is fully received. Retry for a few seconds rather than ignoring the request
     // (otherwise a backward seek did nothing).
     let mut deferred_seek: Option<DeferredSeek> = None;
 
-    // Moves the decoder and resets the output. `false` if the stream refuses.
-    let apply_seek =
-        |d: &mut Decoder, position: Duration, pending: &mut Vec<f32>, eof: &mut bool| {
-            let Ok(actual) = d.seek(position) else {
-                return false;
-            };
-            pending.clear();
-            *eof = false;
-            reset_output(&shared, actual);
-            let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
-            if st.state == PlaybackState::Ended {
-                st.state = PlaybackState::Paused;
-            }
-            true
-        };
+    // Moves the current track and resets the output. `false` if the stream refuses.
+    let apply_seek = |pipe: &mut Pipeline, position: Duration| {
+        if pipe.seek(position).is_err() {
+            return false;
+        }
+        reset_output(&shared);
+        let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
+        if st.state == PlaybackState::Ended {
+            st.state = PlaybackState::Paused;
+        }
+        true
+    };
 
     loop {
         if shared.shutdown.load(Ordering::Relaxed) {
             return;
         }
-        if let Some(retry) = &mut deferred_seek {
-            if retry.expired() {
-                deferred_seek = None;
-            } else if retry.due()
-                && let Some(d) = decoder.as_mut()
-                && apply_seek(d, retry.position, &mut pending, &mut eof)
-            {
-                deferred_seek = None;
-            }
+        if let Some(retry) = &mut deferred_seek
+            && (retry.expired()
+                || (retry.due() && !pipe.is_idle() && apply_seek(&mut pipe, retry.position)))
+        {
+            deferred_seek = None;
         }
-        // No track: wait for a command; otherwise poll for one without blocking.
-        let command = if decoder.is_none() || eof {
+        // Nothing to decode: wait for a command; otherwise poll for one without blocking.
+        let command = if pipe.is_idle() || pipe.is_finished() {
             match commands.recv_timeout(Duration::from_millis(50)) {
                 Ok(c) => Some(c),
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -484,52 +670,51 @@ fn decoder_loop(
         };
 
         match command {
-            Some(Command::Load { spec, load_id: id, paused }) => {
-                load_id = id;
+            Some(Command::Load { spec, load_id, paused }) => {
                 deferred_seek = None;
                 shared.paused.store(true, Ordering::Relaxed);
-                reset_output(&shared, Duration::ZERO);
-                pending.clear();
-                eof = false;
+                reset_output(&shared);
+                pipe.clear();
                 shared.set_state(PlaybackState::Loading);
-                match Decoder::open(&spec, shared.rate, channels) {
-                    Ok(d) => {
+                match Track::open(&spec, shared.rate, channels, load_id) {
+                    Ok(track) => {
                         {
                             let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
-                            st.info = d.info().clone();
-                            st.duration = d.info().duration;
+                            st.info = track.info().clone();
+                            st.duration = track.info().duration;
                             st.state =
                                 if paused { PlaybackState::Paused } else { PlaybackState::Playing };
                         }
+                        pipe.load(track);
                         shared.paused.store(paused, Ordering::Relaxed);
-                        decoder = Some(d);
                     }
                     Err(e) => {
-                        decoder = None;
+                        shared.segments.lock().unwrap_or_else(|e| e.into_inner()).clear();
                         shared.set_state(PlaybackState::Error(e.to_string()));
                         let _ =
                             events.send(PlayerEvent::Failed { load_id, message: e.to_string() });
                     }
                 }
+                publish(&shared, &mut pipe, &events);
                 continue;
             }
             Some(Command::Seek(position)) => {
                 deferred_seek = None;
-                if let Some(d) = &mut decoder
-                    && !apply_seek(d, position, &mut pending, &mut eof)
-                {
+                if !pipe.is_idle() && !apply_seek(&mut pipe, position) {
                     // Source not seekable yet: keep playing from where we were, and
                     // retry a little later.
                     deferred_seek = Some(DeferredSeek::new(position));
                 }
+                publish(&shared, &mut pipe, &events);
                 continue;
             }
             Some(Command::Stop) => {
                 deferred_seek = None;
-                decoder = None;
-                pending.clear();
+                pipe.clear();
                 shared.paused.store(true, Ordering::Relaxed);
-                reset_output(&shared, Duration::ZERO);
+                reset_output(&shared);
+                shared.segments.lock().unwrap_or_else(|e| e.into_inner()).clear();
+                shared.next_ready.store(0, Ordering::Relaxed);
                 let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
                 *st = Status {
                     state: PlaybackState::Idle,
@@ -539,47 +724,71 @@ fn decoder_loop(
                 };
                 continue;
             }
+            Some(Command::Preload { spec, load_id }) => {
+                if !pipe.is_idle() && !pipe.is_finished() {
+                    pipe.preload(spec, load_id);
+                }
+                continue;
+            }
+            Some(Command::CancelPreload) => {
+                pipe.cancel_preload();
+                publish(&shared, &mut pipe, &events);
+                continue;
+            }
+            Some(Command::SetTuning(tuning)) => {
+                pipe.set_tuning(tuning);
+                publish(&shared, &mut pipe, &events);
+                continue;
+            }
+            Some(Command::SetCrossfade(length)) => {
+                pipe.set_crossfade(length);
+                continue;
+            }
+            Some(Command::SetNormalize(on)) => {
+                pipe.set_normalize(on);
+                continue;
+            }
             None => {}
         }
 
-        let Some(d) = &mut decoder else { continue };
-
-        // End of track: wait for the sound card to have played everything.
-        if eof {
-            if pending.is_empty() && producer.slots() == capacity {
-                shared.set_state(PlaybackState::Ended);
-                shared.paused.store(true, Ordering::Relaxed);
-                let _ = events.send(PlayerEvent::Ended { load_id });
-                decoder = None;
-            }
+        if pipe.is_idle() {
             continue;
         }
 
-        if pending.is_empty() {
-            match d.decode_into(&mut pending) {
-                Ok(more) => eof = !more,
-                Err(e) => {
-                    shared.set_state(PlaybackState::Error(e.to_string()));
-                    let _ = events.send(PlayerEvent::Failed { load_id, message: e.to_string() });
-                    decoder = None;
-                    continue;
-                }
-            }
+        // Generate a block when the output queue is low.
+        if !pipe.is_finished()
+            && pipe.out.len() < capacity
+            && let Err((load_id, e)) = pipe.step()
+        {
+            shared.set_state(PlaybackState::Error(e.to_string()));
+            let _ = events.send(PlayerEvent::Failed { load_id, message: e.to_string() });
+            pipe.clear();
+            publish(&shared, &mut pipe, &events);
+            continue;
         }
+        publish(&shared, &mut pipe, &events);
 
         // Copy to the ring buffer as far as space allows.
-        let n = producer.slots().min(pending.len());
+        let n = producer.slots().min(pipe.out.len());
         if n > 0 {
             if let Ok(mut chunk) = producer.write_chunk(n) {
                 let (a, b) = chunk.as_mut_slices();
                 let split = a.len();
-                a.copy_from_slice(&pending[..split]);
-                b.copy_from_slice(&pending[split..n]);
+                a.copy_from_slice(&pipe.out[..split]);
+                b.copy_from_slice(&pipe.out[split..n]);
                 chunk.commit_all();
             }
-            pending.drain(..n);
+            pipe.out.drain(..n);
+        } else if pipe.is_finished() && pipe.out.is_empty() && producer.slots() == capacity {
+            // End of the last track: the sound card has played everything.
+            shared.set_state(PlaybackState::Ended);
+            shared.paused.store(true, Ordering::Relaxed);
+            if let Some(load_id) = pipe.current_load() {
+                let _ = events.send(PlayerEvent::Ended { load_id });
+            }
+            pipe.clear();
         } else {
-            // Buffer full: the sound card is ahead, wait a little.
+            // Buffer full (or only waiting for the sound card): wait a little.
             thread::sleep(Duration::from_millis(5));
         }
     }

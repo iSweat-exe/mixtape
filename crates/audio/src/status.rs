@@ -36,4 +36,14 @@ pub enum PlayerEvent {
     },
     /// The audio output reported an error (e.g. device unplugged).
     OutputError(String),
+    /// The track opened ahead with `preload` took over from the previous one (crossfade or
+    /// gapless): the queue moves on without a new `load`.
+    Advanced {
+        load_id: u64,
+    },
+    /// The track opened ahead could not be opened: the next one will be loaded normally.
+    PreloadFailed {
+        load_id: u64,
+        message: String,
+    },
 }

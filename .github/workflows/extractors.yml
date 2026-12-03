@@ -1,0 +1,54 @@
+# Weekly check that the extractors still work against the real services. YouTube and SoundCloud
+# change their pages and APIs without notice: a failure here means a provider needs updating,
+# before users find out. When it fails, an issue is opened (or updated).
+name: Extractors
+
+on:
+  schedule:
+    # Mondays, 05:17 UTC.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  extractors:
+    name: Search and stream
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libssl-dev libdbus-1-dev pkg-config
+      - name: YouTube Music (search, album, artist, decodable stream)
+        run: >
+          cargo test -p mixtape-provider-ytmusic --test live
+          search_album_artist_stream artist_photos_are_found_by_name
+          -- --ignored --nocapture
+      - name: SoundCloud (search, decodable stream)
+        env:
+          # Optional: a SoundCloud web client id. Without it this step checks nothing.
+          MIXTAPE_SC_CLIENT_ID: ${{ secrets.MIXTAPE_SC_CLIENT_ID }}
+        run: cargo test -p mixtape-provider-soundcloud --test live -- --ignored --nocapture
+      - name: Report the failure
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Extractors check failed"
+          body="The weekly extractors check failed: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

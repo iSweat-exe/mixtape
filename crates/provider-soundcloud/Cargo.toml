@@ -16,3 +16,6 @@ async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+
+[dev-dependencies]
+mixtape-audio.workspace = true

@@ -1346,3 +1346,119 @@ discord-button = Écouter sur { $service }
 discord-sample-title = Titre d’exemple
 discord-sample-artist = Artiste d’exemple
 discord-sample-album = Album d’exemple
+
+# --- Réglages › Lecture --------------------------------------------------------------------
+settings-tab-playback = Lecture
+playback-title = Lecture
+playback-intro = Fondu enchaîné, égaliseur, volume perçu, vitesse et hauteur. Les changements s’appliquent tout de suite.
+crossfade-title = Fondu enchaîné
+crossfade-enable = Fondu enchaîné entre les titres
+crossfade-enable-desc = La fin d’un titre se mêle au début du suivant. Le titre suivant doit être prêt à temps, sinon il enchaîne simplement.
+crossfade-length = Durée
+crossfade-seconds = { $seconds } s
+eq-title = Égaliseur
+eq-enable = Activer l’égaliseur
+eq-enable-desc = Dix bandes de 31 Hz à 16 kHz, pour tous les services. Double-cliquez sur une bande pour la remettre à zéro.
+eq-preset = Préréglage
+eq-preset-custom = Personnalisé
+eq-preset-flat = Plat
+eq-preset-bass-boost = Basses renforcées
+eq-preset-treble-boost = Aigus renforcés
+eq-preset-vocal = Voix
+eq-preset-rock = Rock
+eq-preset-pop = Pop
+eq-preset-jazz = Jazz
+eq-preset-classical = Classique
+eq-preset-electronic = Électro
+eq-preset-acoustic = Acoustique
+eq-preset-loudness = Loudness
+eq-preamp = Préampli
+eq-db = { $db } dB
+eq-reset = Réinitialiser
+sound-title = Son
+limiter-enable = Éviter la saturation
+limiter-enable-desc = Garde le niveau sous le maximum : renforcer une bande ne fait pas saturer le son.
+normalize-enable = Égaliser le volume
+normalize-enable-desc = Amène tous les titres à un volume perçu proche. La mesure se fait pendant l’écoute : les premières secondes ne sont pas encore corrigées.
+speed-title = Vitesse et hauteur
+speed-label = Vitesse
+speed-value = { $speed }×
+speed-keep-pitch = Garder la hauteur
+speed-keep-pitch-desc = Activé : la hauteur reste la même quand la vitesse change. Désactivé : elle suit la vitesse, comme une cassette.
+pitch-label = Hauteur
+pitch-value = { $semitones } st
+speed-reset = Réinitialiser
+radio-title = Lecture automatique
+radio-enable = Continuer avec des titres similaires
+radio-enable-desc = Quand la file se termine, Mixtape ajoute des titres proches des derniers écoutés.
+
+## Réglages › Système
+settings-tab-system = Système
+system-title = Système
+system-intro = Comment Mixtape s'intègre à votre ordinateur : touches multimédia, zone de notification, raccourcis, historique et Last.fm.
+system-integration = Intégration
+system-media-keys = Touches multimédia et commandes système
+system-media-keys-desc = Lecture, pause et piste suivante avec les touches multimédia du clavier et depuis le panneau de lecture du système.
+system-tray = Icône de la zone de notification
+system-tray-desc = Garde une icône près de l'horloge avec un menu rapide (lecture, pause, suivant, quitter).
+system-shortcuts = Raccourcis globaux
+system-shortcuts-desc = Contrôlez la lecture même quand Mixtape n'est pas la fenêtre active.
+system-shortcuts-list = Ctrl+Alt+Espace : lecture ou pause · Ctrl+Alt+Droite : suivant · Ctrl+Alt+Gauche : précédent. (Indisponibles sous Wayland.)
+history-title = Historique d'écoute
+history-record = Se souvenir de ce que j'écoute
+history-record-desc = Garde un historique et des statistiques sur cet appareil uniquement. Désactivez pour arrêter l'enregistrement ; l'historique existant reste tant que vous ne l'effacez pas.
+lastfm-title = Last.fm
+lastfm-intro = Envoie ce que vous écoutez sur votre profil Last.fm. Mixtape ne fournit aucune clé Last.fm : créez votre propre application sur last.fm/api et collez ses informations ci-dessous.
+lastfm-api-key = Clé d'API
+lastfm-shared = Secret partagé
+lastfm-username = Nom d'utilisateur Last.fm
+lastfm-password = Mot de passe Last.fm
+lastfm-note = Votre mot de passe n'est envoyé qu'à Last.fm, une seule fois, pour ouvrir une session. Il n'est jamais enregistré ; la session et le secret partagé sont stockés dans le coffre de votre système.
+lastfm-connect = Se connecter
+lastfm-connecting = Connexion…
+lastfm-disconnect = Se déconnecter
+lastfm-connected = Connecté en tant que { $user }. Les titres sont scrobblés après la moitié de leur durée (ou quatre minutes).
+lastfm-need-fields = Renseignez la clé d'API, le secret partagé, votre nom d'utilisateur et votre mot de passe.
+lastfm-failed = Connexion impossible : { $error }
+lastfm-session-lost = La session Last.fm a expiré
+lastfm-offline = Last.fm est injoignable
+
+## Historique d'écoute et statistiques
+lib-tab-history = Historique
+history-stats-title = Votre écoute
+history-period-week = 7 jours
+history-period-month = 30 jours
+history-period-all = Depuis toujours
+history-stat-time = Temps d'écoute
+history-stat-listens = Titres écoutés
+history-stat-distinct = Titres différents
+history-top-artists = Artistes les plus écoutés
+history-top-tracks = Titres les plus écoutés
+history-recent = Écoutés récemment
+history-clear = Effacer l'historique
+history-empty-title = Rien ici pour l'instant
+history-empty-body = Ce que vous écoutez apparaîtra ici, avec vos statistiques.
+history-off = L'historique est désactivé. Réactivez-le dans Réglages › Système.
+history-listens = { $count ->
+    [one] { $count } écoute
+   *[other] { $count } écoutes
+}
+history-hours-minutes = { $h } h { $m } min
+history-minutes = { $m } min
+history-ago-now = à l'instant
+history-ago-minutes = il y a { $m } min
+history-ago-hours = il y a { $h } h
+history-ago-days = il y a { $d } j
+
+## Notifications
+notice-radio-started = Radio lancée
+notice-radio-body = Des titres similaires à { $title } ont été ajoutés à la file.
+notice-radio-failed = Impossible de trouver des titres similaires
+
+## Intégration au système
+tray-show = Ouvrir Mixtape
+tray-play-pause = Lecture / Pause
+tray-quit = Quitter
+system-media-failed = Les touches multimédia sont indisponibles
+system-tray-failed = Impossible d'afficher l'icône de la zone de notification
+system-shortcuts-failed = Les raccourcis globaux sont indisponibles

@@ -6,6 +6,9 @@
 //! [`SourceSpec`] and plays it. The playback queue lives in `mixtape-core`.
 
 mod decode;
+mod dsp;
+#[cfg(not(target_family = "wasm"))]
+mod pipeline;
 mod source;
 mod spectrum;
 mod status;
@@ -21,6 +24,10 @@ mod engine;
 mod engine;
 
 pub use decode::{Decoder, TrackInfo, probe};
+pub use dsp::{
+    EQ_BANDS, EQ_FREQS, EQ_RANGE_DB, EqPreset, EqSettings, Equalizer, Limiter, LoudnessMeter,
+    Normalizer, RateShifter, TimeStretch, Tuning, equal_power,
+};
 pub use engine::{OutputDevice, Player, output_devices};
 pub use source::{HlsPlaylist, MediaHandle, ReadSeek, SourceSpec};
 pub use status::{PlaybackState, PlayerEvent, Status};

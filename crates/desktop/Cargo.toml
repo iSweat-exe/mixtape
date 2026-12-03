@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-desktop"
-description = "Desktop services: Discord Rich Presence, system notifications, updates"
+description = "Desktop services: Discord Rich Presence, Last.fm, media keys, tray icon, global shortcuts, system notifications, updates"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,4 +20,20 @@ tracing.workspace = true
 notify-rust = "4"
 # Verification of downloaded updates.
 sha2.workspace = true
+# Last.fm request signatures (MD5, as the API requires).
+md-5 = "0.10"
 ureq.workspace = true
+# System controls: media keys and now-playing panel (Windows, MPRIS, macOS).
+souvlaki = "0.8"
+# Shortcuts that work when the window is not focused.
+global-hotkey = "0.7"
+# Tray icon: decoded from a PNG.
+image = { workspace = true, features = ["png"] }
+
+# Notification-area icon: `tray-icon` on Windows and macOS, StatusNotifierItem over D-Bus
+# elsewhere.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+
+[target.'cfg(not(any(windows, target_os = "macos", target_family = "wasm")))'.dependencies]
+ksni = { version = "0.3", features = ["blocking"] }

@@ -24,6 +24,7 @@ pub mod names {
     pub const LIKED: &str = "liked.json";
     pub const AVATAR: &str = "avatar.jpg";
     pub const RESUME: &str = "resume.json";
+    pub const HISTORY: &str = "history.json";
     pub const IMPORT: &str = "import.json";
     pub const PLAYLISTS: &str = "playlists";
     pub const ARTWORK: &str = "artwork";
@@ -83,6 +84,10 @@ pub fn avatar_file() -> Option<PathBuf> {
 
 pub fn resume_file() -> Option<PathBuf> {
     data_dir().map(|d| d.join(names::RESUME))
+}
+
+pub fn history_file() -> Option<PathBuf> {
+    data_dir().map(|d| d.join(names::HISTORY))
 }
 
 pub fn import_file() -> Option<PathBuf> {
@@ -164,6 +169,7 @@ mod tests {
             liked_file(),
             avatar_file(),
             resume_file(),
+            history_file(),
             import_file(),
             playlists_dir(),
             artwork_dir(),

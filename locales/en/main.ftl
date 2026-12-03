@@ -1346,3 +1346,119 @@ discord-button = Listen on { $service }
 discord-sample-title = Sample title
 discord-sample-artist = Sample artist
 discord-sample-album = Sample album
+
+# --- Settings › Playback -------------------------------------------------------------------
+settings-tab-playback = Playback
+playback-title = Playback
+playback-intro = Crossfade, equalizer, loudness, speed and pitch. Changes apply right away.
+crossfade-title = Crossfade
+crossfade-enable = Crossfade between tracks
+crossfade-enable-desc = The end of a track blends into the start of the next one. The next track has to be ready in time, otherwise it simply follows.
+crossfade-length = Length
+crossfade-seconds = { $seconds } s
+eq-title = Equalizer
+eq-enable = Enable the equalizer
+eq-enable-desc = Ten bands from 31 Hz to 16 kHz, for every service. Double-click a band to bring it back to zero.
+eq-preset = Preset
+eq-preset-custom = Custom
+eq-preset-flat = Flat
+eq-preset-bass-boost = Bass boost
+eq-preset-treble-boost = Treble boost
+eq-preset-vocal = Vocal
+eq-preset-rock = Rock
+eq-preset-pop = Pop
+eq-preset-jazz = Jazz
+eq-preset-classical = Classical
+eq-preset-electronic = Electronic
+eq-preset-acoustic = Acoustic
+eq-preset-loudness = Loudness
+eq-preamp = Preamp
+eq-db = { $db } dB
+eq-reset = Reset
+sound-title = Sound
+limiter-enable = Prevent clipping
+limiter-enable-desc = Keeps the level under full scale, so boosting a band does not distort the sound.
+normalize-enable = Even out the volume
+normalize-enable-desc = Brings every track to a similar loudness. It is measured while the track plays, so the first seconds are not corrected yet.
+speed-title = Speed and pitch
+speed-label = Speed
+speed-value = { $speed }×
+speed-keep-pitch = Keep the pitch
+speed-keep-pitch-desc = On: the pitch stays the same when the speed changes. Off: it follows the speed, like a tape.
+pitch-label = Pitch
+pitch-value = { $semitones } st
+speed-reset = Reset
+radio-title = Autoplay
+radio-enable = Keep playing similar tracks
+radio-enable-desc = When the queue ends, Mixtape adds tracks close to the last ones you listened to.
+
+## Settings › System
+settings-tab-system = System
+system-title = System
+system-intro = How Mixtape fits in with your computer: media keys, notification area, shortcuts, history and Last.fm.
+system-integration = Integration
+system-media-keys = Media keys and system controls
+system-media-keys-desc = Play, pause and skip with the keyboard's media keys, and from the system's now-playing panel.
+system-tray = Notification-area icon
+system-tray-desc = Keep an icon next to the clock with a quick menu (play, pause, skip, quit).
+system-shortcuts = Global shortcuts
+system-shortcuts-desc = Control playback even when Mixtape is not the active window.
+system-shortcuts-list = Ctrl+Alt+Space: play or pause · Ctrl+Alt+Right: next · Ctrl+Alt+Left: previous. (Not available on Wayland.)
+history-title = Listening history
+history-record = Remember what I listen to
+history-record-desc = Keeps a history and statistics on this device only. Turn it off to stop recording; the existing history stays until you clear it.
+lastfm-title = Last.fm
+lastfm-intro = Send what you listen to to your Last.fm profile. Mixtape ships no Last.fm key: create your own application on last.fm/api and paste its details below.
+lastfm-api-key = API key
+lastfm-shared = Shared secret
+lastfm-username = Last.fm username
+lastfm-password = Last.fm password
+lastfm-note = Your password is only sent to Last.fm, once, to open a session. It is never saved; the session and the shared secret are stored in your system's vault.
+lastfm-connect = Connect
+lastfm-connecting = Connecting…
+lastfm-disconnect = Disconnect
+lastfm-connected = Connected as { $user }. Tracks are scrobbled after half their length (or four minutes).
+lastfm-need-fields = Fill in the API key, the shared secret, your username and your password.
+lastfm-failed = Could not connect: { $error }
+lastfm-session-lost = Last.fm session expired
+lastfm-offline = Could not reach Last.fm
+
+## Listening history and statistics
+lib-tab-history = History
+history-stats-title = Your listening
+history-period-week = 7 days
+history-period-month = 30 days
+history-period-all = All time
+history-stat-time = Listening time
+history-stat-listens = Tracks played
+history-stat-distinct = Different tracks
+history-top-artists = Top artists
+history-top-tracks = Most played
+history-recent = Recently played
+history-clear = Clear history
+history-empty-title = Nothing here yet
+history-empty-body = What you listen to will show up here, with your statistics.
+history-off = History is turned off. Turn it back on in Settings › System.
+history-listens = { $count ->
+    [one] { $count } play
+   *[other] { $count } plays
+}
+history-hours-minutes = { $h } h { $m } min
+history-minutes = { $m } min
+history-ago-now = just now
+history-ago-minutes = { $m } min ago
+history-ago-hours = { $h } h ago
+history-ago-days = { $d } d ago
+
+## Notices
+notice-radio-started = Radio started
+notice-radio-body = Similar tracks to { $title } were added to the queue.
+notice-radio-failed = Could not find similar tracks
+
+## System integration
+tray-show = Open Mixtape
+tray-play-pause = Play / Pause
+tray-quit = Quit
+system-media-failed = Media keys are not available
+system-tray-failed = Could not show the notification-area icon
+system-shortcuts-failed = Global shortcuts are not available

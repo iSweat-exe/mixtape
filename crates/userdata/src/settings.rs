@@ -127,12 +127,171 @@ impl NetworkSettings {
     }
 }
 
-/// Settings › Audio output.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Settings › Audio › Equalizer: ten bands and a preamp.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EqualizerSettings {
+    pub enabled: bool,
+    /// Gain applied before the filters, in dB.
+    pub preamp_db: f32,
+    /// Gain of each band, in dB (31 Hz to 16 kHz).
+    pub gains_db: [f32; mixtape_audio::EQ_BANDS],
+}
+
+impl Default for EqualizerSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            preamp_db: 0.0,
+            gains_db: [0.0; mixtape_audio::EQ_BANDS],
+        }
+    }
+}
+
+impl EqualizerSettings {
+    /// The preset whose curve is the current one, if any (nothing is stored: moving a band
+    /// by hand leaves the preset, moving it back finds it again).
+    pub fn preset(&self) -> Option<mixtape_audio::EqPreset> {
+        mixtape_audio::EqPreset::matching(&self.gains_db)
+    }
+
+    /// The settings as the engine takes them.
+    pub fn engine(&self) -> mixtape_audio::EqSettings {
+        mixtape_audio::EqSettings {
+            enabled: self.enabled,
+            preamp_db: self.preamp_db,
+            gains_db: self.gains_db,
+        }
+        .clamped()
+    }
+
+    /// Takes the curve of a preset (and its automatic preamp). The equalizer is turned on,
+    /// except for the flat preset.
+    pub fn apply_preset(
+        &mut self,
+        preset: mixtape_audio::EqPreset,
+    ) {
+        let s = preset.settings();
+        self.gains_db = s.gains_db;
+        self.preamp_db = s.preamp_db;
+        self.enabled = s.enabled;
+    }
+
+    /// A band moved by hand: the curve no longer belongs to a preset.
+    pub fn set_band(
+        &mut self,
+        band: usize,
+        gain_db: f32,
+    ) {
+        if let Some(slot) = self.gains_db.get_mut(band) {
+            *slot = gain_db.clamp(-mixtape_audio::EQ_RANGE_DB, mixtape_audio::EQ_RANGE_DB);
+            self.enabled = true;
+        }
+    }
+}
+
+/// Settings › Audio: output, crossfade, equalizer, loudness, speed and pitch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
     /// Name of the chosen output; `None`: the system's default output.
     pub output: Option<String>,
+    /// Crossfade between two tracks.
+    pub crossfade: bool,
+    /// Length of the crossfade, in seconds.
+    pub crossfade_secs: f32,
+    /// Same loudness for every track.
+    pub normalize: bool,
+    /// Peak limiter, so that the equalizer's boosts do not clip.
+    pub limiter: bool,
+    pub equalizer: EqualizerSettings,
+    /// Playback speed (1.0: normal).
+    pub speed: f32,
+    /// The pitch stays the same when the speed changes.
+    pub preserve_pitch: bool,
+    /// Pitch shift in semitones.
+    pub semitones: f32,
+    /// When the queue ends, go on with similar tracks.
+    pub radio: bool,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            output: None,
+            crossfade: true,
+            crossfade_secs: Self::DEFAULT_CROSSFADE_SECS,
+            normalize: false,
+            limiter: true,
+            equalizer: EqualizerSettings::default(),
+            speed: 1.0,
+            preserve_pitch: true,
+            semitones: 0.0,
+            radio: false,
+        }
+    }
+}
+
+impl AudioSettings {
+    pub const DEFAULT_CROSSFADE_SECS: f32 = 5.0;
+    pub const MIN_CROSSFADE_SECS: f32 = 1.0;
+    pub const MAX_CROSSFADE_SECS: f32 = 12.0;
+
+    /// Length of the crossfade the engine must use: zero when it is off.
+    pub fn crossfade_length(&self) -> std::time::Duration {
+        if !self.crossfade || self.crossfade_secs.is_nan() {
+            return std::time::Duration::ZERO;
+        }
+        let secs = self.crossfade_secs.clamp(Self::MIN_CROSSFADE_SECS, Self::MAX_CROSSFADE_SECS);
+        std::time::Duration::from_secs_f32(secs)
+    }
+
+    /// Speed and pitch as the engine takes them.
+    pub fn tuning(&self) -> mixtape_audio::Tuning {
+        mixtape_audio::Tuning {
+            speed: self.speed,
+            preserve_pitch: self.preserve_pitch,
+            semitones: self.semitones,
+        }
+        .clamped()
+    }
+}
+
+/// Settings › System: what the app does with the rest of the computer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SystemSettings {
+    /// Media keys and the system's now-playing controls.
+    pub media_keys: bool,
+    /// Icon in the notification area, with a quick menu.
+    pub tray_icon: bool,
+    /// Playback shortcuts that work even when the window is not focused.
+    pub global_shortcuts: bool,
+    /// Remember what was listened to (history and statistics, on this device only).
+    pub history: bool,
+}
+
+impl Default for SystemSettings {
+    fn default() -> Self {
+        Self {
+            media_keys: true,
+            tray_icon: false,
+            global_shortcuts: false,
+            history: true,
+        }
+    }
+}
+
+/// Settings › Last.fm: scrobbling. The account password is never kept: only the session key
+/// Last.fm hands back, in the system vault.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastfmSettings {
+    pub enabled: bool,
+    /// The user's own Last.fm application (they create it on last.fm/api).
+    pub api_key: String,
+    /// Account name, shown once connected.
+    pub username: String,
 }
 
 /// Settings › Discord: show what we listen to on the profile (Rich Presence), and what.
@@ -184,6 +343,8 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub network: NetworkSettings,
     pub audio: AudioSettings,
+    pub system: SystemSettings,
+    pub lastfm: LastfmSettings,
     pub notifications: NotificationSettings,
     pub discord: DiscordSettings,
     pub app: AppSettings,
@@ -306,6 +467,10 @@ pub const YTMUSIC_COOKIES: &str = "ytmusic-cookies";
 pub const SPOTIFY_WEB: &str = "spotify-web-refresh";
 /// Reusable librespot credentials (playback).
 pub const SPOTIFY_PLAYBACK: &str = "spotify-playback";
+/// Shared secret of the user's own Last.fm application.
+pub const LASTFM_SHARED: &str = "lastfm-shared";
+/// Session key Last.fm handed back after the sign-in (the password is never kept).
+pub const LASTFM_SESSION: &str = "lastfm-session";
 
 fn chunk_name(
     prefix: &str,
@@ -377,7 +542,33 @@ mod tests {
                 pseudo: "Ines".into(),
                 offline: true,
             },
-            audio: AudioSettings { output: Some("Haut-parleurs".into()) },
+            audio: AudioSettings {
+                output: Some("Haut-parleurs".into()),
+                crossfade: false,
+                crossfade_secs: 8.0,
+                normalize: true,
+                equalizer: EqualizerSettings {
+                    enabled: true,
+                    preamp_db: -3.0,
+                    gains_db: [3.0, 2.0, 0.0, 0.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0],
+                },
+                speed: 1.25,
+                preserve_pitch: false,
+                semitones: -2.0,
+                radio: true,
+                ..Default::default()
+            },
+            system: SystemSettings {
+                media_keys: false,
+                tray_icon: true,
+                global_shortcuts: true,
+                history: false,
+            },
+            lastfm: LastfmSettings {
+                enabled: true,
+                api_key: "abc123".into(),
+                username: "ines".into(),
+            },
             notifications: NotificationSettings {
                 new_tracks: false,
                 quiet_while_playing: true,
@@ -400,6 +591,53 @@ mod tests {
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);
         // Empty or partial file: default values.
         assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn audio_defaults_keep_the_old_behaviour_except_the_crossfade() {
+        let s: Settings = toml::from_str("[audio]\noutput = \"Casque\"\n").unwrap();
+        assert_eq!(s.audio.output.as_deref(), Some("Casque"));
+        assert!(s.audio.crossfade, "the crossfade is on by default");
+        assert!(s.audio.limiter);
+        assert!(!s.audio.normalize);
+        assert!(!s.audio.equalizer.enabled);
+        assert!(s.audio.tuning().is_neutral());
+        assert!(!s.audio.radio);
+        assert_eq!(s.audio.crossfade_length(), std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn crossfade_length_is_zero_when_off_and_always_in_range() {
+        let mut a = AudioSettings { crossfade: false, ..Default::default() };
+        assert_eq!(a.crossfade_length(), std::time::Duration::ZERO);
+        a.crossfade = true;
+        a.crossfade_secs = 99.0;
+        assert_eq!(a.crossfade_length(), std::time::Duration::from_secs(12));
+        a.crossfade_secs = 0.0;
+        assert_eq!(a.crossfade_length(), std::time::Duration::from_secs(1));
+        a.crossfade_secs = f32::NAN;
+        assert_eq!(a.crossfade_length(), std::time::Duration::ZERO);
+    }
+
+    #[test]
+    fn equalizer_follows_presets_and_manual_changes() {
+        let mut eq = EqualizerSettings::default();
+        eq.apply_preset(mixtape_audio::EqPreset::Rock);
+        assert!(eq.enabled);
+        assert_eq!(eq.preset(), Some(mixtape_audio::EqPreset::Rock));
+        assert!(eq.preamp_db < 0.0, "the automatic preamp leaves room for the boosts");
+        // Moving a band by hand leaves the preset.
+        eq.set_band(3, 6.0);
+        assert_eq!(eq.preset(), None);
+        assert_eq!(eq.gains_db[3], 6.0);
+        // Moving it back brings the preset back.
+        eq.set_band(3, mixtape_audio::EqPreset::Rock.gains_db()[3]);
+        assert_eq!(eq.preset(), Some(mixtape_audio::EqPreset::Rock));
+        // Out of range, unknown band.
+        eq.set_band(0, 99.0);
+        assert_eq!(eq.gains_db[0], mixtape_audio::EQ_RANGE_DB);
+        eq.set_band(42, 1.0);
+        assert_eq!(eq.engine().gains_db[0], mixtape_audio::EQ_RANGE_DB);
     }
 
     #[test]
