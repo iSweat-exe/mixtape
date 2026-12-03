@@ -18,9 +18,9 @@
 | L0 | `mixtape-theme` | Design system tokens, TOML themes, hot reload | yes |
 | L0 | `mixtape-motion` | Curves, interpolation, staggered entries (shared by the app and the installer) | yes |
 | L1 | `mixtape-platform` | `Storage`, `SecretStore` and `Http` ports, with native and web implementations | yes |
-| L2 | `mixtape-audio` | Audio engine: decoding, output (cpal on desktop, Web Audio in the browser), playback queue | yes |
+| L2 | `mixtape-audio` | Audio engine: decoding, equalizer, limiter, crossfade, loudness normalization, speed and pitch, output (cpal on desktop, Web Audio in the browser) | yes |
 | L2 | `mixtape-lyrics` | Lyrics: model, LRC, TTML and Lyricsfile readers, Unison and LRCLIB sources | yes |
-| L2 | `mixtape-userdata` | Settings, resume playback, liked tracks, local library, avatars, cover art | yes |
+| L2 | `mixtape-userdata` | Settings, resume playback, liked tracks, listening history, local library, avatars, cover art | yes |
 | L2 | `mixtape-share` | Portable sharing model: keys, roles, invitations, Loro documents, listening, friends | yes |
 | L3 | `mixtape-p2p` | P2P transport: iroh node, gossip, listening session (re-exports `mixtape-share`) | no |
 | L3 | `mixtape-provider` | `Provider` trait common to services, track import and matching | no |
@@ -32,7 +32,7 @@
 | L3 | `mixtape-provider-tidal` | Stub (no communication with the service yet) | no |
 | L4 | `mixtape-ui` | GPUI design system: the only crate that depends on GPUI | yes |
 | L5 | `mixtape-app` | Screens, state and player bar, shared by desktop and web; no entry point | no (not yet) |
-| L5 | `mixtape-desktop` | Discord Rich Presence, system notifications, updates; empty on wasm | yes (empty) |
+| L5 | `mixtape-desktop` | Discord Rich Presence, Last.fm, media keys, notification-area icon, global shortcuts, system notifications, updates; empty on wasm | yes (empty) |
 | L6 | `mixtape-app-desktop` (binary `mixtape`) | Desktop binary: command line, log, login subprocess | no |
 | L6 | `mixtape-app-web` | Browser prototype: design system demo in WebAssembly | no (not in the CI list) |
 | L6 | `mixtape-installer` (binaries `mixtape-setup`, `mixtape-pack`) | Installer, uninstaller and release tool | no |

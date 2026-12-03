@@ -156,7 +156,7 @@ Goal: an installable version.
 - [x] Fonts and resources embedded in the binary
 - [x] Command palette (Ctrl K), keyboard shortcuts, context menus
 - [x] First-launch home screen (3 steps), What's new, update states
-- [ ] Mini player and menu bar: mini player done (Ctrl M, always-on-top window); menu bar (notification area icon) not yet
+- [x] Mini player and menu bar: mini player (Ctrl M, always-on-top window) and notification-area icon with a quick menu (3 December, see below)
 - [ ] Title bar verified on macOS and Linux
 - [x] CI: tests, clippy, rejection of hardcoded text in the ui crate
 - [ ] Windows, macOS and Linux packages: `cargo-packager` configuration (NSIS, DMG, AppImage, deb), icon, `mixtape://` scheme and release workflow written; no package built or installed yet
@@ -176,7 +176,7 @@ Review of the checked milestones against the code. Fixed:
 - **Milestone 8** fully done (it had not started).
 - **English flag** of the language selector: file missing, now embedded in colors.
 
-Still sample data: the live preview of the appearance settings when nothing plays, and the audio output list (the engine does not enumerate devices yet).
+Still sample data: the live preview of the appearance settings when nothing plays. (The audio output list was sample data too; it now lists the real devices.)
 
 ### Screens completed on 28 November 2026
 
@@ -193,6 +193,19 @@ Following the review of the mockup, the screens "partly coded" are finished:
 
 On the sharing side, the members log gains ownership transfer and link revocation (rules 6 and 7 of the `acl` module), and each playlist has its synchronized settings (visibility, color, image, editor rights, duplicates).
 
+### Audio and system update of 3 December 2026
+
+A pull request adds the sound features and the integrations that were missing:
+
+- **Engine**: 10-band equalizer (RBJ biquads, 11 presets, automatic pre-amp), look-ahead limiter, crossfade (equal power, 1 to 12 s, can be turned off) and gapless playback, BS.1770 loudness normalization to -14 LUFS, speed from 0.5× to 2× with or without keeping the pitch (WSOLA time stretching plus resampling), pitch shift of ±12 semitones. 21 unit tests on the DSP blocks and 9 on the pipeline (gapless, crossfade, seek, speed, preload failure).
+- **Settings › Playback**: switches, vertical sliders for the bands, preset menu, speed and pitch.
+- **Settings › System**: media keys and now-playing panel (souvlaki), notification-area icon (`tray-icon`, StatusNotifierItem on Linux), global shortcuts (`global-hotkey`), history on/off, Last.fm (own API key; the session key and shared secret live in the system vault).
+- **Library › History**: listening history and statistics; **autoplay** when the queue ends.
+- **Notices**: stack of toasts with a 4 s timer.
+- **CI**: `extractors.yml` runs weekly and checks that YouTube Music and SoundCloud search and streaming still work; a failure opens an issue.
+
+Known limits: the audio output is only exercised by unit tests here (no sound card in CI), so the sound itself must be checked by ear; crossfade does not apply to tracks played through librespot; the notification-area icon, media keys and global shortcuts are compile-checked on Linux only; there is no Wayland support for global shortcuts.
+
 ## Open points
 
 Two decisions block public distribution; the other points are known debts, planned in a milestone.
@@ -207,12 +220,12 @@ Two decisions block public distribution; the other points are known debts, plann
 | Point | Planned in milestone |
 | --- | --- |
 | Fonts read from the repository, not embedded in the binary | done (11) |
-| Toasts without stack or timer, appearance only | 9 |
-| Dropdown menus and input fields missing ("to do" in the workshop) | 5 |
+| Toasts without stack or timer, appearance only | done (3 December: stack of notices, 4 s timer) |
+| Dropdown menus and input fields missing ("to do" in the workshop) | done (`Dropdown`, `TextField`; vertical slider added) |
 | Title bar never tested on macOS and Linux | 11 |
 | Simulated playback in the player bar | done (4) |
 | CRLF line endings on Windows: add a `.gitattributes` | done |
-| Fake audio outputs (the engine does not enumerate devices) | to be planned |
-| Menu bar (notification area icon) | 11 |
+| Fake audio outputs (the engine does not enumerate devices) | done (real outputs, switchable while playing) |
+| Menu bar (notification area icon) | done (3 December; only compiled and unit-tested on Linux, to check on Windows and macOS) |
 
 **GPUI limits encountered**: no radial gradient or background blur (worked around with computed images); SVGs do not inherit the text color; views do not redraw on their own after `refresh_windows()`; elements are not in the default tab order.

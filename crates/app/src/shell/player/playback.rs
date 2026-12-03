@@ -305,6 +305,9 @@ impl AppShell {
             self.drag.file_over = None;
             cx.notify();
         }
+        self.notices_tick(cx);
+        self.lastfm_tick(cx);
+        self.os_controls_tick(cx);
         self.sync_visuals(cx);
         self.sync_presence();
         self.sharing_tick(cx);
@@ -356,6 +359,11 @@ impl AppShell {
                     tracing::warn!(load_id, "playback failed: {message}");
                     self.playback_error = Some(message);
                 }
+                PlayerEvent::Advanced { load_id } => self.preload_advanced(load_id, cx),
+                PlayerEvent::PreloadFailed { load_id, message } => {
+                    tracing::debug!(load_id, "preload failed: {message}");
+                    self.preload_failed(load_id);
+                }
                 PlayerEvent::OutputError(message) => {
                     tracing::error!("audio output: {message}");
                     self.audio_error = Some(message);
@@ -365,6 +373,9 @@ impl AppShell {
             }
         }
         self.observe_status(player.status(), cx);
+        self.preload_tick(cx);
+        self.listening_tick(cx);
+        self.radio_tick(cx);
     }
 
     /// Records the engine's playback and redraws if something visible changes.
@@ -411,6 +422,7 @@ impl AppShell {
             return;
         };
         self.playback_error = None;
+        self.clear_preload();
         self.resolve_generation += 1;
         let generation = self.resolve_generation;
 

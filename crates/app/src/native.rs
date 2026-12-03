@@ -6,4 +6,4 @@
 //! place, and the only one, to plug in empty implementations under
 //! `cfg(target_family = "wasm")`.
 
-pub(crate) use mixtape_desktop::{discord, notify, update};
+pub(crate) use mixtape_desktop::{discord, lastfm, notify, system, update};

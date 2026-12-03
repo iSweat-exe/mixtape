@@ -37,7 +37,7 @@
 
 ## Why mixtape
 
-Your tracks are spread across several services, and your friends do not have the same subscriptions as you. mixtape is a Windows desktop application that brings the three services together in a single interface, with one search, one queue and shared playlists.
+Your tracks are spread across several services, and your friends do not have the same subscriptions as you. mixtape is a desktop application (Windows first) that brings the three services together in a single interface, with one search, one queue and shared playlists.
 
 Everyone listens with **their own account**: mixtape has no account to create and does not exchange audio between people. Playlists, however, sync directly from one device to another (peer to peer) and merge after a disconnection.
 
@@ -47,6 +47,10 @@ The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics
 
 - **Single search**: tracks, artists and albums from the three services, with a per-service filter (`Ctrl` + `K`).
 - **Player**: queue, shuffle, repeat, volume, resume the last track at startup, add local files.
+- **Sound**: a 10-band **equalizer** with 11 presets, **crossfade** between tracks (or gapless playback), volume **normalization**, an anti-clipping **limiter**, and **playback speed** with the choice to keep the pitch or shift it. All in Settings › Playback.
+- **Autoplay**: when the queue ends, similar tracks are added so the music keeps going (off by default).
+- **Listening history and statistics**: recent plays, top artists and tracks, listening time (7 days, 30 days, all time), kept on your device only. **Last.fm** scrobbling is available with your own API key.
+- **Fits in with your computer**: media keys and the system's now-playing panel, a notification-area icon with a quick menu, and global shortcuts (Settings › System).
 - **Shared playlists**: invite a friend with a link; they only need their own music service.
 - **Shared listening**: a session to listen together, with the list of members.
 - **Lyrics** and a **sound visualizer** in the background.
@@ -79,7 +83,7 @@ These integrations are neither official nor guaranteed: a service may break them
 
 ## Install
 
-There is no published version yet. To build from source, you need Windows, [Rust](https://rustup.rs/) 1.100.1 or newer, and Git:
+Installers for the pre-release are in the [Releases](../../releases). To build from source, you need [Rust](https://rustup.rs/) 1.100.1 or newer and Git (Windows is the reference platform):
 
 ```powershell
 git clone https://github.com/iSweat-exe/mixtape.git
@@ -99,9 +103,10 @@ Where the application stores its files on Windows: settings and playlists in `%A
 
 - It is not an official client: no link with Spotify, YouTube Music or SoundCloud.
 - It does not bypass the subscription: Spotify playback requires a Premium account.
-- The equalizer in the settings is decorative for now; it does not affect the sound.
-- No macOS or Linux version is announced, and no usable web version: the [`crates/app-web`](crates/app-web/README.md) folder is a prototype that shows fake data.
-- Some lists in the settings (audio outputs, appearance preview) still show examples.
+- It is tested on Windows. The release workflow also builds macOS and Linux packages, but those platforms are less tested (the notification-area icon, media keys and global shortcuts in particular depend on the desktop environment; global shortcuts do not work on Wayland).
+- There is no usable web version: the [`crates/app-web`](crates/app-web/README.md) folder is a prototype that shows fake data.
+- Crossfade and gapless playback apply to tracks that play as a plain stream (local files, YouTube Music, SoundCloud). Spotify tracks played through librespot, and tracks that need a fallback search, simply follow each other.
+- The appearance preview in the settings shows an example when nothing is playing.
 
 ## Project status
 
@@ -111,11 +116,11 @@ The project is young and changes quickly. The roadmap is in [`docs/roadmap/miles
 |---|---|
 | `crates/app-desktop` | the desktop binary: command line, log, login subprocess |
 | `crates/app` | the application: screens, player bar, dialogs, workshop (part to share with the web) |
-| `crates/userdata` | settings, resume playback, liked tracks, cover art, avatars |
+| `crates/userdata` | settings, resume playback, liked tracks, listening history, cover art, avatars |
 | `crates/lyrics` | lyrics: LRC/TTML/Lyricsfile model and readers, Unison and LRCLIB sources |
-| `crates/desktop` | desktop services: Discord, system notifications, updates |
+| `crates/desktop` | desktop services: Discord, Last.fm, media keys, notification-area icon, global shortcuts, system notifications, updates |
 | `crates/ui` | the component system (GPUI) |
-| `crates/audio` | the playback engine |
+| `crates/audio` | the playback engine: decoding, equalizer, limiter, crossfade, loudness normalization, time stretching |
 | `crates/provider-*` | the music services |
 | `crates/share` | the sharing model, without network: keys, roles, invitations, documents, listening |
 | `crates/p2p` | peer-to-peer synchronization (iroh transport) |

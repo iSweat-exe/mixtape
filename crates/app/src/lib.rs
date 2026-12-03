@@ -41,5 +41,5 @@ pub mod launch;
 pub(crate) use dev::{workshop, workshop_gallery};
 pub(crate) use mixtape_lyrics as lyrics;
 pub(crate) use mixtape_userdata::{artwork, avatars, library, likes, resume, settings};
-pub(crate) use native::{discord, notify, update};
+pub(crate) use native::{discord, lastfm, notify, system, update};
 pub(crate) use views::{dialogs, fullscreen};

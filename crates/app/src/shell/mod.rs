@@ -12,7 +12,7 @@ mod widgets;
 
 use chrome::{mini, player_bar};
 use integrations::{credentials, import_page, spotify, ytdlp, ytmusic};
-use overlays::{dragdrop, manage, overlay, polish};
+use overlays::{dragdrop, manage, notices, overlay, polish};
 use p2p::{sharing, social};
 use player::{playback, visuals};
 use screens::{home, library_page, search, settings_page};
@@ -130,6 +130,26 @@ pub struct AppShell {
     drawn_position: Duration,
     /// ID of the last load sent to the engine.
     current_load: u64,
+    /// Media keys, notification-area icon and global shortcuts.
+    os: integrations::os_controls::OsControls,
+    /// Last.fm account form, scrobbling thread, and whether an account is connected.
+    lastfm_form: integrations::system::LastfmForm,
+    scrobbler: Option<crate::lastfm::Scrobbler>,
+    lastfm_connected: bool,
+    /// Autoplay: a search is running, and the track it was started for.
+    radio_busy: bool,
+    radio_seed: Option<TrackRef>,
+    /// What was listened to: history and statistics.
+    history_period: mixtape_userdata::history::Period,
+    listen_history: mixtape_userdata::history::History,
+    /// The listen being counted (history, scrobbles).
+    listening: Option<player::listening::ListenTracker>,
+    /// Short messages (four seconds), top right.
+    notices: Vec<notices::Notice>,
+    /// Next track opened ahead in the engine (gapless / crossfade).
+    preload: Option<player::preload::Preload>,
+    /// Incremented for each preload request: a stale answer is dropped.
+    preload_generation: u64,
     volume: f32,
     /// Tracks liked in Mixtape (the player's heart button).
     likes: crate::likes::Likes,
@@ -299,6 +319,7 @@ impl AppShell {
         .detach();
         let search = SearchState::new(window, cx);
         let settings_form = SettingsForm::new(&settings, window, cx);
+        let lastfm_form = integrations::system::LastfmForm::new(&settings, window, cx);
         let sharing = sharing::Sharing::new(&settings.network, window, cx);
         let import = import_page::ImportState::new(window, cx);
         let draft = manage::Draft::new(window, cx);
@@ -339,6 +360,18 @@ impl AppShell {
             clock: player::clock::PlayClock::new(std::time::Instant::now()),
             drawn_position: Duration::ZERO,
             current_load: 0,
+            os: integrations::os_controls::OsControls::default(),
+            lastfm_form,
+            scrobbler: None,
+            lastfm_connected: false,
+            radio_busy: false,
+            radio_seed: None,
+            history_period: mixtape_userdata::history::Period::default(),
+            listen_history: mixtape_userdata::history::History::load(),
+            listening: None,
+            notices: Vec::new(),
+            preload: None,
+            preload_generation: 0,
             volume,
             likes: crate::likes::Likes::load(),
             likes_cataloged: false,
@@ -723,6 +756,8 @@ impl Render for AppShell {
             }
             self.maybe_whats_new(window, cx);
             self.check_update(cx);
+            self.start_lastfm();
+            self.os.attach(window, window.window_handle());
         }
         if self.modal.is_none()
             && let Some(playlist) = self.pending_offer.take()
@@ -800,6 +835,7 @@ impl Render for AppShell {
         let modal = self.modal_layer(window, cx);
         let menu = self.menu_layer(window, cx);
         let toasts = self.toast_layer(cx);
+        let notices = self.notice_layer(window);
 
         match layout {
             Layout::Narrow => root
@@ -807,7 +843,8 @@ impl Render for AppShell {
                 .child(self.narrow(cx))
                 .children(modal)
                 .children(menu)
-                .children(self.toast_layer(cx)),
+                .children(self.toast_layer(cx))
+                .children(notices),
             Layout::Wide | Layout::Medium => root
                 .child(self.title_bar(false, cx))
                 .child(
@@ -837,6 +874,7 @@ impl Render for AppShell {
                 .children(modal)
                 .children(menu)
                 .children(toasts)
+                .children(notices)
                 .children(self.drop_overlay(cx)),
         }
     }

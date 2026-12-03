@@ -267,11 +267,18 @@ pub struct SystemSettings {
     pub tray_icon: bool,
     /// Playback shortcuts that work even when the window is not focused.
     pub global_shortcuts: bool,
+    /// Remember what was listened to (history and statistics, on this device only).
+    pub history: bool,
 }
 
 impl Default for SystemSettings {
     fn default() -> Self {
-        Self { media_keys: true, tray_icon: false, global_shortcuts: false }
+        Self {
+            media_keys: true,
+            tray_icon: false,
+            global_shortcuts: false,
+            history: true,
+        }
     }
 }
 
@@ -460,6 +467,10 @@ pub const YTMUSIC_COOKIES: &str = "ytmusic-cookies";
 pub const SPOTIFY_WEB: &str = "spotify-web-refresh";
 /// Reusable librespot credentials (playback).
 pub const SPOTIFY_PLAYBACK: &str = "spotify-playback";
+/// Shared secret of the user's own Last.fm application.
+pub const LASTFM_SHARED: &str = "lastfm-shared";
+/// Session key Last.fm handed back after the sign-in (the password is never kept).
+pub const LASTFM_SESSION: &str = "lastfm-session";
 
 fn chunk_name(
     prefix: &str,
@@ -547,7 +558,12 @@ mod tests {
                 radio: true,
                 ..Default::default()
             },
-            system: SystemSettings { media_keys: false, tray_icon: true, global_shortcuts: true },
+            system: SystemSettings {
+                media_keys: false,
+                tray_icon: true,
+                global_shortcuts: true,
+                history: false,
+            },
             lastfm: LastfmSettings {
                 enabled: true,
                 api_key: "abc123".into(),

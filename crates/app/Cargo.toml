@@ -41,3 +41,7 @@ image = { workspace = true, features = ["png", "jpeg", "webp"] }
 # Desktop only: Discord, system notifications, updates. See `native.rs`.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 mixtape-desktop.workspace = true
+
+# The window's HWND, which Windows needs for the media keys (same version as GPUI's).
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"

@@ -23,6 +23,8 @@ pub enum SettingsTab {
     Language,
     /// Crossfade, equalizer, loudness, speed and pitch, autoplay.
     Playback,
+    /// Media keys, tray icon, global shortcuts, history, Last.fm.
+    System,
     Accounts,
     /// Relay, DNS directory and network diagnostics for P2P sharing.
     Network,
@@ -134,6 +136,7 @@ impl AppShell {
                 div().max_w(px(603.0)).child(self.language_section(cx)).into_any_element()
             }
             SettingsTab::Playback => self.playback_tab(cx),
+            SettingsTab::System => self.system_tab(cx),
             SettingsTab::Accounts => {
                 div().max_w(px(760.0)).child(self.accounts_tab(cx)).into_any_element()
             }
@@ -146,10 +149,11 @@ impl AppShell {
             SettingsTab::Appearance => 0,
             SettingsTab::Language => 1,
             SettingsTab::Playback => 2,
-            SettingsTab::Accounts => 3,
-            SettingsTab::Network => 4,
-            SettingsTab::Notifications => 5,
-            SettingsTab::Discord => 6,
+            SettingsTab::System => 3,
+            SettingsTab::Accounts => 4,
+            SettingsTab::Network => 5,
+            SettingsTab::Notifications => 6,
+            SettingsTab::Discord => 7,
         };
         let tab = |value: SettingsTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -172,6 +176,7 @@ impl AppShell {
                     .tab(t!("settings-tab-appearance"), tab(SettingsTab::Appearance))
                     .tab(t!("settings-tab-language"), tab(SettingsTab::Language))
                     .tab(t!("settings-tab-playback"), tab(SettingsTab::Playback))
+                    .tab(t!("settings-tab-system"), tab(SettingsTab::System))
                     .tab(t!("settings-tab-accounts"), tab(SettingsTab::Accounts))
                     .tab(t!("settings-tab-network"), tab(SettingsTab::Network))
                     .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications))

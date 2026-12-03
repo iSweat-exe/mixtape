@@ -3,5 +3,6 @@
 
 pub(super) mod dragdrop;
 pub(super) mod manage;
+pub(super) mod notices;
 pub(super) mod overlay;
 pub(super) mod polish;

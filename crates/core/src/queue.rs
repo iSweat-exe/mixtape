@@ -254,6 +254,20 @@ impl Queue {
         self.advance()
     }
 
+    /// Track `advance_auto` would move to, without moving (to open it ahead of time).
+    pub fn peek_next_auto(&self) -> Option<&TrackRef> {
+        let pos = self.pos?;
+        if self.repeat == RepeatMode::One {
+            return self.current();
+        }
+        let next = match self.order.get(pos + 1) {
+            Some(&i) => i,
+            None if self.repeat != RepeatMode::Off => *self.order.first()?,
+            None => return None,
+        };
+        self.tracks.get(next)
+    }
+
     /// Previous track, without going past the beginning (unless repeating the queue).
     pub fn back(&mut self) -> Option<&TrackRef> {
         let p = self.pos?;
@@ -395,6 +409,22 @@ mod tests {
 
     fn ids(q: &Queue) -> Vec<String> {
         q.tracks().iter().map(|t| t.id.clone()).collect()
+    }
+
+    #[test]
+    fn peek_matches_advance_auto() {
+        let mut q = queue(2);
+        assert!(q.peek_next_auto().is_none(), "nothing is playing yet");
+        q.advance();
+        assert_eq!(q.peek_next_auto().unwrap().id, "1");
+        q.advance();
+        assert!(q.peek_next_auto().is_none(), "end of the queue");
+        q.set_repeat(RepeatMode::All);
+        assert_eq!(q.peek_next_auto().unwrap().id, "0", "wraps around");
+        q.set_repeat(RepeatMode::One);
+        assert_eq!(q.peek_next_auto().unwrap().id, "1", "same track");
+        let peeked = q.peek_next_auto().cloned();
+        assert_eq!(q.advance_auto().cloned(), peeked);
     }
 
     #[test]
