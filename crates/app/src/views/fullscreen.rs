@@ -15,6 +15,7 @@ use mixtape_ui::components::{
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
+use mixtape_ui::motion::{RiseSpec, Slot, rise_on};
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, glow, icons};
 
 use crate::lyrics::{self, Body, Credit, Line, Lyrics};
@@ -170,13 +171,24 @@ pub fn full_player(
     let seek = emit.clone();
     let volume = emit.clone();
 
+    // Nouvelle piste : la pochette puis le titre se posent l'un après l'autre.
+    let track_key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&view.title, &view.artist).hash(&mut h);
+        h.finish()
+    };
+    let slot = |index| Slot { scope: "full-track", key: track_key, index };
+    let spec = RiseSpec { base_ms: 0.0, step_ms: 70.0, duration_ms: 460.0, distance: 22.0 };
     let left = div()
         .flex()
         .flex_col()
         .flex_none()
         .w(px(view.cover_size))
         .gap(px(14.0))
-        .child(
+        .child(rise_on(
+            spec,
+            slot(0),
             div()
                 .shadow(vec![BoxShadow {
                     color: view.color.alpha(0.35),
@@ -192,14 +204,18 @@ pub fn full_player(
                         .radius(px(18.0))
                         .image(view.image.clone()),
                 ),
-        )
+            0.0,
+            cx,
+        ))
         .child(
             div()
                 .flex()
                 .items_start()
                 .justify_between()
                 .pt(px(10.0))
-                .child(
+                .child(rise_on(
+                    spec,
+                    slot(1),
                     div()
                         .flex()
                         .flex_col()
@@ -219,7 +235,9 @@ pub fn full_player(
                                 .child(view.artist.clone()),
                         )
                         .child(service_line(view, cx)),
-                )
+                    0.0,
+                    cx,
+                ))
                 .child(
                     div().pt(px(26.0)).child(
                         IconButton::new("full-like", IconName::Heart, t!("player-like")).ripple()
