@@ -352,7 +352,9 @@ pub fn ripple_ring(
         return None;
     }
     let anim_id = ElementId::NamedChild(Arc::new(id.clone()), format!("ring-{count}").into());
-    let ring = div().rounded_full().border_2().border_color(color).with_animation(
+    // `flex_none` : l'anneau dépasse son conteneur, flex ne doit pas l'écraser
+    // en ovale.
+    let ring = div().flex_none().rounded_full().border_2().border_color(color).with_animation(
         anim_id,
         Animation::new(Duration::from_millis(RIPPLE_MS)),
         move |el, t| {
