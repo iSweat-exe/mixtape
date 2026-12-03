@@ -339,8 +339,8 @@ impl Equalizer {
             true
         };
         let mut changed = step(&mut self.preamp, goal_pre);
-        for band in 0..EQ_BANDS {
-            if step(&mut self.gains[band], f64::from(goal[band])) {
+        for (band, goal_gain) in goal.iter().enumerate() {
+            if step(&mut self.gains[band], f64::from(*goal_gain)) {
                 self.coeffs[band] = self.coefficients(band);
                 changed = true;
             }
@@ -393,6 +393,8 @@ pub struct Limiter {
     floor_sum: f32,
     held: f32,
     pos: usize,
+    /// Write position in `delay`, in frames (it has one frame fewer than the window).
+    delay_pos: usize,
 }
 
 impl std::fmt::Debug for Limiter {
@@ -428,6 +430,7 @@ impl Limiter {
             floor_sum: look as f32,
             held: 1.0,
             pos: 0,
+            delay_pos: 0,
         }
     }
 
@@ -470,18 +473,23 @@ impl Limiter {
 
             // Delay line: what goes out is the frame from `delay_frames` ago.
             if delay_frames > 0 {
-                let slot = (self.pos % delay_frames) * channels;
+                let slot = self.delay_pos * channels;
                 for (c, sample) in frame.iter_mut().enumerate() {
                     let out = self.delay[slot + c];
                     self.delay[slot + c] = *sample;
                     *sample = out * gain;
                 }
+                self.delay_pos = (self.delay_pos + 1) % delay_frames;
             } else {
                 for sample in frame.iter_mut() {
                     *sample *= gain;
                 }
             }
             self.pos = (self.pos + 1) % look;
+            if self.pos == 0 {
+                // Exact sum once per cycle: the running one would drift in `f32`.
+                self.floor_sum = self.floor.iter().sum();
+            }
         }
     }
 }
@@ -500,10 +508,10 @@ struct KWeighting {
 impl KWeighting {
     fn new(rate: f64) -> Self {
         // Stage 1: high shelf (+4 dB around 1.7 kHz), the head's acoustic effect.
-        let (gain_db, q, fc) = (3.999_843_853_973_347_f64, 0.707_175_236_955_419_6_f64, 1681.974_450_955_531_9_f64);
+        let (gain_db, q, fc) = (3.999_843_853_973_347_f64, 0.707_175_236_955_42_f64, 1_681.974_450_955_53_f64);
         let k = (PI * fc / rate).tan();
         let vh = 10f64.powf(gain_db / 20.0);
-        let vb = vh.powf(0.499_666_774_154_541_6);
+        let vb = vh.powf(0.499_666_774_154_542);
         let a0 = 1.0 + k / q + k * k;
         let shelf = Coeffs {
             b0: (vh + vb * k / q + k * k) / a0,
@@ -513,7 +521,7 @@ impl KWeighting {
             a2: (1.0 - k / q + k * k) / a0,
         };
         // Stage 2: high-pass around 38 Hz.
-        let (q, fc) = (0.500_327_037_323_877_3_f64, 38.135_470_876_024_44_f64);
+        let (q, fc) = (0.500_327_037_323_877_f64, 38.135_470_876_024_44_f64);
         let k = (PI * fc / rate).tan();
         let a0 = 1.0 + k / q + k * k;
         let high_pass = Coeffs {
@@ -764,6 +772,9 @@ pub struct TimeStretch {
     previous: Option<u64>,
     /// Second half of the previous windowed frame, waiting for the next overlap.
     tail: Vec<f32>,
+    /// Absolute index of the real end of the input, once the stream is finished (the
+    /// silence added to complete the last frames is not part of it).
+    end: Option<u64>,
 }
 
 impl std::fmt::Debug for TimeStretch {
@@ -799,10 +810,11 @@ impl TimeStretch {
             nominal: 0.0,
             previous: None,
             tail: vec![0.0; hop * channels],
+            end: None,
         }
     }
 
-    /// Frames of the input at this absolute index (zero past the end).
+    /// Frames of the input at this absolute index.
     #[inline]
     fn at(
         &self,
@@ -861,9 +873,13 @@ impl TimeStretch {
                     (high + self.frame as u64).max(prev + 2 * self.hop as u64)
                 }
             };
+            if let Some(end) = self.end
+                && self.nominal as u64 >= end
+            {
+                return;
+            }
             if self.available() < needed {
-                if !finishing || self.origin + (self.input.len() / ch) as u64 <= self.nominal as u64
-                {
+                if !finishing {
                     return;
                 }
                 // End of the stream: complete with silence.
@@ -871,16 +887,15 @@ impl TimeStretch {
                 self.input.resize(self.input.len() + missing * ch, 0.0);
             }
             let start = match self.previous {
-                None => 0.max(self.origin),
+                None => self.origin,
                 Some(prev) => self.best_start(prev),
             };
             let first = self.previous.is_none();
             for i in 0..self.hop {
-                let x = self.at(start + i as u64);
-                for k in 0..ch {
-                    // The very first hop has no window: the start of a track stays sharp.
-                    let w = if first { 1.0 } else { self.window[i] };
-                    out.push(self.tail[i * ch + k] + x[k] * w);
+                // The very first hop has no window: the start of a track stays sharp.
+                let w = if first { 1.0 } else { self.window[i] };
+                for (k, x) in self.at(start + i as u64).iter().enumerate() {
+                    out.push(self.tail[i * ch + k] + x * w);
                 }
             }
             let second_half = ((start - self.origin) as usize + self.hop) * ch;
@@ -919,6 +934,7 @@ impl TimeStretch {
         &mut self,
         out: &mut Vec<f32>,
     ) {
+        self.end = Some(self.available());
         self.pull(out, true);
         out.extend_from_slice(&self.tail);
         self.tail.fill(0.0);

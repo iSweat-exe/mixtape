@@ -8,6 +8,9 @@
 //! through `AudioContext.suspend()`/`resume()`, which also freeze `currentTime`,
 //! and so the position.
 //!
+//! The equalizer and the limiter work here too (they run on each decoded block). Crossfade,
+//! preloading, speed, pitch and normalization are desktop-only for now: their setters do nothing.
+//!
 //! Limits: a `Player` cannot be shared between threads (it is neither `Send` nor
 //! `Sync`), the audio context only starts after a user gesture (call `load` or
 //! `play` from a click), and only `Media` sources can be opened (see
@@ -21,6 +24,7 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{AnalyserNode, AudioBufferSourceNode, AudioContext, GainNode};
 
+use crate::dsp::{EqSettings, Equalizer, Limiter, Tuning};
 use crate::status::{PlaybackState, PlayerEvent, Status};
 use crate::{Decoder, Error, SourceSpec, TrackInfo};
 
@@ -66,6 +70,8 @@ struct Inner {
 
     events: Vec<PlayerEvent>,
     timer: Option<(i32, Closure<dyn FnMut()>)>,
+    eq: Equalizer,
+    limiter: Limiter,
 }
 
 struct Handle {
@@ -149,6 +155,8 @@ impl Inner {
             self.pending.clear();
             return Ok(());
         }
+        self.eq.process(&mut self.pending);
+        self.limiter.process(&mut self.pending);
         let now = self.now();
         // Underrun: audio was lost. The gap is not counted in the position, otherwise
         // it would advance faster than what we hear.
@@ -280,6 +288,8 @@ impl Player {
                 sources: Vec::new(),
                 events: Vec::new(),
                 timer: None,
+                eq: Equalizer::new(rate, CHANNELS),
+                limiter: Limiter::new(rate, CHANNELS),
             }),
         });
 
@@ -400,6 +410,59 @@ impl Player {
         let v = if volume.is_nan() { 0.0 } else { volume.clamp(0.0, 1.0) };
         // Same perceptual curve as on desktop.
         self.with(|s| s.gain.gain().set_value(v * v));
+    }
+
+    /// Equalizer settings, applied to the audio decoded from now on.
+    pub fn set_equalizer(
+        &self,
+        settings: EqSettings,
+    ) {
+        self.with(|s| s.eq.set(settings));
+    }
+
+    /// Peak limiter at the end of the chain.
+    pub fn set_limiter(
+        &self,
+        on: bool,
+    ) {
+        self.with(|s| s.limiter.set_enabled(on));
+    }
+
+    /// Not available in the browser yet: the next track is loaded when this one ends.
+    pub fn preload(
+        &self,
+        _spec: SourceSpec,
+    ) -> u64 {
+        0
+    }
+
+    /// Not available in the browser yet.
+    pub fn cancel_preload(&self) {}
+
+    /// Always `None` in the browser (no preloading).
+    pub fn next_load(&self) -> Option<u64> {
+        None
+    }
+
+    /// Not available in the browser yet.
+    pub fn set_crossfade(
+        &self,
+        _length: Duration,
+    ) {
+    }
+
+    /// Not available in the browser yet.
+    pub fn set_normalization(
+        &self,
+        _on: bool,
+    ) {
+    }
+
+    /// Not available in the browser yet.
+    pub fn set_tuning(
+        &self,
+        _tuning: Tuning,
+    ) {
     }
 
     /// Current state; the position comes from the audio context time, so from what

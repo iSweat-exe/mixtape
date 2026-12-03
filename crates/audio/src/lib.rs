@@ -7,6 +7,8 @@
 
 mod decode;
 mod dsp;
+#[cfg(not(target_family = "wasm"))]
+mod pipeline;
 mod source;
 mod spectrum;
 mod status;
