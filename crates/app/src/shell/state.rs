@@ -21,6 +21,8 @@ pub(in crate::shell) struct PlaybackState {
     pub(in crate::shell) drawn_position: Duration,
     /// ID of the last load sent to the engine.
     pub(in crate::shell) current_load: u64,
+    /// Track whose stream failed and how many automatic recoveries were tried for it.
+    pub(in crate::shell) recover: Option<(String, u8)>,
     /// Next track opened ahead in the engine (gapless / crossfade).
     pub(in crate::shell) preload: Option<player::preload::Preload>,
     /// Incremented for each preload request: a stale answer is dropped.

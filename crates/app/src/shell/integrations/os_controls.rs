@@ -195,12 +195,15 @@ impl AppShell {
             _ => PlaybackState::Stopped,
         };
         let info = self.now_playing();
+        let remote_cover = self.queue.current().and_then(crate::artwork::url_of);
         let track = info.as_ref().map(|n| NowPlaying {
             title: n.title.clone(),
             artist: n.artist.clone(),
             album: n.album.clone(),
-            // Only remote covers can be given to the system by address.
-            cover_url: self.queue.current().and_then(crate::artwork::url_of),
+            // The cover the app shows (already in the cache) goes to the system as a file:
+            // the track often carries no address, and the system cannot fetch what it
+            // does not know about. The remote address stays as a fallback.
+            cover_url: n.image.as_deref().and_then(system_cover_url).or(remote_cover),
             duration: status.duration,
         });
         let state = if self.playback.resolving.is_some() || track.is_none() {
@@ -212,4 +215,16 @@ impl AppShell {
             media.update(&track, state);
         }
     }
+}
+
+/// Address under which the system's media panel can read a cover stored on this device.
+/// Windows reads `file://` + a native path; elsewhere the remote address is kept.
+fn system_cover_url(path: &std::path::Path) -> Option<String> {
+    if !cfg!(windows) || !path.is_file() {
+        return None;
+    }
+    let shown = path.display().to_string();
+    // `\?\C:\...` (verbatim) is not understood by the system's file lookup.
+    let native = shown.strip_prefix(r"\?\").unwrap_or(&shown);
+    Some(format!("file://{native}"))
 }

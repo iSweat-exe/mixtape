@@ -5,6 +5,7 @@
 use mixtape_core::TrackRef;
 
 use crate::acl::PlaylistId;
+use crate::social::Compat;
 use crate::listen::{GuestRights, ListenStatus, PlaybackState, SessionId};
 use crate::{PublicKey, now_ms};
 
@@ -20,6 +21,10 @@ pub struct Participant {
     pub is_host: bool,
     pub is_me: bool,
     pub rights: GuestRights,
+    /// Their protocol compared to ours (`Compatible` while unknown).
+    pub compat: Compat,
+    /// Their application version, when they announced it.
+    pub app_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +54,8 @@ pub struct ListenView {
     /// At least one gossip neighbour.
     pub connected: bool,
     pub started_ms: u64,
+    /// Messages arrived that this build cannot read: someone probably runs another version.
+    pub unreadable: bool,
 }
 
 impl ListenView {

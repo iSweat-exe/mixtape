@@ -280,6 +280,7 @@ impl AppShell {
                 clock: player::clock::PlayClock::new(std::time::Instant::now()),
                 drawn_position: Duration::ZERO,
                 current_load: 0,
+                recover: None,
                 radio_busy: false,
                 radio_seed: None,
                 preload: None,

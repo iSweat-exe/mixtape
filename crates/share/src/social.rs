@@ -24,9 +24,48 @@ pub enum LinkKind {
     Offline,
 }
 
+/// Version of the sync / listening protocol spoken by this build. Raise it when a change would
+/// make older builds misbehave (peers that predate the field announce `0`).
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// This build's version, announced to peers (display only: `PROTOCOL_VERSION` decides).
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How a peer's protocol compares to ours.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Compat {
+    /// Same protocol (or unknown, as long as the peer has not announced itself).
+    #[default]
+    Compatible,
+    /// The peer runs an older build than ours.
+    PeerOlder,
+    /// The peer runs a newer build than ours.
+    PeerNewer,
+}
+
+impl Compat {
+    pub fn of(peer_proto: u32) -> Self {
+        match peer_proto.cmp(&PROTOCOL_VERSION) {
+            std::cmp::Ordering::Equal => Self::Compatible,
+            std::cmp::Ordering::Less => Self::PeerOlder,
+            std::cmp::Ordering::Greater => Self::PeerNewer,
+        }
+    }
+
+    pub fn is_mismatch(self) -> bool {
+        self != Self::Compatible
+    }
+}
+
 /// Presence announced to connected peers.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presence {
+    /// Protocol version of the sender (`0`: build that does not announce it).
+    #[serde(default)]
+    pub proto: u32,
+    /// Application version of the sender, for display.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app_version: String,
     pub pseudo: Option<String>,
     /// Track being listened to, if any (never a local file).
     pub listening: Option<Track>,
@@ -91,6 +130,10 @@ pub struct Friend {
     pub providers: Vec<String>,
     /// Last profile picture received, if any.
     pub avatar: Option<Vec<u8>>,
+    /// Protocol of their build compared to ours (`Compatible` while unknown).
+    pub compat: Compat,
+    /// Their application version, once announced.
+    pub app_version: Option<String>,
     pub playlists: Vec<CommonPlaylist>,
     /// Tracks they added to our shared playlists, newest first.
     pub added: Vec<AddedTrack>,
@@ -130,6 +173,8 @@ pub fn build_friends<'a>(
                 listening: None,
                 providers: Vec::new(),
                 avatar: None,
+                compat: Compat::Compatible,
+                app_version: None,
                 playlists: Vec::new(),
                 added: Vec::new(),
                 listens_this_week: 0,
@@ -162,6 +207,8 @@ pub fn build_friends<'a>(
             f.listening = p.listening.as_ref().map(|t| t.0.clone());
             f.providers = p.providers.clone();
             f.avatar = p.avatar.clone();
+            f.compat = Compat::of(p.proto);
+            f.app_version = Some(p.app_version.clone()).filter(|v| !v.is_empty());
         }
         f.added.sort_by_key(|a| std::cmp::Reverse(a.at_ms));
         f.listens_this_week = log
@@ -172,4 +219,26 @@ pub fn build_friends<'a>(
     }
     out.sort_by(|a, b| b.online().cmp(&a.online()).then(a.pseudo.cmp(&b.pseudo)));
     out
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn peer_protocol_is_compared_to_ours() {
+        assert_eq!(Compat::of(PROTOCOL_VERSION), Compat::Compatible);
+        assert_eq!(Compat::of(PROTOCOL_VERSION + 1), Compat::PeerNewer);
+        // Build that predates the announcement.
+        assert_eq!(Compat::of(0), Compat::PeerOlder);
+    }
+
+    #[test]
+    fn presence_from_an_older_build_still_decodes() {
+        let legacy = r#"{"pseudo":"marc","listening":null,"providers":["ytmusic"]}"#;
+        let presence: Presence = serde_json::from_str(legacy).unwrap();
+        assert_eq!(presence.proto, 0);
+        assert!(presence.app_version.is_empty());
+        assert!(Compat::of(presence.proto).is_mismatch());
+    }
 }

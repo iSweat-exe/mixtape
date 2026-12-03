@@ -98,6 +98,10 @@ pub(crate) enum Frame {
     Offer {
         invite: Invite,
     },
+    /// A frame this build cannot decode (sent by a build with another protocol): skipped
+    /// instead of tearing the connection down. Never sent.
+    #[serde(skip)]
+    Unknown,
 }
 
 /// A line of the network journal (Diagnostic screen).
@@ -304,7 +308,12 @@ impl Node {
         }
         let gossip = Gossip::builder().spawn(endpoint.clone());
         let (events, _) = broadcast::channel(256);
-        let my_presence = Mutex::new(Presence { pseudo: pseudo.clone(), ..Presence::default() });
+        let my_presence = Mutex::new(Presence {
+            pseudo: pseudo.clone(),
+            proto: crate::PROTOCOL_VERSION,
+            app_version: crate::APP_VERSION.to_owned(),
+            ..Presence::default()
+        });
         let inner = Arc::new(Inner {
             identity,
             pseudo,
@@ -663,7 +672,9 @@ async fn read_frame(recv: &mut RecvStream) -> Result<Frame> {
     }
     let mut buf = vec![0u8; len];
     recv.read_exact(&mut buf).await.map_err(|e| Error::Network(e.to_string()))?;
-    Ok(serde_json::from_slice(&buf)?)
+    // A frame we do not understand (new variant, changed field) says the other side runs
+    // another version: the caller decides, the stream itself stays in sync.
+    Ok(serde_json::from_slice(&buf).unwrap_or(Frame::Unknown))
 }
 
 #[cfg(test)]

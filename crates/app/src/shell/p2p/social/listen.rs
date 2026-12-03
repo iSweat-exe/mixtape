@@ -62,6 +62,15 @@ impl AppShell {
         {
             self.social.message = Some((false, t!("listen-local-only")));
         }
+        // The host also tells which service it is playing through (sent only on change).
+        let (provider, status) = match (&state, self.queue.current()) {
+            (Some(s), Some(t)) => (
+                Some(self.playing_via(t).as_str().to_owned()),
+                if s.playing { ListenStatus::Listening } else { ListenStatus::Paused },
+            ),
+            _ => (None, ListenStatus::Paused),
+        };
+        service.node().report_listen_status(status, Some(0), provider, false);
         if changed {
             service.node().publish_playback(state.clone(), upcoming);
             self.social.published = Some((state, keys));

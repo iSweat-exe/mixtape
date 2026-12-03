@@ -14,7 +14,7 @@ use std::time::Duration;
 use chrono::{Datelike, Local};
 use mixtape_core::{ProviderId, TrackMeta, TrackRef};
 use mixtape_p2p::{
-    Activity, ActivityKind, Command, Event as SyncEvent, Friend, GuestRights, LinkKind,
+    Activity, ActivityKind, Command, Compat, Event as SyncEvent, Friend, GuestRights, LinkKind,
     ListenInvite, ListenStatus, ListenView, PlaybackState, PlaylistId, PublicKey, Role, Track,
 };
 use mixtape_ui::components::{

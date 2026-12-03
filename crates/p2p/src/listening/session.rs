@@ -26,7 +26,7 @@ use crate::listen::{
     SignedSessionCapability, Track, Upcoming, track_key,
 };
 use crate::node::{Event, Frame, Inner, Node};
-use crate::social::ListenRecord;
+use crate::social::{Compat, ListenRecord};
 use crate::{Error, ListenView, Participant, Result, UpcomingView, now_ms};
 
 const HEARTBEAT: Duration = Duration::from_millis(1000);
@@ -84,6 +84,8 @@ pub(crate) struct ListenState {
     pings: u32,
     /// I was this session's host (and handed over).
     was_host: bool,
+    /// A message could not be decoded (sent by a build with another protocol).
+    unreadable: bool,
 }
 
 impl ListenState {
@@ -128,6 +130,7 @@ impl ListenState {
                 neighbors: usize::from(!am_host),
                 pings: 0,
                 was_host: false,
+                unreadable: false,
             },
             rx,
             sender,
@@ -548,6 +551,8 @@ impl Node {
             is_host: l.am_host,
             is_me: true,
             rights: l.my_rights(),
+            compat: Compat::Compatible,
+            app_version: Some(crate::APP_VERSION.to_owned()),
         }];
         participants.extend(l.others.values().map(|(user, s)| Participant {
             user: *user,
@@ -559,6 +564,12 @@ impl Node {
             is_host: *user == l.host,
             is_me: false,
             rights: if *user == l.host { GuestRights::ALL } else { l.rights },
+            compat: st.presence.get(user).map_or(Compat::Compatible, |p| Compat::of(p.proto)),
+            app_version: st
+                .presence
+                .get(user)
+                .map(|p| p.app_version.clone())
+                .filter(|v| !v.is_empty()),
         }));
         participants.sort_by_key(|p| (!p.is_host, !p.is_me));
         Some(ListenView {
@@ -583,16 +594,18 @@ impl Node {
             participants,
             connected: l.am_host || l.neighbors > 0,
             started_ms: l.started_ms,
+            unreadable: l.unreadable,
         })
     }
 }
 
 impl Inner {
     fn my_seen(&self) -> Seen {
-        let presence = self.my_presence.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // The service is unknown until the app reports what is actually playing: the
+        // first connected service is not what this device listens through.
         Seen {
             pseudo: self.pseudo.clone(),
-            provider: presence.providers.first().cloned(),
+            provider: None,
             status: ListenStatus::Paused,
             offset_ms: None,
             substitute: false,
@@ -741,6 +754,19 @@ impl Inner {
         bytes: &[u8],
     ) {
         let Ok(env) = Envelope::from_bytes(bytes) else {
+            // Not readable here: most likely a build with a different protocol (a new message
+            // or a service we do not know). Say so instead of staying silent.
+            let newly = {
+                let mut st = self.lock();
+                st.listen.as_mut().filter(|l| l.id == id).is_some_and(|l| {
+                    let first = !l.unreadable;
+                    l.unreadable = true;
+                    first
+                })
+            };
+            if newly {
+                self.emit(Event::ListenChanged);
+            }
             return;
         };
         if env.verify(&id).is_err() || env.cert.device == self.identity.device() {

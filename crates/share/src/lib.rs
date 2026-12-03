@@ -55,7 +55,8 @@ pub use playlist::{
     PlaylistSettings, PlaylistView, RejectReason, Rejection, SharedPlaylist, TrackEntry, Visibility,
 };
 pub use social::{
-    AVATAR_MAX_BYTES, AddedTrack, CommonPlaylist, Friend, LinkKind, ListenRecord, Presence,
+    APP_VERSION, AVATAR_MAX_BYTES, AddedTrack, CommonPlaylist, Compat, Friend, LinkKind,
+    ListenRecord, PROTOCOL_VERSION, Presence,
 };
 pub use store::Store;
 pub use update::SignedUpdate;

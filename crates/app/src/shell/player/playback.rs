@@ -214,6 +214,7 @@ impl AppShell {
         for event in player.poll_events() {
             match event {
                 PlayerEvent::Ended { load_id } if load_id == self.playback.current_load => {
+                    self.playback.recover = None;
                     if self.queue.advance_auto().is_some() {
                         self.load_current(true, cx);
                     }
@@ -222,7 +223,9 @@ impl AppShell {
                     if load_id == self.playback.current_load =>
                 {
                     tracing::warn!(load_id, "playback failed: {message}");
-                    self.playback.playback_error = Some(message);
+                    if !self.recover_playback(cx) {
+                        self.playback.playback_error = Some(message);
+                    }
                 }
                 PlayerEvent::Advanced { load_id } => self.preload_advanced(load_id, cx),
                 PlayerEvent::PreloadFailed { load_id, message } => {
@@ -284,6 +287,43 @@ impl AppShell {
         let track = self.queue.current()?;
         let ms = self.display(track)?.duration_ms;
         (ms > 0).then(|| Duration::from_millis(ms))
+    }
+
+    /// A stream that breaks (truncated download, container the decoder cannot follow) is
+    /// first reloaded, then replaced by its equivalent on another service, before an error
+    /// is shown. This is what lets a guest of a shared listening session keep up when its own
+    /// copy of the host's stream is unusable. Returns whether a recovery was started.
+    fn recover_playback(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(track) = self.queue.current().cloned() else {
+            return false;
+        };
+        if self.local_track(&track).is_some() {
+            return false;
+        }
+        let key = track.to_string();
+        let attempts = match &self.playback.recover {
+            Some((k, n)) if *k == key => *n,
+            _ => 0,
+        };
+        self.playback.recover = Some((key, attempts + 1));
+        match attempts {
+            0 => {
+                tracing::info!("stream failed: reloading it once");
+                self.load_current(true, cx);
+                true
+            }
+            1 if track.provider != ProviderId::YtMusic => {
+                tracing::info!("stream failed again: looking for an equivalent");
+                self.playback.resolve_generation += 1;
+                let generation = self.playback.resolve_generation;
+                self.load_via_fallback(track, generation, true, cx);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Sends the queue's current track to the engine.

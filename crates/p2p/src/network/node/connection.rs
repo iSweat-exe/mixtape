@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Handshake that the other side did not answer in a way we understand: another version of
+/// the app, almost always.
+const INCOMPATIBLE: &str = "incompatible version of Mixtape on the other device";
+
 impl Inner {
     pub(super) fn hello(
         &self,
@@ -75,6 +79,10 @@ impl Inner {
                 conn.close(0u32.into(), b"refused");
                 return Err(Error::Forbidden(leak_reason(reason)));
             }
+            Frame::Unknown => {
+                conn.close(0u32.into(), b"incompatible");
+                return Err(Error::Protocol(INCOMPATIBLE.into()));
+            }
             _ => return Err(Error::Protocol("unexpected reply".into())),
         };
         let remote = conn.remote_id();
@@ -107,7 +115,7 @@ impl Inner {
         let Frame::Hello { playlist, cert, addr, join, vv, acl_ids } =
             read_frame(&mut recv).await?
         else {
-            return Err(Error::Protocol("Hello expected".into()));
+            return Err(Error::Protocol(INCOMPATIBLE.into()));
         };
         let refuse = |reason: &str| Frame::Refuse { reason: reason.to_owned() };
         // QUIC proves the device key; the certificate attaches it to the user.

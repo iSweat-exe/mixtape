@@ -296,16 +296,22 @@ impl AppShell {
                                 div()
                                     .flex()
                                     .flex_col()
+                                    .flex_1()
                                     .min_w_0()
                                     .child(
                                         div()
+                                            .min_w_0()
                                             .truncate()
+                                            .whitespace_nowrap()
                                             .text_size(px(13.0))
                                             .font_weight(FontWeight::MEDIUM)
                                             .child(p.title.clone()),
                                     )
                                     .child(
                                         div()
+                                            .min_w_0()
+                                            .truncate()
+                                            .whitespace_nowrap()
                                             .text_size(px(12.0))
                                             .text_color(c.text_secondary.hsla())
                                             .child(p.status.clone()),
@@ -341,12 +347,19 @@ impl AppShell {
                     .flex_1()
                     .min_w_0()
                     .child(
-                        div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(me.name),
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .whitespace_nowrap()
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(me.name),
                     )
                     .child(
                         div()
-                            .flex()
-                            .items_center()
+                            .min_w_0()
+                            .truncate()
+                            .whitespace_nowrap()
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
                             .child(t!("presence-online-direct")),

@@ -121,6 +121,9 @@ impl AppShell {
             );
 
         let participants = self.listen_page_participants(&view, cx);
+        // Someone runs another version of the app: playback may not follow, so say why.
+        let version_banner = (view.unreadable || view.participants.iter().any(|p| p.compat.is_mismatch()))
+            .then(|| Banner::new(Tone::Warning, t!("listen-version-mismatch")));
 
         let can_vote = view.am_host || view.my_rights.add;
         let upcoming = self.listen_page_upcoming(can_vote, &view, cx);
@@ -182,6 +185,7 @@ impl AppShell {
             .gap(px(24.0))
             .child(crumbs(vec![t!("crumb-playlists"), playlist_title, t!("listen-title")], cx))
             .children(message)
+            .children(version_banner)
             .child(
                 div()
                     .flex()
@@ -310,6 +314,11 @@ impl AppShell {
                 Some(s) => provider_name(s),
                 None => String::new(),
             };
+            let version_note = match p.compat {
+                Compat::Compatible => None,
+                Compat::PeerOlder => Some(t!("peer-version-older")),
+                Compat::PeerNewer => Some(t!("peer-version-newer")),
+            };
             let user = p.user;
             let drifted = p.status == ListenStatus::Drifted
                 || p.offset_ms.is_some_and(|o| o.abs() > DRIFT_BAD_MS);
@@ -336,13 +345,21 @@ impl AppShell {
                                 .gap(px(8.0))
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(if p.is_me {
-                                    t!("share-you", name = name.clone())
-                                } else {
-                                    name.clone()
-                                })
+                                .child(
+                                    div().min_w_0().truncate().whitespace_nowrap().child(
+                                        if p.is_me {
+                                            t!("share-you", name = name.clone())
+                                        } else {
+                                            name.clone()
+                                        },
+                                    ),
+                                )
                                 .when(p.is_host, |d| {
-                                    d.child(Badge::new(t!("listen-host")).tone(Tone::Info))
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .child(Badge::new(t!("listen-host")).tone(Tone::Info)),
+                                    )
                                 }),
                         )
                         .child(
@@ -354,7 +371,16 @@ impl AppShell {
                                 .text_color(c.text_secondary.hsla())
                                 .children(service.map(icons::service_icon))
                                 .child(service_line),
-                        ),
+                        )
+                        .children(version_note.map(|note| {
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .whitespace_nowrap()
+                                .text_size(px(11.0))
+                                .text_color(c.warning.hsla())
+                                .child(note)
+                        })),
                 )
                 .child(
                     div()
