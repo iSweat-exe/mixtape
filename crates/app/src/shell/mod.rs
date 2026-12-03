@@ -126,6 +126,8 @@ pub struct AppShell {
     status: Option<Status>,
     /// Quand `status` a été lu : les paroles mot par mot interpolent la position.
     status_at: std::time::Instant,
+    /// Position affichée au dernier dessin (voir `needs_redraw`).
+    drawn_position: Duration,
     /// Identifiant du dernier chargement envoyé au moteur.
     current_load: u64,
     volume: f32,
@@ -327,6 +329,7 @@ impl AppShell {
             settings_error: None,
             status: None,
             status_at: std::time::Instant::now(),
+            drawn_position: Duration::ZERO,
             current_load: 0,
             volume,
             likes: crate::likes::Likes::load(),

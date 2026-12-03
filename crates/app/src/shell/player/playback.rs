@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mixtape_audio::{PlaybackState, Player, PlayerEvent, SourceSpec};
+use mixtape_audio::{PlaybackState, Player, PlayerEvent, SourceSpec, Status};
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::AudioSource;
 use mixtape_ui::components::{Banner, Button, Tone};
@@ -280,9 +280,18 @@ impl AppShell {
         }
         let status = player.status();
         if self.status.as_ref() != Some(&status) {
+            // Toujours mémorisé (la position sert à l'extrapolation et à la reprise),
+            // mais l'interface n'est redessinée que si quelque chose de visible change :
+            // sinon chaque tick (5 par seconde) reconstruirait toute la page pour rien.
+            let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position);
+            if redraw {
+                self.drawn_position = status.position;
+            }
             self.status = Some(status);
             self.status_at = std::time::Instant::now();
-            cx.notify();
+            if redraw {
+                cx.notify();
+            }
         }
     }
 
@@ -793,5 +802,82 @@ impl AppShell {
             crate::resume::save(&state);
             self.resume_saved = Some(state);
         }
+    }
+}
+
+/// Pas de rafraîchissement de la position affichée (barre de progression, temps).
+const POSITION_STEP: Duration = Duration::from_millis(500);
+
+/// Le nouvel état du moteur change-t-il quelque chose de visible ? Tout changement
+/// d'état, de durée ou de piste, un saut de position (déplacement, reprise) ou une
+/// progression d'au moins `POSITION_STEP` depuis le dernier dessin.
+fn needs_redraw(
+    previous: Option<&Status>,
+    next: &Status,
+    drawn_position: Duration,
+) -> bool {
+    let Some(previous) = previous else {
+        return true;
+    };
+    if previous.state != next.state || previous.duration != next.duration || previous.info != next.info
+    {
+        return true;
+    }
+    next.position < drawn_position
+        || next.position.saturating_sub(drawn_position) >= POSITION_STEP
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use mixtape_audio::{PlaybackState, Status, TrackInfo};
+
+    // Pas de `use super::*` : il ramènerait la macro `gpui::test`, qui masque `#[test]`.
+    use super::needs_redraw;
+
+    fn status(
+        state: PlaybackState,
+        position_ms: u64,
+    ) -> Status {
+        Status {
+            state,
+            position: Duration::from_millis(position_ms),
+            duration: Some(Duration::from_secs(200)),
+            info: TrackInfo::default(),
+        }
+    }
+
+    #[test]
+    fn first_status_is_drawn() {
+        assert!(needs_redraw(None, &status(PlaybackState::Playing, 0), Duration::ZERO));
+    }
+
+    #[test]
+    fn small_progress_does_not_redraw() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Playing, 1_200);
+        assert!(!needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+    }
+
+    #[test]
+    fn progress_redraws_every_half_second() {
+        let before = status(PlaybackState::Playing, 1_400);
+        let after = status(PlaybackState::Playing, 1_600);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+    }
+
+    #[test]
+    fn state_change_redraws_at_once() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Paused, 1_000);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000)));
+    }
+
+    #[test]
+    fn seeking_backwards_redraws() {
+        let before = status(PlaybackState::Playing, 90_000);
+        let after = status(PlaybackState::Playing, 12_000);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(90_000)));
     }
 }
