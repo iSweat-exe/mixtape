@@ -8,7 +8,8 @@
 use serde_json::Value;
 
 use crate::model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, PlaylistSummary, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, PlaylistSummary,
+    ReleaseKind, Song,
 };
 
 /// Separator of subtitles ("Artist • Album • 3:45").
@@ -257,6 +258,7 @@ pub fn albums(response: &Value) -> Vec<AlbumSummary> {
         };
         let sub = item_subtitle(item);
         let year = sub.iter().find(|s| is_year(s)).cloned();
+        let kind = release_kind(&sub);
         // Subtitle: "Album • Artist • 2020" (search) or "2020" (artist page).
         let artist = sub
             .iter()
@@ -273,9 +275,19 @@ pub fn albums(response: &Value) -> Vec<AlbumSummary> {
                 .get("thumbnailRenderer")
                 .or_else(|| item.get("thumbnail"))
                 .and_then(thumbnail),
+            kind,
         });
     }
     out
+}
+
+/// Album, single or EP, from the first words of a search subtitle ("EP • Artist • 2020").
+fn release_kind(subtitle: &[String]) -> ReleaseKind {
+    match subtitle.first().map(String::as_str) {
+        Some("Single") => ReleaseKind::Single,
+        Some("EP") => ReleaseKind::Ep,
+        _ => ReleaseKind::Album,
+    }
 }
 
 /// Artists of a response.
@@ -412,5 +424,16 @@ mod tests {
         assert_eq!(parse_duration("1:02:03"), Some(3_723_000));
         assert_eq!(parse_duration("Album"), None);
         assert_eq!(parse_duration("12"), None);
+    }
+
+    #[test]
+    fn release_kinds_come_from_the_subtitle() {
+        let sub = |s: &[&str]| s.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
+        assert_eq!(release_kind(&sub(&["EP", "Artist", "2020"])), ReleaseKind::Ep);
+        assert_eq!(release_kind(&sub(&["Single", "Artist", "2021"])), ReleaseKind::Single);
+        assert_eq!(release_kind(&sub(&["Album", "Artist", "2019"])), ReleaseKind::Album);
+        // An artist page only gives the year.
+        assert_eq!(release_kind(&sub(&["2018"])), ReleaseKind::Album);
+        assert_eq!(release_kind(&[]), ReleaseKind::Album);
     }
 }

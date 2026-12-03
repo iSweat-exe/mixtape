@@ -55,6 +55,15 @@ impl Song {
     }
 }
 
+/// What kind of release an album search result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReleaseKind {
+    #[default]
+    Album,
+    Single,
+    Ep,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlbumSummary {
     pub id: String,
@@ -62,6 +71,8 @@ pub struct AlbumSummary {
     pub artist: String,
     pub year: Option<String>,
     pub thumbnail: Option<String>,
+    /// Album, single or EP (an album when the page does not say, as on an artist page).
+    pub kind: ReleaseKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

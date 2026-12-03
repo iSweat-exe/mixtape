@@ -278,6 +278,7 @@ impl AppShell {
         name: &str,
         count: usize,
         color: Color,
+        photo: Option<std::path::PathBuf>,
         cell: f32,
         cx: &App,
     ) -> impl IntoElement {
@@ -302,19 +303,8 @@ impl AppShell {
             .bg(c.surface_raised.alpha(0.72))
             .border_1()
             .border_color(c.text_primary.alpha(0.06))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(96.0))
-                    .rounded_full()
-                    .bg(color.hsla())
-                    .text_size(px(26.0))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(c.on_accent.hsla())
-                    .child(monogram),
-            )
+            // Photo when we have one, otherwise the initials on the artist's colour.
+            .child(Cover::new(monogram, color).size(px(96.0)).radius(px(48.0)).image(photo))
             .child(
                 div()
                     .flex()
