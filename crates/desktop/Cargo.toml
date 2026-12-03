@@ -1,0 +1,21 @@
+[package]
+name = "mixtape-desktop"
+description = "Services du bureau : Discord Rich Presence, notifications système, mises à jour"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-data.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# Notifications du système (centre de notifications Windows, macOS, D-Bus).
+notify-rust = "4"
+# Vérification des mises à jour téléchargées.
+sha2.workspace = true
+ureq.workspace = true

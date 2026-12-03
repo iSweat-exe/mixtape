@@ -5867,34 +5867,13 @@ dependencies = [
 name = "mixtape"
 version = "1.0.0-rc.1"
 dependencies = [
- "chrono",
- "futures",
- "image",
- "mixtape-applemusic",
- "mixtape-audio",
  "mixtape-core",
- "mixtape-deezer",
- "mixtape-i18n",
- "mixtape-platform",
- "mixtape-provider",
- "mixtape-soundcloud",
+ "mixtape-shell",
  "mixtape-spotify",
- "mixtape-sync",
- "mixtape-theme",
- "mixtape-tidal",
  "mixtape-ui",
  "mixtape-ytmusic",
- "notify-rust",
- "roxmltree 0.21.2",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "sha2 0.10.9",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
  "tracing",
  "tracing-subscriber",
- "ureq",
  "winresource",
 ]
 
@@ -5933,6 +5912,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "mixtape-data"
+version = "1.0.0-rc.1"
+dependencies = [
+ "image",
+ "mixtape-audio",
+ "mixtape-core",
+ "mixtape-platform",
+ "mixtape-sync",
+ "mixtape-theme",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "ureq",
+]
+
+[[package]]
 name = "mixtape-deezer"
 version = "1.0.0-rc.1"
 dependencies = [
@@ -5940,6 +5937,19 @@ dependencies = [
  "futures",
  "mixtape-core",
  "mixtape-provider",
+]
+
+[[package]]
+name = "mixtape-desktop"
+version = "1.0.0-rc.1"
+dependencies = [
+ "mixtape-core",
+ "mixtape-data",
+ "notify-rust",
+ "serde_json",
+ "sha2 0.10.9",
+ "tracing",
+ "ureq",
 ]
 
 [[package]]
@@ -5978,6 +5988,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "mixtape-lyrics"
+version = "1.0.0-rc.1"
+dependencies = [
+ "mixtape-core",
+ "mixtape-platform",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "mixtape-motion"
 version = "1.0.0-rc.1"
 dependencies = [
@@ -6011,6 +6036,33 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "ureq",
+]
+
+[[package]]
+name = "mixtape-shell"
+version = "1.0.0-rc.1"
+dependencies = [
+ "chrono",
+ "futures",
+ "image",
+ "mixtape-applemusic",
+ "mixtape-audio",
+ "mixtape-core",
+ "mixtape-data",
+ "mixtape-deezer",
+ "mixtape-desktop",
+ "mixtape-i18n",
+ "mixtape-lyrics",
+ "mixtape-provider",
+ "mixtape-soundcloud",
+ "mixtape-spotify",
+ "mixtape-sync",
+ "mixtape-theme",
+ "mixtape-tidal",
+ "mixtape-ui",
+ "mixtape-ytmusic",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

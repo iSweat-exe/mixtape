@@ -1,0 +1,27 @@
+[package]
+name = "mixtape-data"
+description = "Données de l'utilisateur : réglages, reprise de lecture, titres aimés, bibliothèque locale, avatars, pochettes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-platform.workspace = true
+mixtape-theme.workspace = true
+mixtape-audio.workspace = true
+mixtape-sync.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+# Image de pochette importée (recadrée, réduite, en JPEG).
+image = { workspace = true, features = ["png", "jpeg", "webp"] }
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -10,6 +10,10 @@ members = [
     "crates/core",
     "crates/audio",
     "crates/sync",
+    "crates/lyrics",
+    "crates/data",
+    "crates/desktop",
+    "crates/shell",
     "crates/providers/common",
     "crates/providers/spotify",
     "crates/providers/ytmusic",
@@ -37,6 +41,10 @@ mixtape-ui = { path = "crates/ui" }
 mixtape-motion = { path = "crates/motion" }
 mixtape-audio = { path = "crates/audio" }
 mixtape-sync = { path = "crates/sync" }
+mixtape-lyrics = { path = "crates/lyrics" }
+mixtape-data = { path = "crates/data" }
+mixtape-desktop = { path = "crates/desktop" }
+mixtape-shell = { path = "crates/shell" }
 mixtape-provider = { path = "crates/providers/common" }
 mixtape-spotify = { path = "crates/providers/spotify" }
 mixtape-ytmusic = { path = "crates/providers/ytmusic" }

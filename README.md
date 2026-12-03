@@ -109,7 +109,11 @@ Le projet est jeune et change vite. La feuille de route est dans [`docs/roadmap/
 
 | Dossier | Contenu |
 |---|---|
-| `crates/app` | l'application et ses écrans |
+| `crates/app` | le binaire du bureau : ligne de commande, journal, sous-processus de connexion |
+| `crates/shell` | l'application : écrans, barre de lecture, dialogues, atelier (partie à partager avec le web) |
+| `crates/data` | réglages, reprise de lecture, titres aimés, pochettes, avatars |
+| `crates/lyrics` | paroles : modèle et lecteurs LRC/TTML/Lyricsfile, sources Unison et LRCLIB |
+| `crates/desktop` | services du bureau : Discord, notifications système, mises à jour |
 | `crates/ui` | le système de composants (GPUI) |
 | `crates/audio` | le moteur de lecture |
 | `crates/providers` | les services musicaux |

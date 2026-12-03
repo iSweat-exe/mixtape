@@ -5,7 +5,7 @@ Version navigateur de Mixtape, avec la même interface (GPUI compilé en WebAsse
 > [!WARNING]
 > **Spike, pas un produit.** Ce crate prouve que l'interface et l'audio tournent
 > dans un navigateur. Il n'affiche que des données factices : l'application elle-même
-> (`crates/app`) ne se compile pas encore en wasm. Rien ici n'est officiel tant que
+> (`crates/shell`) ne se compile pas encore en wasm. Rien ici n'est officiel tant que
 > la liste « Reste à faire » n'est pas vide.
 
 ## Objectif final
@@ -36,10 +36,12 @@ alors écrite noir sur blanc, et une CI le vérifie sur les navigateurs visés.
 | `resume.rs`, secrets de `settings.rs`, `OsKeyStore` via la couche plateforme | Fait |
 | Providers (`soundcloud`, `ytmusic`, `spotify`) en wasm | **Ne compile pas** |
 | `sync` (P2P) en wasm | **Ne compile pas** |
-| `crates/app` en wasm | **Ne compile pas** |
+| `mixtape-lyrics` (modèle, lecteurs LRC/TTML/Lyricsfile) | Compile en wasm ; le réseau et le cache disque restent au bureau |
+| `crates/app` découpé en `shell`, `data`, `lyrics`, `desktop` et un binaire | Fait |
+| `mixtape-data`, `mixtape-shell` en wasm | **Ne compile pas** (dépendent de `sync` et des providers) |
 
 Crates qui compilent pour `wasm32-unknown-unknown` : `core`, `theme`, `i18n`, `ui`,
-`platform`, `audio`.
+`platform`, `audio`, `lyrics`.
 
 ## Lancer le spike
 
@@ -108,9 +110,25 @@ l'audio). `build.ps1 -Release` fait un build optimisé. Le build de debug pèse 
 
 ### 4. Découper `crates/app`
 
-- [ ] Séparer une lib portable (état, shell, vues) d'un binaire natif (notifications,
-      mises à jour, `ffmpeg`, sous-processus, installeur). Il n'y a aucun
-      `cfg(target_family = "wasm")` dans l'app aujourd'hui.
+Le découpage est fait : `crates/app` n'est plus qu'un binaire, l'application vit
+dans des crates séparés (voir « Où on en est »). Reste à les rendre portables.
+
+- [x] Séparer une lib (état, shell, vues) d'un binaire natif : `mixtape-shell`
+      (écrans, état, dialogues, atelier) et `mixtape` (ligne de commande, journal,
+      sous-processus de connexion). Le point d'entrée commun est `mixtape_shell::launch`.
+- [x] Isoler les services du bureau (Discord, notifications, mises à jour) dans
+      `mixtape-desktop`, vide en wasm. Une seule couture côté interface :
+      `crates/shell/src/native.rs`, où brancher des réalisations vides pour le web.
+- [x] Sortir les paroles (`mixtape-lyrics`) : modèle et lecteurs de formats compilent
+      en wasm, seuls `net` (ureq, cache disque) et `fetch` restent au bureau.
+- [x] Sortir les données (`mixtape-data`) et séparer les réglages des identifiants de
+      providers (`shell/integrations/credentials.rs`) : les réglages ne dépendent plus
+      de `soundcloud`, `spotify` ni `ytmusic`.
+- [ ] `mixtape-data` et `mixtape-shell` ne compilent pas en wasm : `mixtape-sync`
+      (`iroh`, types `Track` et `PublicKey`) et les providers les bloquent. Séparer le
+      modèle de `mixtape-sync` du transport `iroh` débloque `mixtape-data`.
+- [ ] Dans `mixtape-shell`, remplacer `std::fs`, `std::thread`, `std::process` et
+      `Command::new` par la couche plateforme, ou les placer sous `cfg`.
 - [ ] Le `Player` web n'est ni `Send` ni `Sync` : adapter `shell/mod.rs`
       (`background_executor().spawn(async { Player::new() })`) et les autres usages.
 - [ ] Remplacer `std::thread`, `tokio` multi-fil et `notify` (rechargement à chaud des

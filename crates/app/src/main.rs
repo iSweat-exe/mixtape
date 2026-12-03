@@ -2,27 +2,18 @@
 // un fichier, voir `logging`). En développement, la console reste ouverte et
 // affiche les logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![allow(
-    clippy::too_many_lines,
-    reason = "le rendu GPUI est une suite déclarative d'éléments : la longueur d'une vue ne mesure pas sa complexité"
-)]
 
-mod data;
-mod dev;
-mod services;
-mod shell;
-mod views;
+//! Point d'entrée du bureau. L'application elle-même vit dans `mixtape-shell` ;
+//! ici, seulement ce qui n'existe que sur un poste : la ligne de commande, le
+//! journal sur disque et les sous-processus de connexion.
 
-use data::{artwork, avatars, demo, library, likes, resume, settings};
-use dev::{atelier, atelier_gallery};
-use services::{discord, logging, lyrics, notify, providers, update};
-use views::{dialogs, fullscreen};
+mod logging;
 
 use std::path::PathBuf;
 
-use mixtape_ui::gpui::{self, AppContext, Bounds, WindowBounds, px, size};
-use mixtape_ui::i18n::t;
-use mixtape_ui::{Assets, InitOptions, chrome};
+use mixtape_shell::launch::{self, Launch};
+use mixtape_ui::gpui::{self};
+use mixtape_ui::{Assets, InitOptions};
 
 fn main() {
     // Sous-processus de connexion Google : sa propre fenêtre (webview du système),
@@ -48,16 +39,18 @@ fn main() {
         return;
     }
     logging::init();
-    // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
-    let atelier = std::env::args().any(|a| a == "--atelier");
-    // Lien d'invitation ouvert par le système (schéma `mixtape://join/…`).
-    let invite = std::env::args().skip(1).find(|a| shell::is_invite_link(a));
-    // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).
-    let files: Vec<PathBuf> = std::env::args()
-        .skip(1)
-        .filter(|a| !a.starts_with("--") && !shell::is_invite_link(a))
-        .map(PathBuf::from)
-        .collect();
+    let launch = Launch {
+        // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
+        atelier: std::env::args().any(|a| a == "--atelier"),
+        // Lien d'invitation ouvert par le système (schéma `mixtape://join/…`).
+        invite: std::env::args().skip(1).find(|a| launch::is_invite_link(a)),
+        // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).
+        files: std::env::args()
+            .skip(1)
+            .filter(|a| !a.starts_with("--") && !launch::is_invite_link(a))
+            .map(PathBuf::from)
+            .collect(),
+    };
     let user_themes_dir = mixtape_core::layout::themes_dir();
 
     gpui::application().with_assets(Assets).run(move |cx| {
@@ -70,28 +63,7 @@ fn main() {
             tracing::warn!("{e}");
         }
 
-        let mut options = chrome::window_options(t!("app-name"));
-        options.window_bounds =
-            Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.0), px(900.0)), cx)));
-        let opened = if atelier {
-            gpui::open_window(options, cx, |window, cx| {
-                cx.new(|cx| atelier::Atelier::new(window, cx))
-            })
-            .map(|_| ())
-        } else {
-            gpui::open_window(options, cx, |window, cx| {
-                cx.new(|cx| {
-                    let mut shell = shell::AppShell::new(window, cx);
-                    shell.add_paths(files.clone(), cx);
-                    if let Some(link) = invite.clone() {
-                        shell.open_invite_link(link, cx);
-                    }
-                    shell
-                })
-            })
-            .map(|_| ())
-        };
-        if let Err(e) = opened {
+        if let Err(e) = launch::open_window(launch.clone(), cx) {
             tracing::error!("impossible d'ouvrir la fenêtre : {e}");
             cx.quit();
             return;

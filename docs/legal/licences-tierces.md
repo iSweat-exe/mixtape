@@ -103,7 +103,7 @@ Licences à réciprocité (GPL, LGPL, MPL…) ou non déclarées :
 
 ## Données de paroles (hors crates)
 
-Ajoutées le 2 décembre 2026 (`crates/app/src/lyrics/`). Nouvelles dépendances : `roxmltree` (MIT OR Apache-2.0), `serde_yaml_ng` (MIT).
+Ajoutées le 2 décembre 2026 (`crates/lyrics/`). Nouvelles dépendances : `roxmltree` (MIT OR Apache-2.0), `serde_yaml_ng` (MIT).
 
 | Source | Données | Conditions retenues |
 | --- | --- | --- |

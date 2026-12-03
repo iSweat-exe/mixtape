@@ -318,7 +318,11 @@ share-invite = { $friend } vous a invité à « { $playlist } »
 ### Workspace Cargo
 
 ```
-app/            binaire : fenêtres GPUI, écrans, navigation
+app/            binaire du bureau : ligne de commande, journal, sous-processus de connexion
+shell/          l'application : écrans, navigation, dialogues, atelier (GPUI)
+data/           réglages, reprise de lecture, titres aimés, pochettes, avatars
+lyrics/         paroles : modèle, lecteurs de formats, sources Unison et LRCLIB
+desktop/        services du bureau : Discord, notifications système, mises à jour
 ui/             composants du design system (lisent le thème)
 theme/          jetons, chargement TOML, rechargement à chaud
 i18n/           chargement Fluent, macro t!, détection de langue
@@ -333,7 +337,7 @@ locales/        fichiers .ftl (en, fr-FR)
 themes/         thèmes livrés avec l'app
 ```
 
-Les dépendances vont toujours vers le bas : `app` dépend de `ui`, `sync` et `providers`, et `core` ne dépend de rien d'externe. Les providers sont des **features Cargo** : on peut distribuer une version sans les modules les plus sensibles juridiquement.
+Les dépendances vont toujours vers le bas : `app` dépend de `shell` (et, par lui, de `desktop`, `data`, `lyrics`, `ui`, `sync` et `providers`), et `core` ne dépend de rien d'externe. `shell` est la partie que le web partagera avec le bureau ; `app` et `desktop` n'existent que sur un poste. Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `app` et `shell`.
 
 ### Risques et parades
 
