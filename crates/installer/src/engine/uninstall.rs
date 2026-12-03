@@ -47,8 +47,15 @@ impl Layout {
 }
 
 /// Chemin relatif qui reste dans le dossier : ni racine, ni lecteur, ni `..`.
+///
+/// Hors Windows, `\` n'est pas un séparateur pour le système, mais un manifeste
+/// venu de Windows l'emploie : on le refuse pour qu'un `..\x` ne passe pas.
 pub(super) fn is_safe_relative(path: &Path) -> bool {
-    path.components().all(|c| matches!(c, Component::Normal(_))) && path.components().count() > 0
+    let normal = |c: Component<'_>| match c {
+        Component::Normal(name) => cfg!(windows) || !name.to_string_lossy().contains('\\'),
+        _ => false,
+    };
+    path.components().all(normal) && path.components().count() > 0
 }
 
 /// Installation à désinstaller : celle qui contient l'exécutable en cours (le
