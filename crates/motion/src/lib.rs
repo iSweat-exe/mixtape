@@ -1,9 +1,9 @@
 //! Mouvement : une seule source pour l'app et l'installeur.
 //!
 //! - `curves` : courbes d'accélération, `Tween`, échelonnage. Fonctions pures, testées.
-//! - `widgets` : branchement sur GPUI (`tween`, `rise`). Avec « Réduire les
-//!   animations » (`App::reduce_motion`), les valeurs sautent à leur cible et les
-//!   entrées sont immédiates.
+//! - `widgets` : branchement sur GPUI (`tween`, `fade`, `rise`) et durées communes
+//!   (`dur`). Avec « Réduire les animations » (`App::reduce_motion`), `tween` saute à
+//!   sa cible ; `fade` et `rise` gardent un fondu de `dur::SOFT`, sans déplacement.
 
 extern crate gpui_kit as gpui;
 
@@ -11,4 +11,4 @@ mod curves;
 mod widgets;
 
 pub use curves::{Tween, approach, out_back, out_cubic, out_quint, shake, staggered};
-pub use widgets::{rise, tween};
+pub use widgets::{dur, fade, rise, tween};
