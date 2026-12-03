@@ -100,6 +100,8 @@ pub struct PlaylistRow {
     pub duration_ms: u64,
     /// Nom de qui l'a ajoutée, `None` si c'est soi.
     pub added_by: Option<String>,
+    /// Clé de celui qui l'a ajoutée (soi si inconnue), pour sa photo.
+    pub added_by_key: Option<PublicKey>,
     pub state: RowState,
 }
 
@@ -304,6 +306,7 @@ impl AppShell {
                             .map(|k| person(e.added_by_pseudo.as_deref(), &k))
                             .unwrap_or_default()
                     }),
+                    added_by_key: e.added_by.or(me),
                     state,
                 }
             })

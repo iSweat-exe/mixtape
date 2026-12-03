@@ -583,7 +583,19 @@ impl AppShell {
                                 )
                             }),
                     )
-                    .child(div().flex_none().w(px(COL_ADDED)).child(added))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(8.0))
+                            .w(px(COL_ADDED))
+                            .when_some(r.added_by_key, |d, key| {
+                                let peer = crate::shell::widgets::peer_for(&added, &key, None);
+                                d.child(div().flex_none().child(Avatar::new(peer).diameter(20.0)))
+                            })
+                            .child(div().min_w_0().truncate().child(added)),
+                    )
                     .child(
                         div()
                             .flex()
