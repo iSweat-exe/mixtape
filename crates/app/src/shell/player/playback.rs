@@ -185,6 +185,21 @@ impl AppShell {
         })
     }
 
+    /// Duration the catalog knows for the current queue track. The engine falls back on it when
+    /// the stream does not announce its own (HLS, some WebM): without it there is no progress
+    /// bar and no crossfade into the next track.
+    pub(in crate::shell) fn current_duration_hint(&self) -> Option<Duration> {
+        self.track_duration_hint(self.queue.current()?)
+    }
+
+    pub(in crate::shell) fn track_duration_hint(
+        &self,
+        track: &TrackRef,
+    ) -> Option<Duration> {
+        let ms = self.display(track)?.duration_ms;
+        (ms > 0).then(|| Duration::from_millis(ms))
+    }
+
     /// The audio output is open (or could not be).
     pub(in crate::shell) fn audio_opened(
         &mut self,
@@ -428,7 +443,11 @@ impl AppShell {
 
         if let Some(path) = self.local_track(&track).map(|l| l.path.clone()) {
             self.resolving = None;
-            self.current_load = player.load(SourceSpec::File(path), !autoplay);
+            self.current_load = player.load_with_duration(
+                SourceSpec::File(path),
+                !autoplay,
+                self.current_duration_hint(),
+            );
             cx.notify();
             return;
         }
@@ -491,7 +510,10 @@ impl AppShell {
                 }
                 shell.resolving = None;
                 match result {
-                    Ok(spec) => shell.current_load = player.load(spec, !autoplay),
+                    Ok(spec) => {
+                        shell.current_load =
+                            player.load_with_duration(spec, !autoplay, shell.current_duration_hint());
+                    }
                     Err(e) if fallback.is_some() => {
                         tracing::warn!("stream not found: {e}; looking for an equivalent");
                         if let Some(track) = fallback {

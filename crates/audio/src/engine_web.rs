@@ -327,6 +327,16 @@ impl Player {
         spec: SourceSpec,
         paused: bool,
     ) -> u64 {
+        self.load_with_duration(spec, paused, None)
+    }
+
+    /// Like `load`, with the duration the service announces for the track.
+    pub fn load_with_duration(
+        &self,
+        spec: SourceSpec,
+        paused: bool,
+        hint: Option<Duration>,
+    ) -> u64 {
         self.with(|s| {
             let load_id = s.next_load;
             s.next_load += 1;
@@ -336,7 +346,7 @@ impl Player {
             match Decoder::open(&spec, s.rate, CHANNELS) {
                 Ok(d) => {
                     s.status.info = d.info().clone();
-                    s.status.duration = d.info().duration;
+                    s.status.duration = d.info().duration.or(hint.filter(|d| !d.is_zero()));
                     s.status.state =
                         if paused { PlaybackState::Paused } else { PlaybackState::Playing };
                     s.paused = paused;
@@ -434,6 +444,15 @@ impl Player {
         _spec: SourceSpec,
     ) -> u64 {
         0
+    }
+
+    /// Not available in the browser yet.
+    pub fn preload_with_duration(
+        &self,
+        spec: SourceSpec,
+        _hint: Option<Duration>,
+    ) -> u64 {
+        self.preload(spec)
     }
 
     /// Not available in the browser yet.

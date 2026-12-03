@@ -1,5 +1,6 @@
 //! Screens shown in the central area.
 
+pub(super) mod about_page;
 pub(super) mod history_page;
 pub(super) mod home;
 pub(super) mod library_page;

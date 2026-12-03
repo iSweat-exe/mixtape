@@ -194,7 +194,10 @@ impl AppShell {
                 }
                 shell.resolving = None;
                 match result {
-                    Ok(Ok(spec)) => shell.current_load = player.load(spec, !autoplay),
+                    Ok(Ok(spec)) => {
+                        shell.current_load =
+                            player.load_with_duration(spec, !autoplay, shell.current_duration_hint());
+                    }
                     Ok(Err(e)) => shell.playback_error = Some(e.to_string()),
                     // Spotify refuses playback (free account) or cannot find the
                     // file: replay the track elsewhere.
