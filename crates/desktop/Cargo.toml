@@ -9,7 +9,9 @@ publish = false
 [lints]
 workspace = true
 
-[dependencies]
+# Tout est réservé au bureau : en wasm le crate est vide et ne tire aucune dépendance
+# (voir `#![cfg(not(target_family = "wasm"))]` dans `lib.rs`).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 mixtape-core.workspace = true
 mixtape-data.workspace = true
 serde_json.workspace = true

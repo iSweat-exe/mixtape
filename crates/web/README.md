@@ -41,7 +41,8 @@ alors écrite noir sur blanc, et une CI le vérifie sur les navigateurs visés.
 | `mixtape-data`, `mixtape-shell` en wasm | **Ne compile pas** (dépendent de `sync` et des providers) |
 
 Crates qui compilent pour `wasm32-unknown-unknown` : `core`, `theme`, `i18n`, `ui`,
-`platform`, `audio`, `lyrics`.
+`platform`, `audio`, `lyrics`, `motion` (et `desktop`, vide en wasm). La CI le vérifie
+(job « Cible wasm »).
 
 ## Lancer le spike
 
@@ -153,7 +154,9 @@ dans des crates séparés (voir « Où on en est »). Reste à les rendre portab
 - [ ] Build release optimisé (`wasm-opt`), mesure du poids final et chargement progressif.
 - [ ] Un vrai outil de build (`trunk` ou équivalent) à la place de `build.ps1` et du
       serveur `python`.
-- [ ] CI : compiler la cible wasm (`cargo check` par crate) et lancer des tests navigateur.
+- [x] CI : compiler la cible wasm (`cargo check` sur les crates portables).
+- [ ] CI : lancer des tests navigateur, et ajouter `mixtape-data` puis `mixtape-shell` au
+      job wasm à mesure qu'ils compilent.
 - [ ] Tester Chrome, Firefox et Safari, le clavier, l'IME et le mobile (GPUI web est
       encore alpha : pas de menus d'application, saisie incomplète, une seule fenêtre).
 - [ ] Hébergement, en-têtes de cache, et COOP/COEP si le multithread revient un jour.
