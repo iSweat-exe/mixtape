@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use mixtape_motion::{
-    Interact, dur, fade, interact, lerp_color, out_back, ripple_click, ripple_clicks, ripple_ring,
-};
+use mixtape_motion::{Interact, dur, fade, interact, lerp_color, out_back};
 
 use crate::assets::IconName;
 use crate::components::inputs::icon_button::TooltipText;
@@ -15,7 +13,7 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// Bouton rond lecture / pause : l'icône se transforme (les deux glyphes se
 /// fondent, le nouveau arrive en rebondissant), le fond s'éclaircit au survol, le
-/// bouton s'enfonce à l'appui et une ondulation part au clic.
+/// bouton s'enfonce à l'appui.
 #[derive(IntoElement)]
 pub struct PlayToggle {
     id: ElementId,
@@ -89,16 +87,6 @@ impl RenderOnce for PlayToggle {
         let theme = cx.theme();
         let c = &theme.colors;
         let motion = interact(&self.id, window, cx);
-        let clicks = self.enabled.then(|| ripple_clicks(&self.id, window, cx));
-        let wave = clicks.as_ref().and_then(|n| {
-            ripple_ring(
-                &self.id,
-                *n.read(cx),
-                (self.size * 0.9, self.size * 1.6),
-                c.accent.alpha(0.8),
-                cx,
-            )
-        });
         let t = fade(
             ElementId::NamedChild(Arc::new(self.id.clone()), "glyph".into()),
             f32::from(u8::from(self.playing)),
@@ -148,17 +136,9 @@ impl RenderOnce for PlayToggle {
             .when(!self.enabled, |d| d.opacity(0.45))
             .when(self.enabled, |d| Interact::attach(&motion, d.cursor_pointer()))
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
-            .when_some(self.on_click.filter(|_| self.enabled), |d, handler| {
-                d.on_click(move |ev, window, cx| {
-                    if let Some(n) = &clicks {
-                        ripple_click(n, cx);
-                    }
-                    handler(ev, window, cx);
-                })
-            })
+            .when_some(self.on_click.filter(|_| self.enabled), |d, handler| d.on_click(handler))
             .child(glyph(IconName::Play, 1.0 - t, scale_out(t)))
-            .child(glyph(IconName::Pause, t, scale_in(t)))
-            .children(wave);
+            .child(glyph(IconName::Pause, t, scale_in(t)));
         button
     }
 }

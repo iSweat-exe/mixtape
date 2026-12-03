@@ -348,13 +348,15 @@ impl AppShell {
         if self.library_list {
             return self.playlists_list(&visible, cx);
         }
+        // La carte épinglée couvre deux colonnes de la grille : elle doit en rester un
+        // enfant direct (une enveloppe d'animation lui ferait perdre sa largeur).
+        let pinned = (self.library_filter == LibraryFilter::All && cols >= 3)
+            .then(|| self.pinned_card(cx));
         let mut cards: Vec<AnyElement> = Vec::new();
-        if self.library_filter == LibraryFilter::All && cols >= 3 {
-            cards.push(self.pinned_card(cx));
-        }
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
-        let cards = self.cascade("cards", cards, cx);
+        let cards: Vec<AnyElement> =
+            pinned.into_iter().chain(self.cascade("cards", cards, cx)).collect();
         let mut body = div()
             .flex()
             .flex_col()
@@ -648,7 +650,7 @@ impl AppShell {
             .gap(px(12.0))
             .child(
                 div().child(
-                    Button::new("lib-liked-play").ripple()
+                    Button::new("lib-liked-play")
                         .label(t!("browse-play-all"))
                         .icon(IconName::Play)
                         .size(ButtonSize::Small)

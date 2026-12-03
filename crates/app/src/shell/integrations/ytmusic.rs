@@ -855,7 +855,7 @@ impl AppShell {
                     )
                     .children(play.filter(|(ids, _)| !ids.is_empty()).map(|(ids, context)| {
                         div().pt(px(8.0)).child(
-                            Button::new("browse-play").ripple()
+                            Button::new("browse-play")
                                 .label(t!("browse-play-all"))
                                 .icon(IconName::Play)
                                 .on_click(cx.listener(move |this, _, _, cx| {
