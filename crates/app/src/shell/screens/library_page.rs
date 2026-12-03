@@ -14,6 +14,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use crate::shell::collection::PlaylistKind;
+use crate::shell::home::{CardTile, card_surface};
 use crate::shell::overlay::{MenuTarget, Modal};
 use crate::shell::widgets::playlist_banner;
 use crate::shell::ytmusic::View;
@@ -233,127 +234,48 @@ impl AppShell {
         let c = &theme.colors;
         let p = &self.playlists[index];
         let side = (cell - 24.0).max(40.0);
-        let hover_bg = c.surface_raised.mix(c.text_primary, 0.04).alpha(0.9);
-        let group = SharedString::from(format!("libcard-{index}"));
-        div()
-            .id(("libcard", index))
-            .group(group.clone())
+        let tile = CardTile::new(p.cover.clone(), p.color, p.monogram.clone(), side, c);
+        let text = div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .p(px(12.0))
-            .rounded(px(12.0))
-            .bg(c.surface_raised.alpha(0.72))
-            .border_1()
-            .border_color(c.text_primary.alpha(0.06))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
-            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.open_menu(
-                        MenuTarget::Playlist(index),
-                        ev.position,
-                        Anchor::TopLeft,
-                        window,
-                        cx,
-                    )
-                }),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .size(px(side))
-                    .p(px(12.0))
-                    .rounded(px(8.0))
-                    .overflow_hidden()
-                    // Couleur, bord et reflet du monogramme seulement sans image :
-                    // sous une pochette, ils dépassent en liseré coloré.
-                    .when(p.cover.is_none(), |d| {
-                        d.bg(p.color.hsla()).border_1().border_color(white().opacity(0.10)).child(
-                            div().absolute().top_0().left_0().size_full().bg(linear_gradient(
-                                180.0,
-                                linear_color_stop(white().opacity(0.14), 0.0),
-                                linear_color_stop(white().opacity(0.0), 0.55),
-                            )),
-                        )
-                    })
-                    .when_some(p.cover.clone(), |d, path| {
-                        d.child(
-                            img(path)
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .size_full()
-                                .rounded(px(8.0))
-                                .object_fit(ObjectFit::Cover),
-                        )
-                    })
-                    .when(p.cover.is_none(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(26.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(c.on_accent.hsla())
-                                .child(p.monogram.clone()),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(40.0))
-                            .rounded_full()
-                            .bg(c.surface.hsla())
-                            .text_color(c.accent.hsla())
-                            .invisible()
-                            .group_hover(group, |s| s.visible())
-                            .child(Icon::new(IconName::Play).size(px(16.0))),
-                    ),
-            )
+            .gap(px(2.0))
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(p.title.clone()),
-                            )
-                            .when(self.pinned.contains(&index), |d| {
-                                d.child(
-                                    div()
-                                        .text_color(c.accent.hsla())
-                                        .child(Icon::new(IconName::Pin).size(px(12.0))),
-                                )
-                            }),
-                    )
+                    .items_center()
+                    .gap(px(6.0))
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(t!(
-                                "lib-card-meta",
-                                tracks = p.track_count,
-                                duration = hours(p.minutes)
-                            )),
-                    ),
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(p.title.clone()),
+                    )
+                    .when(self.pinned.contains(&index), |d| {
+                        d.child(
+                            div()
+                                .text_color(c.accent.hsla())
+                                .child(Icon::new(IconName::Pin).size(px(12.0))),
+                        )
+                    }),
             )
-            .child(footer.pt(px(2.0)))
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("lib-card-meta", tracks = p.track_count, duration = hours(p.minutes))),
+            )
+            .into_any_element();
+        let footer = footer.pt(px(2.0)).into_any_element();
+        let context_menu =
+            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                this.open_menu(MenuTarget::Playlist(index), ev.position, Anchor::TopLeft, window, cx)
+            });
+        card_surface(("libcard", index), 8.0, c)
+            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
+            .decorate(move |d| d.on_mouse_down(MouseButton::Right, context_menu))
+            .content(move |hover| vec![tile.render(hover), text, footer])
             .into_any_element()
     }
 

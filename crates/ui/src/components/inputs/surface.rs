@@ -6,6 +6,7 @@ use gpui::*;
 use mixtape_motion::{dur, fade, interact, lerp_color};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type Content = Box<dyn FnOnce(f32) -> Vec<AnyElement> + 'static>;
 type Decorate = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div> + 'static>;
 
 /// Surface cliquable dont le fond et la teinte glissent entre repos, survol et
@@ -27,6 +28,9 @@ pub struct Surface {
     active_fg: Option<Hsla>,
     active: bool,
     sink: bool,
+    lift: f32,
+    hover_shadow: Option<Hsla>,
+    content: Option<Content>,
     on_click: Option<ClickHandler>,
     decorate: Option<Decorate>,
 }
@@ -54,6 +58,9 @@ impl Surface {
             active_fg: None,
             active: false,
             sink: false,
+            lift: 0.0,
+            hover_shadow: None,
+            content: None,
             on_click: None,
             decorate: None,
         }
@@ -122,6 +129,34 @@ impl Surface {
     /// La surface s'enfonce d'un pixel pendant l'appui.
     pub fn sink(mut self) -> Self {
         self.sink = true;
+        self
+    }
+
+    /// Au survol, la surface se soulève de `px` pixels.
+    pub fn lift(
+        mut self,
+        px: f32,
+    ) -> Self {
+        self.lift = px;
+        self
+    }
+
+    /// Ombre portée qui apparaît au survol (de la couleur donnée).
+    pub fn hover_shadow(
+        mut self,
+        color: Hsla,
+    ) -> Self {
+        self.hover_shadow = Some(color);
+        self
+    }
+
+    /// Contenu qui dépend de l'avancement du survol (0 à 1) : pochette qui
+    /// s'anime, bouton qui apparaît. S'ajoute après les enfants déjà posés.
+    pub fn content(
+        mut self,
+        build: impl FnOnce(f32) -> Vec<AnyElement> + 'static,
+    ) -> Self {
+        self.content = Some(Box::new(build));
         self
     }
 
@@ -195,13 +230,26 @@ impl RenderOnce for Surface {
         let mut el = div().id(self.id);
         el.style().refine(&self.style);
         let sink = if self.sink { motion.press } else { 0.0 };
+        let offset = sink - self.lift * hover_t;
+        let extra = self.content.map(|build| build(hover_t)).unwrap_or_default();
+        let shadow = self.hover_shadow.filter(|_| hover_t > 0.0).map(|color| {
+            vec![BoxShadow {
+                color: color.opacity(hover_t),
+                offset: point(px(0.0), px(8.0)),
+                blur_radius: px(24.0),
+                spread_radius: px(0.0),
+                inset: false,
+            }]
+        });
         motion
             .attach(el)
             .when_some(bg, |d, c| d.bg(c))
             .when_some(fg, |d, c| d.text_color(c))
-            .when(sink > 0.0, |d| d.top(px(sink)))
+            .when(offset != 0.0, |d| d.top(px(offset)))
+            .when_some(shadow, |d, s| d.shadow(s))
             .when_some(self.on_click, |d, h| d.on_click(h))
             .when_some(self.decorate, |d, f| f(d))
             .children(self.children)
+            .children(extra)
     }
 }
