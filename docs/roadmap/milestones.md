@@ -1,218 +1,218 @@
-# Mixtape · feuille de route par milestones
+# Mixtape · roadmap by milestones
 
 Nov 27, 2026 · @iSweat
 
-## Vue d'ensemble
+## Overview
 
-Le projet avance par milestones : chacun se termine par un build, des tests et une vérification à l'écran, puis j'attends ton accord avant le suivant. Les milestones 0 à 10 sont faits ; le 11 l'est en partie (voir ses cases et l'audit du 28 novembre).
+The project moves forward by milestones: each one ends with a build, tests and a check on screen, then I wait for your approval before the next. Milestones 0 to 10 are done; 11 is partly done (see its checkboxes and the audit of 28 November).
 
-&#91;embedded content: feuille de route · 12 milestones, 4 terminés\]
+&#91;embedded content: roadmap · 12 milestones, 4 completed\]
 
-Les milestones se lisent de gauche à droite puis rangée par rangée. Les fondations sont faites ; viennent ensuite le lecteur, les trois services, l'import, puis le partage entre amis.
+Milestones read from left to right, then row by row. The foundations are done; next come the player, the three services, the import, then sharing between friends.
 
-## Milestones terminés (0 à 3)
+## Completed milestones (0 to 3)
 
-Quatre milestones sont livrés et commités sur `master`. Chacun a été compilé, testé et, à partir du milestone 2, vérifié à l'écran sous Windows.
+Four milestones are delivered and committed on `master`. Each was built, tested and, from milestone 2 on, checked on screen under Windows.
 
-| Milestone | Livré | Commit |
+| Milestone | Delivered | Commit |
 | --- | --- | --- |
-| 3 · Composants et structure | 16 composants, atelier, structure de l'app sur 3 largeurs | `1d49202` |
-| 2 · Thèmes Bobine et prototype GPUI | Jetons de la maquette, fenêtre GPUI, polices | `38611d2` |
-| 1 · Thèmes et i18n | Thèmes TOML, traductions Fluent fr-FR et en | `ac984ce` |
-| 0 · Workspace | Découpage en 11 crates | `ac984ce` |
+| 3 · Components and structure | 16 components, workshop, app structure over 3 widths | `1d49202` |
+| 2 · Bobine themes and GPUI prototype | Mockup tokens, GPUI window, fonts | `38611d2` |
+| 1 · Themes and i18n | TOML themes, Fluent translations fr-FR and en | `ac984ce` |
+| 0 · Workspace | Split into 11 crates | `ac984ce` |
 
-### Milestone 0 · Workspace Cargo
+### Milestone 0 · Cargo workspace
 
-- [x] Découper le projet en crates : app, ui, theme, i18n, core, audio, sync, provider, et un crate par service (spotify, ytmusic, soundcloud)
-- [x] Rendre les providers optionnels par features Cargo
-- [x] Modèle de domaine dans core : TrackRef, ProviderId, Queue, PlayerState
-- [x] Trait Provider commun dans son propre crate
+- [x] Split the project into crates: app, ui, theme, i18n, core, audio, sync, provider, and one crate per service (spotify, ytmusic, soundcloud)
+- [x] Make the providers optional through Cargo features
+- [x] Domain model in core: TrackRef, ProviderId, Queue, PlayerState
+- [x] Common Provider trait in its own crate
 
-### Milestone 1 · Thèmes et internationalisation (sans interface)
+### Milestone 1 · Themes and internationalization (without interface)
 
-- [x] Thèmes TOML : jetons sémantiques, héritage par `extends`, validation
-- [x] Avertissement de contraste WCAG AA, repli sur le thème précédent si un fichier casse
-- [x] « Suivre le système » pour le clair et le sombre, rechargement à chaud des thèmes utilisateur
-- [x] Fluent : fr-FR et en, négociation de la langue, repli vers l'anglais, macro `t!`, pseudo-localisation
-- [x] Tests de parité des clés entre langues et de typographie française
+- [x] TOML themes: semantic tokens, inheritance through `extends`, validation
+- [x] WCAG AA contrast warning, fallback to the previous theme if a file breaks
+- [x] "Follow the system" for light and dark, hot reload of user themes
+- [x] Fluent: fr-FR and en, language negotiation, fallback to English, `t!` macro, pseudo-localization
+- [x] Tests for key parity between languages and French typography
 
-### Milestone 2 · Thèmes Bobine et prototype GPUI
+### Milestone 2 · Bobine themes and GPUI prototype
 
-- [x] Thèmes Bobine sombre et clair aux valeurs de la maquette, sections `[providers]`, `[syntax]`, `[background]`
-- [x] GPUI épinglé via gpui-kit 0.11.0, confiné au crate ui
-- [x] Barre de titre maison par plateforme (Windows vérifié)
-- [x] Thème et langue en état global, rechargement à chaud visible à l'écran
-- [x] Logos de service en couleurs, fond ambiant calculé en image
-- [x] Polices Inter 4.1 et JetBrains Mono 2.304 (licence OFL)
+- [x] Bobine dark and light themes with the mockup values, `[providers]`, `[syntax]`, `[background]` sections
+- [x] GPUI pinned via gpui-kit 0.11.0, confined to the ui crate
+- [x] Custom title bar per platform (Windows verified)
+- [x] Theme and language as global state, hot reload visible on screen
+- [x] Colored service logos, ambient background computed as an image
+- [x] Inter 4.1 and JetBrains Mono 2.304 fonts (OFL license)
 
-### Milestone 3 · Composants et structure de l'app
+### Milestone 3 · Components and app structure
 
-- [x] Composants : bouton, bouton icône, curseur, interrupteur, badge, avatar, pile de présence, ligne de titre, pochette, logo, bandeau, toast, état vide, égaliseur
-- [x] 25 icônes d'interface embarquées dans le binaire
-- [x] Focus clavier : anneau visible, Tab et Maj+Tab, Entrée et Espace
-- [x] Structure : barre latérale complète ou repliée, barre de lecture simulée, navigation entre écrans
-- [x] Trois dispositions : 1 100 px et plus, 720 à 1 100 px, moins de 720 px
-- [x] Atelier des composants : `mixtape --atelier`
+- [x] Components: button, icon button, slider, switch, badge, avatar, presence stack, title line, cover, logo, banner, toast, empty state, equalizer
+- [x] 25 interface icons embedded in the binary
+- [x] Keyboard focus: visible ring, Tab and Shift+Tab, Enter and Space
+- [x] Structure: full or collapsed sidebar, simulated player bar, navigation between screens
+- [x] Three layouts: 1,100 px and up, 720 to 1,100 px, under 720 px
+- [x] Component workshop: `mixtape --workshop`
 
-## Milestones à venir (4 à 11)
+## Upcoming milestones (4 to 11)
 
-Huit milestones restent, dans l'ordre du document d'architecture : d'abord un lecteur utilisable seul, puis les services du plus simple au plus fragile, puis le partage. Chaque écran de la maquette est construit dans le milestone de la fonction qu'il montre.
+Eight milestones remain, in the order of the architecture document: first a usable player on its own, then the services from simplest to most fragile, then sharing. Each mockup screen is built in the milestone of the feature it shows.
 
-### Milestone 4 · Moteur audio et file de lecture
+### Milestone 4 · Audio engine and playback queue
 
-Objectif : jouer un vrai fichier audio depuis la barre de lecture, sans aucun service.
+Goal: play a real audio file from the player bar, without any service.
 
-- [x] Crate audio : décodage avec symphonia, sortie avec cpal, thread audio dédié
-- [x] Commandes : lecture, pause, position, volume, piste suivante et précédente
-- [x] Lecture d'un flux HTTP en plus des fichiers locaux (prépare les providers)
-- [x] File de lecture : aléatoire, répétition, enchaînement sans blanc si possible
-- [x] Brancher la barre de lecture et le mini-lecteur sur le vrai moteur
-- [x] Écran File d'attente de la maquette, avec glisser-déposer pour réordonner
-- [x] Tests du moteur avec un fichier audio généré
+- [x] Audio crate: decoding with symphonia, output with cpal, dedicated audio thread
+- [x] Commands: play, pause, position, volume, next and previous track
+- [x] Playback of an HTTP stream in addition to local files (prepares the providers)
+- [x] Playback queue: shuffle, repeat, gapless transitions where possible
+- [x] Connect the player bar and the mini player to the real engine
+- [x] Mockup Queue screen, with drag and drop to reorder
+- [x] Engine tests with a generated audio file
 
-Fini quand : un fichier local se lit, se met en pause, se déplace et enchaîne sur la piste suivante.
+Done when: a local file plays, pauses, seeks and moves on to the next track.
 
-### Milestone 5 · Provider SoundCloud et recherche
+### Milestone 5 · SoundCloud provider and search
 
-Objectif : chercher et écouter des titres publics SoundCloud.
+Goal: search and play public SoundCloud tracks.
 
-- [x] Mode `client_id` web par défaut, signalé comme non officiel dans les réglages
-- [x] Mode API officielle avec la clé de l'utilisateur
-- [x] Implémenter le trait Provider : recherche, métadonnées, ouverture du flux
-- [x] Écran Recherche de la maquette, branché sur SoundCloud
-- [x] Pochettes réelles avec cache, en remplacement des monogrammes
-- [x] Champ de saisie, composant encore « à faire » dans l'atelier
+- [x] `client_id` web mode by default, flagged as unofficial in the settings
+- [x] Official API mode with the user's key
+- [x] Implement the Provider trait: search, metadata, opening the stream
+- [x] Mockup Search screen, connected to SoundCloud
+- [x] Real cover art with cache, replacing the monograms
+- [x] Input field, component still "to do" in the workshop
 
-Fini quand : une recherche SoundCloud renvoie des résultats qui se lisent dans le moteur audio.
+Done when: a SoundCloud search returns results that play in the audio engine.
 
-### Milestone 6 · Provider Spotify
+### Milestone 6 · Spotify provider
 
-Objectif : lire Spotify avec un compte Premium.
+Goal: play Spotify with a Premium account.
 
-- [x] Lecture via librespot, avec son propre flux de connexion
-- [x] Métadonnées et playlists via l'API Web, avec le Client ID de l'utilisateur (PKCE)
-- [x] Identifiants stockés dans le coffre de l'OS
-- [x] Réglages : connexion des comptes, état de chaque service
-- [x] Message clair quand le compte n'est pas Premium
+- [x] Playback via librespot, with its own login flow
+- [x] Metadata and playlists via the Web API, with the user's Client ID (PKCE)
+- [x] Credentials stored in the OS vault
+- [x] Settings: account login, status of each service
+- [x] Clear message when the account is not Premium
 
-Fini quand : un compte Premium lit ses playlists depuis l'app.
+Done when: a Premium account plays its playlists from the app.
 
-### Milestone 7 · Provider YouTube Music et repli entre services
+### Milestone 7 · YouTube Music provider and fallback between services
 
-Objectif : chercher et écouter YouTube Music, et rejouer une piste d'un autre service quand elle est injouable.
+Goal: search and play YouTube Music, and replay a track from another service when it is unplayable.
 
-- [x] API web interne de music.youtube.com : recherche, bibliothèque
-- [x] Extraction des flux, yt-dlp en secours externe facultatif
-- [x] Connexion Google dans une webview système temporaire
-- [x] Écran Bibliothèque, pages Artiste et Album de la maquette
-- [x] Repli : par ISRC quand le service le permet, sinon titre, artiste et durée (±2 s)
-- [x] Confirmation par l'utilisateur quand la correspondance est incertaine
+- [x] Internal web API of music.youtube.com: search, library
+- [x] Stream extraction, optional external yt-dlp fallback
+- [x] Google login in a temporary system webview
+- [x] Library screen, Artist and Album pages of the mockup
+- [x] Fallback: by ISRC when the service allows it, otherwise title, artist and duration (±2 s)
+- [x] User confirmation when the match is uncertain
 
-Fini quand : une piste Spotify se joue via YouTube Music pour un compte sans Spotify.
+Done when: a Spotify track plays via YouTube Music for an account without Spotify.
 
-### Milestone 8 · Import Spotify vers YouTube Music
+### Milestone 8 · Spotify import into YouTube Music
 
-Objectif : récupérer ses playlists Spotify sans abonnement Premium.
+Goal: retrieve your Spotify playlists without a Premium subscription.
 
-- [x] Lecture de l'export officiel Spotify (fichiers JSON glissés dans l'app)
-- [x] Lecture d'un lien de playlist publique
-- [x] Score de correspondance et décision en trois niveaux : auto, à confirmer, introuvable
-- [x] Import en arrière-plan, reprise après interruption, délai croissant en cas d'erreur
-- [x] Écran Import de la maquette et liste de révision
-- [x] Résultat : playlist locale, avec la référence Spotify d'origine gardée
+- [x] Reading the official Spotify export (JSON files dropped into the app)
+- [x] Reading a public playlist link
+- [x] Match score and three-level decision: auto, to confirm, not found
+- [x] Background import, resume after interruption, increasing delay on errors
+- [x] Mockup Import screen and review list
+- [x] Result: local playlist, with the original Spotify reference kept
 
-Fini quand : un export Spotify devient une playlist locale jouable, avec la liste des introuvables.
+Done when: a Spotify export becomes a playable local playlist, with the list of tracks not found.
 
-### Milestone 9 · Partage P2P des playlists
+### Milestone 9 · P2P playlist sharing
 
-Objectif : éditer une playlist à plusieurs, sans serveur à nous.
+Goal: edit a playlist together, without a server of ours.
 
-- [x] Crate sync : iroh, adresses de relais et de DNS configurables
-- [x] Playlists en documents Loro, enregistrées localement
-- [x] Clé d'appareil et clé d'utilisateur dans le coffre de l'OS
-- [x] Invitations par lien, avec capacité signée (rôle, expiration)
-- [x] Mises à jour signées, vérifiées avant import ; rôles propriétaire, éditeur, lecteur
-- [x] Rattrapage hors ligne par échange des vecteurs de version
-- [x] Tester la règle Loro pour une suppression concurrente d'un déplacement
-- [x] Écrans Playlist partagée, Création, Édition, Invitation, Conflits, Diagnostic réseau
+- [x] Sync crate: iroh, configurable relay and DNS addresses
+- [x] Playlists as Loro documents, saved locally
+- [x] Device key and user key in the OS vault
+- [x] Invitations by link, with a signed capability (role, expiry)
+- [x] Signed updates, verified before import; owner, editor and reader roles
+- [x] Offline catch-up by exchanging version vectors
+- [x] Test the Loro rule for a concurrent deletion of a move
+- [x] Screens Shared playlist, Creation, Editing, Invitation, Conflicts, Network diagnostics
 
-Fini quand : deux appareils éditent la même playlist, hors ligne puis en ligne, et convergent.
+Done when: two devices edit the same playlist, offline then online, and converge.
 
-### Milestone 10 · Écoute synchronisée et social
+### Milestone 10 · Synchronized listening and social
 
-Objectif : écouter ensemble et suivre l'activité des amis.
+Goal: listen together and follow friends' activity.
 
-- [x] Session d'écoute sur un topic iroh-gossip : l'hôte pilote, les invités suivent
-- [x] Droits des invités (pause, passer, ajouter) sur le modèle des invitations
-- [x] Écrans Écoute synchronisée, Activité de la playlist, Fiche ami
-- [x] Notifications système
+- [x] Listening session on an iroh-gossip topic: the host drives, guests follow
+- [x] Guest rights (pause, skip, add) based on the invitation model
+- [x] Screens Synchronized listening, Playlist activity, Friend profile
+- [x] System notifications
 
-Fini quand : trois appareils suivent la même lecture, chacun avec son propre compte.
+Done when: three devices follow the same playback, each with its own account.
 
-### Milestone 11 · Finitions et distribution
+### Milestone 11 · Finishing and distribution
 
-Objectif : une version installable.
+Goal: an installable version.
 
-- [x] Polices et ressources embarquées dans le binaire
-- [x] Palette de commandes (Ctrl K), raccourcis clavier, menus contextuels
-- [x] Accueil de première ouverture (3 étapes), Nouveautés, états de mise à jour
-- [ ] Mini-lecteur et barre de menus : mini-lecteur fait (Ctrl M, fenêtre toujours au premier plan) ; barre de menus (icône de la zone de notification) pas encore
-- [ ] Barre de titre vérifiée sous macOS et Linux
-- [x] CI : tests, clippy, refus des textes en dur dans le crate ui
-- [ ] Paquets Windows, macOS et Linux : configuration `cargo-packager` (NSIS, DMG, AppImage, deb), icône, schéma `mixtape://` et workflow de publication écrits ; aucun paquet construit ni installé pour l'instant
-- [ ] Relecture juridique des CGU et des licences avant diffusion publique (inventaire des licences prêt : `docs/legal/licences-tierces.md`)
+- [x] Fonts and resources embedded in the binary
+- [x] Command palette (Ctrl K), keyboard shortcuts, context menus
+- [x] First-launch home screen (3 steps), What's new, update states
+- [ ] Mini player and menu bar: mini player done (Ctrl M, always-on-top window); menu bar (notification area icon) not yet
+- [ ] Title bar verified on macOS and Linux
+- [x] CI: tests, clippy, rejection of hardcoded text in the ui crate
+- [ ] Windows, macOS and Linux packages: `cargo-packager` configuration (NSIS, DMG, AppImage, deb), icon, `mixtape://` scheme and release workflow written; no package built or installed yet
+- [ ] Legal review of the terms of service and licenses before public distribution (license inventory ready: `docs/legal/licences-tierces.md`)
 
-Fini quand : l'app s'installe et se met à jour sur les trois systèmes.
+Done when: the app installs and updates on all three systems.
 
-## Audit du 28 novembre 2026
+## Audit of 28 November 2026
 
-Relecture des milestones cochés contre le code. Corrigé :
+Review of the checked milestones against the code. Fixed:
 
-- **Playlists de démonstration partout** (milestones 3, 7 et 9) : barre latérale, Bibliothèque, Accueil, page Playlist, palette, historique et membres lisaient des données fictives en mémoire. Toutes les playlists viennent maintenant du nœud de partage : « locale » tant qu'on en est le seul membre, enregistrée sur disque, partageable à tout moment. Création, ajout, retrait, déplacement, suppression et départ agissent sur le vrai document.
-- **Accueil** : « Ajouté par vos amis » et le panneau Pairs montrent les vrais amis ; la salutation suit l'heure et le pseudo.
-- **Panneau Session de la file** et **lecteur plein écran à vide** : plus de données de démo.
-- **Bibliothèque** : compteur « 412 titres aimés » codé en dur retiré ; onglets Albums et Artistes réels (tirés des titres aimés) au lieu de « Bientôt ».
-- **Liens** : liens d'invitation et de piste réels (ils étaient inventés).
-- **Milestone 8** entièrement fait (il n'avait pas commencé).
-- **Drapeau anglais** du sélecteur de langue : fichier absent, désormais embarqué en couleurs.
+- **Demo playlists everywhere** (milestones 3, 7 and 9): sidebar, Library, Home, Playlist page, palette, history and members were reading fictitious in-memory data. All playlists now come from the sharing node: "local" as long as you are the only member, saved to disk, shareable at any time. Creation, adding, removing, moving, deleting and leaving act on the real document.
+- **Home**: "Added by your friends" and the Peers panel show the real friends; the greeting follows the time and the username.
+- **Queue session panel** and **empty fullscreen player**: no more demo data.
+- **Library**: hardcoded "412 liked tracks" counter removed; real Albums and Artists tabs (derived from liked tracks) instead of "Coming soon".
+- **Links**: real invitation and track links (they were invented).
+- **Milestone 8** fully done (it had not started).
+- **English flag** of the language selector: file missing, now embedded in colors.
 
-Restent en données d'exemple : l'aperçu en direct des réglages d'apparence quand rien ne joue, et la liste des sorties audio (le moteur n'énumère pas encore les périphériques).
+Still sample data: the live preview of the appearance settings when nothing plays, and the audio output list (the engine does not enumerate devices yet).
 
-### Écrans complétés le 28 novembre 2026
+### Screens completed on 28 November 2026
 
-D'après la relecture de la maquette, les écrans « codés en partie » sont terminés :
+Following the review of the mockup, the screens "partly coded" are finished:
 
-- **Création de playlist** : couleur ou image importée, compteurs (60 et 200), visibilité Privée, Amis ou Lien, amis invités dès la création.
-- **Édition** : page en quatre blocs (détails, participants avec rôles, droits, zone sensible), transfert de propriété, suppression en saisissant le nom.
-- **Invitation** : rôles décrits, expiration 24 h, 7 jours ou jamais, usage unique, « Révoquer les liens actifs ».
-- **Invitation reçue** : dialogue de la maquette, notification système.
-- **Ce qui a changé** : période d'absence, choix sur les conflits retrait contre déplacement, modifications fusionnées avec annulation, historique des versions avec « Restaurer », dialogue « Modifications fusionnées ».
-- **Diagnostic réseau** : état, appareils des amis avec latence, services, journal avec « Copier ».
-- **États vides et d'erreur** : playlist vide avec invitation, accueil sans amis, bibliothèque vide, rien après ce titre, recherche sans résultat par service, hors ligne avec modifications en attente, session Spotify expirée, import partiel avec « Réessayer ».
-- **Glisser-déposer** : pistes glissées sur une playlist de la barre latérale (cible valide ou en lecture seule), voile de dépôt de fichier, listes `.m3u`.
+- **Playlist creation**: color or imported image, counters (60 and 200), visibility Private, Friends or Link, friends invited at creation.
+- **Editing**: four-block page (details, participants with roles, rights, sensitive zone), ownership transfer, deletion by typing the name.
+- **Invitation**: roles described, expiry 24 h, 7 days or never, single use, "Revoke active links".
+- **Invitation received**: mockup dialog, system notification.
+- **What changed**: absence period, choice on conflicts removal vs. move, merged changes with undo, version history with "Restore", "Merged changes" dialog.
+- **Network diagnostics**: status, friends' devices with latency, services, log with "Copy".
+- **Empty and error states**: empty playlist with invitation, home without friends, empty library, nothing after this track, search with no result per service, offline with pending changes, expired Spotify session, partial import with "Retry".
+- **Drag and drop**: tracks dragged onto a sidebar playlist (valid or read-only target), file drop overlay, `.m3u` lists.
 
-Côté partage, le journal des membres gagne le transfert de propriété et la révocation des liens (règles 6 et 7 du module `acl`), et chaque playlist a ses réglages synchronisés (visibilité, couleur, image, droits des éditeurs, doublons).
+On the sharing side, the members log gains ownership transfer and link revocation (rules 6 and 7 of the `acl` module), and each playlist has its synchronized settings (visibility, color, image, editor rights, duplicates).
 
-## Points ouverts
+## Open points
 
-Deux décisions bloquent la diffusion publique ; les autres points sont des dettes connues, prévues dans un milestone.
+Two decisions block public distribution; the other points are known debts, planned in a milestone.
 
-**Décisions à prendre**
+**Decisions to make**
 
-- [ ] Licence du projet : MIT/Apache, ou GPL-3.0 pour pouvoir reprendre du code de ytm-rs. Aucune n'est déclarée dans `Cargo.toml` pour l'instant.
-- [ ] Relecture par un juriste avant toute diffusion : CGU des services, et risque de retrait DMCA pour librespot et l'extraction YouTube.
+- [ ] Project license: MIT/Apache, or GPL-3.0 to be able to reuse code from ytm-rs. None is declared in `Cargo.toml` for now.
+- [ ] Review by a lawyer before any distribution: service terms of use, and DMCA takedown risk for librespot and YouTube extraction.
 
-**Dettes connues**
+**Known debts**
 
-| Point | Prévu au milestone |
+| Point | Planned in milestone |
 | --- | --- |
-| Polices lues depuis le dépôt, pas embarquées dans le binaire | fait (11) |
-| Toasts sans pile ni minuteur, seulement l'aspect | 9 |
-| Menus déroulants et champs de saisie absents (« à faire » dans l'atelier) | 5 |
-| Barre de titre jamais testée sous macOS et Linux | 11 |
-| Lecture simulée dans la barre de lecture | fait (4) |
-| Fins de ligne CRLF sous Windows : ajouter un `.gitattributes` | fait |
-| Sorties audio fictives (le moteur n'énumère pas les périphériques) | à prévoir |
-| Barre de menus (icône de la zone de notification) | 11 |
+| Fonts read from the repository, not embedded in the binary | done (11) |
+| Toasts without stack or timer, appearance only | 9 |
+| Dropdown menus and input fields missing ("to do" in the workshop) | 5 |
+| Title bar never tested on macOS and Linux | 11 |
+| Simulated playback in the player bar | done (4) |
+| CRLF line endings on Windows: add a `.gitattributes` | done |
+| Fake audio outputs (the engine does not enumerate devices) | to be planned |
+| Menu bar (notification area icon) | 11 |
 
-**Limites de GPUI rencontrées** : pas de dégradé radial ni de flou d'arrière-plan (contournés par des images calculées) ; les SVG n'héritent pas de la couleur du texte ; les vues ne se redessinent pas seules après `refresh_windows()` ; les éléments ne sont pas dans l'ordre de tabulation par défaut.
+**GPUI limits encountered**: no radial gradient or background blur (worked around with computed images); SVGs do not inherit the text color; views do not redraw on their own after `refresh_windows()`; elements are not in the default tab order.

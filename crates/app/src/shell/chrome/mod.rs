@@ -1,4 +1,4 @@
-//! Cadre de l'app : barre latérale, barre de lecture, mini-lecteur, disposition étroite.
+//! App frame: sidebar, player bar, mini player, and narrow layout.
 
 pub(super) mod mini;
 pub(super) mod narrow;

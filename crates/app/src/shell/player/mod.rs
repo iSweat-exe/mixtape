@@ -1,4 +1,4 @@
-//! Moteur de lecture côté interface, fond d'écran et visualiseur.
+//! UI-side playback engine, background and visualizer.
 
 pub(super) mod clock;
 pub(super) mod playback;

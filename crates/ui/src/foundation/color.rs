@@ -1,10 +1,9 @@
 use gpui::{Hsla, Rgba};
 use mixtape_theme::Color;
 
-/// Conversion des couleurs du thème vers GPUI.
 pub trait ToHsla {
     fn hsla(self) -> Hsla;
-    /// Même couleur, opacité multipliée par `alpha` (de 0 à 1).
+    /// Same color, with opacity multiplied by `alpha` (0 to 1).
     fn alpha(
         self,
         alpha: f32,

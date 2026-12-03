@@ -1,9 +1,9 @@
-//! États vides et d'erreur (maquettes « États vides par écran » et « États
-//! d'erreur et de services ») : chaque écran garde sa structure et propose une
-//! action, jamais d'impasse ; aucune erreur n'interrompt l'écoute.
+//! Empty and error states (mockups "Empty states per screen" and "Error and
+//! service states"): each screen keeps its structure and offers an action, never
+//! a dead end; no error interrupts listening.
 
 use mixtape_core::ProviderId;
-use mixtape_sync::{ActivityKind, PlaylistId};
+use mixtape_p2p::{ActivityKind, PlaylistId};
 use mixtape_ui::components::{Banner, Button, ButtonSize, ButtonVariant, EmptyState, Tone};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -15,7 +15,7 @@ use crate::shell::widgets::card;
 use crate::shell::{AppShell, Screen};
 
 impl AppShell {
-    /// Playlist vide : le lien d'invitation est déjà prêt.
+    /// Empty playlist: the invite link is already ready.
     pub(in crate::shell) fn empty_playlist(
         &self,
         id: PlaylistId,
@@ -70,7 +70,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Accueil sans amis : remplace le panneau Pairs.
+    /// Home without friends: replaces the Peers panel.
     pub(in crate::shell) fn home_no_friends(
         &self,
         width: f32,
@@ -129,7 +129,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Bibliothèque sans aucune playlist.
     pub(in crate::shell) fn library_empty(
         &self,
         cx: &mut Context<Self>,
@@ -166,7 +165,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// File : rien après le titre en cours.
+    /// Queue: nothing after the current track.
     pub(in crate::shell) fn queue_nothing_next(
         &self,
         cx: &mut Context<Self>,
@@ -215,7 +214,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Relance la file depuis le début.
     fn replay_context(
         &mut self,
         cx: &mut Context<Self>,
@@ -225,7 +223,7 @@ impl AppShell {
         }
     }
 
-    /// Recherche sans résultat : nombre par service et « Effacer la recherche ».
+    /// No-result search: count per service and a "Clear search" button.
     pub(in crate::shell) fn search_empty(
         &self,
         counts: [(ProviderId, usize); 3],
@@ -282,7 +280,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Bandeau « Vous êtes hors ligne » : modifications en attente, lecture libre.
+    /// "You are offline" banner: pending changes, free playback.
     pub(in crate::shell) fn offline_banner(
         &self,
         cx: &mut Context<Self>,
@@ -297,7 +295,7 @@ impl AppShell {
         }
         let c = cx.theme().colors.clone();
         let me = node.identity().user();
-        // Mes modifications pas encore parties, toutes playlists confondues.
+        // My changes not yet sent, across all playlists.
         let mut pending = Vec::new();
         for p in self.sharing.playlists() {
             let Some(since) = node.unsent_since(&p.id) else {
@@ -361,7 +359,7 @@ impl AppShell {
         matches!(&self.spotify_state.library, Some(crate::shell::ytmusic::View::Failed(e)) if *e == t!("sp-session-expired"))
     }
 
-    /// Service à reconnecter : bandeau persistant, action en un clic.
+    /// Service to reconnect: persistent banner with a one-click action.
     pub(in crate::shell) fn service_banner(
         &self,
         cx: &mut Context<Self>,

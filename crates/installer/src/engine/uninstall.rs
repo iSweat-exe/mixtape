@@ -1,8 +1,8 @@
-//! Désinstallation : ne supprime que ce que le manifeste de l'installation liste.
+//! Uninstallation: only removes what the installation's manifest lists.
 //!
-//! Lancer `--uninstall` depuis un dossier quelconque (Téléchargements, Bureau…)
-//! ne doit jamais effacer autre chose que mixtape : sans manifeste valide, on
-//! s'arrête. Les entrées du manifeste doivent être des chemins relatifs, sans `..`.
+//! Running `--uninstall` from any folder (Downloads, Desktop…) must never erase anything
+//! other than mixtape: without a valid manifest, we stop. Manifest entries must be relative
+//! paths, without `..`.
 
 use std::fs::OpenOptions;
 use std::io;
@@ -14,18 +14,18 @@ use super::{
     UNINSTALL_TASK_COUNT, UNINSTALLER, read_manifest,
 };
 
-/// Une installation existante, telle que son manifeste la décrit.
+/// An existing installation, as its manifest describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
     pub dir: PathBuf,
     pub version: String,
-    /// Fichiers installés (relatifs au dossier), manifeste exclu.
+    /// Installed files (relative to the folder), manifest excluded.
     pub files: Vec<PathBuf>,
     pub services: Services,
 }
 
 impl Layout {
-    /// Lit le manifeste de `dir`. `None` s'il n'y en a pas ou s'il est illisible.
+    /// Reads the manifest of `dir`. `None` if there is none or it is unreadable.
     pub fn read(dir: &Path) -> Option<Self> {
         let entries = read_manifest(dir)?;
         let value = |key: &str| entries.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
@@ -46,10 +46,10 @@ impl Layout {
     }
 }
 
-/// Chemin relatif qui reste dans le dossier : ni racine, ni lecteur, ni `..`.
+/// Relative path that stays in the folder: neither root, nor drive, nor `..`.
 ///
-/// Hors Windows, `\` n'est pas un séparateur pour le système, mais un manifeste
-/// venu de Windows l'emploie : on le refuse pour qu'un `..\x` ne passe pas.
+/// Outside Windows, `\` is not a separator for the system, but a manifest coming from
+/// Windows uses it: we refuse it so that a `..\x` cannot get through.
 pub(super) fn is_safe_relative(path: &Path) -> bool {
     let normal = |c: Component<'_>| match c {
         Component::Normal(name) => cfg!(windows) || !name.to_string_lossy().contains('\\'),
@@ -58,8 +58,8 @@ pub(super) fn is_safe_relative(path: &Path) -> bool {
     path.components().all(normal) && path.components().count() > 0
 }
 
-/// Installation à désinstaller : celle qui contient l'exécutable en cours (le
-/// désinstalleur copié par l'installation), sinon celle du registre.
+/// Installation to uninstall: the one containing the running executable (the uninstaller
+/// copied by the installation), otherwise the one in the registry.
 pub fn find_layout(
     system: &dyn Integration,
     running_exe: Option<&Path>,
@@ -70,20 +70,20 @@ pub fn find_layout(
         .or_else(|| system.installed_location().and_then(|dir| Layout::read(&dir)))
 }
 
-/// Tout ce qu'il faut pour désinstaller.
+/// Everything needed to uninstall.
 #[derive(Debug)]
 pub struct UninstallJob {
     pub layout: Layout,
-    /// Garder playlists, thèmes et clé d'appareil.
+    /// Keep playlists, themes and the device key.
     pub keep_data: bool,
     pub system: Arc<dyn Integration>,
-    /// Données de l'utilisateur à retirer si `keep_data` est faux.
+    /// User data to remove if `keep_data` is false.
     pub user_data: Vec<PathBuf>,
-    /// Exécutable en cours : le désinstalleur, qui ne peut pas s'effacer lui-même.
+    /// Running executable: the uninstaller, which cannot erase itself.
     pub running_exe: Option<PathBuf>,
 }
 
-/// Lance la désinstallation et termine toujours par [`Event::Finished`].
+/// Runs the uninstallation and always ends with [`Event::Finished`].
 pub fn uninstall(
     job: &UninstallJob,
     emit: &dyn Fn(Event),
@@ -140,14 +140,14 @@ fn run(
     if let Err(e) = job.system.unregister() {
         emit(Event::Log(format!("registry not cleaned: {e}")));
     }
-    // Le manifeste part en dernier : tant qu'il existe, on peut relancer la désinstallation.
+    // The manifest goes last: as long as it exists, the uninstallation can be run again.
     remove_if_exists(&dir.join(MANIFEST))?;
     finish_folder(job, running_here);
     end(emit, 3);
     Ok(())
 }
 
-/// Un exécutable en cours d'utilisation ne s'ouvre pas en écriture sous Windows.
+/// A running executable cannot be opened for writing on Windows.
 fn ensure_not_running(exe: &Path) -> Result<(), Failure> {
     if !exe.exists() {
         return Ok(());
@@ -173,15 +173,15 @@ fn remove_files(
 ) -> Result<(), Failure> {
     let dir = &job.layout.dir;
     for relative in &job.layout.files {
-        // Le désinstalleur en cours d'exécution est effacé après coup (voir `finish_folder`).
+        // The running uninstaller is erased afterwards (see `finish_folder`).
         if running_here && relative == Path::new(UNINSTALLER) {
             continue;
         }
         remove_if_exists(&dir.join(relative))?;
         emit(Event::Log(format!("remove {}", relative.display())));
     }
-    // Dossiers vides, du plus profond au plus haut ; un dossier qui contient encore
-    // des fichiers de l'utilisateur est laissé tel quel (`remove_dir` refuse).
+    // Empty folders, deepest first; a folder that still holds the user's files is left
+    // as is (`remove_dir` refuses).
     let mut folders: Vec<PathBuf> = job
         .layout
         .files
@@ -197,8 +197,8 @@ fn remove_files(
     Ok(())
 }
 
-/// Efface les données de l'utilisateur, sauf ce qui contient le dossier
-/// d'installation (jamais de suppression d'un parent de l'installation).
+/// Erases the user's data, except what contains the installation folder (never delete a
+/// parent of the installation).
 fn remove_user_data(
     job: &UninstallJob,
     emit: &dyn Fn(Event),
@@ -221,7 +221,7 @@ fn remove_user_data(
     }
 }
 
-/// Retire le désinstalleur et le dossier s'il est vide.
+/// Removes the uninstaller and the folder if it is empty.
 fn finish_folder(
     job: &UninstallJob,
     running_here: bool,
@@ -244,7 +244,7 @@ mod tests {
     use crate::engine::{Cancel, InstallJob, NoIntegration, Options, install};
     use crate::payload::Payload;
 
-    /// Installe pour de vrai (sans système) dans `target` et renvoie la disposition lue.
+    /// Installs for real (without a system) into `target` and returns the layout read back.
     fn installed(
         root: &Path,
         target: &Path,
@@ -273,7 +273,7 @@ mod tests {
             version: "0.4.0".into(),
         };
         install(&job, &|_| {});
-        Layout::read(target).expect("manifeste écrit par l'installation")
+        Layout::read(target).expect("manifest written by the installation")
     }
 
     fn job(
@@ -296,7 +296,7 @@ mod tests {
         let events = events.into_inner().unwrap();
         let outcome = match events.last() {
             Some(Event::Finished(o)) => o.clone(),
-            other => panic!("pas d'événement final : {other:?}"),
+            other => panic!("no final event: {other:?}"),
         };
         (events, outcome)
     }
@@ -320,7 +320,7 @@ mod tests {
         let layout = installed(tmp.path(), &target);
         let (events, outcome) = run_job(&job(layout, true, Vec::new()));
         assert_eq!(outcome, Outcome::Done);
-        assert!(!target.exists(), "dossier vide laissé : {:?}", std::fs::read_dir(&target).ok());
+        assert!(!target.exists(), "empty folder left: {:?}", std::fs::read_dir(&target).ok());
         for task in 0..UNINSTALL_TASK_COUNT {
             assert!(events.contains(&Event::Task(task, TaskState::Done)));
         }
@@ -331,14 +331,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("mixtape");
         let layout = installed(tmp.path(), &target);
-        std::fs::write(target.join("mes-notes.txt"), b"important").unwrap();
+        std::fs::write(target.join("my-notes.txt"), b"important").unwrap();
         std::fs::write(target.join("locales").join("perso.ftl"), b"x").unwrap();
         let (_, outcome) = run_job(&job(layout, true, Vec::new()));
         assert_eq!(outcome, Outcome::Done);
-        assert_eq!(std::fs::read(target.join("mes-notes.txt")).unwrap(), b"important");
+        assert_eq!(std::fs::read(target.join("my-notes.txt")).unwrap(), b"important");
         assert!(target.join("locales").join("perso.ftl").exists());
         assert!(!target.join(APP_EXE).exists());
-        assert!(!target.join("themes").exists(), "dossier vide à nous : retiré");
+        assert!(!target.join("themes").exists(), "empty folder of ours: removed");
     }
 
     #[test]
@@ -346,19 +346,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("mixtape");
         std::fs::create_dir_all(&target).unwrap();
-        let victim = tmp.path().join("victime.txt");
-        std::fs::write(&victim, b"ne pas toucher").unwrap();
+        let victim = tmp.path().join("victim.txt");
+        std::fs::write(&victim, b"do not touch").unwrap();
         let absolute = victim.display().to_string();
         let text = format!(
-            "version=0.4.0\nfile=..\\victime.txt\nfile=../victime.txt\nfile={absolute}\nfile=ok.txt\n"
+            "version=0.4.0\nfile=..\\victim.txt\nfile=../victim.txt\nfile={absolute}\nfile=ok.txt\n"
         );
         std::fs::write(target.join(MANIFEST), text).unwrap();
-        std::fs::write(target.join("ok.txt"), b"a nous").unwrap();
+        std::fs::write(target.join("ok.txt"), b"ours").unwrap();
         let layout = Layout::read(&target).unwrap();
         assert_eq!(layout.files, vec![PathBuf::from("ok.txt")]);
         let (_, outcome) = run_job(&job(layout, true, Vec::new()));
         assert_eq!(outcome, Outcome::Done);
-        assert_eq!(std::fs::read(&victim).unwrap(), b"ne pas toucher");
+        assert_eq!(std::fs::read(&victim).unwrap(), b"do not touch");
         assert!(!target.join("ok.txt").exists());
     }
 
@@ -404,26 +404,26 @@ mod tests {
         std::fs::write(data.join("settings.toml"), b"x").unwrap();
         let index = tmp.path().join("cache-index.json");
         std::fs::write(&index, b"{}").unwrap();
-        let other = tmp.path().join("roaming").join("autre-app");
+        let other = tmp.path().join("roaming").join("other-app");
         std::fs::create_dir_all(&other).unwrap();
         let (_, outcome) = run_job(&job(layout, false, vec![data.clone(), index.clone()]));
         assert_eq!(outcome, Outcome::Done);
         assert!(!data.exists());
         assert!(!index.exists());
-        assert!(other.exists(), "les voisins ne sont pas touchés");
+        assert!(other.exists(), "neighbors are not touched");
     }
 
     #[test]
     fn never_deletes_a_folder_that_contains_the_installation() {
         let tmp = tempfile::tempdir().unwrap();
-        // Cas par défaut sous Windows : le cache est le dossier d'installation.
+        // Default case under Windows: the cache is the installation folder.
         let target = tmp.path().join("mixtape");
         let layout = installed(tmp.path(), &target);
-        std::fs::write(target.join("gardé.txt"), b"x").unwrap();
+        std::fs::write(target.join("kept.txt"), b"x").unwrap();
         let (_, outcome) =
             run_job(&job(layout, false, vec![target.clone(), tmp.path().to_path_buf()]));
         assert_eq!(outcome, Outcome::Done);
-        assert!(target.join("gardé.txt").exists());
+        assert!(target.join("kept.txt").exists());
     }
 
     #[test]
@@ -475,7 +475,7 @@ mod tests {
         };
         let (_, outcome) = run_job(&job);
         assert_eq!(outcome, Outcome::Done);
-        assert!(target.join(UNINSTALLER).exists(), "en cours d'exécution : effacé après coup");
+        assert!(target.join(UNINSTALLER).exists(), "running: erased afterwards");
         assert!(!target.join(MANIFEST).exists());
         assert!(!target.join(APP_EXE).exists());
         let calls = spy.0.lock().unwrap();
@@ -489,15 +489,15 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("mixtape");
         let layout = installed(tmp.path(), &target);
-        // Comme un exécutable en cours : ouvert en lecture seule partagée.
+        // Like a running executable: opened read-only with shared access.
         let _running =
             OpenOptions::new().read(true).share_mode(1).open(target.join(APP_EXE)).unwrap();
         let (_, outcome) = run_job(&job(layout, true, Vec::new()));
         match outcome {
             Outcome::Failed(f) => assert_eq!(f.kind, FailureKind::InUse),
-            other => panic!("échec attendu : {other:?}"),
+            other => panic!("expected failure: {other:?}"),
         }
-        assert!(target.join(MANIFEST).exists(), "rien n'a été supprimé");
+        assert!(target.join(MANIFEST).exists(), "nothing was deleted");
         assert!(target.join("locales").join("fr-FR").join("main.ftl").exists());
     }
 }

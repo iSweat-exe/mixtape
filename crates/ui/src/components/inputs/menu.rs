@@ -1,9 +1,9 @@
-//! Menu contextuel : un seul composant pour tous les contextes (titre, playlist,
-//! ami, file, sélection multiple). L'ordre reste le même : lire, organiser,
-//! partager, puis les actions destructrices en bas, séparées et en rouge.
+//! Context menu: a single component for all contexts (title, playlist, friend,
+//! queue, multi-selection). The order stays the same: play, organize, share, then
+//! destructive actions at the bottom, separated and in red.
 //!
-//! Mesures de la maquette « Menus contextuels » : entrée de 32 px, rayon 7,
-//! icône 16, surface de clic sur toute la largeur.
+//! Measurements from the "Context menus" mockup: 32 px entry, radius 7, 16 px icon,
+//! click area across the full width.
 
 use std::fmt;
 
@@ -17,21 +17,20 @@ use crate::{ActiveTheme, ToHsla};
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type HoverHandler = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 
-/// Une entrée de menu.
 #[derive(IntoElement)]
 pub struct MenuItem {
     id: ElementId,
     icon: Option<IconName>,
     label: SharedString,
-    /// Seconde ligne discrète (« Sera ajouté à vos titres likés »).
+    /// Subtle second line ("Will be added to your liked tracks").
     detail: Option<SharedString>,
-    /// Raccourci affiché à droite, en chasse fixe (« Alt Entrée »).
+    /// Shortcut shown on the right, in monospace ("Alt Enter").
     shortcut: Option<SharedString>,
     submenu: bool,
     checked: bool,
     disabled: bool,
     danger: bool,
-    /// Sous-menu ouvert depuis cette entrée : reste en surbrillance.
+    /// Submenu opened from this entry: stays highlighted.
     open: bool,
     forced: Option<ForcedState>,
     on_click: Option<ClickHandler>,
@@ -253,7 +252,7 @@ enum Entry {
     Element(AnyElement),
 }
 
-/// Panneau de menu : entrées, séparateurs et en-têtes.
+/// Menu panel: entries, separators and headers.
 #[derive(IntoElement)]
 pub struct Menu {
     id: ElementId,
@@ -292,7 +291,7 @@ impl Menu {
         self
     }
 
-    /// Hauteur au-delà de laquelle le menu défile (70 % de la fenêtre).
+    /// Height above which the menu scrolls (70 % of the window).
     pub fn max_height(
         mut self,
         height: f32,
@@ -314,7 +313,7 @@ impl Menu {
         self
     }
 
-    /// En-tête libre (identité d'un ami, champ de recherche…).
+    /// Free-form header (a friend's identity, a search field…).
     pub fn element(
         mut self,
         element: impl IntoElement,
@@ -323,7 +322,7 @@ impl Menu {
         self
     }
 
-    /// En-tête de texte discret (« 3 titres sélectionnés »).
+    /// Subtle text header ("3 tracks selected").
     pub fn header(
         self,
         text: impl Into<SharedString>,
@@ -332,7 +331,7 @@ impl Menu {
         self.element(MenuHeader(text))
     }
 
-    /// Avertissement en tête de menu (« Indisponible sur Spotify… »).
+    /// Warning at the top of the menu ("Unavailable on Spotify…").
     pub fn notice(
         self,
         text: impl Into<SharedString>,
@@ -393,7 +392,7 @@ impl RenderOnce for MenuNotice {
     }
 }
 
-/// Surface commune aux menus et sous-menus.
+/// Surface shared by menus and submenus.
 pub fn menu_surface(cx: &App) -> Div {
     let theme = cx.theme();
     let c = &theme.colors;

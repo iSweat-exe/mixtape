@@ -1,17 +1,17 @@
-//! Moteur de lecture du navigateur : même API que celui du bureau, sans fil ni
-//! tampon circulaire.
+//! Browser playback engine: same API as the desktop one, without a thread or a
+//! ring buffer.
 //!
-//! Le navigateur n'a qu'un fil, et Web Audio joue sur le sien. Une minuterie
-//! (`setInterval`) décode un peu d'avance, et chaque bloc décodé devient un
-//! `AudioBufferSourceNode` programmé à la suite du précédent : la lecture reste
-//! continue même si le fil principal bute un instant. Pause et reprise passent
-//! par `AudioContext.suspend()`/`resume()`, qui figent aussi `currentTime`, donc
-//! la position.
+//! The browser has a single thread, and Web Audio plays on its own. A timer
+//! (`setInterval`) decodes a little ahead, and each decoded block becomes an
+//! `AudioBufferSourceNode` scheduled right after the previous one, so playback
+//! stays continuous even if the main thread stalls briefly. Pause and resume go
+//! through `AudioContext.suspend()`/`resume()`, which also freeze `currentTime`,
+//! and so the position.
 //!
-//! Limites : un `Player` ne se partage pas entre fils (il n'est ni `Send` ni
-//! `Sync`), le contexte audio ne démarre qu'après un geste de l'utilisateur
-//! (appeler `load` ou `play` depuis un clic), et seules les sources `Media`
-//! s'ouvrent (voir `SourceSpec::open`).
+//! Limits: a `Player` cannot be shared between threads (it is neither `Send` nor
+//! `Sync`), the audio context only starts after a user gesture (call `load` or
+//! `play` from a click), and only `Media` sources can be opened (see
+//! `SourceSpec::open`).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,17 +24,17 @@ use web_sys::{AnalyserNode, AudioBufferSourceNode, AudioContext, GainNode};
 use crate::status::{PlaybackState, PlayerEvent, Status};
 use crate::{Decoder, Error, SourceSpec, TrackInfo};
 
-/// Le moteur ne produit que du stéréo, comme celui du bureau.
+/// The engine only produces stereo, like the desktop one.
 const CHANNELS: usize = 2;
-/// Son décodé d'avance (secondes de contexte audio).
+/// Audio decoded ahead (seconds of audio context).
 const LOOKAHEAD: f64 = 0.6;
-/// Intervalle de la minuterie de décodage.
+/// Decoding timer interval.
 const TICK_MS: i32 = 40;
-/// Blocs décodés au plus par passage, pour ne pas figer l'interface.
+/// Maximum decoded blocks per pass, so the UI does not freeze.
 const MAX_BLOCKS_PER_TICK: usize = 8;
-/// Taille de l'analyseur : au moins `spectrum::WINDOW`, puissance de deux.
+/// Analyser size: at least `spectrum::WINDOW`, a power of two.
 const ANALYSER_SIZE: u32 = 2048;
-/// Délai entre « maintenant » et le début d'une piste qu'on vient de charger.
+/// Delay between "now" and the start of a track just loaded.
 const START_DELAY: f64 = 0.03;
 
 fn out_err(e: JsValue) -> Error {
@@ -53,15 +53,15 @@ struct Inner {
     next_load: u64,
     paused: bool,
     eof: bool,
-    /// Échantillons décodés pas encore programmés (entrelacés, stéréo).
+    /// Decoded samples not yet scheduled (interleaved, stereo).
     pending: Vec<f32>,
 
-    /// Instant du contexte où le prochain bloc commencera.
+    /// Context time at which the next block will start.
     next_start: f64,
-    /// Position dans la piste (secondes) à l'instant `origin` du contexte.
+    /// Position in the track (seconds) at context time `origin`.
     base: f64,
     origin: f64,
-    /// Blocs programmés et instant où chacun finit.
+    /// Scheduled blocks and the time each one ends.
     sources: Vec<(AudioBufferSourceNode, f64)>,
 
     events: Vec<PlayerEvent>,
@@ -83,8 +83,8 @@ impl Drop for Handle {
     }
 }
 
-/// Lecteur audio du navigateur. Bon marché à cloner ; le dernier clone détruit
-/// arrête la minuterie et ferme le contexte audio.
+/// Browser audio player. Cheap to clone; dropping the last clone stops the timer
+/// and closes the audio context.
 #[derive(Clone)]
 pub struct Player {
     inner: Rc<Handle>,
@@ -114,18 +114,18 @@ impl Inner {
         self.pending.clear();
     }
 
-    /// Arrête les blocs programmés (déplacement, arrêt, fermeture).
+    /// Stops the scheduled blocks (seek, stop, close).
     fn stop_sources(&mut self) {
         for (source, _) in self.sources.drain(..) {
-            // La version propre à `AudioBufferSourceNode` est dépréciée : on passe par
-            // le type parent, qui porte la méthode.
+            // The `AudioBufferSourceNode` version of `stop` is deprecated: go through
+            // the parent type, which carries the method.
             let scheduled: &web_sys::AudioScheduledSourceNode = &source;
             let _ = scheduled.stop();
             let _ = source.disconnect();
         }
     }
 
-    /// Repart de zéro pour jouer à partir de la position `base`.
+    /// Restarts the timeline to play from position `base`.
     fn restart_timeline(
         &mut self,
         base: f64,
@@ -142,7 +142,7 @@ impl Inner {
         self.base + (self.now() - self.origin).max(0.0)
     }
 
-    /// Transforme les échantillons décodés en un bloc programmé à la suite.
+    /// Turns decoded samples into a block scheduled right after the previous one.
     fn schedule_pending(&mut self) -> Result<(), JsValue> {
         let frames = self.pending.len() / CHANNELS;
         if frames == 0 {
@@ -150,8 +150,8 @@ impl Inner {
             return Ok(());
         }
         let now = self.now();
-        // Panne d'alimentation : le son a manqué. On ne compte pas le trou dans la
-        // position, sans quoi elle avancerait plus vite que ce qu'on entend.
+        // Underrun: audio was lost. The gap is not counted in the position, otherwise
+        // it would advance faster than what we hear.
         if self.next_start < now {
             self.origin += now - self.next_start;
             self.next_start = now;
@@ -177,8 +177,8 @@ impl Inner {
         Ok(())
     }
 
-    /// Un passage de la minuterie : décode jusqu'à avoir `LOOKAHEAD` d'avance, et
-    /// signale la fin de piste quand tout a été joué.
+    /// One timer pass: decode until `LOOKAHEAD` is ahead, and signal the end of the
+    /// track once everything has played.
     fn tick(&mut self) {
         let now = self.now();
         self.sources.retain(|(_, end)| *end > now);
@@ -221,7 +221,7 @@ impl Inner {
     }
 }
 
-/// Une sortie audio du système. Le navigateur n'en expose pas : la liste est vide.
+/// A system audio output. The browser exposes none: the list is empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputDevice {
     pub name: String,
@@ -230,28 +230,28 @@ pub struct OutputDevice {
     pub channels: u16,
 }
 
-/// Le navigateur choisit lui-même la sortie : rien à énumérer.
+/// The browser picks the output itself: nothing to enumerate.
 pub fn output_devices() -> Vec<OutputDevice> {
     Vec::new()
 }
 
 impl Player {
-    /// Comme [`Player::new`] : le navigateur n'a qu'une sortie, le nom est ignoré.
+    /// Same as [`Player::new`]: the browser has only one output, the name is ignored.
     pub fn open(_name: Option<&str>) -> Result<Self, Error> {
         Self::new()
     }
 
-    /// Crée le contexte audio du navigateur et lance la minuterie de décodage.
+    /// Creates the browser audio context and starts the decoding timer.
     ///
-    /// Le contexte démarre « suspendu » tant que l'utilisateur n'a pas interagi
-    /// avec la page : `load` et `play` le réveillent, depuis un clic.
+    /// The context starts suspended until the user has interacted with the page:
+    /// `load` and `play` wake it, from a click.
     pub fn new() -> Result<Self, Error> {
         let ctx = AudioContext::new().map_err(out_err)?;
         let gain = ctx.create_gain().map_err(out_err)?;
         let analyser = ctx.create_analyser().map_err(out_err)?;
         analyser.set_fft_size(ANALYSER_SIZE);
         analyser.set_smoothing_time_constant(0.0);
-        // source → analyseur (avant le volume) → gain → sortie.
+        // source → analyser (before volume) → gain → output.
         analyser.connect_with_audio_node(&gain).map_err(out_err)?;
         gain.connect_with_audio_node(&ctx.destination()).map_err(out_err)?;
         let rate = ctx.sample_rate().round() as u32;
@@ -283,8 +283,7 @@ impl Player {
             }),
         });
 
-        // La minuterie ne garde qu'une référence faible : détruire le dernier
-        // `Player` la libère.
+        // The timer only keeps a weak reference: dropping the last `Player` frees it.
         let weak = Rc::downgrade(&inner);
         let closure = Closure::<dyn FnMut()>::new(move || {
             if let Some(handle) = weak.upgrade()
@@ -293,7 +292,7 @@ impl Player {
                 inner.tick();
             }
         });
-        let window = web_sys::window().ok_or_else(|| Error::Output("pas de fenêtre".into()))?;
+        let window = web_sys::window().ok_or_else(|| Error::Output("no window".into()))?;
         let id = window
             .set_interval_with_callback_and_timeout_and_arguments_0(
                 closure.as_ref().unchecked_ref(),
@@ -311,8 +310,8 @@ impl Player {
         f(&mut self.inner.cell.borrow_mut())
     }
 
-    /// Charge une source et la lit (ou la laisse en pause). Renvoie l'identifiant
-    /// de chargement, repris par les événements.
+    /// Loads a source and plays it (or leaves it paused). Returns the load
+    /// identifier, echoed by events.
     pub fn load(
         &self,
         spec: SourceSpec,
@@ -332,8 +331,8 @@ impl Player {
                         if paused { PlaybackState::Paused } else { PlaybackState::Playing };
                     s.paused = paused;
                     s.decoder = Some(d);
-                    // Pause : le temps du contexte reste figé, le son d'avance se
-                    // prépare quand même et la reprise est immédiate.
+                    // Paused: the context time stays frozen, but the upcoming audio is
+                    // still prepared so resuming is immediate.
                     let _ = if paused { s.ctx.suspend() } else { s.ctx.resume() };
                     s.tick();
                 }
@@ -393,18 +392,18 @@ impl Player {
         });
     }
 
-    /// Volume linéaire entre 0 et 1, appliqué immédiatement.
+    /// Linear volume between 0 and 1, applied immediately.
     pub fn set_volume(
         &self,
         volume: f32,
     ) {
         let v = if volume.is_nan() { 0.0 } else { volume.clamp(0.0, 1.0) };
-        // Même courbe perceptive que sur le bureau.
+        // Same perceptual curve as on desktop.
         self.with(|s| s.gain.gain().set_value(v * v));
     }
 
-    /// État courant ; la position vient du temps du contexte audio, donc de ce
-    /// qui a réellement été joué.
+    /// Current state; the position comes from the audio context time, so from what
+    /// was actually played.
     pub fn status(&self) -> Status {
         self.with(|s| {
             let mut status = s.status.clone();
@@ -416,7 +415,7 @@ impl Player {
         })
     }
 
-    /// Événements en attente (fin de piste, erreur).
+    /// Pending events (end of track, error).
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         self.with(|s| std::mem::take(&mut s.events))
     }
@@ -425,8 +424,8 @@ impl Player {
         self.with(|s| s.rate)
     }
 
-    /// Niveaux de 0 à 1 de `bands` bandes de fréquences (grave → aigu) du son
-    /// en cours de lecture. Tout à zéro en pause. Indépendant du volume.
+    /// Levels from 0 to 1 for `bands` frequency bands (bass → treble) of the audio
+    /// currently playing. All zero when paused. Independent of the volume.
     pub fn spectrum(
         &self,
         bands: usize,
@@ -437,7 +436,7 @@ impl Player {
             }
             let mut samples = vec![0.0f32; ANALYSER_SIZE as usize];
             s.analyser.get_float_time_domain_data(&mut samples);
-            // La plus récente en dernier, comme le tampon du bureau.
+            // Most recent last, like the desktop buffer.
             let window = crate::spectrum::WINDOW;
             crate::spectrum::analyze(&samples[samples.len() - window..], s.rate, bands)
         })

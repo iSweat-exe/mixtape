@@ -1,0 +1,362 @@
+//! YouTube Music provider.
+//!
+//! - **Navigation**: YouTube Music's internal web API (music.youtube.com), the same as the
+//!   website. Search and artist or album pages work without signing in.
+//! - **Library**: requires the cookies of a Google session, obtained through the sign-in
+//!   window ([`login`]) and kept in the system keychain.
+//! - **Streams**: direct addresses from application clients; otherwise `yt-dlp`, if it is
+//!   installed (optional external fallback).
+//!
+//! YouTube changes its protections regularly: everything touching the response format is
+//! isolated in `parse` and `stream`.
+
+mod api;
+#[cfg(feature = "login-webview")]
+pub mod login;
+mod model;
+pub mod parse;
+mod stream;
+pub mod ytdlp;
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+use mixtape_provider::{
+    AudioSource, Capabilities, Error, Item, Kind, PlaylistRef, Provider, ProviderId, Result,
+    TrackMeta, TrackRef,
+};
+use serde_json::json;
+
+pub use api::{Cookies, Endpoints};
+pub use model::{
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Library,
+    PlaylistSummary, SearchResults, Song,
+};
+pub use stream::{pick_format, yt_dlp_available};
+
+pub const ID: ProviderId = ProviderId::YtMusic;
+
+#[derive(Debug)]
+pub struct YtMusic {
+    endpoints: Endpoints,
+    cookies: Option<Cookies>,
+    /// `visitorData` provided by the service, sent back in following calls.
+    visitor: Mutex<Option<String>>,
+    /// Recently seen tracks, for `resolve` without a new call.
+    seen: Mutex<HashMap<String, Song>>,
+    /// Which application clients currently work (see [`stream`]).
+    clients: stream::ClientHealth,
+}
+
+impl YtMusic {
+    pub fn new(cookies: Option<Cookies>) -> Self {
+        Self::with_endpoints(cookies, Endpoints::default())
+    }
+
+    pub fn with_endpoints(
+        cookies: Option<Cookies>,
+        endpoints: Endpoints,
+    ) -> Self {
+        Self {
+            endpoints,
+            cookies: cookies.filter(Cookies::is_valid),
+            visitor: Mutex::new(None),
+            seen: Mutex::new(HashMap::new()),
+            clients: stream::ClientHealth::default(),
+        }
+    }
+
+    /// True if a Google account is signed in (library available).
+    pub fn is_signed_in(&self) -> bool {
+        self.cookies.is_some()
+    }
+
+    fn call(
+        &self,
+        method: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let visitor = self.visitor.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let response = api::music_call(
+            &self.endpoints,
+            self.cookies.as_ref(),
+            visitor.as_deref(),
+            method,
+            body,
+        )?;
+        if visitor.is_none()
+            && let Some(v) = api::visitor_data(&response)
+        {
+            *self.visitor.lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
+        }
+        Ok(response)
+    }
+
+    fn remember(
+        &self,
+        songs: &[Song],
+    ) {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        for s in songs {
+            seen.insert(s.video_id.clone(), s.clone());
+        }
+    }
+
+    /// Tracks only (the website's "Songs" filter). Blocking.
+    pub fn search_songs(
+        &self,
+        query: &str,
+    ) -> Result<Vec<Song>> {
+        let r = self.call("search", json!({ "query": query, "params": api::FILTER_SONGS }))?;
+        let songs = parse::songs(&r);
+        self.remember(&songs);
+        Ok(songs)
+    }
+
+    /// Tracks, albums and artists. Blocking.
+    pub fn search_all(
+        &self,
+        query: &str,
+    ) -> Result<SearchResults> {
+        let songs = self.search_songs(query)?;
+        // Albums and artists: search without a filter (best results of each type).
+        let (albums, artists) = match self.call("search", json!({ "query": query })) {
+            Ok(r) => (parse::albums(&r), parse::artists(&r)),
+            Err(_) => (Vec::new(), Vec::new()),
+        };
+        Ok(SearchResults { songs, albums, artists })
+    }
+
+    /// Artist photo: that of their page if we know it, otherwise that of the first artist
+    /// found under this exact name (case and spaces ignored). Blocking.
+    pub fn artist_photo(
+        &self,
+        name: &str,
+        id: Option<&str>,
+    ) -> Result<Option<String>> {
+        if let Some(id) = id.filter(|id| !id.is_empty())
+            && let Ok(page) = self.artist(id)
+            && page.thumbnail.is_some()
+        {
+            return Ok(page.thumbnail);
+        }
+        let wanted = name.trim().to_lowercase();
+        let r = self.call("search", json!({ "query": name, "params": api::FILTER_ARTISTS }))?;
+        Ok(parse::artists(&r)
+            .into_iter()
+            .find(|a| a.name.trim().to_lowercase() == wanted)
+            .and_then(|a| a.thumbnail))
+    }
+
+    /// Artist page. Blocking.
+    pub fn artist(
+        &self,
+        id: &str,
+    ) -> Result<ArtistPage> {
+        let r = self.call("browse", json!({ "browseId": id }))?;
+        let page = parse::artist_page(id, &r);
+        self.remember(&page.songs);
+        Ok(page)
+    }
+
+    /// Album page (`MPREb_...`) or playlist (ID without `VL`). Blocking.
+    pub fn album(
+        &self,
+        id: &str,
+    ) -> Result<AlbumPage> {
+        let browse_id = if id.starts_with("MPRE") || id.starts_with("VL") {
+            id.to_owned()
+        } else {
+            format!("VL{id}")
+        };
+        let r = self.call("browse", json!({ "browseId": browse_id }))?;
+        let page = parse::album_page(id, &r);
+        self.remember(&page.tracks);
+        Ok(page)
+    }
+
+    /// Liked tracks and playlists of the signed-in account. Blocking.
+    pub fn library(&self) -> Result<Library> {
+        if self.cookies.is_none() {
+            return Err(Error::NotAuthenticated);
+        }
+        let page = self.call("browse", json!({ "browseId": "FEmusic_liked_playlists" }))?;
+        // An expired session gives no HTTP error: the service answers as to an
+        // anonymous visitor. An empty library remains a valid response.
+        if api::logged_in(&page) == Some(false) {
+            return Err(Error::NotAuthenticated);
+        }
+        let playlists = parse::playlists(&page)
+            .into_iter()
+            // "Liked songs" has its own section.
+            .filter(|p| p.id != "LM")
+            .collect();
+        // Liked tracks (thumbs up): automatic playlist `LM`.
+        let liked = self.album("LM").map(|p| p.tracks).unwrap_or_default();
+        Ok(Library { liked, playlists })
+    }
+
+    /// Creates a private playlist in the signed-in account's library and returns
+    /// its ID. Blocking.
+    pub fn create_playlist(
+        &self,
+        title: &str,
+        video_ids: &[String],
+    ) -> Result<String> {
+        if self.cookies.is_none() {
+            return Err(Error::NotAuthenticated);
+        }
+        let r = self.call(
+            "playlist/create",
+            json!({
+                "title": title,
+                "description": "",
+                "privacyStatus": "PRIVATE",
+                "videoIds": video_ids,
+            }),
+        )?;
+        r.get("playlistId")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+            .ok_or(Error::NotAuthenticated)
+    }
+
+    /// Audio source of a video. Blocking.
+    pub fn stream(
+        &self,
+        video_id: &str,
+    ) -> Result<AudioSource> {
+        if video_id.is_empty()
+            || !video_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(Error::NotFound(video_id.to_owned()));
+        }
+        let visitor = self.ensure_visitor();
+        stream::open(
+            &self.endpoints,
+            video_id,
+            visitor.as_deref(),
+            self.cookies.as_ref(),
+            &self.clients,
+        )
+    }
+
+    /// `visitorData` of the session. Without it (playback started before any
+    /// navigation: resume at startup, direct link), `player` requests would go out
+    /// anonymous and be limited right away: we get one with a light `browse` call. A failure
+    /// does not prevent playback.
+    fn ensure_visitor(&self) -> Option<String> {
+        let current = || self.visitor.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if current().is_none() {
+            let _ = self.call("browse", json!({ "browseId": "FEmusic_home" }));
+        }
+        current()
+    }
+
+    /// Raw response of a page (diagnostics).
+    #[doc(hidden)]
+    pub fn debug_browse(
+        &self,
+        browse_id: &str,
+    ) -> Result<serde_json::Value> {
+        self.call("browse", json!({ "browseId": browse_id }))
+    }
+
+    pub fn cached(
+        &self,
+        video_id: &str,
+    ) -> Option<Song> {
+        self.seen.lock().unwrap_or_else(|e| e.into_inner()).get(video_id).cloned()
+    }
+}
+
+fn video_id(track: &TrackRef) -> Result<&str> {
+    if track.provider != ID {
+        return Err(Error::NotFound(track.to_string()));
+    }
+    Ok(&track.id)
+}
+
+#[async_trait]
+impl Provider for YtMusic {
+    fn id(&self) -> ProviderId {
+        ID
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            requires_premium: false,
+            requires_login_for_search: false,
+            seek: true,
+            gapless: false,
+            // No documented ISRC search at YouTube Music.
+            isrc_search: false,
+        }
+    }
+
+    async fn search(
+        &self,
+        query: &str,
+        kind: Kind,
+    ) -> Result<Vec<Item>> {
+        match kind {
+            Kind::Track => Ok(self
+                .search_songs(query)?
+                .into_iter()
+                .map(|s| Item::Track { track: s.track_ref(), meta: s.meta() })
+                .collect()),
+            Kind::Album => Ok(self
+                .search_all(query)?
+                .albums
+                .into_iter()
+                .map(|a| Item::Album { provider: ID, id: a.id, title: a.title, artist: a.artist })
+                .collect()),
+            Kind::Artist => Ok(self
+                .search_all(query)?
+                .artists
+                .into_iter()
+                .map(|a| Item::Artist { provider: ID, id: a.id, name: a.name })
+                .collect()),
+            Kind::Playlist => {
+                Err(Error::Unsupported("YouTube Music: playlist search not supported yet"))
+            }
+        }
+    }
+
+    async fn resolve(
+        &self,
+        track: &TrackRef,
+    ) -> Result<TrackMeta> {
+        let id = video_id(track)?;
+        if let Some(s) = self.cached(id) {
+            return Ok(s.meta());
+        }
+        // No dedicated call: the "watch" page would suffice, but the metadata copied into
+        // the reference covers the display.
+        Ok(TrackMeta {
+            title: track.title.clone().unwrap_or_default(),
+            artists: track.artist.iter().cloned().collect(),
+            album: None,
+            duration_ms: track.duration_ms,
+            isrc: track.isrc.clone(),
+            artwork_url: None,
+        })
+    }
+
+    async fn open_stream(
+        &self,
+        track: &TrackRef,
+    ) -> Result<AudioSource> {
+        self.stream(video_id(track)?)
+    }
+
+    async fn user_playlists(&self) -> Result<Vec<PlaylistRef>> {
+        Ok(self
+            .library()?
+            .playlists
+            .into_iter()
+            .map(|p| PlaylistRef { provider: ID, id: p.id, title: p.title, track_count: None })
+            .collect())
+    }
+}

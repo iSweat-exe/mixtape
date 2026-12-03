@@ -1,5 +1,5 @@
-//! Disposition étroite (< 720 px) : en-tête compact, contenu, mini-lecteur et
-//! navigation en bas, d'après la maquette « Fenêtre étroite · 420 px ».
+//! Narrow layout (< 720 px): compact header, content, mini player and bottom navigation,
+//! following the "Narrow window · 420 px" mockup.
 
 use mixtape_theme::Color;
 use mixtape_ui::components::{Avatar, Badge, Icon, Logo};

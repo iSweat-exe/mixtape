@@ -1,11 +1,11 @@
-//! Design system de Mixtape, construit sur GPUI.
+//! Mixtape design system, built on GPUI.
 //!
-//! C'est le seul crate qui dépend de GPUI : le binaire passe par [`gpui`], réexporté
-//! ici, pour qu'une mise à jour de GPUI reste un travail localisé. Les composants ne
-//! lisent que le thème courant ([`ActiveTheme`]) et n'affichent que du texte traduit.
+//! This is the only crate that depends on GPUI: the binary goes through [`gpui`],
+//! re-exported here so that a GPUI upgrade stays a localized change. Components only
+//! read the current theme ([`ActiveTheme`]) and only display translated text.
 
-// L'alias `gpui` permet aux macros de GPUI (`#[derive(IntoElement)]`…) de résoudre
-// leurs chemins à travers gpui-kit, et sert de réexport pour le binaire.
+// The `gpui` alias lets GPUI macros (`#[derive(IntoElement)]`…) resolve their paths
+// through gpui-kit, and doubles as the re-export for the binary.
 pub extern crate gpui_kit as gpui;
 
 pub mod components;
@@ -14,16 +14,16 @@ mod render;
 
 use foundation::color;
 pub use foundation::{assets, fonts, i18n, icons, theme};
-/// Mouvement partagé (courbes, entrées, durées), réexporté pour l'app.
+/// Shared motion (curves, entrances, durations), re-exported for the app.
 pub use mixtape_motion as motion;
 pub use render::{backdrop, chrome, glow};
 
 gpui::actions!(
     mixtape,
     [
-        /// Focus sur l'élément interactif suivant (Tab).
+        /// Focus the next interactive element (Tab).
         FocusNext,
-        /// Focus sur l'élément interactif précédent (Maj+Tab).
+        /// Focus the previous interactive element (Shift+Tab).
         FocusPrevious,
     ]
 );
@@ -36,17 +36,15 @@ pub use gpui_kit::base::input::{InputEvent, InputState};
 pub use mixtape_theme::ThemeChoice;
 pub use theme::ActiveTheme;
 
-/// Réglages de démarrage du design system.
 #[derive(Debug, Clone, Default)]
 pub struct InitOptions {
-    /// Dossier des thèmes de l'utilisateur, observé pour le rechargement à chaud.
+    /// User themes directory, watched for hot reloading.
     pub user_themes_dir: Option<PathBuf>,
-    /// Dossier de polices supplémentaires (Inter et JetBrains Mono sont embarquées).
+    /// Extra fonts directory (Inter and JetBrains Mono are embedded).
     pub fonts_dir: Option<PathBuf>,
     pub theme: ThemeChoice,
 }
 
-/// Ce que l'initialisation a pu faire, pour l'afficher ou le journaliser.
 #[derive(Debug, Clone, Default)]
 pub struct InitReport {
     pub fonts_loaded: usize,
@@ -54,20 +52,20 @@ pub struct InitReport {
     pub watch_error: Option<String>,
 }
 
-/// Abonne une vue racine aux changements de thème et de langue, pour qu'elle se
-/// redessine. Garder les abonnements renvoyés aussi longtemps que la vue.
+/// Subscribes a root view to theme and language changes so it redraws. Keep the
+/// returned subscriptions alive as long as the view.
 pub fn observe_design<V: 'static>(cx: &mut gpui::Context<V>) -> [gpui::Subscription; 2] {
     [theme::observe(cx), i18n::observe(cx)]
 }
 
-/// Navigation au clavier (Tab, Maj+Tab) à brancher sur l'élément racine d'une fenêtre.
+/// Keyboard navigation (Tab, Shift+Tab) to attach to a window's root element.
 pub fn keyboard_navigation(root: gpui::Div) -> gpui::Div {
     use gpui::InteractiveElement;
     root.on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
         .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
 }
 
-/// Initialise polices et thème. À appeler une fois, avant d'ouvrir une fenêtre.
+/// Initializes fonts and theme. Call once, before opening a window.
 pub fn init(
     options: InitOptions,
     cx: &mut gpui::App,

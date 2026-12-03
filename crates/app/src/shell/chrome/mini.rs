@@ -1,6 +1,5 @@
-//! Mini-lecteur (maquette « Mini-lecteur et barre de menus ») : une petite
-//! fenêtre toujours au premier plan, compacte ou étendue, qui pilote le lecteur
-//! de la fenêtre principale.
+//! Mini player (the "Mini player and menu bar" mockup): a small always-on-top window,
+//! compact or extended, that drives the main window's player.
 
 use mixtape_ui::components::{Cover, Icon, PresenceStack, format_duration};
 use mixtape_ui::gpui::prelude::FluentBuilder;
@@ -25,7 +24,7 @@ impl MiniPlayer {
         shell: Entity<AppShell>,
         cx: &mut Context<Self>,
     ) -> Self {
-        // Redessiné à chaque changement du lecteur principal.
+        // Redrawn on each change of the main player.
         let sub = cx.observe(&shell, |_, _, cx| cx.notify());
         let mut subs = vec![sub];
         subs.extend(mixtape_ui::observe_design(cx));
@@ -48,7 +47,7 @@ impl MiniPlayer {
 }
 
 impl AppShell {
-    /// Ouvre ou ferme le mini-lecteur (Ctrl M).
+    /// Opens or closes the mini player (Ctrl M).
     pub(in crate::shell) fn toggle_mini_player(
         &mut self,
         cx: &mut Context<Self>,
@@ -238,7 +237,7 @@ impl Render for MiniPlayer {
             .rounded(px(14.0))
             .font_family(font)
             .text_color(c.text_primary.hsla())
-            // Toute la carte sert de poignée pour déplacer la fenêtre.
+            // The whole card is the handle to move the window.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.start_window_move())
             .child(top)
             .child(progress)

@@ -1,31 +1,30 @@
-//! Dossiers de l'installation : choix par défaut, validation de la saisie,
-//! espace disque, formatage des tailles et des durées.
+//! Installation folders: default choice, input validation, disk space, formatting of sizes
+//! and durations.
 //!
-//! Les noms et emplacements propres à l'application viennent de
-//! [`mixtape_core::layout`] : ce module ne les écrit jamais lui-même.
+//! Application-specific names and locations come from [`mixtape_core::layout`]: this
+//! module never writes them itself.
 
 use std::path::{Component, Path, PathBuf};
 
-/// Dossier proposé : celui de l'installation en cours (mise à jour), sinon le
-/// dossier par défaut de `mixtape_core::layout`, qui ne demande aucun droit
-/// d'administrateur.
+/// Proposed folder: that of the current installation (update), otherwise the default folder
+/// of `mixtape_core::layout`, which requires no administrator rights.
 pub fn default_install_dir(existing: Option<PathBuf>) -> PathBuf {
     existing
         .or_else(mixtape_core::layout::default_install_dir)
         .unwrap_or_else(|| PathBuf::from(mixtape_core::layout::APP_DIR))
 }
 
-/// Pourquoi un chemin saisi ne peut pas servir de dossier d'installation.
+/// Why an entered path cannot be used as an installation folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirIssue {
     Empty,
     NotAbsolute,
-    /// La racine d'un disque : on y mélangerait l'application avec le reste.
+    /// The root of a drive: the application would be mixed with the rest.
     Root,
     InvalidChars,
-    /// Contient `..`.
+    /// Contains `..`.
     Unnormalized,
-    /// Un fichier existe déjà à cet emplacement.
+    /// A file already exists at this location.
     IsFile,
 }
 
@@ -39,7 +38,7 @@ impl DirIssue {
         DirIssue::IsFile,
     ];
 
-    /// Suffixe de la clé de traduction (`folder-issue-<clé>`).
+    /// Suffix of the translation key (`folder-issue-<key>`).
     pub const fn key(self) -> &'static str {
         match self {
             Self::Empty => "empty",
@@ -52,14 +51,13 @@ impl DirIssue {
     }
 }
 
-/// Valide une saisie. Les guillemets autour du chemin (copié depuis l'explorateur)
-/// et les espaces de bord sont retirés.
+/// Validates input. Surrounding quotes (copied from Explorer) and edge spaces are removed.
 pub fn validate_dir(input: &str) -> Result<PathBuf, DirIssue> {
     let trimmed = input.trim().trim_matches('"').trim();
     if trimmed.is_empty() {
         return Err(DirIssue::Empty);
     }
-    // Sous Windows, `:` n'est permis que dans la lettre de lecteur.
+    // On Windows, `:` is only allowed in the drive letter.
     let forbidden: &[char] = &['<', '>', '"', '|', '?', '*'];
     let rest = trimmed.get(2..).unwrap_or("");
     if trimmed.contains(forbidden) || (cfg!(windows) && rest.contains(':')) {
@@ -69,12 +67,12 @@ pub fn validate_dir(input: &str) -> Result<PathBuf, DirIssue> {
     if !path.is_absolute() {
         return Err(DirIssue::NotAbsolute);
     }
-    // `Path::components` efface les `.` intérieurs : on regarde donc le texte.
+    // `Path::components` drops inner `.`: so we check the text instead.
     let dotted = trimmed.split(['\\', '/']).any(|part| part == "." || part == "..");
     if dotted || path.components().any(|c| matches!(c, Component::ParentDir | Component::CurDir)) {
         return Err(DirIssue::Unnormalized);
     }
-    // `C:\` seul se décompose en préfixe + racine : pas de dossier en dessous.
+    // A bare `C:\` splits into prefix + root: no folder below it.
     if path.parent().is_none()
         || path.components().filter(|c| matches!(c, Component::Normal(_))).count() == 0
     {
@@ -86,7 +84,7 @@ pub fn validate_dir(input: &str) -> Result<PathBuf, DirIssue> {
     Ok(path)
 }
 
-/// Octets libres sur le volume qui contiendra `path` (le plus proche parent existant).
+/// Free bytes on the volume that will contain `path` (the nearest existing parent).
 pub fn free_space(path: &Path) -> Option<u64> {
     let mut probe = path;
     loop {
@@ -97,7 +95,7 @@ pub fn free_space(path: &Path) -> Option<u64> {
     }
 }
 
-/// « C: » pour `C:\Users\…`, sinon la racine du chemin.
+/// `C:` for `C:\Users\…`, otherwise the root of the path.
 pub fn volume_label(path: &Path) -> String {
     match path.components().next() {
         Some(Component::Prefix(p)) => p.as_os_str().to_string_lossy().into_owned(),
@@ -106,7 +104,7 @@ pub fn volume_label(path: &Path) -> String {
     }
 }
 
-/// Unités et séparateur décimal d'une langue.
+/// Units and decimal separator of a language.
 #[derive(Debug, Clone, Copy)]
 pub struct SizeStyle<'a> {
     pub kb: &'a str,
@@ -116,12 +114,12 @@ pub struct SizeStyle<'a> {
 }
 
 impl SizeStyle<'static> {
-    /// Notation neutre (journal, rapports) : « 38.1 MB ».
+    /// Neutral notation (logs, reports): "38.1 MB".
     pub const PLAIN: Self = Self { kb: "KB", mb: "MB", gb: "GB", decimal: '.' };
 }
 
-/// « 42 Mo », « 38,1 Mo », « 1,2 Go » selon le style : une décimale sauf si la
-/// valeur est ronde ou dépasse 99.
+/// "42 Mo", "38,1 Mo", "1,2 Go" depending on the style (French units): one decimal unless the
+/// value is round or exceeds 99.
 pub fn format_size_with(
     bytes: u64,
     style: &SizeStyle<'_>,
@@ -142,12 +140,12 @@ pub fn format_size_with(
     }
 }
 
-/// Taille en notation neutre.
+/// Size in neutral notation.
 pub fn format_size(bytes: u64) -> String {
     format_size_with(bytes, &SizeStyle::PLAIN)
 }
 
-/// Temps restant, à traduire par l'interface.
+/// Remaining time, to be translated by the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Remaining {
     Almost,
@@ -188,7 +186,7 @@ mod tests {
         assert_eq!(format_size_with((38.1 * MIB as f64) as u64, &fr), "38,1 Mo");
         let ru = SizeStyle { kb: "КБ", mb: "МБ", gb: "ГБ", decimal: ',' };
         assert_eq!(format_size_with(3 * 1024 * MIB / 2, &ru), "1,5 ГБ");
-        // Au-delà de 99, pas de décimale ; une valeur ronde non plus.
+        // Above 99, no decimal; a round value neither.
         assert_eq!(format_size_with(150 * MIB, &fr), "150 Mo");
         assert_eq!(format_size_with(40 * MIB, &fr), "40 Mo");
     }
@@ -208,6 +206,7 @@ mod tests {
     fn default_dir_is_under_the_shared_app_folder() {
         let dir = default_install_dir(None);
         assert!(dir.ends_with(mixtape_core::layout::APP_DIR), "{}", dir.display());
+        // "Musique" is a French Windows music folder name, used as a plain path fixture.
         let existing = PathBuf::from("D:\\Musique\\mixtape");
         assert_eq!(default_install_dir(Some(existing.clone())), existing);
     }
@@ -225,9 +224,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let existing = free_space(tmp.path());
         let deep = free_space(&tmp.path().join("a").join("b").join("c"));
-        let (existing, deep) = (existing.expect("volume lisible"), deep.expect("volume lisible"));
-        // Même volume : l'écart ne vient que de l'activité du disque entre les deux appels.
-        assert!(existing.abs_diff(deep) < 256 * 1024 * 1024, "{existing} contre {deep}");
+        let (existing, deep) = (existing.expect("readable volume"), deep.expect("readable volume"));
+        // Same volume: the gap only comes from disk activity between the two calls.
+        assert!(existing.abs_diff(deep) < 256 * 1024 * 1024, "{existing} vs {deep}");
     }
 
     #[test]
@@ -241,14 +240,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let ok = tmp.path().join("mixtape");
         assert_eq!(validate_dir(&ok.display().to_string()), Ok(ok.clone()));
-        // Espaces et guillemets autour (copier-coller depuis l'explorateur).
+        // Spaces and quotes around (copy-paste from Explorer).
         assert_eq!(validate_dir(&format!("  \"{}\"  ", ok.display())), Ok(ok));
     }
 
     #[test]
     fn rejects_an_existing_file() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("fichier.txt");
+        let file = tmp.path().join("file.txt");
         std::fs::write(&file, b"x").unwrap();
         assert_eq!(validate_dir(&file.display().to_string()), Err(DirIssue::IsFile));
     }
@@ -259,7 +258,7 @@ mod tests {
         assert_eq!(validate_dir("   "), Err(DirIssue::Empty));
         assert_eq!(validate_dir("\"\""), Err(DirIssue::Empty));
         assert_eq!(validate_dir("mixtape"), Err(DirIssue::NotAbsolute));
-        assert_eq!(validate_dir("dossier/sous-dossier"), Err(DirIssue::NotAbsolute));
+        assert_eq!(validate_dir("folder/subfolder"), Err(DirIssue::NotAbsolute));
     }
 
     #[cfg(windows)]
@@ -271,12 +270,13 @@ mod tests {
         assert_eq!(validate_dir("C:\\a?b"), Err(DirIssue::InvalidChars));
         assert_eq!(validate_dir("C:\\a*b"), Err(DirIssue::InvalidChars));
         assert_eq!(validate_dir("C:\\a<b>"), Err(DirIssue::InvalidChars));
-        assert_eq!(validate_dir("C:\\dossier:flux"), Err(DirIssue::InvalidChars));
+        assert_eq!(validate_dir("C:\\folder:stream"), Err(DirIssue::InvalidChars));
         assert_eq!(validate_dir("C:\\a\\..\\b"), Err(DirIssue::Unnormalized));
         assert_eq!(validate_dir("C:\\a\\.\\b"), Err(DirIssue::Unnormalized));
+        // "Musique" is a French folder name, kept as a plain path fixture.
         assert_eq!(validate_dir("D:\\Musique\\mixtape").ok(), Some("D:\\Musique\\mixtape".into()));
-        // Chemins longs et accents.
-        assert!(validate_dir("C:\\Utilisateurs\\Zoé\\Données\\mixtape").is_ok());
+        // Long paths and accents (Unicode test data).
+        assert!(validate_dir("C:\\Users\\Zoé\\Data\\mixtape").is_ok());
     }
 
     #[cfg(unix)]

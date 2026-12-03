@@ -1,4 +1,4 @@
-//! Éléments interactifs : boutons, champs, curseurs, onglets, menu contextuel.
+//! Interactive elements: buttons, fields, sliders, tabs, context menu.
 
 pub(super) mod button;
 pub(super) mod controls;

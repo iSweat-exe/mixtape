@@ -4,20 +4,20 @@ use mixtape_theme::{BackgroundKind, Color};
 
 use crate::{ActiveTheme, glow};
 
-/// Fond « ambiant » : deux halos (sauge en haut à droite, accent en bas à gauche)
-/// qui dérivent lentement. À poser en premier enfant d'un conteneur `relative()`.
-/// Ne dessine rien si le thème n'a pas `background.kind = "gradient"`.
+/// "Ambient" background: two glows (sage at top right, accent at bottom left) that
+/// drift slowly. To be placed as the first child of a `relative()` container. Draws
+/// nothing if the theme has no `background.kind = "gradient"`.
 #[derive(Debug, IntoElement)]
 pub struct Ambient {
-    /// Intensité relative (la disposition étroite l'atténue, comme la maquette).
+    /// Relative intensity (the narrow layout attenuates it, as in the mockup).
     strength: f32,
-    /// Dessiné même si le thème n'a pas de fond dégradé (choix des réglages).
+    /// Drawn even if the theme has no gradient background (settings choice).
     force: bool,
-    /// Couleur du halo principal (pochette en cours) au lieu de la sauge.
+    /// Color of the main glow (current cover) instead of the sage.
     tint: Option<Color>,
-    /// Halos figés (« Réduire les animations »).
+    /// Glows frozen ("Reduce motion").
     still: bool,
-    /// Voile noir posé par-dessus, de 0 à 1.
+    /// Black veil laid on top, from 0 to 1.
     dim: f32,
 }
 
@@ -105,8 +105,8 @@ impl RenderOnce for Ambient {
                     .bottom(px(-420.0))
                     .left(px(-120.0)),
             );
-        // Pas de dérive animée : une animation de mise en page redessine toute la
-        // fenêtre à chaque image, ce qui fait ramer le défilement des longues listes.
+        // No animated drift: a layout animation redraws the whole window on each
+        // frame, which makes scrolling long lists janky.
         div()
             .absolute()
             .top_0()

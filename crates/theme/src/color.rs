@@ -1,4 +1,4 @@
-//! Couleurs sRGB écrites `#RRGGBB` ou `#RRGGBBAA`.
+//! sRGB colors written `#RRGGBB` or `#RRGGBBAA`.
 
 use std::fmt;
 use std::str::FromStr;
@@ -34,12 +34,12 @@ impl Color {
         Self { r, g, b, a }
     }
 
-    /// `0xRRGGBB` (l'alpha est ignoré).
+    /// `0xRRGGBB` (alpha is ignored).
     pub const fn to_rgb_u32(self) -> u32 {
         ((self.r as u32) << 16) | ((self.g as u32) << 8) | self.b as u32
     }
 
-    /// Luminance relative au sens WCAG 2 (0 = noir, 1 = blanc). L'alpha est ignoré.
+    /// Relative luminance in the WCAG 2 sense (0 = black, 1 = white). Alpha is ignored.
     pub fn relative_luminance(self) -> f64 {
         fn linear(channel: u8) -> f64 {
             let c = f64::from(channel) / 255.0;
@@ -48,7 +48,7 @@ impl Color {
         0.2126 * linear(self.r) + 0.7152 * linear(self.g) + 0.0722 * linear(self.b)
     }
 
-    /// Rapport de contraste WCAG entre deux couleurs opaques, de 1:1 à 21:1.
+    /// WCAG contrast ratio between two opaque colors, from 1:1 to 21:1.
     pub fn contrast_ratio(
         self,
         other: Color,
@@ -58,7 +58,7 @@ impl Color {
         (hi + 0.05) / (lo + 0.05)
     }
 
-    /// Couleur obtenue en posant `self` (éventuellement translucide) sur un fond opaque.
+    /// Color obtained by placing `self` (possibly translucent) over an opaque background.
     pub fn over(
         self,
         background: Color,
@@ -69,7 +69,7 @@ impl Color {
         Color::rgb(mix(self.r, background.r), mix(self.g, background.g), mix(self.b, background.b))
     }
 
-    /// Mélange linéaire : `t = 0` donne `self`, `t = 1` donne `other` (alpha compris).
+    /// Linear blend: `t = 0` gives `self`, `t = 1` gives `other` (alpha included).
     pub fn mix(
         self,
         other: Color,
@@ -85,9 +85,9 @@ impl Color {
         )
     }
 
-    /// Version de `self` lisible sur `background` : on la mélange progressivement
-    /// vers `toward` (en général `text_primary`) jusqu'à atteindre `min_ratio`.
-    /// Sert aux textes colorés (danger, succès…) et à l'accent dérivé d'une pochette.
+    /// Version of `self` readable on `background`: blended progressively toward `toward`
+    /// (usually `text_primary`) until `min_ratio` is reached. Used for colored text
+    /// (danger, success…) and for the accent derived from cover art.
     pub fn readable_on(
         self,
         background: Color,
@@ -110,7 +110,7 @@ impl fmt::Display for ParseColorError {
         &self,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        write!(f, "couleur invalide {:?} : attendu #RRGGBB ou #RRGGBBAA", self.0)
+        write!(f, "invalid color {:?}: expected #RRGGBB or #RRGGBBAA", self.0)
     }
 }
 
@@ -162,7 +162,7 @@ mod tests {
         assert_eq!(Color::rgba(1, 2, 3, 4).to_string(), "#01020304");
         assert_eq!(Color::rgb(1, 2, 3).to_string(), "#010203");
         for bad in ["7C5CFF", "#FFF", "#GGGGGG", "#12345", "", "#éééééé"] {
-            assert!(bad.parse::<Color>().is_err(), "{bad:?} devrait être refusé");
+            assert!(bad.parse::<Color>().is_err(), "{bad:?} should be rejected");
         }
     }
 
@@ -170,7 +170,7 @@ mod tests {
     fn contrast() {
         assert!((Color::BLACK.contrast_ratio(Color::WHITE) - 21.0).abs() < 1e-9);
         assert!((Color::WHITE.contrast_ratio(Color::WHITE) - 1.0).abs() < 1e-9);
-        // L'exemple « Aurora » du document d'architecture : blanc sur #7C5CFF ≈ 4,3:1.
+        // The "Aurora" example from the architecture doc: white on #7C5CFF ≈ 4.3:1.
         let r = Color::WHITE.contrast_ratio(Color::rgb(0x7C, 0x5C, 0xFF));
         assert!(r > 4.2 && r < 4.5, "{r}");
     }
@@ -181,16 +181,16 @@ mod tests {
         assert_eq!(Color::BLACK.mix(Color::WHITE, 1.0), Color::WHITE);
         assert_eq!(Color::BLACK.mix(Color::WHITE, 0.5), Color::rgb(128, 128, 128));
 
-        // Le « danger » de Bobine (#E77B6B) sur fond clair : trop pâle, on le fonce.
+        // Bobine's "danger" (#E77B6B) on a light background: too pale, so we darken it.
         let danger: Color = "#E77B6B".parse().unwrap();
         let light_bg: Color = "#F7F4EE".parse().unwrap();
         let ink: Color = "#1D1A16".parse().unwrap();
         assert!(danger.contrast_ratio(light_bg) < 4.5);
         let fixed = danger.readable_on(light_bg, ink, 4.5);
         assert!(fixed.contrast_ratio(light_bg) >= 4.5);
-        assert_ne!(fixed, ink, "on garde une teinte rouge");
+        assert_ne!(fixed, ink, "we keep a red hue");
 
-        // Déjà lisible : inchangé.
+        // Already readable: unchanged.
         assert_eq!(Color::WHITE.readable_on(Color::BLACK, Color::WHITE, 4.5), Color::WHITE);
     }
 

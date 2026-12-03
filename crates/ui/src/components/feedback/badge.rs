@@ -14,7 +14,7 @@ pub enum BadgeSize {
 }
 
 impl BadgeSize {
-    /// (hauteur, padding, taille du texte, taille de l'icône)
+    /// (height, padding, text size, icon size)
     fn dims(self) -> (f32, f32, f32, f32) {
         match self {
             Self::Small => (20.0, 7.0, 11.0, 10.0),
@@ -24,7 +24,7 @@ impl BadgeSize {
     }
 }
 
-/// Pastille : état, rôle, service. Le ton est toujours doublé d'un texte.
+/// Badge: state, role, service. Its tone is always paired with text.
 #[derive(Debug, IntoElement)]
 pub struct Badge {
     label: SharedString,
@@ -61,7 +61,7 @@ impl Badge {
         self
     }
 
-    /// Point de 6 px devant le texte (état en ligne, synchronisé…).
+    /// 6 px dot before the text (online status, syncing…).
     pub fn dot(mut self) -> Self {
         self.dot = true;
         self

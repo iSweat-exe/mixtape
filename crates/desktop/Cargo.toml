@@ -1,0 +1,23 @@
+[package]
+name = "mixtape-desktop"
+description = "Desktop services: Discord Rich Presence, system notifications, updates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Everything is desktop-only: on wasm the crate is empty and pulls in no dependencies
+# (see `#![cfg(not(target_family = "wasm"))]` in `lib.rs`).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mixtape-core.workspace = true
+mixtape-userdata.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# System notifications (Windows notification center, macOS, D-Bus).
+notify-rust = "4"
+# Verification of downloaded updates.
+sha2.workspace = true
+ureq.workspace = true

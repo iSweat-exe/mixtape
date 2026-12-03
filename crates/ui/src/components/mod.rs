@@ -1,5 +1,5 @@
-//! Composants du design system. Mesures reprises de l'« Atelier des composants »
-//! de la maquette ; les couleurs viennent toutes du thème courant.
+//! Design system components. Measurements are taken from the mockup's "Component
+//! Workshop"; all colors come from the current theme.
 
 mod common;
 mod feedback;
@@ -37,8 +37,8 @@ pub use toast::Toast;
 pub use tone::Tone;
 pub use track_row::{TrackRow, TrackState};
 
-/// État visuel imposé, pour montrer tous les états côte à côte (atelier).
-/// En usage normal on le laisse à `None` : GPUI gère survol et appui.
+/// Forced visual state, to show all states side by side (workshop). In normal use
+/// leave it at `None`: GPUI handles hover and press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ForcedState {
     Rest,
@@ -49,7 +49,7 @@ pub enum ForcedState {
     Loading,
 }
 
-/// Formate une durée en `m:ss` ou `h:mm:ss`, comme dans la maquette.
+/// Formats a duration as `m:ss` or `h:mm:ss`, as in the mockup.
 pub fn format_duration(ms: u64) -> String {
     let total = (ms + 500) / 1000;
     let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);

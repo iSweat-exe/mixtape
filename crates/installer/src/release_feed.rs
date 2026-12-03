@@ -1,16 +1,16 @@
-//! Génération du flux de mises à jour à partir des releases GitHub.
+//! Generates the update feed from GitHub releases.
 //!
-//! La CI exécute `gh api repos/<dépôt>/releases --paginate`, puis
-//! `mixtape-pack feed` : le flux est reconstruit en entier à chaque publication,
-//! sans état à conserver. Le format est celui de [`mixtape_core::feed`].
+//! CI runs `gh api repos/<repo>/releases --paginate`, then `mixtape-pack feed`: the feed is
+//! rebuilt entirely at each publication, with no state to keep. The format is that of
+//! [`mixtape_core::feed`].
 //!
-//! Règles :
-//! - le numéro de version est celui de l'étiquette (`v0.6.0-beta.2`) et lui seul
-//!   fixe le canal, jamais la case « préversion » de GitHub ;
-//! - une release marquée « préversion » mais dont le numéro est final est ignorée
-//!   (elle ne doit pas atteindre les abonnés du canal stable) ;
-//! - brouillons ignorés ; un fichier sans empreinte SHA-256 est ignoré ;
-//! - chaque canal retient la plus récente de ses releases.
+//! Rules:
+//! - the version number is that of the tag (`v0.6.0-beta.2`) and it alone sets the channel,
+//!   never GitHub's "pre-release" checkbox;
+//! - a release marked "pre-release" whose number is final is ignored (it must not reach
+//!   stable channel subscribers);
+//! - drafts are ignored; a file without a SHA-256 digest is ignored;
+//! - each channel keeps the newest of its releases.
 
 use std::collections::BTreeMap;
 
@@ -18,7 +18,7 @@ use mixtape_core::feed::{Asset, Entry, Feed, SCHEMA};
 use mixtape_core::version::{Channel, Version};
 use serde::Deserialize;
 
-/// Longueur maximale des notes recopiées dans le flux.
+/// Maximum length of the notes copied into the feed.
 const MAX_NOTES: usize = 1500;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -27,7 +27,7 @@ pub struct GhAsset {
     #[serde(default)]
     pub size: u64,
     pub browser_download_url: String,
-    /// `sha256:<hex>`, fourni par GitHub pour les fichiers déposés.
+    /// `sha256:<hex>`, provided by GitHub for uploaded files.
     #[serde(default)]
     pub digest: Option<String>,
 }
@@ -45,8 +45,8 @@ pub struct GhRelease {
     pub assets: Vec<GhAsset>,
 }
 
-/// Lit la réponse de l'API GitHub (un tableau de releases ; `--paginate` peut en
-/// concaténer plusieurs : `[…][…]`).
+/// Reads the GitHub API response (an array of releases; `--paginate` may concatenate several:
+/// `[…][…]`).
 pub fn parse_releases(json: &str) -> Result<Vec<GhRelease>, serde_json::Error> {
     let mut all = Vec::new();
     for page in serde_json::Deserializer::from_str(json).into_iter::<Vec<GhRelease>>() {
@@ -55,8 +55,8 @@ pub fn parse_releases(json: &str) -> Result<Vec<GhRelease>, serde_json::Error> {
     Ok(all)
 }
 
-/// Plateforme d'un fichier de release d'après son nom. `None` : ce n'est pas un
-/// installeur (somme de contrôle, `.deb`, le flux lui-même…).
+/// Platform of a release file, from its name. `None`: not an installer (checksum, `.deb`,
+/// the feed itself...).
 pub fn platform_of(asset_name: &str) -> Option<&'static str> {
     let name = asset_name.to_ascii_lowercase();
     let arm = name.contains("aarch64") || name.contains("arm64");
@@ -72,7 +72,7 @@ pub fn platform_of(asset_name: &str) -> Option<&'static str> {
     }
 }
 
-/// Empreinte SHA-256 en hexadécimal minuscule, depuis `sha256:<hex>`.
+/// SHA-256 digest in lowercase hex, from `sha256:<hex>`.
 fn sha256_of(digest: &str) -> Option<String> {
     let hex = digest.strip_prefix("sha256:")?.to_ascii_lowercase();
     (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hex)
@@ -86,7 +86,7 @@ fn notes_of(body: &Option<String>) -> String {
     }
 }
 
-/// Entrée de flux d'une release, ou `None` si elle n'est pas publiable.
+/// Feed entry of a release, or `None` if it cannot be published.
 fn entry_of(release: &GhRelease) -> Option<(Version, Entry)> {
     if release.draft {
         return None;
@@ -122,8 +122,8 @@ fn entry_of(release: &GhRelease) -> Option<(Version, Entry)> {
     Some((version, entry))
 }
 
-/// Construit le flux : la plus récente release de chaque canal, et en tête le
-/// dernier stable pour les clients d'avant les canaux.
+/// Builds the feed: the newest release of each channel, and at the head the latest stable
+/// for clients from before channels.
 pub fn build_feed(releases: &[GhRelease]) -> Feed {
     let mut best: BTreeMap<Channel, (Version, Entry)> = BTreeMap::new();
     for (version, entry) in releases.iter().filter_map(entry_of) {
@@ -135,7 +135,7 @@ pub fn build_feed(releases: &[GhRelease]) -> Feed {
     let head = best.get(&Channel::Stable).map(|(_, e)| e.clone());
     let (version, notes, platforms) = match head {
         Some(e) => (e.version, e.notes, e.platforms),
-        // Aucun stable : les anciens clients ne doivent rien se voir proposer.
+        // No stable: old clients must not be offered anything.
         None => ("0.0.0".to_owned(), String::new(), BTreeMap::new()),
     };
     Feed {
@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(version("beta"), Some("0.6.0-beta.11"));
         assert_eq!(version("alpha"), Some("0.7.0-alpha.1"));
         assert_eq!(version("dev"), Some("0.7.0-dev.4"));
-        // Les champs de tête reprennent le dernier stable.
+        // The head fields take the latest stable.
         assert_eq!(feed.version, "0.5.0");
         assert_eq!(feed.schema, SCHEMA);
     }
@@ -250,14 +250,14 @@ mod tests {
             "v0.5.0",
             vec![
                 asset("Mixtape_0.5.0_x64-setup.exe", None),
-                asset("Mixtape_0.5.0_aarch64.dmg", Some("pas-un-hash")),
+                asset("Mixtape_0.5.0_aarch64.dmg", Some("not-a-hash")),
                 asset("Mixtape_0.5.0_x86_64.AppImage", Some(HEX_B)),
             ],
         );
         let feed = build_feed(&[release]);
         let platforms = &feed.channels["stable"].platforms;
         assert_eq!(platforms.len(), 1);
-        // Empreinte normalisée en minuscules.
+        // Digest normalized to lowercase.
         assert_eq!(platforms["linux-x86_64"].sha256, HEX_B.to_ascii_lowercase());
         assert_eq!(platforms["linux-x86_64"].size, 1234);
     }
@@ -267,7 +267,7 @@ mod tests {
         let empty = release("v0.5.0", vec![asset("notes.txt", Some(HEX_A))]);
         let feed = build_feed(&[empty]);
         assert!(feed.channels.is_empty());
-        // Sans stable, les anciens clients ne voient rien à installer.
+        // Without stable, old clients see nothing to install.
         assert_eq!(feed.version, "0.0.0");
         assert!(feed.platforms.is_empty());
         assert!(feed.update_for("0.1.0", Channel::Stable, "windows-x86_64").is_none());
@@ -289,6 +289,7 @@ mod tests {
     #[test]
     fn notes_are_trimmed_and_capped() {
         let mut long = win("v0.5.0");
+        // Unicode test data: multi-byte characters must not break the cut.
         long.body = Some(format!("  {}  ", "é".repeat(5000)));
         let feed = build_feed(&[long]);
         let notes = &feed.channels["stable"].notes;
@@ -302,17 +303,17 @@ mod tests {
     #[test]
     fn parses_github_json_including_paginated_output() {
         let page = r#"[{"tag_name":"v0.5.0","draft":false,"prerelease":false,"body":"x",
-            "extra":"ignoré","assets":[{"name":"a.exe","size":1,
+            "extra":"ignored","assets":[{"name":"a.exe","size":1,
             "browser_download_url":"https://x/a.exe","digest":null}]}]"#;
         let two_pages = format!("{page}\n{page}");
         assert_eq!(parse_releases(page).unwrap().len(), 1);
         assert_eq!(parse_releases(&two_pages).unwrap().len(), 2);
-        assert!(parse_releases("pas du json").is_err());
+        assert!(parse_releases("not json").is_err());
         assert!(parse_releases("[]").unwrap().is_empty());
     }
 
     #[test]
-    fn the_feed_serialises_to_the_documented_shape() {
+    fn the_feed_serializes_to_the_documented_shape() {
         let feed = build_feed(&[win("v0.5.0")]);
         let json: serde_json::Value = serde_json::to_value(&feed).unwrap();
         assert_eq!(json["schema"], 2);

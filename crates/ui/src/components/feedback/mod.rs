@@ -1,4 +1,4 @@
-//! Retours à l'utilisateur : pastilles, bandeaux, toasts, états vides, tons.
+//! User feedback: badges, banners, toasts, empty states, tones.
 
 pub(super) mod badge;
 pub(super) mod banner;

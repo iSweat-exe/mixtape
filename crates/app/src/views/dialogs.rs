@@ -1,7 +1,7 @@
-//! Dialogues des maquettes « Dialogues » (nouvelle playlist, ajout, partage,
-//! palette, sortie audio, invitation, suppression, remplacement, thème reçu,
-//! connexion à un service, mise à jour). Partagés par l'application et
-//! l'atelier : chaque action passe par un seul rappel, [`Emit`].
+//! Dialogs from the "Dialogs" mockups (new playlist, add, share, palette, audio
+//! output, invitation, deletion, replacement, received theme, service connection,
+//! update). Shared by the app and the workshop: every action goes through a single
+//! callback, [`Emit`].
 
 use std::rc::Rc;
 
@@ -16,25 +16,25 @@ use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, icons};
 
-/// Ce que l'utilisateur a fait dans un dialogue.
+/// What the user did in a dialog.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     Close,
-    /// Bouton principal.
+    /// Primary button.
     Confirm,
-    /// Bouton secondaire autre qu'Annuler (« Passer la piste », « Essayer »).
+    /// Secondary button other than Cancel ("Skip track", "Try").
     Secondary,
-    /// Choix d'une option numérotée (couleur, playlist, sortie, résultat…).
+    /// Choice of a numbered option (color, playlist, output, result…).
     Pick(usize),
-    /// Case cochée ou décochée (option numérotée).
+    /// Checkbox checked or unchecked (numbered option).
     Toggle(usize),
-    /// Bascule booléenne propre au dialogue (partagée, pour tous, Premium…).
+    /// Boolean toggle specific to the dialog (shared, for everyone, Premium…).
     Set(bool),
-    /// Copier ce texte dans le presse-papiers.
+    /// Copy this text to the clipboard.
     Copy(String),
-    /// Retirer le membre numéroté.
+    /// Remove the numbered member.
     Remove(usize),
-    /// Inviter l'ami numéroté (index dans la liste d'amis).
+    /// Invite the numbered friend (index in the friends list).
     Invite(usize),
 }
 
@@ -48,7 +48,7 @@ pub(crate) fn on(
     move |_, window, cx| emit(ev.clone(), window, cx)
 }
 
-/// Couleurs proposées pour une nouvelle playlist.
+/// Colors offered for a new playlist.
 pub const SWATCHES: [Color; 7] = [
     Color::rgb(0xF0, 0xA2, 0x3B),
     Color::rgb(0xE7, 0x7B, 0x6B),
@@ -59,7 +59,7 @@ pub const SWATCHES: [Color; 7] = [
     Color::rgb(0xC9, 0xA2, 0x7E),
 ];
 
-/// Deux initiales d'un nom (« Road trip Bretagne » → « RB »).
+/// Two initials of a name ("Road trip Bretagne" → "RB").
 pub fn monogram(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     let pick = match words.as_slice() {
@@ -98,8 +98,6 @@ fn primary(
 ) -> Button {
     Button::new(id).label(text).on_click(on(emit, Event::Confirm))
 }
-
-// ── Nouvelle playlist ─────────────────────────────────────────────────────
 
 pub fn new_playlist(
     name: &Entity<InputState>,
@@ -182,9 +180,7 @@ pub fn new_playlist(
         .footer(primary("np-create", t!("np-create"), emit).disabled(value.trim().is_empty()))
 }
 
-// ── Ajouter à une playlist ────────────────────────────────────────────────
-
-/// Une playlist proposée : monogramme, couleur, titre, détail.
+/// A playlist offered in the add dialog.
 #[derive(Debug, Clone)]
 pub struct PlaylistChoice {
     pub monogram: String,
@@ -292,12 +288,10 @@ pub fn add_to_playlist(
         .footer(primary("atp-confirm", t!("atp-confirm", count = count), emit).disabled(count == 0))
 }
 
-// ── Partager une playlist ─────────────────────────────────────────────────
-
-/// Membre affiché dans le dialogue de partage : (pair, rôle, retirable).
+/// Member shown in the share dialog: (peer, role, removable).
 pub type ShareMember = (Peer, String, bool);
 
-#[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
+#[allow(clippy::too_many_arguments, reason = "internal rendering function")]
 pub fn share_playlist(
     title: &str,
     link: &str,
@@ -390,8 +384,6 @@ pub fn share_playlist(
                 })),
         )
 }
-
-// ── Palette de commandes ──────────────────────────────────────────────────
 
 pub fn palette(
     query: &Entity<InputState>,
@@ -514,9 +506,7 @@ pub fn palette(
         )
 }
 
-// ── Sortie audio ──────────────────────────────────────────────────────────
-
-/// Une sortie audio proposée dans le dialogue.
+/// An audio output offered in the dialog.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputChoice {
     pub icon: IconName,
@@ -525,9 +515,10 @@ pub struct OutputChoice {
 }
 
 impl OutputChoice {
-    /// La ligne d'une sortie réelle : son nom, et « Par défaut du système » ou son format.
+    /// The row for a real output: its name, and "System default" or its format.
     pub fn of(device: &mixtape_audio::OutputDevice) -> Self {
         let lower = device.name.to_lowercase();
+        // Device-name keywords, matched as the OS reports them (French included).
         let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
         let icon = if has(&["headphone", "headset", "casque", "airpods", "buds", "écouteur"]) {
             IconName::Headphones
@@ -568,9 +559,7 @@ pub fn audio_output(
     frame
 }
 
-// ── Invitation reçue ──────────────────────────────────────────────────────
-
-/// Invitation à une playlist partagée.
+/// Invitation to a shared playlist.
 #[derive(Debug, Clone)]
 pub struct Invitation {
     pub from: String,
@@ -642,8 +631,6 @@ pub fn invitation(
         )
 }
 
-// ── Confirmation destructive ──────────────────────────────────────────────
-
 pub fn delete_playlist(
     title: &str,
     others: usize,
@@ -699,13 +686,11 @@ pub fn delete_playlist(
         )
 }
 
-// ── Remplacement d'une piste indisponible ─────────────────────────────────
-
-/// Une version d'un titre sur un service.
+/// A version of a track on a service.
 #[derive(Debug, Clone)]
 pub struct Version {
     pub provider: ProviderId,
-    /// « Premium requis » ou « 94 % ».
+    /// "Premium required" or "94 %".
     pub note: String,
     pub title: String,
     pub artist: String,
@@ -799,9 +784,7 @@ pub fn replace_track(
         .footer(primary("replace-use", t!("replace-use"), emit))
 }
 
-// ── Thème reçu d'un ami ───────────────────────────────────────────────────
-
-/// Thème proposé par un ami.
+/// Theme offered by a friend.
 #[derive(Debug, Clone)]
 pub struct SharedTheme {
     pub from: String,
@@ -811,7 +794,7 @@ pub struct SharedTheme {
     pub image: String,
     pub size: String,
     pub swatches: [Color; 4],
-    /// Deux couleurs du dégradé d'aperçu (haut, bas).
+    /// Two colors of the preview gradient (top, bottom).
     pub gradient: (Color, Color),
 }
 
@@ -929,8 +912,6 @@ pub fn theme_received(
         )
 }
 
-// ── Connexion à un service ────────────────────────────────────────────────
-
 pub fn connect_spotify(
     premium: bool,
     emit: &Emit,
@@ -1004,8 +985,6 @@ pub fn connect_spotify(
                 .child(t!("connect-unofficial")),
         )
 }
-
-// ── Mise à jour prête ─────────────────────────────────────────────────────
 
 pub fn update_ready(
     version: &str,
@@ -1105,8 +1084,9 @@ mod tests {
     #[test]
     fn monograms() {
         assert_eq!(monogram("Road trip Bretagne"), "RB");
-        assert_eq!(monogram("soir"), "SO");
+        assert_eq!(monogram("evening"), "EV");
         assert_eq!(monogram("  "), "?");
+        // Deliberately accented: checks Unicode uppercasing of "É".
         assert_eq!(monogram("été chaud"), "ÉC");
     }
 }

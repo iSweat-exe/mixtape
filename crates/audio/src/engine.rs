@@ -1,9 +1,9 @@
-//! Moteur de lecture du bureau : un thread de décodage et un flux de sortie cpal, reliés
-//! par un tampon circulaire sans verrou (rtrb).
+//! Desktop playback engine: a decoding thread and a cpal output stream, linked by
+//! a lock-free ring buffer (rtrb).
 //!
-//! Le rappel audio ne fait qu'une chose : copier le tampon vers la carte son en
-//! appliquant le volume. Pause, vidage après un déplacement et position passent
-//! par des atomiques, pour ne jamais bloquer le thread temps réel.
+//! The audio callback does one thing: copy the buffer to the sound card, applying
+//! the volume. Pause, flush after a seek and position go through atomics, so the
+//! real-time thread is never blocked.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -31,16 +31,16 @@ struct Shared {
     frames_played: AtomicU64,
     shutdown: AtomicBool,
     status: Mutex<Status>,
-    /// Position de départ (après chargement ou déplacement), en secondes × 1e6.
+    /// Start position (after load or seek), in seconds × 1e6.
     base_micros: AtomicU64,
     rate: u32,
-    /// Dernières valeurs mono envoyées à la sortie (avant le volume), en
-    /// anneau, pour les visualiseurs. Écrit par le rappel audio sans verrou.
+    /// Last mono values sent to the output (before volume), in a ring, for
+    /// visualizers. Written by the audio callback without a lock.
     tap: Box<[AtomicU32]>,
     tap_pos: AtomicUsize,
 }
 
-/// Taille de l'anneau de capture (puissance de deux, au moins une fenêtre d'analyse).
+/// Size of the capture ring (power of two, at least one analysis window).
 const TAP_LEN: usize = 4096;
 
 impl Shared {
@@ -52,7 +52,7 @@ impl Shared {
     }
 }
 
-/// Lecteur audio. Bon marché à cloner ; le dernier clone détruit arrête les threads.
+/// Audio player. Cheap to clone; dropping the last clone stops the threads.
 #[derive(Clone)]
 pub struct Player {
     inner: Arc<PlayerInner>,
@@ -83,17 +83,16 @@ impl std::fmt::Debug for Player {
     }
 }
 
-/// Environ 0,5 s de son d'avance entre le décodage et la carte son.
+/// About 0.5 s of audio buffered ahead between decoding and the sound card.
 const BUFFER_SECONDS: f32 = 0.5;
 
-/// Une sortie audio du système.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutputDevice {
-    /// Nom donné par le système (sert aussi d'identifiant au choix de l'utilisateur).
+    /// Name given by the system (also serves as the identifier for the user's choice).
     pub name: String,
-    /// C'est la sortie par défaut du système.
+    /// This is the system's default output.
     pub is_default: bool,
-    /// Fréquence d'échantillonnage de la sortie, en Hz.
+    /// Output sample rate, in Hz.
     pub sample_rate: u32,
     pub channels: u16,
 }
@@ -102,7 +101,7 @@ fn device_name(device: &cpal::Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_owned())
 }
 
-/// Les sorties audio disponibles, la sortie par défaut du système d'abord.
+/// Available audio outputs, the system's default output first.
 pub fn output_devices() -> Vec<OutputDevice> {
     let host = cpal::default_host();
     let default = host.default_output_device().and_then(|d| device_name(&d));
@@ -123,7 +122,7 @@ pub fn output_devices() -> Vec<OutputDevice> {
                 .collect()
         })
         .unwrap_or_default();
-    // Un même nom deux fois (pilotes qui doublent une sortie) : une seule ligne.
+    // Same name twice (drivers that duplicate an output): keep a single entry.
     let mut seen = std::collections::HashSet::new();
     out.retain(|d| seen.insert(d.name.clone()));
     out.sort_by_key(|d| !d.is_default);
@@ -131,13 +130,13 @@ pub fn output_devices() -> Vec<OutputDevice> {
 }
 
 impl Player {
-    /// Ouvre la sortie audio par défaut et démarre les threads.
+    /// Opens the default audio output and starts the threads.
     pub fn new() -> Result<Self, Error> {
         Self::open(None)
     }
 
-    /// Ouvre la sortie nommée (celle de `output_devices`), ou la sortie par défaut si
-    /// `name` est `None` ou si cette sortie n'existe plus (casque débranché).
+    /// Opens the named output (one from `output_devices`), or the default output if
+    /// `name` is `None` or that output no longer exists (headphones unplugged).
     pub fn open(name: Option<&str>) -> Result<Self, Error> {
         let host = cpal::default_host();
         let chosen = name.and_then(|wanted| {
@@ -147,7 +146,7 @@ impl Player {
         });
         let device = chosen
             .or_else(|| host.default_output_device())
-            .ok_or_else(|| Error::Output("aucune sortie audio".into()))?;
+            .ok_or_else(|| Error::Output("no audio output".into()))?;
         let config = device.default_output_config().map_err(|e| Error::Output(e.to_string()))?;
         let rate = config.sample_rate();
         let channels = config.channels() as usize;
@@ -175,8 +174,8 @@ impl Player {
         let capacity = (rate as f32 * BUFFER_SECONDS) as usize * channels;
         let (producer, consumer) = RingBuffer::<f32>::new(capacity.max(4096));
 
-        // Thread de sortie : le flux cpal n'est pas `Send` sur toutes les plateformes,
-        // il vit donc dans son propre thread jusqu'à l'arrêt.
+        // Output thread: the cpal stream is not `Send` on all platforms, so it lives
+        // in its own thread until shutdown.
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), Error>>();
         let (event_tx, event_rx) = mpsc::channel();
         let out_events = event_tx.clone();
@@ -190,9 +189,7 @@ impl Player {
                     cpal::SampleFormat::I16 => build::<i16>(d, c, consumer, channels, s, e),
                     cpal::SampleFormat::U16 => build::<u16>(d, c, consumer, channels, s, e),
                     cpal::SampleFormat::I32 => build::<i32>(d, c, consumer, channels, s, e),
-                    other => Err(Error::Output(format!(
-                        "format de sortie non pris en charge : {other:?}"
-                    ))),
+                    other => Err(Error::Output(format!("unsupported output format: {other:?}"))),
                 };
                 let stream = match stream
                     .and_then(|s| s.play().map(|_| s).map_err(|e| Error::Output(e.to_string())))
@@ -214,7 +211,7 @@ impl Player {
             .map_err(|e| Error::Output(e.to_string()))?;
         ready_rx
             .recv()
-            .map_err(|_| Error::Output("le thread de sortie s'est arrêté".into()))??;
+            .map_err(|_| Error::Output("the output thread stopped".into()))??;
 
         let (cmd_tx, cmd_rx) = mpsc::channel();
         let dec_shared = Arc::clone(&shared);
@@ -233,8 +230,8 @@ impl Player {
         })
     }
 
-    /// Charge une source et la lit (ou la laisse en pause). Renvoie l'identifiant
-    /// de chargement, repris par les événements.
+    /// Loads a source and plays it (or leaves it paused). Returns the load
+    /// identifier, echoed by events.
     pub fn load(
         &self,
         spec: SourceSpec,
@@ -274,17 +271,17 @@ impl Player {
         let _ = self.inner.commands.send(Command::Stop);
     }
 
-    /// Volume linéaire entre 0 et 1, appliqué immédiatement.
+    /// Linear volume between 0 and 1, applied immediately.
     pub fn set_volume(
         &self,
         volume: f32,
     ) {
         let v = if volume.is_nan() { 0.0 } else { volume.clamp(0.0, 1.0) };
-        // Courbe perceptive : un curseur à mi-course sonne « à moitié ».
+        // Perceptual curve: a slider at mid-travel sounds like "half".
         self.inner.shared.volume.store((v * v).to_bits(), Ordering::Relaxed);
     }
 
-    /// État courant, position calculée à partir des échantillons réellement joués.
+    /// Current state; position computed from the samples actually played.
     pub fn status(&self) -> Status {
         let s = &self.inner.shared;
         let mut status = s.status.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -297,7 +294,7 @@ impl Player {
         status
     }
 
-    /// Événements en attente (fin de piste, erreur).
+    /// Pending events (end of track, error).
     pub fn poll_events(&self) -> Vec<PlayerEvent> {
         let rx = self.inner.events.lock().unwrap_or_else(|e| e.into_inner());
         std::iter::from_fn(|| rx.try_recv().ok()).collect()
@@ -307,8 +304,8 @@ impl Player {
         self.inner.shared.rate
     }
 
-    /// Niveaux de 0 à 1 de `bands` bandes de fréquences (grave → aigu) du son
-    /// en cours de lecture. Tout à zéro en pause. Indépendant du volume.
+    /// Levels from 0 to 1 for `bands` frequency bands (bass → treble) of the audio
+    /// currently playing. All zero when paused. Independent of the volume.
     pub fn spectrum(
         &self,
         bands: usize,
@@ -365,7 +362,7 @@ where
                     for (i, (dst, src)) in out.iter_mut().zip(a.iter().chain(b.iter())).enumerate()
                     {
                         *dst = T::from_sample(*src * volume);
-                        // Un échantillon par image (premier canal) pour le visualiseur.
+                        // One sample per frame (first channel) for the visualizer.
                         if i % channels == 0 {
                             shared.tap[tap % TAP_LEN].store(src.to_bits(), Ordering::Relaxed);
                             tap = tap.wrapping_add(1);
@@ -385,12 +382,12 @@ where
         .map_err(|e| Error::Output(e.to_string()))
 }
 
-/// Délai pendant lequel un déplacement refusé est retenté.
+/// How long a refused seek keeps being retried.
 const SEEK_RETRY_WINDOW: Duration = Duration::from_secs(20);
-/// Intervalle entre deux tentatives.
+/// Interval between two attempts.
 const SEEK_RETRY_EVERY: Duration = Duration::from_millis(250);
 
-/// Déplacement demandé que la source a refusé (flux encore en téléchargement).
+/// Seek request the source refused (stream still downloading).
 struct DeferredSeek {
     position: Duration,
     deadline: Instant,
@@ -407,7 +404,7 @@ impl DeferredSeek {
         Instant::now() >= self.deadline
     }
 
-    /// Vrai si l'intervalle est écoulé (et le compte repart).
+    /// True if the interval has elapsed (and the count restarts).
     fn due(&mut self) -> bool {
         if self.last_try.elapsed() < SEEK_RETRY_EVERY {
             return false;
@@ -419,7 +416,7 @@ impl DeferredSeek {
 
 #[allow(
     clippy::too_many_lines,
-    reason = "boucle de décodage unique : la scinder sépare des états partagés"
+    reason = "single decoding loop: splitting it would separate shared state"
 )]
 fn decoder_loop(
     commands: Receiver<Command>,
@@ -440,12 +437,12 @@ fn decoder_loop(
         shared.base_micros.store(base.as_micros() as u64, Ordering::Relaxed);
     };
 
-    // Déplacement refusé : le flux (HLS de SoundCloud…) n'autorise que l'avant
-    // tant qu'il n'est pas entièrement reçu. On réessaie quelques secondes plutôt
-    // que d'ignorer la demande (sans quoi un retour en arrière ne faisait rien).
+    // Seek refused: the stream (SoundCloud's HLS...) only allows forward seeks until
+    // it is fully received. Retry for a few seconds rather than ignoring the request
+    // (otherwise a backward seek did nothing).
     let mut deferred_seek: Option<DeferredSeek> = None;
 
-    // Déplace le décodeur et remet la sortie à zéro. `false` si le flux refuse.
+    // Moves the decoder and resets the output. `false` if the stream refuses.
     let apply_seek =
         |d: &mut Decoder, position: Duration, pending: &mut Vec<f32>, eof: &mut bool| {
             let Ok(actual) = d.seek(position) else {
@@ -475,7 +472,7 @@ fn decoder_loop(
                 deferred_seek = None;
             }
         }
-        // Sans piste, on attend une commande ; sinon on la regarde sans bloquer.
+        // No track: wait for a command; otherwise poll for one without blocking.
         let command = if decoder.is_none() || eof {
             match commands.recv_timeout(Duration::from_millis(50)) {
                 Ok(c) => Some(c),
@@ -521,8 +518,8 @@ fn decoder_loop(
                 if let Some(d) = &mut decoder
                     && !apply_seek(d, position, &mut pending, &mut eof)
                 {
-                    // Source pas encore repositionnable : on continue là où on en
-                    // était, et on réessaie un peu plus tard.
+                    // Source not seekable yet: keep playing from where we were, and
+                    // retry a little later.
                     deferred_seek = Some(DeferredSeek::new(position));
                 }
                 continue;
@@ -547,7 +544,7 @@ fn decoder_loop(
 
         let Some(d) = &mut decoder else { continue };
 
-        // Fin de piste : on attend que la carte son ait tout joué.
+        // End of track: wait for the sound card to have played everything.
         if eof {
             if pending.is_empty() && producer.slots() == capacity {
                 shared.set_state(PlaybackState::Ended);
@@ -570,7 +567,7 @@ fn decoder_loop(
             }
         }
 
-        // Copie vers le tampon circulaire autant que la place le permet.
+        // Copy to the ring buffer as far as space allows.
         let n = producer.slots().min(pending.len());
         if n > 0 {
             if let Ok(mut chunk) = producer.write_chunk(n) {
@@ -582,7 +579,7 @@ fn decoder_loop(
             }
             pending.drain(..n);
         } else {
-            // Tampon plein : la carte son a de l'avance, on patiente un peu.
+            // Buffer full: the sound card is ahead, wait a little.
             thread::sleep(Duration::from_millis(5));
         }
     }
@@ -592,8 +589,8 @@ fn decoder_loop(
 mod tests {
     use super::output_devices;
 
-    /// Sans carte son (CI), la liste est simplement vide ; sinon une seule sortie par
-    /// défaut, placée en tête, et pas de nom en double.
+    /// Without a sound card (CI), the list is simply empty; otherwise a single
+    /// default output, placed first, and no duplicate names.
     #[test]
     fn output_list_is_consistent() {
         let devices = output_devices();

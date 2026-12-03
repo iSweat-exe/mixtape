@@ -16,7 +16,7 @@ pub enum AvatarSize {
 }
 
 impl AvatarSize {
-    /// (diamètre, taille du texte, pastille)
+    /// (diameter, text size, dot)
     fn dims(self) -> (f32, f32, f32) {
         match self {
             Self::Small => (22.0, 10.0, 8.0),
@@ -26,14 +26,14 @@ impl AvatarSize {
     }
 }
 
-/// Un ami : initiale, couleur et présence.
+/// A friend: initial, color and presence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Peer {
     pub name: SharedString,
     pub color: Color,
-    /// `None` : présence inconnue (pas de pastille).
+    /// `None`: presence unknown (no dot).
     pub online: Option<bool>,
-    /// Photo de profil (fichier local), à la place de l'initiale.
+    /// Profile picture (local file), instead of the initial.
     pub image: Option<std::path::PathBuf>,
 }
 
@@ -66,7 +66,7 @@ impl Peer {
     }
 }
 
-/// Avatar rond avec initiale et pastille de présence.
+/// Round avatar with initial and presence dot.
 #[derive(Debug, IntoElement)]
 pub struct Avatar {
     peer: Peer,
@@ -87,7 +87,7 @@ impl Avatar {
         self
     }
 
-    /// Diamètre libre (ex. 32 px dans la barre latérale).
+    /// Free diameter (e.g. 32 px in the sidebar).
     pub fn diameter(
         mut self,
         px: f32,
@@ -107,12 +107,12 @@ impl RenderOnce for Avatar {
         let (mut d, mut font, mut dot) = self.size.dims();
         if let Some(c) = self.custom {
             font *= c / d;
-            // Pastille proportionnelle : 11 px sur un avatar de 110 px se perdait.
+            // Proportional dot: an 11 px dot would get lost on a 110 px avatar.
             dot = (dot * c / d).clamp(dot, 22.0);
             d = c;
         }
-        // Centre de la pastille sur le cercle, à 45° en bas à droite (et non
-        // dans le coin du carré, hors de l'avatar).
+        // Center of the dot on the circle, at 45° bottom-right (not in the square's
+        // corner, outside the avatar).
         let inset = d * 0.5 * (1.0 - std::f32::consts::FRAC_1_SQRT_2) - dot * 0.5;
         let offline = self.peer.online == Some(false);
         div()
@@ -158,7 +158,7 @@ impl RenderOnce for Avatar {
     }
 }
 
-/// Pile d'avatars qui se chevauchent (30 % du diamètre), avec compteur « +n ».
+/// Stack of overlapping avatars (30 % of the diameter), with a "+n" counter.
 #[derive(Debug, IntoElement)]
 pub struct PresenceStack {
     peers: Vec<Peer>,

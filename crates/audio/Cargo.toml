@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-audio"
-description = "Moteur audio : décodage, sortie, volume, file de lecture"
+description = "Audio engine: decoding, output, volume, playback queue"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,13 +14,13 @@ symphonia.workspace = true
 rubato.workspace = true
 thiserror.workspace = true
 
-# Bureau : carte son, tampon circulaire, flux réseau.
+# Desktop: sound card, ring buffer, network streams.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 cpal.workspace = true
 rtrb.workspace = true
 ureq.workspace = true
 
-# Navigateur : Web Audio.
+# Browser: Web Audio.
 [target.'cfg(target_family = "wasm")'.dependencies]
 wasm-bindgen = "0.2"
 js-sys = "0.3"

@@ -1,0 +1,18 @@
+[package]
+name = "mixtape-provider-deezer"
+description = "Deezer provider (stub): types, login modes and entry points; no communication with the service yet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true
+async-trait.workspace = true
+
+[dev-dependencies]
+futures.workspace = true

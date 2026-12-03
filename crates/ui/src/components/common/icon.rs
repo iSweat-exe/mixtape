@@ -6,8 +6,8 @@ use mixtape_motion::spring_full;
 
 use crate::assets::IconName;
 
-/// Icône d'interface. Sans couleur explicite, elle prend celle du texte parent
-/// (survol compris).
+/// Interface icon. Without an explicit color, it takes the parent text color
+/// (hover included).
 #[derive(Debug, IntoElement)]
 pub struct Icon {
     name: IconName,
@@ -38,9 +38,9 @@ impl Icon {
         self
     }
 
-    /// État actif : l'icône passe du contour au remplissage (fondu et petit
-    /// rebond). Sans effet pour une icône sans variante remplie (`IconName::filled`).
-    /// `id` identifie l'icône pour mémoriser sa transition.
+    /// Active state: the icon morphs from outline to filled (cross-fade and a small
+    /// bounce). No effect for an icon without a filled variant (`IconName::filled`).
+    /// `id` identifies the icon to remember its transition.
     pub fn active(
         mut self,
         id: impl Into<ElementId>,
@@ -50,7 +50,7 @@ impl Icon {
         self
     }
 
-    /// Rotation continue (indicateur de chargement).
+    /// Continuous rotation (loading indicator).
     pub fn spinning(mut self) -> Self {
         self.spin = true;
         self
@@ -63,8 +63,8 @@ impl RenderOnce for Icon {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
-        // Les SVG de GPUI n'héritent pas de la couleur du texte : on la lit dans la
-        // pile de styles du parent, déjà appliquée au moment de la construction.
+        // GPUI's SVGs do not inherit the text color: read it from the parent's style
+        // stack, already applied at construction time.
         let color = self.color.unwrap_or_else(|| window.text_style().color);
         if let Some((id, on)) = self.active.clone()
             && let Some(filled) = self.name.filled()
@@ -73,7 +73,7 @@ impl RenderOnce for Icon {
         }
         let icon = svg().path(self.name.path()).size(self.size).flex_none().text_color(color);
         if self.spin {
-            // Rotation faite par le GPU : pas de rendu de la vue à chaque image.
+            // GPU-driven rotation: avoids re-rendering the view on every frame.
             icon.with_timed_transformation(TimedTransformation::rotation(
                 Duration::from_millis(900),
                 Transformation::default(),
@@ -85,12 +85,12 @@ impl RenderOnce for Icon {
     }
 }
 
-/// Icône qui passe du contour à sa variante remplie : un ressort léger les fond
-/// l'une dans l'autre, et la remplie se pose en dépassant à peine sa taille avant
-/// de s'y fixer (sans rebond avec « Réduire les animations »).
+/// Icon that morphs from outline to its filled variant: a light spring blends one
+/// into the other, and the filled one overshoots its size slightly before settling
+/// (no bounce with "Reduce motion").
 #[allow(
     clippy::too_many_arguments,
-    reason = "fonction interne de rendu : regrouper ces paramètres n'apporterait rien"
+    reason = "internal render function: grouping these parameters would not help"
 )]
 fn active_icon(
     outline: IconName,
@@ -108,7 +108,7 @@ fn active_icon(
     if settled {
         return glyph(if on { filled } else { outline }, size).into_any_element();
     }
-    // `t` dépasse 1 pendant le rebond : l'opacité reste bornée, l'échelle non.
+    // `t` overshoots 1 during the bounce: opacity stays clamped, scale does not.
     let shown = t.clamp(0.0, 1.0);
     div()
         .relative()

@@ -1,9 +1,9 @@
-//! Fond d'image : pochette en cours ou image du thème, réduite, floutée, et
-//! couleur dominante pour l'accent tiré de la pochette.
+//! Image background: the current cover or theme image, downscaled, blurred, and a
+//! dominant color for the accent taken from the cover.
 //!
-//! GPUI ne sait pas flouter une image à l'affichage : on la réduit (le fond est
-//! flou de toute façon, une petite image étirée suffit) puis on la floute une
-//! fois, en arrière-plan. Le résultat est une [`RenderImage`] prête à dessiner.
+//! GPUI cannot blur an image at display time: we downscale it (the background is
+//! blurred anyway, so a small stretched image is enough), then blur it once, in the
+//! background. The result is a [`RenderImage`] ready to draw.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -12,20 +12,20 @@ use gpui::RenderImage;
 use image::{Frame, ImageBuffer, Rgba, RgbaImage, imageops};
 use mixtape_theme::Color;
 
-/// Plus grand côté de l'image floutée.
+/// Largest side of the blurred image.
 const MAX_SIDE: u32 = 360;
-/// Largeur de référence de la fenêtre pour convertir le flou en pixels d'image.
+/// Reference window width used to convert the blur into image pixels.
 const REFERENCE_WIDTH: f32 = 1440.0;
 
-/// Image floutée et couleur dominante d'un fichier.
+/// Blurred image and dominant color of a file.
 #[derive(Debug, Clone)]
 pub struct Prepared {
     pub image: Arc<RenderImage>,
     pub dominant: Option<Color>,
 }
 
-/// Lit, réduit et floute une image (bloquant : à lancer en arrière-plan).
-/// `blur` est un rayon en pixels d'écran, comme dans les réglages.
+/// Reads, downscales and blurs an image (blocking: run it in the background).
+/// `blur` is a radius in screen pixels, as in the settings.
 pub fn prepare(
     path: &Path,
     blur: f32,
@@ -38,7 +38,7 @@ pub fn prepare(
     Ok(Prepared { image: Arc::new(to_render_image(blurred)), dominant })
 }
 
-/// Couleur dominante seule (pour l'accent, sans flou).
+/// Dominant color only (for the accent, no blur).
 pub fn dominant_of(path: &Path) -> Option<Color> {
     let decoded = decode(path).ok()?;
     dominant_color(&decoded.thumbnail(48, 48).to_rgba8())
@@ -53,7 +53,7 @@ fn decode(path: &Path) -> Result<image::DynamicImage, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Image GPUI depuis des pixels BGRA (une image de vidéo).
+/// GPUI image from BGRA pixels (a video frame).
 pub fn from_bgra(
     width: u32,
     height: u32,
@@ -63,13 +63,13 @@ pub fn from_bgra(
     Some(Arc::new(RenderImage::new(vec![Frame::new(buffer)])))
 }
 
-/// Taille de l'image du visualiseur : floue et étirée, inutile d'aller plus haut.
+/// Visualizer image size: blurred and stretched, no need to go higher.
 const VIZ_W: u32 = 192;
 const VIZ_H: u32 = 108;
 
-/// Image d'un visualiseur audio : une barre par niveau (0 à 1), du bas vers le
-/// haut, dégradées de `fg` posées sur `bg`, puis très floutées. `blur` est un
-/// rayon en pixels d'écran, comme dans les réglages.
+/// Image of an audio visualizer: one bar per level (0 to 1), bottom to top,
+/// gradients from `fg` laid over `bg`, then heavily blurred. `blur` is a radius in
+/// screen pixels, as in the settings.
 pub fn visualizer_frame(
     levels: &[f32],
     bg: Color,
@@ -88,10 +88,10 @@ pub fn visualizer_frame(
         let x0 = (i as f32 * slot + slot * 0.12).round() as u32;
         let x1 = (((i + 1) as f32 * slot) - slot * 0.12).round() as u32;
         for y in (VIZ_H - height)..VIZ_H {
-            // 0 au pied de la barre, 1 à son sommet.
+            // 0 at the foot of the bar, 1 at its top.
             let t = (VIZ_H - 1 - y) as f32 / height as f32;
             let c = fg.mix(top, t);
-            // Plus lumineux près du sommet, éteint au pied.
+            // Brighter near the top, dim at the foot.
             let strength = 0.45 + 0.55 * t;
             let px = Rgba([
                 lerp_u8(bg.b, c.b, strength),
@@ -104,7 +104,7 @@ pub fn visualizer_frame(
             }
         }
     }
-    // Toujours doux, même avec un flou réglé au plus bas.
+    // Always soft, even with the blur set to its minimum.
     let sigma = (blur.max(24.0) * VIZ_W as f32 / REFERENCE_WIDTH).max(2.0);
     Arc::new(RenderImage::new(vec![Frame::new(imageops::fast_blur(&img, sigma))]))
 }
@@ -118,15 +118,15 @@ fn lerp_u8(
 }
 
 fn to_render_image(mut rgba: RgbaImage) -> RenderImage {
-    // GPUI attend du BGRA.
+    // GPUI expects BGRA.
     for p in rgba.pixels_mut() {
         p.0.swap(0, 2);
     }
     RenderImage::new(vec![Frame::new(rgba)])
 }
 
-/// Moyenne des pixels pondérée par leur saturation et leur luminosité : un fond
-/// gris ne noie pas la couleur d'un sujet.
+/// Average of the pixels weighted by their saturation and lightness: a gray
+/// background does not drown a subject's color.
 pub fn dominant_color(img: &RgbaImage) -> Option<Color> {
     let (mut r, mut g, mut b, mut w) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for p in img.pixels() {
@@ -144,9 +144,9 @@ pub fn dominant_color(img: &RgbaImage) -> Option<Color> {
     (w > 0.0).then(|| Color::rgb((r / w) as u8, (g / w) as u8, (b / w) as u8))
 }
 
-/// Accent lisible tiré d'une couleur de pochette : saturation et luminosité
-/// ramenées dans une plage utile, puis contraste d'au moins 3:1 avec la
-/// surface (garde-fou). Renvoie (accent, texte posé sur l'accent).
+/// Readable accent taken from a cover color: saturation and lightness brought back
+/// into a useful range, then a contrast of at least 3:1 against the surface
+/// (safeguard). Returns (accent, text placed on the accent).
 pub fn accent_from(
     color: Color,
     surface: Color,

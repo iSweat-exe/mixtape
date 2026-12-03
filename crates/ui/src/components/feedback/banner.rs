@@ -3,7 +3,7 @@ use gpui::*;
 use crate::components::{Button, ButtonSize, ButtonVariant, Icon, Tone};
 use crate::{ActiveTheme, ToHsla};
 
-/// Bandeau d'information dans le flux de la page (annoncé sans prendre le focus).
+/// Information banner in the page flow (announced without taking focus).
 #[derive(IntoElement)]
 pub struct Banner {
     tone: Tone,
@@ -37,7 +37,7 @@ impl Banner {
         self
     }
 
-    /// Bouton d'action (30 px, discret).
+    /// Action button (30 px, subtle).
     pub fn action(
         mut self,
         button: Button,

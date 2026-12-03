@@ -1,7 +1,7 @@
-//! Les six écrans de la maquette : accueil, options, progression, réussite,
-//! erreur, et la confirmation de désinstallation (l'accueil du mode désinstallation).
+//! The six mockup screens: welcome, options, progress, success, error, and the uninstall
+//! confirmation (the welcome of uninstall mode).
 
-// Interface déclarative : un écran est un seul arbre d'éléments, long par nature.
+// Declarative interface: a screen is a single element tree, long by nature.
 #![allow(clippy::too_many_lines)]
 
 use std::time::{Duration, Instant};
@@ -21,13 +21,13 @@ use mixtape_installer::flow::{Kind, Mode, Step};
 use mixtape_installer::paths::Remaining;
 use mixtape_motion::{out_back, out_cubic, out_quint, shake, tween};
 
-/// Ce qu'un écran fournit à la coque : blocs du corps (entrée échelonnée) et pied de page.
+/// What a screen provides to the shell: body blocks (staggered entry) and footer.
 pub struct Screen {
-    /// Marge au-dessus du premier bloc.
+    /// Margin above the first block.
     pub top: f32,
-    /// Espace entre les blocs.
+    /// Space between blocks.
     pub gap: f32,
-    /// Le corps défile s'il dépasse (écran d'options).
+    /// The body scrolls if it overflows (options screen).
     pub scroll: bool,
     pub footer_border: bool,
     pub children: Vec<AnyElement>,
@@ -61,7 +61,7 @@ fn paragraph(
         .child(text.into())
 }
 
-/// Titre suivi d'un paragraphe (en-tête de chaque écran).
+/// Title followed by a paragraph (header of each screen).
 fn heading(
     heading: impl Into<SharedString>,
     size: f32,
@@ -83,7 +83,7 @@ fn mono(text: impl Into<SharedString>) -> gpui::Div {
     div().font_family("JetBrains Mono").child(text.into())
 }
 
-/// Bouton « poussé » à droite du pied de page (tout ce qui le suit l'est aussi).
+/// Pushes the following footer items to the right.
 fn spacer() -> impl IntoElement {
     div().flex_1()
 }
@@ -111,8 +111,6 @@ impl Installer {
     ) -> String {
         format!("{base}{}", self.kind.suffix())
     }
-
-    // ----- accueil ----------------------------------------------------------
 
     fn welcome(
         &mut self,
@@ -184,7 +182,7 @@ impl Installer {
                 div()
                     .flex()
                     .flex_wrap()
-                    // Espace insécable : le point final colle au lien, pas de coupure avant.
+                    // Non-breaking space: the final period sticks to the link, no line break before it.
                     .child(format!("{}\u{a0}", t.t("accept-before")))
                     .child(link(
                         "license-link",
@@ -231,8 +229,6 @@ impl Installer {
             footer,
         }
     }
-
-    // ----- options ----------------------------------------------------------
 
     fn options_screen(
         &mut self,
@@ -471,8 +467,6 @@ impl Installer {
         }
     }
 
-    // ----- progression ------------------------------------------------------
-
     fn progress(
         &mut self,
         window: &mut Window,
@@ -498,7 +492,7 @@ impl Installer {
             .bg(c(p::ACCENT))
             .overflow_hidden();
         if active && fill_w > 24.0 && !cx.reduce_motion() {
-            // Reflet qui parcourt la partie remplie.
+            // Sheen sweeping across the filled part.
             let half = |from: f32, to: f32| {
                 div().w(px(28.0)).h_full().bg(linear_gradient(
                     90.0,
@@ -631,8 +625,6 @@ impl Installer {
             footer,
         }
     }
-
-    // ----- fin --------------------------------------------------------------
 
     fn done(
         &mut self,
@@ -794,8 +786,6 @@ impl Installer {
         }
     }
 
-    // ----- désinstallation --------------------------------------------------
-
     fn confirm_uninstall(
         &mut self,
         window: &mut Window,
@@ -909,7 +899,7 @@ impl Installer {
     }
 }
 
-/// Une ligne de la liste des tâches : pastille (vide, active qui pulse, cochée) et libellé.
+/// One row of the task list: dot (empty, active pulsing, checked) and label.
 fn task_row(
     index: usize,
     state: TaskState,
@@ -973,7 +963,7 @@ fn task_row(
         .into_any_element()
 }
 
-/// Pastille de réussite : surgit avec un rebond, et une onde s'en échappe.
+/// Success badge: pops in with a bounce, and a ripple escapes from it.
 fn success_badge(
     nav: u64,
     cx: &Context<Installer>,

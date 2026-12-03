@@ -1,12 +1,12 @@
-//! Icônes et polices embarquées. Les icônes communes (coche, fermer…) viennent
-//! de `assets/icons/ui`, partagées avec l'application ; celles qui n'existent que
-//! dans l'installeur sont dans `crates/installer/assets`.
+//! Embedded icons and fonts. Common icons (check, close…) come from `assets/icons/ui`,
+//! shared with the application; those that exist only in the installer are in
+//! `crates/installer/assets`.
 
 use std::borrow::Cow;
 
 use gpui::{App, AssetSource, Result, SharedString};
 
-/// Icônes : `(nom servi à GPUI, contenu)`. Des SVG d'une couleur, teints par le texte.
+/// Icons: `(name served to GPUI, content)`. Single-color SVGs, tinted by the text.
 const ICONS: &[(&str, &[u8])] = &[
     ("check.svg", include_bytes!("../../../../assets/icons/ui/check.svg")),
     ("close.svg", include_bytes!("../../../../assets/icons/ui/close.svg")),
@@ -23,7 +23,7 @@ const ICONS: &[(&str, &[u8])] = &[
     ("window-close.svg", include_bytes!("../../assets/window-close.svg")),
 ];
 
-/// Polices : Inter (texte) et JetBrains Mono (chemins, codes). Elles couvrent le cyrillique.
+/// Fonts: Inter (text) and JetBrains Mono (paths, codes). They cover Cyrillic.
 const FONTS: &[&[u8]] = &[
     include_bytes!("../../../../assets/fonts/Inter-Regular.ttf"),
     include_bytes!("../../../../assets/fonts/Inter-Medium.ttf"),
@@ -33,7 +33,7 @@ const FONTS: &[&[u8]] = &[
     include_bytes!("../../../../assets/fonts/JetBrainsMono-Medium.ttf"),
 ];
 
-/// Source d'assets de l'installeur.
+/// Asset source of the installer.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Assets;
 
@@ -62,8 +62,8 @@ impl AssetSource for Assets {
     }
 }
 
-/// Enregistre les polices. Renvoie un message en cas d'échec : l'installeur
-/// reste utilisable avec la police du système.
+/// Registers the fonts. Returns a message on failure: the installer stays usable with the
+/// system font.
 pub fn load_fonts(cx: &App) -> Option<String> {
     cx.text_system()
         .add_fonts(FONTS.iter().map(|bytes| Cow::Borrowed(*bytes)).collect())
@@ -91,18 +91,18 @@ mod tests {
 
     #[test]
     fn unknown_assets_are_absent_not_errors() {
-        assert!(Assets.load("inconnu.svg").unwrap().is_none());
+        assert!(Assets.load("unknown.svg").unwrap().is_none());
     }
 
     #[test]
     fn fonts_are_real_font_files() {
         for font in FONTS {
-            // TrueType : 0x00010000 ou « true » ; OpenType/CFF : « OTTO ».
+            // TrueType: 0x00010000 or "true"; OpenType/CFF: "OTTO".
             assert!(
                 font.starts_with(&[0, 1, 0, 0])
                     || font.starts_with(b"true")
                     || font.starts_with(b"OTTO"),
-                "en-tête de police inattendu"
+                "unexpected font header"
             );
         }
     }

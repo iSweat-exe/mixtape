@@ -1,5 +1,5 @@
-//! Décodage (symphonia) et conversion vers le format de la sortie : nombre de
-//! canaux et fréquence d'échantillonnage (rubato).
+//! Decoding (symphonia) and conversion to the output format: channel count and
+//! sample rate (rubato).
 
 use std::time::Duration;
 
@@ -15,7 +15,7 @@ use symphonia::core::units::Time;
 
 use crate::{Error, SourceSpec};
 
-/// Informations lues dans le fichier (étiquettes et durée).
+/// Information read from the file (tags and duration).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TrackInfo {
     pub title: Option<String>,
@@ -24,7 +24,7 @@ pub struct TrackInfo {
     pub duration: Option<Duration>,
 }
 
-/// Taille des blocs passés au rééchantillonneur.
+/// Size of the blocks passed to the resampler.
 const CHUNK: usize = 1024;
 
 pub struct Decoder {
@@ -34,13 +34,13 @@ pub struct Decoder {
     info: TrackInfo,
     out_channels: usize,
     resampler: Option<Fft<f32>>,
-    /// Échantillons entrelacés, déjà au nombre de canaux de sortie, en attente de
-    /// rééchantillonnage.
+    /// Interleaved samples, already at the output channel count, waiting for
+    /// resampling.
     pending: Vec<f32>,
     scratch: Vec<f32>,
     finished: bool,
-    /// Trames source à jeter après un déplacement : le format se place au début du
-    /// paquet, avant la position demandée.
+    /// Source frames to discard after a seek: the format lands at the start of
+    /// the packet, before the requested position.
     skip_frames: u64,
     in_rate: u32,
 }
@@ -71,8 +71,8 @@ fn read_info(
     track_duration: Option<Duration>,
 ) -> TrackInfo {
     let mut info = TrackInfo { duration: track_duration, ..TrackInfo::default() };
-    // Les étiquettes peuvent être réparties sur plusieurs révisions (ID3 en tête,
-    // bloc INFO, commentaires Vorbis…) : on les parcourt toutes.
+    // Tags may be spread over several revisions (ID3 at the head, INFO block,
+    // Vorbis comments...): walk all of them.
     let mut metadata = reader.metadata();
     loop {
         if let Some(revision) = metadata.current() {
@@ -97,7 +97,7 @@ fn read_info(
     info
 }
 
-/// Lit les étiquettes et la durée d'une source, sans la décoder.
+/// Reads the tags and duration of a source, without decoding it.
 pub fn probe(spec: &SourceSpec) -> Result<TrackInfo, Error> {
     let mut reader = open_reader(spec)?;
     let duration = reader.default_track(TrackType::Audio).and_then(track_duration);
@@ -112,7 +112,7 @@ fn track_duration(track: &symphonia::core::formats::Track) -> Option<Duration> {
 }
 
 impl Decoder {
-    /// Ouvre une source et prépare la conversion vers `out_rate` Hz, `out_channels` canaux.
+    /// Opens a source and prepares conversion to `out_rate` Hz, `out_channels` channels.
     pub fn open(
         spec: &SourceSpec,
         out_rate: u32,
@@ -121,13 +121,13 @@ impl Decoder {
         let mut reader = open_reader(spec)?;
         let track = reader
             .default_track(TrackType::Audio)
-            .ok_or_else(|| Error::Unsupported("aucune piste audio".into()))?
+            .ok_or_else(|| Error::Unsupported("no audio track".into()))?
             .clone();
         let params = track
             .codec_params
             .as_ref()
             .and_then(|p| p.audio())
-            .ok_or_else(|| Error::Unsupported("paramètres audio absents".into()))?
+            .ok_or_else(|| Error::Unsupported("missing audio parameters".into()))?
             .clone();
         let decoder = symphonia::default::get_codecs()
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
@@ -147,8 +147,8 @@ impl Decoder {
         } else {
             None
         };
-        // Un flux HLS n'est vu qu'à travers son premier segment : la durée lue ici
-        // serait fausse (quelques secondes). L'appelant fournit celle du service.
+        // An HLS stream is only seen through its first segment: the duration read
+        // here would be wrong (a few seconds). The caller provides the service's.
         let known_duration = match spec {
             SourceSpec::Hls { .. } => None,
             _ => track_duration(&track),
@@ -173,7 +173,7 @@ impl Decoder {
         &self.info
     }
 
-    /// Va à `position`. Renvoie la position réellement atteinte.
+    /// Seeks to `position`. Returns the position actually reached.
     pub fn seek(
         &mut self,
         position: Duration,
@@ -213,8 +213,8 @@ impl Decoder {
         }
     }
 
-    /// Ajoute à `out` des échantillons entrelacés au format de sortie. Renvoie
-    /// `false` quand la source est épuisée (et tout a été rendu).
+    /// Appends interleaved samples in the output format to `out`. Returns `false`
+    /// when the source is exhausted (and everything has been rendered).
     pub fn decode_into(
         &mut self,
         out: &mut Vec<f32>,
@@ -222,7 +222,7 @@ impl Decoder {
         if self.finished {
             return Ok(false);
         }
-        // Décode des paquets jusqu'à avoir assez pour un bloc (ou la fin).
+        // Decode packets until there is enough for a block (or the end).
         let need = self.resampler.as_ref().map_or(1, |r| r.input_frames_next()) * self.out_channels;
         let mut eof = false;
         while self.pending.len() < need {
@@ -247,7 +247,7 @@ impl Decoder {
                                 &mut self.pending,
                             );
                         }
-                        // Paquet corrompu : on le saute, comme les lecteurs habituels.
+                        // Corrupt packet: skip it, as common players do.
                         Err(SymError::DecodeError(_)) => continue,
                         Err(e) => return Err(Error::Decode(e.to_string())),
                     }
@@ -280,7 +280,7 @@ impl Decoder {
                     self.pending.drain(..frames * ch);
                 }
                 if eof && !self.pending.is_empty() {
-                    // Dernier bloc incomplet : complété par du silence.
+                    // Last incomplete block: padded with silence.
                     let frames = self.pending.len() / ch;
                     let full = r.input_frames_next();
                     self.pending.resize(full * ch, 0.0);
@@ -309,8 +309,8 @@ impl Decoder {
     }
 }
 
-/// Convertit des échantillons entrelacés de `from` canaux vers `to` canaux :
-/// mono → copié sur les deux premiers, plus de canaux → les deux premiers gardés.
+/// Converts interleaved samples from `from` channels to `to` channels: mono is
+/// copied to the first two, more channels keep only the first two.
 fn map_channels(
     input: &[f32],
     from: usize,

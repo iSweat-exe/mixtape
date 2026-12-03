@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-core"
-description = "Modèle de domaine : pistes, playlists, file d'attente, état du lecteur, versions, chemins"
+description = "Domain model: tracks, playlists, queue, player state, versions, paths"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,9 @@ publish = false
 workspace = true
 
 [dependencies]
-# Dossiers du système : base de `layout`, la source de vérité des chemins.
+# OS directories: basis of `layout`, the source of truth for paths.
 dirs.workspace = true
-# Format du flux de mises à jour (`feed`).
+# Update feed format (`feed`).
 serde.workspace = true
 
 [dev-dependencies]

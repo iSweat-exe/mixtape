@@ -1,7 +1,7 @@
-//! Halo ambré en haut à gauche de la barre latérale.
+//! Amber glow at the top-left of the sidebar.
 //!
-//! GPUI n'a pas de dégradé radial : on précalcule l'image une fois (la maquette
-//! dit `radial-gradient(260px 220px at 0 0, ambre à 18 %, transparent 70 %)`).
+//! GPUI has no radial gradient: the image is precomputed once (the mockup uses
+//! `radial-gradient(260px 220px at 0 0, amber 18%, transparent 70%)`).
 
 use std::sync::Arc;
 
@@ -12,13 +12,13 @@ use super::palette::ACCENT;
 
 pub const WIDTH: u32 = 260;
 pub const HEIGHT: u32 = 220;
-/// Opacité au centre du halo.
+/// Opacity at the center of the glow.
 const PEAK: f32 = 0.18;
-/// Fraction du rayon où le halo s'éteint.
+/// Fraction of the radius where the glow fades out.
 const REACH: f32 = 0.70;
 
-/// Opacité du halo à `(x, y)` pixels du coin : décroît linéairement jusqu'à `REACH`
-/// du rayon elliptique.
+/// Glow opacity at `(x, y)` pixels from the corner: decreases linearly up to `REACH` of the
+/// elliptical radius.
 pub fn alpha_at(
     x: f32,
     y: f32,
@@ -27,7 +27,7 @@ pub fn alpha_at(
     (PEAK * (1.0 - d / REACH)).max(0.0)
 }
 
-/// Pixels BGRA, alpha prémultiplié (ce que GPUI attend d'une `RenderImage`).
+/// BGRA pixels with premultiplied alpha (what GPUI expects for a `RenderImage`).
 pub fn pixels() -> Vec<u8> {
     let (r, g, b) =
         (((ACCENT >> 16) & 0xFF) as f32, ((ACCENT >> 8) & 0xFF) as f32, (ACCENT & 0xFF) as f32);
@@ -88,12 +88,11 @@ mod tests {
     #[test]
     fn colors_are_premultiplied() {
         let px = pixels();
-        // Premier pixel : presque toute l'opacité, donc l'ambre presque plein, mais
-        // jamais au-dessus de son opacité.
+        // First pixel: nearly full opacity, so nearly full amber, but never above its opacity.
         let (b, g, r, a) = (px[0], px[1], px[2], px[3]);
-        assert!(a > 40 && a < 50, "alpha : {a}");
+        assert!(a > 40 && a < 50, "alpha: {a}");
         assert!(r <= a && g <= a && b <= a);
-        // Dernier pixel : transparent.
+        // Last pixel: transparent.
         let last = &px[px.len() - 4..];
         assert_eq!(last, [0, 0, 0, 0]);
     }

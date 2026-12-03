@@ -1,18 +1,17 @@
-//! Versions SemVer et canaux de publication (`-dev`, `-alpha`, `-beta`, `-rc`).
+//! SemVer versions and release channels (`-dev`, `-alpha`, `-beta`, `-rc`).
 //!
-//! Partagé par l'application (vérification des mises à jour), l'installeur
-//! (installer, mettre à jour, réinstaller) et le générateur du flux de versions :
-//! une seule définition de « plus récent ».
+//! Shared by the app (update check), the installer (install, update, reinstall) and the
+//! release feed generator: a single definition of "newer".
 //!
-//! L'ordre suit SemVer 2.0 (`1.0.0-beta.2 < 1.0.0-beta.11 < 1.0.0-rc.1 < 1.0.0`,
-//! métadonnées de compilation `+…` ignorées), avec une précision : les canaux
-//! se classent par maturité — `dev < alpha < beta < rc < stable` — là où l'ordre
-//! alphabétique de SemVer placerait `dev` entre `beta` et `rc`.
+//! The order follows SemVer 2.0 (`1.0.0-beta.2 < 1.0.0-beta.11 < 1.0.0-rc.1 < 1.0.0`,
+//! build metadata `+…` ignored), with one difference: channels are ranked by maturity,
+//! `dev < alpha < beta < rc < stable`, whereas SemVer's alphabetical order would place
+//! `dev` between `beta` and `rc`.
 
 use std::cmp::Ordering;
 use std::fmt;
 
-/// Canal de publication, du moins stable au plus stable.
+/// Release channel, from least to most stable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Channel {
     Dev,
@@ -27,7 +26,7 @@ impl Channel {
     pub const ALL: [Channel; 5] =
         [Channel::Dev, Channel::Alpha, Channel::Beta, Channel::Rc, Channel::Stable];
 
-    /// Nom du canal dans le flux et dans les numéros de version.
+    /// Channel name in the feed and in version numbers.
     pub const fn label(self) -> &'static str {
         match self {
             Self::Dev => "dev",
@@ -43,8 +42,8 @@ impl Channel {
         Self::ALL.into_iter().find(|c| c.label() == name)
     }
 
-    /// Un abonné à ce canal reçoit-il les publications de `release` ? Chaque canal
-    /// reçoit aussi les plus stables : `beta` reçoit `beta`, `rc` et `stable`.
+    /// Does a subscriber to this channel receive releases from `release`? Each channel
+    /// also receives the more stable ones: `beta` receives `beta`, `rc` and `stable`.
     pub fn accepts(
         self,
         release: Channel,
@@ -62,7 +61,7 @@ impl fmt::Display for Channel {
     }
 }
 
-/// Identifiant de préversion : numérique ou alphanumérique.
+/// Pre-release identifier: numeric or alphanumeric.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Ident {
     Num(u64),
@@ -76,7 +75,7 @@ impl Ord for Ident {
     ) -> Ordering {
         match (self, other) {
             (Self::Num(a), Self::Num(b)) => a.cmp(b),
-            // SemVer : un identifiant numérique précède un identifiant alphanumérique.
+            // SemVer: a numeric identifier precedes an alphanumeric one.
             (Self::Num(_), Self::Text(_)) => Ordering::Less,
             (Self::Text(_), Self::Num(_)) => Ordering::Greater,
             (Self::Text(a), Self::Text(b)) => a.cmp(b),
@@ -93,7 +92,7 @@ impl PartialOrd for Ident {
     }
 }
 
-/// Version `majeur.mineur.correctif[-préversion]`.
+/// Version `major.minor.patch[-pre-release]`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Version {
     pub major: u64,
@@ -103,8 +102,8 @@ pub struct Version {
 }
 
 impl Version {
-    /// Lit une version. Indulgent : préfixe `v`, numéros manquants (`1.2` = `1.2.0`),
-    /// métadonnées `+…` ignorées. `None` si le texte n'est pas une version.
+    /// Parses a version. Lenient: `v` prefix, missing numbers (`1.2` = `1.2.0`), `+…`
+    /// metadata ignored. `None` if the text is not a version.
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         let text = text.strip_prefix(['v', 'V']).unwrap_or(text);
@@ -131,7 +130,7 @@ impl Version {
                 idents.push(if part.bytes().all(|b| b.is_ascii_digit()) {
                     Ident::Num(part.parse().ok()?)
                 } else if i == 0 {
-                    // Le canal s'écrit sans tenir compte de la casse (`RC.1`).
+                    // The channel name is case-insensitive (`RC.1`).
                     Ident::Text(part.to_ascii_lowercase())
                 } else {
                     Ident::Text(part.to_owned())
@@ -150,9 +149,9 @@ impl Version {
         !self.pre.is_empty()
     }
 
-    /// Canal de cette version : celui de son premier identifiant de préversion
-    /// (`-beta.2` et `-beta2` : `beta`). Une préversion au nom inconnu
-    /// (`-nightly`) est rangée dans `dev`, le canal le moins stable.
+    /// Channel of this version: that of its first pre-release identifier (`-beta.2` and
+    /// `-beta2`: `beta`). A pre-release with an unknown name (`-nightly`) is filed under
+    /// `dev`, the least stable channel.
     pub fn channel(&self) -> Channel {
         let Some(first) = self.pre.first() else {
             return Channel::Stable;
@@ -167,7 +166,7 @@ impl Version {
         }
     }
 
-    /// Numéro de préversion (`-beta.2` : 2), s'il y en a un.
+    /// Pre-release number (`-beta.2`: 2), if any.
     pub fn pre_number(&self) -> Option<u64> {
         self.pre.iter().skip(1).find_map(|i| match i {
             Ident::Num(n) => Some(*n),
@@ -175,7 +174,7 @@ impl Version {
         })
     }
 
-    /// Même version sans préversion (`1.0.0-rc.1` : `1.0.0`).
+    /// Same version without pre-release (`1.0.0-rc.1`: `1.0.0`).
     pub fn release(&self) -> Self {
         Self { pre: Vec::new(), ..self.clone() }
     }
@@ -190,7 +189,7 @@ impl Ord for Version {
         core(self).cmp(&core(other)).then_with(|| {
             match (self.pre.is_empty(), other.pre.is_empty()) {
                 (true, true) => Ordering::Equal,
-                // Une préversion précède la version finale du même numéro.
+                // A pre-release precedes the final version with the same numbers.
                 (true, false) => Ordering::Greater,
                 (false, true) => Ordering::Less,
                 (false, false) => {
@@ -227,7 +226,7 @@ impl fmt::Display for Version {
     }
 }
 
-/// `a` est-elle strictement plus récente que `b` ? Faux si l'une n'est pas une version.
+/// Is `a` strictly newer than `b`? False if either is not a version.
 pub fn is_newer(
     a: &str,
     b: &str,
@@ -241,12 +240,12 @@ mod tests {
     use super::*;
 
     fn v(s: &str) -> Version {
-        Version::parse(s).unwrap_or_else(|| panic!("version invalide : {s}"))
+        Version::parse(s).unwrap_or_else(|| panic!("invalid version: {s}"))
     }
 
     #[test]
     fn follows_the_semver_precedence_example() {
-        // Exemple de la spécification SemVer 2.0, avec nos canaux.
+        // Example from the SemVer 2.0 specification, with our channels.
         let ordered = [
             "1.0.0-alpha",
             "1.0.0-alpha.1",
@@ -258,17 +257,17 @@ mod tests {
             "1.0.0",
         ];
         for pair in ordered.windows(2) {
-            assert!(v(pair[0]) < v(pair[1]), "{} doit précéder {}", pair[0], pair[1]);
+            assert!(v(pair[0]) < v(pair[1]), "{} must precede {}", pair[0], pair[1]);
         }
     }
 
     #[test]
     fn channels_rank_by_maturity() {
-        // `dev` est le moins stable, même si « dev » > « beta » alphabétiquement.
+        // `dev` is the least stable, even though "dev" > "beta" alphabetically.
         assert!(v("1.0.0-dev.9") < v("1.0.0-alpha.1"));
         assert!(v("1.0.0-alpha.4") < v("1.0.0-beta.1"));
         assert!(v("1.0.0-beta.9") < v("1.0.0-rc.1"));
-        // Un numéro de version supérieur l'emporte toujours sur le canal.
+        // A higher version number always wins over the channel.
         assert!(v("1.1.0-dev.1") > v("1.0.0"));
     }
 
@@ -307,7 +306,7 @@ mod tests {
         assert!(is_newer("0.4.0-beta.2", "0.4.0-beta.1"));
         assert!(!is_newer("1.2.0", "1.2"));
         assert!(!is_newer("1.2.0+build7", "1.2.0"));
-        assert!(!is_newer("n'importe quoi", "1.0.0"));
+        assert!(!is_newer("nonsense", "1.0.0"));
     }
 
     #[test]

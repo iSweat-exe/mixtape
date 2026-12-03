@@ -1,16 +1,16 @@
-//! Un son de test généré en mémoire, pour les démonstrations et les essais : pas
-//! de fichier à livrer, et le décodage passe par le même chemin qu'un vrai morceau.
+//! In-memory test tone for demos and tests: no file to ship, and decoding goes
+//! through the same path as a real track.
 
 use std::f32::consts::TAU;
 
-/// Fondu d'entrée et de sortie, pour éviter les claquements.
+/// Fade-in and fade-out length, to avoid clicks.
 const FADE_SECONDS: f32 = 0.02;
 const AMPLITUDE: f32 = 0.2;
 
-/// Un WAV stéréo 16 bits de `seconds` secondes à `rate` Hz. Le canal `i` joue
-/// la fréquence `freqs[i % freqs.len()]` (deux fréquences : une par oreille).
+/// A 16-bit stereo WAV of `seconds` seconds at `rate` Hz. Channel `i` plays
+/// `freqs[i % freqs.len()]` (two frequencies: one per ear).
 ///
-/// Une liste vide donne du silence.
+/// An empty list gives silence.
 pub fn tone_wav(
     freqs: &[f32],
     seconds: f32,
@@ -85,15 +85,15 @@ mod tests {
         let samples = decode_all(tone_wav(&[440.0, 660.0], 1.0, 44_100), 44_100);
         assert_eq!(samples.len(), 44_100 * 2);
         let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        assert!((peak - AMPLITUDE).abs() < 0.01, "crête {peak}");
+        assert!((peak - AMPLITUDE).abs() < 0.01, "peak {peak}");
     }
 
     #[test]
     fn resamples_to_the_output_rate() {
         let samples = decode_all(tone_wav(&[440.0], 1.0, 44_100), 48_000);
         let frames = samples.len() / 2;
-        assert!((frames as i64 - 48_000).abs() < 1_200, "{frames} images");
+        assert!((frames as i64 - 48_000).abs() < 1_200, "{frames} frames");
         let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        assert!(peak > 0.15 && peak < 0.25, "crête {peak}");
+        assert!(peak > 0.15 && peak < 0.25, "peak {peak}");
     }
 }

@@ -1,8 +1,7 @@
-//! Icônes de service, en couleurs.
+//! Service icons, in color.
 //!
-//! `svg()` de GPUI dessine un masque d'une seule couleur : il convient aux icônes
-//! d'interface, pas aux logos. Les logos passent donc par `img()`, qui rend le SVG
-//! en couleurs.
+//! GPUI's `svg()` draws a single-color mask: it suits UI icons, not logos. Logos
+//! therefore go through `img()`, which renders the SVG in color.
 
 use std::sync::{Arc, LazyLock};
 
@@ -31,17 +30,17 @@ static LOCAL: LazyLock<Arc<Image>> =
 static FLAG_GB: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg_image(include_bytes!("../../../../assets/flags/gb.svg")));
 
-/// Drapeau du Royaume-Uni (sélecteur de langue), en couleurs.
+/// United Kingdom flag (language picker), in color.
 pub fn flag_gb(width: f32) -> Img {
     img(Arc::clone(&FLAG_GB)).w(px(width)).h(px(width / 2.0)).flex_none()
 }
 
-/// Logo d'un service, à 14 px de haut comme dans la maquette.
+/// Service logo, 14 px tall as in the mockup.
 pub fn service_icon(provider: ProviderId) -> Img {
     service_icon_sized(provider, 14.0)
 }
 
-/// Logo d'un service à la hauteur voulue (12 px dans les lignes de résultats).
+/// Service logo at the requested height (12 px in result rows).
 pub fn service_icon_sized(
     provider: ProviderId,
     height: f32,

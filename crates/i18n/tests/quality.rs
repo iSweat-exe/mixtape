@@ -1,5 +1,5 @@
-//! Qualité des fichiers de traduction livrés : syntaxe, parité des clés et des
-//! variables avec l'anglais, typographie française.
+//! Quality of the bundled translation files: syntax, key and variable parity with English,
+//! French typography.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +10,7 @@ use fluent_syntax::ast::{
 use fluent_syntax::parser;
 use mixtape_i18n::embedded_sources;
 
-/// Pour chaque message (et attribut `message.attr`), les variables utilisées.
+/// For each message (and attribute `message.attr`), the variables used.
 type Signature = BTreeMap<String, BTreeSet<String>>;
 
 fn signature(
@@ -19,7 +19,7 @@ fn signature(
 ) -> (Signature, Vec<String>) {
     let resource = match parser::parse(source) {
         Ok(r) => r,
-        Err((_, errors)) => panic!("{lang} : erreurs de syntaxe Fluent : {errors:?}"),
+        Err((_, errors)) => panic!("{lang}: Fluent syntax errors: {errors:?}"),
     };
     let mut sig = Signature::new();
     let mut texts = Vec::new();
@@ -35,7 +35,7 @@ fn signature(
                     walk_pattern(&attr.value, sig.entry(key).or_default(), &mut texts);
                 }
             }
-            Entry::Junk { content } => panic!("{lang} : entrée illisible : {content:?}"),
+            Entry::Junk { content } => panic!("{lang}: unreadable entry: {content:?}"),
             _ => {}
         }
     }
@@ -98,7 +98,7 @@ fn walk_inline(
 }
 
 fn reference() -> Signature {
-    let (_, en) = embedded_sources().iter().find(|(l, _)| *l == "en").expect("en livré");
+    let (_, en) = embedded_sources().iter().find(|(l, _)| *l == "en").expect("bundled en");
     signature("en", en).0
 }
 
@@ -110,10 +110,10 @@ fn all_languages_match_english_keys_and_variables() {
         let (sig, _) = signature(lang, source);
         let missing: Vec<_> = reference.keys().filter(|k| !sig.contains_key(*k)).collect();
         let extra: Vec<_> = sig.keys().filter(|k| !reference.contains_key(*k)).collect();
-        assert!(missing.is_empty(), "{lang} : clés manquantes {missing:?}");
-        assert!(extra.is_empty(), "{lang} : clés absentes de l'anglais {extra:?}");
+        assert!(missing.is_empty(), "{lang}: missing keys {missing:?}");
+        assert!(extra.is_empty(), "{lang}: keys absent from English {extra:?}");
         for (key, vars) in &reference {
-            assert_eq!(&sig[key], vars, "{lang} : variables différentes pour {key}");
+            assert_eq!(&sig[key], vars, "{lang}: different variables for {key}");
         }
     }
 }
@@ -135,8 +135,8 @@ fn french_typography() {
                 };
                 assert!(
                     !bad,
-                    "{lang} : {text:?} — espace insécable (U+00A0) attendue autour de « {c} », \
-                     et guillemets « » au lieu de \""
+                    "{lang}: {text:?} — expected a non-breaking space (U+00A0) around « {c} », \
+                     and « » quotes instead of \""
                 );
             }
         }

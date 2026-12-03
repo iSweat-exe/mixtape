@@ -15,7 +15,7 @@ pub enum SwitchSize {
 }
 
 impl SwitchSize {
-    /// (largeur de la glissière, taille de la poignée)
+    /// (track width, knob size)
     fn dims(self) -> (f32, f32) {
         match self {
             Self::Small => (32.0, 14.0),
@@ -27,7 +27,7 @@ impl SwitchSize {
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Interrupteur. Toute la ligne (libellé compris) est cliquable, 44 px minimum.
+/// Toggle switch. The whole row (label included) is clickable, 44 px minimum.
 #[derive(IntoElement)]
 pub struct Switch {
     id: ElementId,
@@ -119,7 +119,7 @@ impl RenderOnce for Switch {
         let (track_w, knob) = self.size.dims();
         let track_h = knob + 4.0;
         let (focus, focused) = focus_state(&self.id, window, cx);
-        // Désactivé : contour pour garder 3:1 avec le fond (remarque de l'atelier).
+        // Disabled: outline to keep 3:1 with the background (workshop remark).
         let (track_bg, track_border) = if self.on {
             (c.accent.hsla(), c.accent.hsla())
         } else {

@@ -1,14 +1,14 @@
-//! Ce que la plateforme fournit à l'application : où ranger des fichiers, où garder
-//! des secrets, comment parler HTTP.
+//! What the platform provides to the application: where to store files, where to
+//! keep secrets, how to speak HTTP.
 //!
-//! Le reste du code ne touche ni `std::fs`, ni `keyring`, ni `ureq` pour ces
-//! trois besoins : il passe par les traits [`Storage`], [`SecretStore`] et [`Http`].
-//! Le bureau les réalise avec le système de fichiers, le trousseau de l'OS et
-//! `ureq` ; le navigateur avec `localStorage` et `fetch`. Un [`Platform`] les
-//! réunit, et [`current`] donne celui de la cible compilée.
+//! The rest of the code touches neither `std::fs`, `keyring` nor `ureq` for these
+//! three needs: it goes through the [`Storage`], [`SecretStore`] and [`Http`]
+//! traits. Desktop implements them with the file system, the OS keychain and
+//! `ureq`; the browser with `localStorage` and `fetch`. A [`Platform`] bundles
+//! them, and [`current`] returns the one for the compiled target.
 //!
-//! Pas encore couverts : l'audio, les tâches d'arrière-plan, le temps. Ils
-//! viendront avec le portage du moteur audio.
+//! Not covered yet: audio, background tasks, time. They will come with the port
+//! of the audio engine.
 
 mod error;
 mod http;
@@ -34,7 +34,7 @@ pub use native::{FsStorage, KeyringSecrets, UreqHttp};
 #[cfg(target_family = "wasm")]
 pub use web::{FetchHttp, LocalStorageSecrets, LocalStorageStorage};
 
-/// Les services de la plateforme, prêts à être passés ou installés globalement.
+/// The platform services, ready to be passed around or installed globally.
 #[derive(Clone)]
 pub struct Platform {
     pub storage: Arc<dyn Storage>,
@@ -52,7 +52,7 @@ impl std::fmt::Debug for Platform {
 }
 
 impl Platform {
-    /// Tout en mémoire, sans réseau : pour les tests.
+    /// All in memory, no network: for tests.
     pub fn in_memory() -> Self {
         Self {
             storage: Arc::new(MemoryStorage::default()),
@@ -61,7 +61,7 @@ impl Platform {
         }
     }
 
-    /// La plateforme de la cible compilée.
+    /// The platform for the compiled target.
     pub fn system() -> Self {
         #[cfg(not(target_family = "wasm"))]
         {
@@ -84,13 +84,13 @@ impl Platform {
 
 static CURRENT: OnceLock<Platform> = OnceLock::new();
 
-/// Installe la plateforme du processus. À appeler au démarrage, avant [`current`] ;
-/// renvoie la plateforme refusée si une autre est déjà en place.
+/// Installs the process platform. Call at startup, before [`current`]; returns the
+/// rejected platform if another one is already in place.
 pub fn install(platform: Platform) -> std::result::Result<(), Platform> {
     CURRENT.set(platform)
 }
 
-/// La plateforme du processus : celle qu'on a installée, sinon [`Platform::system`].
+/// The process platform: the installed one, otherwise [`Platform::system`].
 pub fn current() -> &'static Platform {
     CURRENT.get_or_init(Platform::system)
 }

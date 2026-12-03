@@ -1,4 +1,4 @@
-//! Réalisations pour le navigateur.
+//! Browser implementations.
 
 mod fetch;
 mod local;

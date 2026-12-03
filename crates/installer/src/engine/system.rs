@@ -1,11 +1,10 @@
-//! Intégration au système : raccourcis, liens `mixtape://`, démarrage de Windows,
-//! entrée « Applications installées ». Derrière un trait pour que les tests (et le
-//! mode démonstration) ne touchent ni au bureau ni au registre.
+//! System integration: shortcuts, `mixtape://` links, Windows startup, "Installed apps"
+//! entry. Behind a trait so tests (and demo mode) touch neither the desktop nor the registry.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Ce qu'il faut enregistrer pour une installation.
+/// What must be registered for an installation.
 #[derive(Debug, Clone, Copy)]
 pub struct Registration<'a> {
     pub exe: &'a Path,
@@ -13,14 +12,14 @@ pub struct Registration<'a> {
     pub uninstaller: &'a Path,
     pub version: &'a str,
     pub size_kb: u32,
-    /// Liens `mixtape://` ouverts par l'application.
+    /// `mixtape://` links opened by the application.
     pub protocol: bool,
-    /// Lancement à l'ouverture de session.
+    /// Launch at session start.
     pub autostart: bool,
 }
 
 pub trait Integration: Send + Sync + std::fmt::Debug {
-    /// Crée les raccourcis demandés vers `exe`.
+    /// Creates the requested shortcuts to `exe`.
     fn create_shortcuts(
         &self,
         exe: &Path,
@@ -28,15 +27,15 @@ pub trait Integration: Send + Sync + std::fmt::Debug {
         start_menu: bool,
     ) -> io::Result<()>;
     fn remove_shortcuts(&self) -> io::Result<()>;
-    /// Liens, démarrage automatique et entrée de désinstallation.
+    /// Links, automatic startup and the uninstall entry.
     fn register(
         &self,
         registration: &Registration<'_>,
     ) -> io::Result<()>;
     fn unregister(&self) -> io::Result<()>;
-    /// Dossier de l'installation en cours, s'il y en a une.
+    /// Folder of the current installation, if any.
     fn installed_location(&self) -> Option<PathBuf>;
-    /// Supprime le désinstalleur (en cours d'exécution) et le dossier, une fois fermé.
+    /// Removes the uninstaller (currently running) and the folder, once closed.
     fn schedule_cleanup(
         &self,
         dir: &Path,
@@ -44,7 +43,7 @@ pub trait Integration: Send + Sync + std::fmt::Debug {
     );
 }
 
-/// Ne touche à rien : tests et mode démonstration.
+/// Touches nothing: tests and demo mode.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NoIntegration;
 
@@ -110,7 +109,7 @@ mod windows_impl {
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const PROTOCOL_KEY: &str = r"Software\Classes\mixtape";
 
-    /// Intégration réelle : registre de l'utilisateur courant (aucun droit élevé requis).
+    /// Real integration: current user's registry (no elevated rights required).
     #[derive(Debug, Default, Clone, Copy)]
     pub struct SystemIntegration;
 
@@ -128,7 +127,7 @@ mod windows_impl {
         })
     }
 
-    /// Chaîne littérale PowerShell : apostrophes doublées.
+    /// PowerShell literal string: single quotes are doubled.
     fn ps_quote(s: &str) -> String {
         format!("'{}'", s.replace('\'', "''"))
     }
@@ -178,7 +177,7 @@ mod windows_impl {
                 .creation_flags(CREATE_NO_WINDOW)
                 .status()?;
             if !status.success() || links.iter().any(|l| !l.exists()) {
-                return Err(io::Error::other("création des raccourcis impossible"));
+                return Err(io::Error::other("could not create the shortcuts"));
             }
             Ok(())
         }
@@ -250,8 +249,8 @@ mod windows_impl {
             dir: &Path,
             uninstaller: &Path,
         ) {
-            // Le désinstalleur est en cours d'exécution : on laisse `cmd` attendre
-            // quelques secondes, puis effacer le fichier et le dossier (s'il est vide).
+            // The uninstaller is running: let `cmd` wait a few seconds, then delete the file
+            // and the folder (if empty).
             let line = format!(
                 "/C ping 127.0.0.1 -n 4 >nul & del /f /q \"{}\" & rmdir \"{}\"",
                 uninstaller.display(),
@@ -272,7 +271,7 @@ mod other_impl {
 
     use super::{Integration, Registration};
 
-    /// Hors Windows, l'installeur n'intègre rien au système.
+    /// Outside Windows, the installer integrates nothing with the system.
     #[derive(Debug, Default, Clone, Copy)]
     pub struct SystemIntegration;
 

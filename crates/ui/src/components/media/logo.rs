@@ -3,7 +3,7 @@ use gpui::*;
 
 use crate::{ActiveTheme, ToHsla};
 
-/// Logo « cassette » de mixtape, dessiné aux couleurs du thème, avec ou sans le nom.
+/// Mixtape "cassette" logo, drawn in theme colors, with or without the name.
 #[derive(Debug, IntoElement)]
 pub struct Logo {
     size: f32,
@@ -11,7 +11,7 @@ pub struct Logo {
 }
 
 impl Logo {
-    /// Logo seul, 28 px de côté.
+    /// Logo alone, 28 px square.
     pub fn new() -> Self {
         Self { size: 28.0, wordmark: None }
     }
@@ -24,7 +24,7 @@ impl Logo {
         self
     }
 
-    /// Nom affiché à droite (« mixtape »).
+    /// Name shown on the right ("mixtape").
     pub fn wordmark(
         mut self,
         name: impl Into<SharedString>,
@@ -49,7 +49,7 @@ impl RenderOnce for Logo {
         let theme = cx.theme();
         let accent = theme.colors.accent.hsla();
         let hole = theme.colors.surface.hsla();
-        // Proportions du SVG de la maquette (grille de 28).
+        // Proportions of the mockup's SVG (28-unit grid).
         let u = self.size / 28.0;
         let reel = move || div().size(px(4.0 * u)).rounded_full().bg(accent);
         div()

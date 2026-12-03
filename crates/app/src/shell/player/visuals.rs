@@ -1,9 +1,8 @@
-//! Ce qui suit la piste en cours et les réglages d'apparence : fond (pochette,
-//! image, vidéo, dégradé), accent tiré de la pochette, et paroles.
+//! What follows the current track and the appearance settings: background (cover, image, video,
+//! gradient), accent taken from the cover, and lyrics.
 //!
-//! Tout le travail lourd (décodage, flou, vidéo, réseau) se fait hors du fil
-//! de l'interface ; `sync_visuals` est appelé à chaque tic et compare des clés
-//! pour ne relancer que ce qui a changé.
+//! All the heavy work (decoding, blur, video, network) happens off the UI thread. `sync_visuals`
+//! runs on every tick and compares keys, so it only restarts what changed.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -23,18 +22,18 @@ use crate::lyrics::{self, Lyrics};
 use crate::settings::BackgroundChoice;
 use crate::shell::AppShell;
 
-/// Taille des images de la vidéo de fond (floue et étirée : inutile d'aller plus haut).
+/// Size of the background video frames (blurred and stretched: no need to go higher).
 const VIDEO_W: u32 = 480;
 const VIDEO_H: u32 = 270;
-/// Flou du fond du lecteur plein écran, en pixels d'écran.
+/// Blur of the full-screen player background, in screen pixels.
 const FULL_BLUR: f32 = 90.0;
-/// Barres du visualiseur audio de fond, et sa cadence d'affichage (≈ 30 images/s).
+/// Bars of the background audio visualizer, and its display rate (≈ 30 frames/s).
 const VIZ_BANDS: usize = 32;
 const VIZ_FRAME: Duration = Duration::from_millis(33);
-/// Cadence d'affichage de la vidéo de fond.
+/// Display rate of the background video.
 const VIDEO_FRAME: Duration = Duration::from_millis(66);
 
-/// Vidéo de fond décodée par `ffmpeg`, image par image.
+/// Background video decoded by `ffmpeg`, frame by frame.
 struct VideoStream {
     child: Child,
     stop: Arc<AtomicBool>,
@@ -48,26 +47,26 @@ impl Drop for VideoStream {
     }
 }
 
-/// État du fond et de l'accent.
+/// State of the background and accent.
 #[derive(Default)]
 pub struct Visuals {
-    /// Source du fond affiché (type, fichier, flou, animations).
+    /// Source of the displayed background (type, file, blur, animations).
     key: Option<String>,
     pub current: Option<Arc<RenderImage>>,
-    /// Image précédente, sous la nouvelle pendant le fondu.
+    /// Previous image, under the new one during the fade.
     pub previous: Option<Arc<RenderImage>>,
     pub generation: u64,
-    /// Fondu à chaque changement (non pour la vidéo, qui change sans cesse).
+    /// Fade on each change (not for video, which changes constantly).
     pub fade: bool,
-    /// Images à retirer de l'atlas de GPUI au prochain rendu.
+    /// Images to remove from GPUI's atlas at the next render.
     stale: Vec<Arc<RenderImage>>,
     video: Option<VideoStream>,
-    /// Pourquoi le fond choisi ne s'affiche pas.
+    /// Why the chosen background is not displayed.
     pub error: Option<String>,
     accent_key: Option<String>,
     dominant: HashMap<PathBuf, Option<Color>>,
     dominant_pending: HashSet<PathBuf>,
-    /// Pochette floutée du lecteur plein écran (indépendante du fond choisi).
+    /// Blurred cover of the full-screen player (independent of the chosen background).
     full_key: Option<PathBuf>,
     pub full: Option<Arc<RenderImage>>,
     pub full_previous: Option<Arc<RenderImage>>,
@@ -92,7 +91,7 @@ impl Visuals {
         self.stale.extend(self.current.take());
     }
 
-    /// Montre une nouvelle image ; l'ancienne reste dessous pendant le fondu.
+    /// Shows a new image; the old one stays underneath during the fade.
     fn show(
         &mut self,
         image: Arc<RenderImage>,
@@ -110,18 +109,18 @@ impl Visuals {
     }
 }
 
-/// Paroles de la piste en cours.
+/// Lyrics of the current track.
 #[derive(Debug, Clone)]
 pub enum LyricState {
     Loading,
-    /// Partagées avec le lecteur plein écran, qui se redessine à chaque image.
+    /// Shared with the full-screen player, which redraws on each frame.
     Ready(std::sync::Arc<Lyrics>),
     Missing,
-    /// Échec (réseau…) et quand : on réessaie après [`LYRICS_RETRY`].
+    /// Failure (network…) and when: retried after [`LYRICS_RETRY`].
     Failed(String, std::time::Instant),
 }
 
-/// Délai avant de redemander des paroles qui n'ont pas pu être chargées.
+/// Delay before requesting lyrics again after a failed load.
 const LYRICS_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
 
 pub(in crate::shell) fn lyrics_key(
@@ -132,7 +131,7 @@ pub(in crate::shell) fn lyrics_key(
 }
 
 impl AppShell {
-    /// À appeler à chaque tic et après un changement de réglage.
+    /// To call on each tick and after a settings change.
     pub(in crate::shell) fn sync_visuals(
         &mut self,
         cx: &mut Context<Self>,
@@ -144,7 +143,7 @@ impl AppShell {
         self.sync_lyrics(cx);
     }
 
-    /// Adresse haute définition de la pochette en cours, si le service en a une.
+    /// High-definition URL of the current cover, if the service has one.
     fn current_hd_url(&self) -> Option<String> {
         let track = self.queue.current()?;
         let remote = self.catalog.get(&track.id).filter(|r| r.provider == track.provider)?;
@@ -154,8 +153,8 @@ impl AppShell {
         crate::artwork::hires_url(&url)
     }
 
-    /// Pochette en cours en haute définition, une fois téléchargée ; sinon la
-    /// pochette ordinaire (lecteur plein écran et fond « pochette »).
+    /// Current cover in high definition once downloaded; otherwise the regular cover
+    /// (full-screen player and "cover" background).
     pub(in crate::shell) fn current_artwork_hd(&self) -> Option<PathBuf> {
         self.current_hd_url()
             .and_then(|u| self.artwork.get(&u))
@@ -171,7 +170,7 @@ impl AppShell {
         }
     }
 
-    /// Le fond choisi est le visualiseur audio.
+    /// The chosen background is the audio visualizer.
     pub(in crate::shell) fn visualizer_active(&self) -> bool {
         self.visuals.key.as_deref().is_some_and(|k| k.starts_with("visualizer|"))
     }
@@ -190,7 +189,7 @@ impl AppShell {
                 None
             }
         };
-        // Le flou est arrondi à 2 px : glisser le curseur ne relance pas tout à chaque pixel.
+        // The blur is rounded to 2 px: dragging the slider does not restart everything at each pixel.
         let blur = (a.blur / 2.0).round() * 2.0;
         let visualizer = choice == BackgroundChoice::Visualizer;
         let key = if visualizer {
@@ -240,8 +239,8 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Visualiseur audio en fond : le spectre du moteur, lissé, dessiné en
-    /// barres puis flouté (hors du rendu : une petite image étirée).
+    /// Background audio visualizer: the engine spectrum, smoothed, drawn as bars then blurred
+    /// (off the render: a small stretched image).
     fn start_visualizer(
         &mut self,
         blur: f32,
@@ -259,7 +258,7 @@ impl AppShell {
                         return false;
                     }
                     let raw = if still {
-                        // « Réduire les animations » : un profil fixe, sans mouvement.
+                        // "Reduce motion": a fixed profile, without movement.
                         (0..VIZ_BANDS).map(|i| 0.25 + 0.2 * (i as f32 * 0.45).sin().abs()).collect()
                     } else {
                         shell
@@ -268,7 +267,7 @@ impl AppShell {
                             .map_or_else(|| vec![0.0; VIZ_BANDS], |p| p.spectrum(VIZ_BANDS))
                     };
                     for (level, target) in levels.iter_mut().zip(&raw) {
-                        // Montée rapide, descente lente : les barres « retombent ».
+                        // Fast rise, slow fall: the bars "drop back".
                         *level = if *target > *level {
                             *level + (*target - *level) * 0.55
                         } else {
@@ -313,7 +312,7 @@ impl AppShell {
         let mut cmd = Command::new("ffmpeg");
         cmd.args(["-loglevel", "error", "-nostdin"]);
         if !still {
-            // Boucle, au rythme de la vidéo.
+            // Loop, at the video's pace.
             cmd.args(["-stream_loop", "-1", "-re"]);
         }
         cmd.arg("-i").arg(&path);
@@ -389,7 +388,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Fond du lecteur plein écran : la pochette en cours, très floutée.
+    /// Full-screen player background: the current cover, heavily blurred.
     fn sync_full_backdrop(
         &mut self,
         cx: &mut Context<Self>,
@@ -446,7 +445,7 @@ impl AppShell {
             mixtape_ui::theme::set_accent_override(None, cx);
             return;
         };
-        // Couleur de la pochette si elle est analysée, sinon celle du monogramme.
+        // Cover colour if analyzed, otherwise the monogram's.
         let color = match &n.image {
             Some(path) => match self.visuals.dominant.get(path) {
                 Some(c) => c.unwrap_or(n.color),
@@ -462,7 +461,7 @@ impl AppShell {
                             let _ = this.update(cx, |shell, cx| {
                                 shell.visuals.dominant_pending.remove(&path);
                                 shell.visuals.dominant.insert(path, color);
-                                // Recalcule avec la vraie couleur.
+                                // Recompute with the real colour.
                                 shell.visuals.accent_key = None;
                                 shell.sync_accent(cx);
                             });
@@ -480,9 +479,9 @@ impl AppShell {
         mixtape_ui::theme::set_accent_override(Some(accent), cx);
     }
 
-    /// Ce qu'on sait de la piste en cours pour lui trouver des paroles : titre,
-    /// album, durée, et ses identifiants (YouTube, ISRC) quand on les a. Une piste
-    /// jouée par repli compte avec l'identifiant de son équivalent YouTube Music.
+    /// What we know of the current track to look up its lyrics: title, album, duration, and its
+    /// IDs (YouTube, ISRC) when we have them. A track played via fallback uses the ID of its
+    /// YouTube Music equivalent.
     fn lyrics_query(
         &self,
         n: &crate::shell::playback::NowPlaying,
@@ -549,14 +548,14 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Fond d'image (pochette, image ou vidéo), voilé. `None` : pas d'image
-    /// prête, la structure dessine le halo ambiant à la place.
+    /// Image background (cover, image or video), veiled. `None`: no image ready; the structure
+    /// draws the ambient glow instead.
     pub(in crate::shell) fn backdrop_layer(
         &mut self,
         window: &mut Window,
         cx: &App,
     ) -> Option<AnyElement> {
-        // Les images remplacées ne sont plus dessinées : on libère l'atlas.
+        // Replaced images are no longer drawn: free them from the atlas.
         for image in self.visuals.stale.drain(..) {
             let _ = window.drop_image(image);
         }

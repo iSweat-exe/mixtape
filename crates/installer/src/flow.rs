@@ -1,23 +1,22 @@
-//! Parcours de l'installeur, sans rien de graphique : écrans, sens des
-//! transitions, étape du rail, nature de l'installation (nouvelle, mise à jour…)
-//! et arguments de la ligne de commande. L'interface (`ui`) ne fait que le
-//! dessiner ; tout ce qui peut mal tourner se teste ici.
+//! Installer flow, with nothing graphical: screens, transition direction, rail step, kind of
+//! installation (new, update…) and command-line arguments. The UI (`ui`) only draws it;
+//! anything that can go wrong is tested here.
 
 use std::path::PathBuf;
 
 use mixtape_core::version::Version;
 
-/// Ce que fait cette exécution.
+/// What this run does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Install,
     Uninstall,
 }
 
-/// Écrans de l'installeur.
+/// Installer screens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Step {
-    /// Bienvenue (installation) ou confirmation (désinstallation).
+    /// Welcome (installation) or confirmation (uninstallation).
     Welcome,
     Options,
     Progress,
@@ -29,7 +28,7 @@ impl Step {
     pub const ALL: [Step; 5] =
         [Step::Welcome, Step::Options, Step::Progress, Step::Done, Step::Error];
 
-    /// Nom utilisé par `--step` (développement : ouvrir directement un écran).
+    /// Name used by `--step` (development: open a screen directly).
     pub const fn name(self) -> &'static str {
         match self {
             Self::Welcome => "welcome",
@@ -44,7 +43,7 @@ impl Step {
         Self::ALL.into_iter().find(|s| s.name() == name)
     }
 
-    /// Rang dans le parcours : sert à décider du sens d'une transition.
+    /// Rank in the flow: used to decide the direction of a transition.
     const fn order(self) -> u8 {
         match self {
             Self::Welcome => 0,
@@ -55,8 +54,8 @@ impl Step {
         }
     }
 
-    /// Étape du rail latéral que cet écran illumine. L'erreur reste sur
-    /// l'étape qui a échoué ; la désinstallation n'a pas d'écran d'options.
+    /// Sidebar rail step this screen lights up. The error stays on the step that failed;
+    /// uninstallation has no options screen.
     pub const fn rail_index(
         self,
         mode: Mode,
@@ -66,7 +65,7 @@ impl Step {
             (Mode::Install, Self::Options) => 1,
             (Mode::Install, Self::Progress | Self::Error) => 2,
             (Mode::Install, Self::Done) => 3,
-            // Pas d'options en désinstallation : si jamais on y est, on reste sur la confirmation.
+            // No options when uninstalling: if ever reached, stay on the confirmation.
             (Mode::Uninstall, Self::Options) => 0,
             (Mode::Uninstall, Self::Progress | Self::Error) => 1,
             (Mode::Uninstall, Self::Done) => 2,
@@ -74,7 +73,7 @@ impl Step {
     }
 }
 
-/// Nombre d'étapes du rail.
+/// Number of rail steps.
 pub const fn rail_len(mode: Mode) -> usize {
     match mode {
         Mode::Install => 4,
@@ -82,8 +81,8 @@ pub const fn rail_len(mode: Mode) -> usize {
     }
 }
 
-/// Sens d'une transition : le nouvel écran arrive de la droite (avancer) ou de
-/// la gauche (revenir).
+/// Direction of a transition: the new screen arrives from the right (forward) or from the
+/// left (back).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Forward,
@@ -95,11 +94,11 @@ impl Direction {
         from: Step,
         to: Step,
     ) -> Self {
-        // « Réessayer » relance la progression : c'est avancer, même depuis l'erreur.
+        // "Retry" restarts progress: it is going forward, even from the error.
         if to == Step::Progress || to.order() > from.order() { Self::Forward } else { Self::Back }
     }
 
-    /// `+1` pour avancer, `-1` pour revenir : multiplicateur des décalages.
+    /// `+1` to go forward, `-1` to go back: multiplier for offsets.
     pub const fn sign(self) -> f32 {
         match self {
             Self::Forward => 1.0,
@@ -108,7 +107,7 @@ impl Direction {
     }
 }
 
-/// Nature de l'installation selon ce qui est déjà présent.
+/// Kind of installation, depending on what is already present.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Fresh,
@@ -118,9 +117,9 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// `installed` : version trouvée sur la machine ; `bundled` : celle de l'installeur.
-    /// Une version illisible est traitée comme une installation neuve (on ne
-    /// prétend pas comparer ce qu'on ne comprend pas).
+    /// `installed`: version found on the machine; `bundled`: that of the installer. An
+    /// unreadable version is treated as a fresh installation (we do not pretend to compare
+    /// what we do not understand).
     pub fn classify(
         installed: Option<&str>,
         bundled: &str,
@@ -136,8 +135,8 @@ impl Kind {
         }
     }
 
-    /// Suffixe des clés de traduction (`welcome-title-<suffixe>`), vide pour une
-    /// installation neuve.
+    /// Suffix of the translation keys (`welcome-title-<suffix>`), empty for a fresh
+    /// installation.
     pub const fn suffix(self) -> &'static str {
         match self {
             Self::Fresh => "",
@@ -147,7 +146,7 @@ impl Kind {
         }
     }
 
-    /// Clé du bouton principal de l'écran d'accueil.
+    /// Key of the main button of the welcome screen.
     pub const fn button_key(self) -> &'static str {
         match self {
             Self::Fresh => "btn-install",
@@ -158,31 +157,31 @@ impl Kind {
     }
 }
 
-/// Façon de se présenter à l'utilisateur.
+/// How the installer presents itself to the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Display {
-    /// Fenêtre complète, avec les questions.
+    /// Full window, with questions.
     Full,
-    /// `/P` : fenêtre avec la barre de progression, sans question ; relance l'application ensuite.
+    /// `/P`: window with progress bar, no questions; relaunches the application afterwards.
     Passive,
-    /// `/S` : aucune fenêtre.
+    /// `/S`: no window.
     Silent,
 }
 
-/// Arguments de la ligne de commande.
+/// Command-line arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Args {
     pub mode: Mode,
     pub display: Display,
-    /// Dossier imposé (`--dir`, `/D=`).
+    /// Forced folder (`--dir`, `/D=`).
     pub dir: Option<PathBuf>,
-    /// Langue imposée (`--lang fr-FR`).
+    /// Forced language (`--lang fr-FR`).
     pub lang: Option<String>,
-    /// Écran à ouvrir directement (développement).
+    /// Screen to open directly (development).
     pub step: Option<Step>,
-    /// Lancer l'application une fois l'installation terminée.
+    /// Launch the application once the installation is done.
     pub launch: bool,
-    /// Désinstallation : retirer aussi les données de l'utilisateur (`--purge`).
+    /// Uninstallation: also remove the user's data (`--purge`).
     pub purge: bool,
 }
 
@@ -201,8 +200,8 @@ impl Default for Args {
 }
 
 impl Args {
-    /// Lit les arguments (sans le nom du programme). Les options existent en
-    /// `--option` et, pour celles des installeurs Windows classiques, en `/O`.
+    /// Reads the arguments (without the program name). Options exist as `--option` and, for
+    /// those of classic Windows installers, as `/O`.
     pub fn parse<I>(args: I) -> Result<Self, String>
     where
         I: IntoIterator<Item = String>,
@@ -210,7 +209,7 @@ impl Args {
         let mut out = Self::default();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            // `--nom=valeur` et `/D=valeur`.
+            // `--name=value` and `/D=value`.
             let (flag, inline) = match arg.split_once('=') {
                 Some((f, v)) => (f.to_ascii_lowercase(), Some(v.to_owned())),
                 None => (arg.to_ascii_lowercase(), None),
@@ -220,13 +219,13 @@ impl Args {
                     .clone()
                     .or_else(|| args.next())
                     .filter(|v| !v.is_empty())
-                    .ok_or_else(|| format!("l'option {name} attend une valeur"))
+                    .ok_or_else(|| format!("option {name} requires a value"))
             };
             match flag.as_str() {
                 "--uninstall" | "/uninstall" | "--remove" => out.mode = Mode::Uninstall,
                 "--silent" | "/s" | "/silent" | "--quiet" => out.display = Display::Silent,
                 "--passive" | "/p" | "/passive" => {
-                    // Le silence l'emporte sur le mode passif, quel que soit l'ordre.
+                    // Silent wins over passive mode, whatever the order.
                     if out.display != Display::Silent {
                         out.display = Display::Passive;
                     }
@@ -240,10 +239,10 @@ impl Args {
                     let name = value("--step")?;
                     out.step = Some(
                         Step::from_name(&name)
-                            .ok_or_else(|| format!("écran inconnu : « {name} »"))?,
+                            .ok_or_else(|| format!("unknown screen: \"{name}\""))?,
                     );
                 }
-                _ => return Err(format!("argument inconnu : « {arg} »")),
+                _ => return Err(format!("unknown argument: \"{arg}\"")),
             }
         }
         Ok(out)
@@ -263,8 +262,8 @@ mod tests {
         for step in Step::ALL {
             assert_eq!(Step::from_name(step.name()), Some(step));
         }
-        assert_eq!(Step::from_name("nimporte"), None);
-        assert_eq!(Step::from_name("Welcome"), None, "les noms sont en minuscules");
+        assert_eq!(Step::from_name("whatever"), None);
+        assert_eq!(Step::from_name("Welcome"), None, "names are lowercase");
     }
 
     #[test]
@@ -274,7 +273,7 @@ mod tests {
             [Step::Welcome, Step::Options, Step::Progress, Step::Done].map(rail),
             [0, 1, 2, 3]
         );
-        // L'erreur reste sur l'étape qui a échoué.
+        // The error stays on the step that failed.
         assert_eq!(rail(Step::Error), rail(Step::Progress));
     }
 
@@ -293,7 +292,7 @@ mod tests {
                 assert!(step.rail_index(mode) < rail_len(mode), "{mode:?} {step:?}");
             }
         }
-        // Le dernier écran du parcours est bien la dernière étape du rail.
+        // The last screen of the flow is indeed the last rail step.
         assert_eq!(Step::Done.rail_index(Mode::Install), rail_len(Mode::Install) - 1);
         assert_eq!(Step::Done.rail_index(Mode::Uninstall), rail_len(Mode::Uninstall) - 1);
     }
@@ -306,9 +305,9 @@ mod tests {
         assert_eq!(Direction::between(Step::Progress, Step::Done), Forward);
         assert_eq!(Direction::between(Step::Progress, Step::Error), Forward);
         assert_eq!(Direction::between(Step::Options, Step::Welcome), Back);
-        // L'annulation renvoie à l'accueil.
+        // Cancellation returns to the welcome screen.
         assert_eq!(Direction::between(Step::Progress, Step::Welcome), Back);
-        // Depuis l'erreur : « Changer de dossier » recule, « Réessayer » avance.
+        // From the error: "Change folder" goes back, "Retry" goes forward.
         assert_eq!(Direction::between(Step::Error, Step::Options), Back);
         assert_eq!(Direction::between(Step::Error, Step::Progress), Forward);
         assert_eq!(Direction::between(Step::Done, Step::Welcome), Back);
@@ -326,7 +325,7 @@ mod tests {
 
     #[test]
     fn classification_understands_channels() {
-        // Une bêta est antérieure à la version finale correspondante.
+        // A beta is older than the corresponding final version.
         assert_eq!(Kind::classify(Some("0.4.0-beta.2"), "0.4.0"), Kind::Update);
         assert_eq!(Kind::classify(Some("0.4.0"), "0.4.0-beta.2"), Kind::Downgrade);
         assert_eq!(Kind::classify(Some("0.4.0-beta.1"), "0.4.0-beta.2"), Kind::Update);
@@ -337,7 +336,7 @@ mod tests {
 
     #[test]
     fn unreadable_versions_count_as_fresh() {
-        assert_eq!(Kind::classify(Some("n'importe quoi"), "0.4.0"), Kind::Fresh);
+        assert_eq!(Kind::classify(Some("anything at all"), "0.4.0"), Kind::Fresh);
         assert_eq!(Kind::classify(Some(""), "0.4.0"), Kind::Fresh);
         assert_eq!(Kind::classify(Some("0.4.0"), "?"), Kind::Fresh);
     }
@@ -362,10 +361,10 @@ mod tests {
 
     #[test]
     fn passive_is_what_the_updater_sends() {
-        // `mixtape` lance `setup /P` pour se mettre à jour, puis quitte.
+        // `mixtape` runs `setup /P` to update itself, then quits.
         let args = parse(&["/P"]).unwrap();
         assert_eq!(args.display, Display::Passive);
-        assert!(args.launch, "l'application doit repartir après sa mise à jour");
+        assert!(args.launch, "the application must restart after its update");
         assert_eq!(parse(&["--passive"]), parse(&["/p"]));
     }
 
@@ -411,17 +410,17 @@ mod tests {
         assert!(parse(&["--dir"]).unwrap_err().contains("--dir"));
         assert!(parse(&["--dir="]).is_err());
         assert!(parse(&["--lang"]).is_err());
-        assert!(parse(&["--step", "inconnu"]).unwrap_err().contains("inconnu"));
+        assert!(parse(&["--step", "nonexistent"]).unwrap_err().contains("nonexistent"));
         assert!(parse(&["--step"]).is_err());
-        assert!(parse(&["--nimporte-quoi"]).unwrap_err().contains("--nimporte-quoi"));
-        assert!(parse(&["fichier.txt"]).is_err());
+        assert!(parse(&["--whatever"]).unwrap_err().contains("--whatever"));
+        assert!(parse(&["file.txt"]).is_err());
     }
 
     #[test]
     fn options_are_case_insensitive() {
         assert_eq!(parse(&["--SILENT"]).unwrap().display, Display::Silent);
         assert_eq!(parse(&["/Uninstall"]).unwrap().mode, Mode::Uninstall);
-        // La valeur, elle, garde sa casse.
+        // The value keeps its case.
         assert_eq!(
             parse(&["--DIR=C:\\Mixed\\Case"]).unwrap().dir,
             Some(PathBuf::from("C:\\Mixed\\Case"))

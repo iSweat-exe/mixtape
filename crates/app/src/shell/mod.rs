@@ -1,5 +1,4 @@
-//! Structure de l'application : barre de titre, barre latérale, zone centrale,
-//! barre de lecture, et leurs variantes selon la largeur de la fenêtre.
+//! App structure: title bar, sidebar, central area, player bar, and their variants by window width.
 
 mod chrome;
 mod collection;
@@ -12,7 +11,7 @@ mod screens;
 mod widgets;
 
 use chrome::{mini, player_bar};
-use integrations::{import_page, spotify, ytdlp, ytmusic};
+use integrations::{credentials, import_page, spotify, ytdlp, ytmusic};
 use overlays::{dragdrop, manage, overlay, polish};
 use p2p::{sharing, social};
 use player::{playback, visuals};
@@ -25,13 +24,13 @@ use std::time::Duration;
 
 use mixtape_audio::{Player, Status};
 use mixtape_core::{Queue, TrackRef};
-use mixtape_soundcloud::SoundCloud;
-use mixtape_spotify::Spotify;
+use mixtape_provider_soundcloud::SoundCloud;
+use mixtape_provider_spotify::Spotify;
+use mixtape_provider_ytmusic::YtMusic;
 use mixtape_ui::chrome::TitleBar;
 use mixtape_ui::components::{Ambient, Peer};
 use mixtape_ui::gpui::*;
 use mixtape_ui::{ActiveTheme, ToHsla};
-use mixtape_ytmusic::YtMusic;
 
 use crate::artwork::ArtworkCache;
 use crate::demo::{self, DemoTrack};
@@ -44,7 +43,7 @@ use collection::{HistoryEvent, LibPlaylist, PlaylistRow};
 pub use search::RemoteTrack;
 pub use sharing::is_invite_link;
 
-/// Nom affiché d'un service (« YouTube Music », « Fichier local »…).
+/// Display name of a service ("YouTube Music", "Local file", …).
 pub fn provider_label(p: mixtape_core::ProviderId) -> String {
     player_bar::provider_name(p)
 }
@@ -55,7 +54,7 @@ use settings_page::{SettingsForm, SettingsTab};
 use spotify::SpotifyState;
 use ytmusic::{BrowseState, PendingMatch, QueueContext};
 
-/// Écran affiché dans la zone centrale.
+/// Screen shown in the central area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Home,
@@ -65,34 +64,33 @@ pub enum Screen {
     Friends,
     Settings,
     Import,
-    /// Page d'artiste YouTube Music (contenu dans `AppShell::browse`).
+    /// YouTube Music artist page (content in `AppShell::browse`).
     Artist,
-    /// Page d'album ou de playlist YouTube Music.
+    /// YouTube Music album or playlist page.
     Album,
-    /// Playlist Spotify (contenu dans `AppShell::spotify_state`).
+    /// Spotify playlist (content in `AppShell::spotify_state`).
     SpotifyPlaylist,
-    /// Playlist partagée en P2P (contenu dans `AppShell::sharing`).
-    Shared(mixtape_sync::PlaylistId),
-    /// Mises à jour refusées ou en attente d'une playlist partagée.
-    SharedConflicts(mixtape_sync::PlaylistId),
-    /// Fil d'activité d'une playlist partagée.
-    SharedActivity(mixtape_sync::PlaylistId),
-    /// Écoute synchronisée en cours (ou invitations reçues).
+    /// P2P shared playlist (content in `AppShell::sharing`).
+    Shared(mixtape_p2p::PlaylistId),
+    /// Refused or pending updates of a shared playlist.
+    SharedConflicts(mixtape_p2p::PlaylistId),
+    /// Activity feed of a shared playlist.
+    SharedActivity(mixtape_p2p::PlaylistId),
+    /// Synchronized listening in progress (or received invitations).
     Listen,
-    /// Fiche d'un ami (membre d'une playlist partagée).
-    Friend(mixtape_sync::PublicKey),
-    /// Page d'édition d'une playlist.
-    PlaylistEdit(mixtape_sync::PlaylistId),
+    /// A friend's profile (member of a shared playlist).
+    Friend(mixtape_p2p::PublicKey),
+    PlaylistEdit(mixtape_p2p::PlaylistId),
 }
 
-/// Disposition, choisie d'après la largeur de la fenêtre.
+/// Layout, chosen from the window width.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
-    /// ≥ 1100 px : barre latérale complète (240 px).
+    /// ≥ 1100 px: full sidebar (240 px).
     Wide,
-    /// 720 à 1100 px : barre latérale repliée (72 px), comme la maquette « Tablette ».
+    /// 720 to 1100 px: collapsed sidebar (72 px), as in the "Tablet" mockup.
     Medium,
-    /// < 720 px : navigation en bas et mini-lecteur (maquette « 420 px »).
+    /// < 720 px: bottom navigation and mini player (the "420 px" mockup).
     Narrow,
 }
 
@@ -111,137 +109,134 @@ impl Layout {
 
 pub struct AppShell {
     screen: Screen,
-    /// Change à chaque changement de page : rejoue l'entrée animée.
+    /// Changes on each page change: replays the entrance animation.
     nav_gen: u64,
-    /// Fichiers ajoutés par l'utilisateur ; la file y renvoie par index.
+    /// Files added by the user; the queue refers to them by index.
     library: Vec<LocalTrack>,
     queue: Queue,
     player: Option<mixtape_audio::Player>,
-    /// Pourquoi la sortie audio n'a pas pu s'ouvrir.
+    /// Why the audio output could not be opened.
     audio_error: Option<String>,
-    /// Dernière erreur de lecture, affichée en bandeau.
+    /// Last playback error, shown as a banner.
     playback_error: Option<String>,
-    /// Réglages qui n'ont pas pu être enregistrés.
+    /// Settings that could not be saved.
     settings_error: Option<String>,
     status: Option<Status>,
-    /// Quand `status` a été lu.
+    /// When `status` was read.
     status_at: std::time::Instant,
-    /// Horloge lissée de la lecture : les paroles mot par mot interpolent la position.
+    /// Smoothed playback clock: word-by-word lyrics interpolate the position.
     clock: player::clock::PlayClock,
-    /// Position affichée au dernier dessin (voir `needs_redraw`).
+    /// Position shown at the last draw (see `needs_redraw`).
     drawn_position: Duration,
-    /// Identifiant du dernier chargement envoyé au moteur.
+    /// ID of the last load sent to the engine.
     current_load: u64,
     volume: f32,
-    /// Titres aimés depuis Mixtape (cœur du lecteur).
+    /// Tracks liked in Mixtape (the player's heart button).
     likes: crate::likes::Likes,
-    /// Fiches de catalogue créées pour les titres aimés (une fois au démarrage).
+    /// Catalog entries created for liked tracks (once, at startup).
     likes_cataloged: bool,
-    /// Reprise lue au lancement, appliquée au premier battement.
+    /// Resume state read at launch, applied on the first tick.
     restore: Option<crate::resume::Resume>,
-    /// Position où repartir une fois la piste reprise chargée.
+    /// Position to restart from once the resumed track is loaded.
     resume_at: Option<(mixtape_core::TrackRef, u64)>,
-    /// Dernière reprise écrite sur disque, et battements depuis.
+    /// Last resume state written to disk, and ticks since.
     resume_saved: Option<crate::resume::Resume>,
     resume_ticks: u32,
-    /// Fichiers en cours d'analyse (étiquettes, durée).
+    /// Files being analyzed (tags, duration).
     analyzing: usize,
     demo_tracks: Vec<DemoTrack>,
-    /// Playlists de l'utilisateur (toutes tenues par le nœud de partage).
+    /// User playlists (all held by the sharing node).
     playlists: Vec<LibPlaylist>,
     settings: Settings,
-    /// Discord Rich Presence : fil de connexion, et « une piste a été lue depuis le lancement ».
+    /// Discord Rich Presence: connection thread, and whether a track has played since launch.
     presence: crate::discord::Presence,
     presence_armed: bool,
     soundcloud: Arc<SoundCloud>,
     ytmusic: Arc<YtMusic>,
     spotify: Arc<Spotify>,
     spotify_state: SpotifyState,
-    /// `yt-dlp` trouvé dans le PATH (secours pour les flux YouTube).
+    /// `yt-dlp` found in PATH (fallback for YouTube streams).
     yt_dlp: bool,
-    /// Proposition d'installer `yt-dlp` quand un titre en a besoin.
+    /// Offer to install `yt-dlp` when a track needs it.
     ytdlp_install: ytdlp::YtDlpInstall,
-    /// Repli : piste d'un autre service (`provider:id`) → équivalent YouTube Music.
+    /// Fallback: track from another service (`provider:id`) → YouTube Music equivalent.
     matches: HashMap<String, TrackRef>,
-    /// Correspondance incertaine à faire confirmer.
+    /// Uncertain match to confirm.
     pending_match: Option<PendingMatch>,
-    /// D'où vient la suite de la file (album, artiste, titres aimés).
+    /// Where the rest of the queue comes from (album, artist, liked tracks).
     queue_context: Option<QueueContext>,
     browse: BrowseState,
-    /// Pistes des services vues dans la recherche, par identifiant.
+    /// Service tracks seen in search, by ID.
     catalog: HashMap<String, RemoteTrack>,
     artwork: ArtworkCache,
     search: SearchState,
     settings_tab: SettingsTab,
     settings_form: SettingsForm,
-    /// Partage P2P : nœud iroh, playlists partagées, diagnostic.
+    /// P2P sharing: iroh node, shared playlists, diagnostics.
     sharing: sharing::Sharing,
-    /// Écoute synchronisée, amis, activité et notifications.
+    /// Synchronized listening, friends, activity and notifications.
     social: social::Social,
-    /// Effacement automatique des bandeaux de résultat (social, partage).
+    /// Automatic dismissal of result banners (social, sharing).
     banner_fade: [Fade; 2],
-    /// Import Spotify vers YouTube Music.
+    /// Spotify to YouTube Music import.
     import: import_page::ImportState,
-    /// Accueil, Nouveautés, mise à jour, raccourcis.
+    /// Home, What's new, update, shortcuts.
     polish: polish::Polish,
-    /// Fenêtre du mini-lecteur, si elle est ouverte.
+    /// Mini player window, if open.
     mini: Option<WindowHandle<mini::MiniPlayer>>,
-    /// Brouillon du dialogue de création de playlist.
+    /// Draft of the new-playlist dialog.
     draft: manage::Draft,
-    /// Brouillon de la page d'édition.
+    /// Draft of the edit page.
     edit: manage::EditDraft,
-    /// Glissement en cours (fichier au-dessus de la fenêtre, pistes glissées).
+    /// Drag in progress (file over the window, tracks being dragged).
     drag: dragdrop::DragState,
-    /// Invitation reçue à montrer au prochain affichage.
-    pending_offer: Option<mixtape_sync::PlaylistId>,
-    /// Barre latérale repliée par Ctrl B (même en fenêtre large).
+    /// Received invitation to show on the next render.
+    pending_offer: Option<mixtape_p2p::PlaylistId>,
+    /// Sidebar collapsed with Ctrl B (even in a wide window).
     sidebar_collapsed: bool,
-    /// Vérifications faites au premier affichage (Nouveautés, installation en attente).
+    /// Checks done on first render (What's new, pending installer).
     started: bool,
     ticks: u64,
-    /// Résolution de flux en cours (piste d'un service) : numéro de demande.
+    /// Stream resolution in progress (service track): request number.
     resolving: Option<u64>,
     resolve_generation: u64,
-    /// Largeur utile de la zone centrale (sans marges), pour les grilles.
+    /// Usable width of the central area (without margins), for grids.
     main_width: f32,
-    /// Dialogue ouvert.
+    /// Open dialog.
     modal: Option<Modal>,
     overlay: overlay::OverlayMotion,
-    /// Menu contextuel ouvert.
+    /// Open context menu.
     menu: Option<MenuState>,
-    /// Piste d'un service visée par le menu `MenuTarget::Remote` (clé du catalogue).
+    /// Service track targeted by the `MenuTarget::Remote` menu (catalog key).
     menu_remote: Option<String>,
-    /// Focus des couches (menus, dialogues sans champ) pour le clavier.
+    /// Keyboard focus for overlays (menus, dialogs without a field).
     overlay_focus: FocusHandle,
     inputs: Inputs,
-    /// Lecteur plein écran ouvert, sur cet onglet.
+    /// Full-screen player open, on this tab.
     full_player: Option<FullTab>,
     library_tab: LibraryTab,
     library_filter: LibraryFilter,
     library_list: bool,
     library_sort: usize,
-    /// Pistes de la playlist ouverte.
     playlist_rows: Vec<PlaylistRow>,
-    /// Graine du tirage de la pochette de bannière : change à chaque ouverture
-    /// d'une playlist, reste fixe pendant qu'on la regarde.
+    /// Seed for the banner cover draw: changes on each playlist open, stays fixed while viewing it.
     banner_seed: u64,
     selected_rows: BTreeSet<usize>,
-    /// Dernières activités de la playlist ouverte.
     history: Vec<HistoryEvent>,
-    /// Historique : entrées masquées et effacement par playlist.
+    /// History: hidden entries and per-playlist clearing.
     history_hidden: std::collections::HashSet<String>,
-    history_cleared: HashMap<mixtape_sync::PlaylistId, u64>,
-    /// Playlists épinglées en haut de la bibliothèque.
+    history_cleared: HashMap<mixtape_p2p::PlaylistId, u64>,
+    /// Playlists pinned to the top of the library.
     pinned: BTreeSet<usize>,
-    /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
-    /// Sorties audio du système, relues à l'ouverture du dialogue.
+    /// Chosen audio output (demo: the engine does not enumerate devices).
+    /// System audio outputs, re-read when the dialog opens.
     outputs: Vec<mixtape_audio::OutputDevice>,
     lang_open: bool,
-    /// La langue suit celle du système.
+    /// Language follows the system's.
     lang_system: bool,
-    /// Fond (pochette, image, vidéo) et accent tiré de la pochette.
+    /// Background (cover, image, video) and accent colour taken from the cover.
     visuals: visuals::Visuals,
-    /// Paroles par piste (titre et artiste).
+    /// Lyrics per track (title and artist).
     lyrics: HashMap<String, visuals::LyricState>,
     _subscriptions: Vec<Subscription>,
     _ticker: Task<()>,
@@ -260,15 +255,15 @@ impl AppShell {
         });
         let mut subscriptions = vec![appearance];
         subscriptions.extend(mixtape_ui::observe_design(cx));
-        // Fermeture : la reprise est écrite tout de suite (position exacte).
+        // On quit: write the resume state now (exact position).
         subscriptions.push(cx.on_app_quit(|shell, _| {
             shell.save_resume(true);
-            // Efface l'activité Discord tout de suite (sinon Discord s'en charge à la coupure).
+            // Clear the Discord activity now (otherwise Discord clears it on disconnect).
             shell.presence.shutdown(Duration::from_millis(500));
             async {}
         }));
 
-        // Lit l'état du moteur à intervalle régulier (position, fin de piste).
+        // Poll the engine state at a fixed interval (position, end of track).
         let ticker = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
@@ -279,17 +274,19 @@ impl AppShell {
         });
 
         let settings = Settings::load();
-        let soundcloud = Arc::new(SoundCloud::new(settings.soundcloud_credentials()));
-        let ytmusic = Arc::new(YtMusic::new(crate::settings::load_ytmusic_cookies()));
+        let soundcloud = Arc::new(SoundCloud::new(credentials::soundcloud_credentials(&settings)));
+        let ytmusic = Arc::new(YtMusic::new(credentials::load_ytmusic_cookies()));
         let spotify = spotify::provider(&settings);
         let spotify_state = SpotifyState::new(&settings, window, cx);
-        // Compte Spotify enregistré : vérifié (abonnement, session) en arrière-plan.
+        // Saved Spotify account: checked in the background (subscription, session).
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |shell, cx| shell.check_spotify(cx));
         })
         .detach();
-        // `yt-dlp --version` prend un moment : vérifié en arrière-plan.
-        let check = cx.background_executor().spawn(async { mixtape_ytmusic::yt_dlp_available() });
+        // `yt-dlp --version` takes a moment: checked in the background.
+        let check = cx
+            .background_executor()
+            .spawn(async { mixtape_provider_ytmusic::yt_dlp_available() });
         cx.spawn(async move |this, cx| {
             let found = check.await;
             let _ = this.update(cx, |shell, cx| {
@@ -304,7 +301,7 @@ impl AppShell {
         let import = import_page::ImportState::new(window, cx);
         let draft = manage::Draft::new(window, cx);
         let edit = manage::EditDraft::new(window, cx);
-        // Le nœud de partage démarre en arrière-plan (coffre de l'OS, réseau).
+        // The sharing node starts in the background (OS keychain, network).
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |shell, cx| shell.start_sharing(cx));
         })
@@ -312,12 +309,12 @@ impl AppShell {
         let inputs = Inputs::new(window, cx);
 
         let restore = crate::resume::load();
-        // Ma photo s'affiche dès le lancement, avant le nœud de partage.
+        // Own avatar shown at launch, before the sharing node is up.
         let _ = crate::avatars::load_mine();
         let volume = restore.volume;
-        // La sortie audio s'ouvre en arrière-plan : WASAPI fait tourner une boucle de
-        // messages Windows qui rejouait un dessin de la fenêtre pendant son ouverture,
-        // alors que GPUI tenait déjà l'application (« RefCell already borrowed »).
+        // The audio output opens in the background: WASAPI runs a Windows message loop that
+        // replayed a window draw while it was opening, while GPUI already held the app
+        // ("RefCell already borrowed").
         let output = settings.audio.output.clone();
         let audio = cx.background_executor().spawn(async move { Player::open(output.as_deref()) });
         cx.spawn(async move |this, cx| {
@@ -426,7 +423,7 @@ impl AppShell {
         self.navigate_no_history(screen, cx);
     }
 
-    /// Navigation sans mémoriser l'écran quitté (retour arrière).
+    /// Navigate without recording the screen left (back navigation).
     fn navigate_no_history(
         &mut self,
         screen: Screen,
@@ -436,7 +433,7 @@ impl AppShell {
             self.nav_gen = self.nav_gen.wrapping_add(1);
             self.selected_rows.clear();
             self.banner_seed = mixtape_core::now_ms();
-            // Visite terminée : « depuis votre dernière visite » part de maintenant.
+            // Visit ended: "since your last visit" now starts from here.
             if let Screen::Shared(id) = self.screen {
                 self.mark_seen(id);
             }
@@ -451,7 +448,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Amis en ligne (membres d'une playlist partagée, connectés).
+    /// Friends online (members of a shared playlist, connected).
     fn online_friends(&self) -> Vec<Peer> {
         self.social
             .friends
@@ -464,7 +461,6 @@ impl AppShell {
             .collect()
     }
 
-    /// Ouvre la playlist numéro `index` de `playlists`.
     fn open_lib_playlist(
         &mut self,
         index: usize,
@@ -477,15 +473,15 @@ impl AppShell {
 }
 
 impl AppShell {
-    /// Ce qu'affiche le lecteur plein écran : la piste en cours, sinon la piste
-    /// de démonstration à 1:42 avec ses paroles d'exemple.
+    /// What the full-screen player shows: the current track, otherwise the demo track at 1:42
+    /// with its sample lyrics.
     fn full_view(
         &self,
         window_height: f32,
     ) -> FullView {
         let session = self.online_friends();
         let cover_size = fullscreen::cover_size_for(window_height);
-        // Fond « visualiseur » : le même visuel que l'application, en direct.
+        // "Visualizer" background: the same visual as the app, live.
         let backdrop = if self.visualizer_active() {
             self.visuals.current.clone().map(|current| fullscreen::Backdrop {
                 current,
@@ -570,9 +566,9 @@ impl AppShell {
         }
     }
 
-    /// Position de lecture à l'instant du dessin, donnée par l'horloge lissée (le
-    /// moteur n'est lu que cinq fois par seconde, trop peu pour balayer un mot).
-    /// Pas d'extrapolation pendant une pause ou un chargement.
+    /// Playback position at draw time, given by the smoothed clock (the engine is read only
+    /// five times a second, too rarely to sweep a word).
+    /// No extrapolation while paused or loading.
     fn smooth_position(
         &self,
         n: &playback::NowPlaying,
@@ -623,8 +619,8 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Barre de titre : sur un fond d'image (ou le lecteur plein écran), le même
-    /// voile que la barre latérale et la barre de lecture.
+    /// Title bar: over an image background (or the full-screen player), the same veil as the
+    /// sidebar and player bar.
     fn title_bar(
         &self,
         full_player: bool,
@@ -641,7 +637,7 @@ impl AppShell {
             .border(c.text_primary.alpha(0.03))
     }
 
-    /// Raccourcis globaux : Ctrl+K (palette), Échap (ferme la couche du dessus).
+    /// Global shortcuts: Ctrl+K (palette), Escape (closes the top layer).
     fn on_root_key(
         &mut self,
         ev: &KeyDownEvent,
@@ -659,7 +655,7 @@ impl AppShell {
             && self.import_key(&k.key, cx))
             || (k.key != "escape" && self.shortcut(ev, window, cx))
         {
-            // Révision de l'import d'abord, puis raccourcis globaux.
+            // Import review first, then global shortcuts.
             cx.stop_propagation();
         } else if k.key == "escape" {
             if self.modal.is_some() || self.menu.is_some() {
@@ -674,8 +670,8 @@ impl AppShell {
         }
     }
 
-    /// Halo ambiant : le dégradé, ou le repli quand l'image choisie n'est pas
-    /// (encore) prête. Teinté par la piste en cours pour le fond « pochette ».
+    /// Ambient glow: the gradient, or the fallback while the chosen image is not (yet) ready.
+    /// Tinted by the current track for the "cover" background.
     fn ambient(
         &self,
         layout: Layout,
@@ -713,7 +709,7 @@ impl Render for AppShell {
         };
         if !self.started {
             self.started = true;
-            // Installateur téléchargé « pour le prochain lancement ».
+            // Installer downloaded "for the next launch".
             if let Some(path) = self.settings.app.pending_installer.take() {
                 self.persist_settings();
                 if std::path::Path::new(&path).exists()
@@ -734,7 +730,7 @@ impl Render for AppShell {
         if std::mem::take(&mut self.social.merge_check) {
             self.check_merges(window, cx);
         }
-        // Zone centrale : fenêtre − barre latérale − 2 × 32 de marges.
+        // Central area: window − sidebar − 2 × 32 of margins.
         let sidebar = match layout {
             Layout::Wide => 240.0,
             Layout::Medium => 72.0,
@@ -754,7 +750,7 @@ impl Render for AppShell {
             .text_color(theme.colors.text_primary.hsla())
             .font_family(theme.typography.font_ui.clone())
             .text_size(px(theme.typography.size_md))
-            // Fichiers ou dossiers déposés sur la fenêtre : ajoutés à la file.
+            // Files or folders dropped on the window: added to the queue.
             .drag_over::<ExternalPaths>(move |s, _, _, _| s.border_2().border_color(accent))
             .on_drag_move(cx.listener(|this, _: &DragMoveEvent<ExternalPaths>, _, cx| {
                 this.drag.file_over = Some(std::time::Instant::now());
@@ -773,7 +769,7 @@ impl Render for AppShell {
 
         if let Some(tab) = self.full_player {
             let view = self.full_view(f32::from(window.viewport_size().height));
-            // Paroles mot par mot : un dessin par image, pour que le remplissage soit fluide.
+            // Word-by-word lyrics: one draw per frame, so the fill is smooth.
             if tab == FullTab::Lyrics && view.playing && !view.still && view.lyrics.is_word_synced()
             {
                 window.request_animation_frame();
@@ -783,7 +779,7 @@ impl Render for AppShell {
                 let _ = this.update(cx, |shell, cx| shell.full_event(ev, window, cx));
             });
             let modal = self.modal_layer(window, cx);
-            // La barre de titre est posée sur le lecteur : le fond flouté passe dessous.
+            // The title bar sits over the player: the blurred background shows under it.
             return root
                 .child(
                     div().flex_1().min_h_0().child(fullscreen::full_player(&view, tab, &emit, cx)),
@@ -843,8 +839,7 @@ impl Render for AppShell {
     }
 }
 
-/// Bandeau de résultat qui s'efface tout seul : 4 s pour une réussite,
-/// 8 s pour une erreur (le temps de la lire).
+/// Result banner that clears itself: 4 s for success, 8 s for an error (time to read it).
 #[derive(Debug, Default)]
 struct Fade {
     shown: Option<(bool, String)>,
@@ -855,8 +850,8 @@ impl Fade {
     const OK: Duration = Duration::from_secs(4);
     const ERROR: Duration = Duration::from_secs(8);
 
-    /// Efface `message` une fois son délai passé. Un nouveau message relance
-    /// le délai. Renvoie `true` quand il vient d'être effacé (à redessiner).
+    /// Clears `message` once its delay has passed. A new message restarts the delay.
+    /// Returns `true` when it has just been cleared (needs a redraw).
     fn expire(
         &mut self,
         message: &mut Option<(bool, String)>,
@@ -886,14 +881,14 @@ mod fade_tests {
     #[test]
     fn banner_disappears_after_its_delay() {
         let mut fade = Fade::default();
-        let mut msg = Some((true, "Ajouté".to_owned()));
-        assert!(!fade.expire(&mut msg), "nouveau message : le délai démarre");
-        assert!(!fade.expire(&mut msg), "trop tôt");
+        let mut msg = Some((true, "Added".to_owned()));
+        assert!(!fade.expire(&mut msg), "new message: the delay starts");
+        assert!(!fade.expire(&mut msg), "too early");
         fade.since = Some(std::time::Instant::now() - Fade::OK);
         assert!(fade.expire(&mut msg));
         assert_eq!(msg, None);
-        // Une erreur reste plus longtemps.
-        let mut err = Some((false, "Échec".to_owned()));
+        // An error stays longer.
+        let mut err = Some((false, "Failed".to_owned()));
         fade.expire(&mut err);
         fade.since = Some(std::time::Instant::now() - Fade::OK);
         assert!(!fade.expire(&mut err));

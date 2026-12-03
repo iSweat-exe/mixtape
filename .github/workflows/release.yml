@@ -1,15 +1,15 @@
-# Publication d'une version : étiquette `vX.Y.Z` ou `vX.Y.Z-dev.N` / `-alpha.N` /
-# `-beta.N` / `-rc.N` (SemVer, voir crates/core/src/version.rs).
+# Release publication: tag `vX.Y.Z` or `vX.Y.Z-dev.N` / `-alpha.N` /
+# `-beta.N` / `-rc.N` (SemVer, see crates/core/src/version.rs).
 #
-# - Windows : l'installeur Mixtape (crates/installer), signé ed25519.
-# - macOS, Linux : paquets cargo-packager.
-# - Le flux de mises à jour `update.json` est regénéré à chaque publication
-#   depuis les releases GitHub (`mixtape-pack feed`) et déposé dans la release
-#   fixe `updates`, dont l'adresse ne change jamais.
+# - Windows: the Mixtape installer (crates/installer), signed with ed25519.
+# - macOS, Linux: cargo-packager packages.
+# - The `update.json` update feed is regenerated on each release from the
+#   GitHub releases (`mixtape-pack feed`) and uploaded to the fixed `updates`
+#   release, whose address never changes.
 #
-# Secrets du dépôt : MIXTAPE_SIGNING_KEY (graine ed25519, 64 caractères
-# hexadécimaux ; `mixtape-pack key` en donne la clé publique). Sans elle, les
-# installeurs ne sont pas signés (à éviter en production).
+# Repository secret: MIXTAPE_SIGNING_KEY (ed25519 seed, 64 hex characters;
+# `mixtape-pack key` prints the public key). Without it, the installers are not
+# signed (avoid in production).
 name: Release
 
 on:
@@ -21,15 +21,15 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # L'app vérifie ce flux (voir crates/app/src/services/update.rs).
+  # The app checks this feed (see crates/desktop/src/update.rs).
   MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.json
-  # Identifiant de l'application Discord (Rich Presence), compilé dans l'app.
-  # Secret du dépôt MIXTAPE_DISCORD_APP_ID ; absent, le Rich Presence reste inactif.
+  # Discord application ID (Rich Presence), compiled into the app.
+  # Repository secret MIXTAPE_DISCORD_APP_ID; if absent, Rich Presence stays inactive.
   MIXTAPE_DISCORD_APP_ID: ${{ secrets.MIXTAPE_DISCORD_APP_ID }}
 
 jobs:
-  # Refuse une étiquette qui n'est pas du SemVer ou qui ne correspond pas à la
-  # version du projet : l'installeur et l'app l'affichent et la comparent.
+  # Rejects a tag that is not SemVer or that does not match the project
+  # version: the installer and the app display and compare it.
   check:
     runs-on: ubuntu-latest
     outputs:
@@ -42,19 +42,19 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME#v}"
           if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(dev|alpha|beta|rc)(\.[0-9]+)?)?$ ]]; then
-            echo "::error::étiquette « $GITHUB_REF_NAME » invalide (attendu vX.Y.Z ou vX.Y.Z-dev|alpha|beta|rc[.N])"
+            echo "::error::tag \"$GITHUB_REF_NAME\" invalid (expected vX.Y.Z or vX.Y.Z-dev|alpha|beta|rc[.N])"
             exit 1
           fi
           project=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           if [ "$project" != "$tag" ]; then
-            echo "::error::l'étiquette ($tag) ne correspond pas à la version de Cargo.toml ($project)"
+            echo "::error::tag ($tag) does not match the Cargo.toml version ($project)"
             exit 1
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           case "$tag" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
 
   windows:
-    name: Installeur · Windows
+    name: Installer · Windows
     needs: check
     runs-on: windows-latest
     env:
@@ -64,20 +64,20 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Application
-        run: cargo build --release -p mixtape
-      - name: Outil de publication
+        run: cargo build --release -p mixtape-app-desktop
+      - name: Release tool
         run: cargo build --release -p mixtape-installer --bin mixtape-pack
-      - name: Clé publique de vérification
+      - name: Verification public key
         shell: bash
         run: |
           if [ -n "$MIXTAPE_SIGNING_KEY" ]; then
             echo "MIXTAPE_SIGNING_PUBKEY=$(target/release/mixtape-pack.exe key)" >> "$GITHUB_ENV"
           else
-            echo "::warning::MIXTAPE_SIGNING_KEY absent : installeur NON signé"
+            echo "::warning::MIXTAPE_SIGNING_KEY missing: installer NOT signed"
           fi
-      - name: Installeur
+      - name: Installer
         run: cargo build --release -p mixtape-installer --bin mixtape-setup
-      - name: Assemblage et signature
+      - name: Assembly and signing
         shell: bash
         run: |
           mkdir -p dist
@@ -90,14 +90,14 @@ jobs:
         with:
           name: package-windows
           path: dist/*
-      # Pour le job du flux (il tourne sous Windows : pas de recompilation).
+      # For the feed job (it runs on Windows: no rebuild needed).
       - uses: actions/upload-artifact@v4
         with:
           name: tool-pack
           path: target/release/mixtape-pack.exe
 
   unix:
-    name: Paquet · ${{ matrix.platform }}
+    name: Package · ${{ matrix.platform }}
     needs: check
     strategy:
       fail-fast: false
@@ -114,7 +114,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Dépendances système (Linux)
+      - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -123,15 +123,15 @@ jobs:
             libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
       - name: cargo-packager
         run: cargo install cargo-packager --locked
-      - name: Paquet
-        working-directory: crates/app
+      - name: Package
+        working-directory: crates/app-desktop
         run: cargo packager --release --formats ${{ matrix.formats }}
-      # L'AppImage reste facultative : appimagetool refuse l'AppRun (mode 0744) que
-      # cargo-packager génère. Elle ne doit pas empêcher la publication du reste.
-      - name: Paquet AppImage (facultatif)
+      # The AppImage remains optional: appimagetool rejects the AppRun (mode 0744)
+      # that cargo-packager generates. It must not block publishing the rest.
+      - name: AppImage package (optional)
         if: runner.os == 'Linux'
         continue-on-error: true
-        working-directory: crates/app
+        working-directory: crates/app-desktop
         run: cargo packager --release --formats appimage
       - uses: actions/upload-artifact@v4
         with:
@@ -159,23 +159,23 @@ jobs:
         run: |
           flags=""
           if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
-          # GitHub ne marque jamais une préversion « latest » : `releases/latest` reste le dernier stable.
+          # GitHub never marks a prerelease as "latest": `releases/latest` stays the last stable.
           gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" \
             --generate-notes --verify-tag $flags
-      # Le flux est regénéré depuis TOUTES les releases : la plus récente de
-      # chaque canal (dev, alpha, beta, rc, stable) y figure. Rien à éditer à la main.
-      - name: Flux de mises à jour
+      # The feed is regenerated from ALL releases: the most recent of each
+      # channel (dev, alpha, beta, rc, stable) is included. Nothing to edit by hand.
+      - name: Update feed
         shell: bash
         run: |
           gh api "repos/$GH_REPO/releases" --paginate > releases.json
           tool/mixtape-pack.exe feed --releases releases.json --out update.json --legacy latest.json
           cat update.json
-          # Release fixe qui porte le flux ; jamais « latest » pour ne pas masquer un vrai stable.
+          # Fixed release that hosts the feed; never "latest" so it does not hide a real stable.
           gh release view updates >/dev/null 2>&1 || \
-            gh release create updates --title "Flux de mises à jour" --latest=false --prerelease \
-              --notes "Fichiers générés automatiquement à chaque publication. Ne pas modifier."
+            gh release create updates --title "Update feed" --latest=false --prerelease \
+              --notes "Files generated automatically on each release. Do not edit."
           gh release upload updates update.json latest.json --clobber
-          # Clients d'avant les canaux : ils lisent releases/latest/download/latest.json.
+          # Clients from before the channels: they read releases/latest/download/latest.json.
           if [ "${{ needs.check.outputs.prerelease }}" = "false" ]; then
             gh release upload "$GITHUB_REF_NAME" latest.json --clobber
           fi

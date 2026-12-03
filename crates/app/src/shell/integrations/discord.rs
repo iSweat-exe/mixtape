@@ -1,5 +1,5 @@
-//! Discord Rich Presence : lien entre la lecture et le service `discord`, et
-//! l'onglet Réglages › Discord (quoi montrer, aperçu).
+//! Discord Rich Presence: links playback to the `discord` service, and the
+//! Settings › Discord tab (what to show, preview).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -17,7 +17,7 @@ use crate::shell::overlay::track_link;
 use crate::shell::player_bar::provider_name;
 use crate::shell::widgets::{card, heading, note};
 
-/// Ce que l'aperçu des réglages montre : la piste en cours, ou un exemple.
+/// What the settings preview shows: the current track, or a sample.
 struct Preview {
     activity: Option<Activity>,
     facts: Facts,
@@ -31,7 +31,7 @@ fn now_secs() -> u64 {
 }
 
 impl AppShell {
-    /// La lecture en cours, telle que Discord la verra.
+    /// The current playback, as Discord will show it.
     fn presence_facts(&self) -> Option<Facts> {
         let playing = self.now_playing()?;
         let track = self.queue.current()?;
@@ -41,7 +41,7 @@ impl AppShell {
             .filter(|r| r.provider == track.provider)
             .and_then(|r| self.artwork.url_for(r.provider, &r.id, r.artwork_url.as_deref()))
             .or_else(|| crate::artwork::url_of(track));
-        // Piste rejouée ailleurs par repli : le lien serait celui d'un autre service.
+        // Track replayed elsewhere as a fallback: the link would point to another service.
         let link = (playing.fallback_from.is_none()
             && matches!(playing.provider, ProviderId::Spotify | ProviderId::YtMusic))
         .then(|| track_link(track));
@@ -68,14 +68,14 @@ impl AppShell {
         }
     }
 
-    /// À chaque battement : met à jour l'activité Discord (sans effet si rien n'a changé).
+    /// On each tick: updates the Discord activity (no-op if nothing changed).
     pub(in crate::shell) fn sync_presence(&mut self) {
         if !self.settings.discord.enabled {
             self.presence.set(None);
             return;
         }
         let facts = self.presence_facts();
-        // La piste reprise au lancement, en pause, n'est pas encore une écoute.
+        // A track resumed at launch, while paused, is not a listen yet.
         if facts.as_ref().is_some_and(|f| f.playing) {
             self.presence_armed = true;
         }
@@ -85,8 +85,8 @@ impl AppShell {
         self.presence.set(activity);
     }
 
-    /// Aperçu : la piste en cours si elle est là, sinon un exemple. Montré même quand
-    /// Discord est coupé, pour qu'on voie ce que les réglages donneraient.
+    /// Preview: the current track if there is one, otherwise a sample. Shown even when
+    /// Discord is off, so the user sees what the settings would produce.
     fn discord_preview(
         &self,
         cx: &App,
@@ -117,8 +117,6 @@ impl AppShell {
         Preview { activity, facts, monogram, color, image }
     }
 
-    // ── Réglages › Discord ────────────────────────────────────────────────
-
     pub(in crate::shell) fn discord_tab(
         &self,
         cx: &mut Context<Self>,
@@ -127,7 +125,7 @@ impl AppShell {
         let d = self.settings.discord.clone();
         let usable = self.presence.available();
         let master_on = d.enabled && usable;
-        // Tout dépend de l'interrupteur principal.
+        // Everything depends on the main switch.
         let switch = |i: usize, pref: Pref, enabled: bool, cx: &mut Context<Self>| {
             let toggle = pref.toggle;
             Switch::new(("discord-pref", i), pref.on)
@@ -196,7 +194,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Carte « Écoute » comme Discord la dessine, à partir de la même activité que l'envoi.
+    /// "Listening" card as Discord draws it, built from the same activity that is sent.
     fn discord_preview_card(
         &self,
         preview: &Preview,
@@ -285,7 +283,7 @@ impl AppShell {
     }
 }
 
-/// Un interrupteur des réglages : état, textes et ce qu'il bascule.
+/// A settings switch: state, texts and what it toggles.
 struct Pref {
     on: bool,
     label: String,
@@ -302,7 +300,6 @@ fn pref(
     Pref { on, label, desc, toggle }
 }
 
-/// Ce qui s'affiche.
 fn show_prefs(d: &DiscordSettings) -> Vec<Pref> {
     vec![
         pref(d.show_title, t!("discord-show-title"), t!("discord-show-title-desc"), |s| {
@@ -329,7 +326,7 @@ fn show_prefs(d: &DiscordSettings) -> Vec<Pref> {
     ]
 }
 
-/// Comportement : pause, fichiers locaux.
+/// Behavior: pause and local files.
 fn behavior_prefs(d: &DiscordSettings) -> Vec<Pref> {
     vec![
         pref(d.keep_when_paused, t!("discord-keep-paused"), t!("discord-keep-paused-desc"), |s| {

@@ -1,0 +1,8 @@
+//! iroh transport: the node, the service with its own runtime, and the node methods
+//! that connect the `mixtape-share` model to connections.
+
+mod activity_feed;
+mod config;
+pub mod node;
+mod presence;
+pub(crate) mod service;

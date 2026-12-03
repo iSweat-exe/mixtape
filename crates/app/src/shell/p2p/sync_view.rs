@@ -1,15 +1,14 @@
-//! Transparence de la synchronisation (maquettes « Conflits de
-//! synchronisation », « Modifications fusionnées », « Diagnostic réseau ») :
+//! Sync transparency (the "Sync conflicts", "Merged changes" and "Network
+//! diagnostic" views):
 //!
-//! - ce qui a changé pendant l'absence (hors ligne, ou depuis la dernière
-//!   visite), avec annulation par modification ;
-//! - choix à faire quand deux personnes ont décidé des choses incompatibles
-//!   sur le même titre (l'un l'a retiré, l'autre l'a déplacé) ;
-//! - historique des versions avec « Restaurer » ;
-//! - diagnostic : état, services, journal réseau.
+//! - what changed while away (offline, or since the last visit), with undo per change;
+//! - a choice to make when two people made incompatible decisions on the same
+//!   track (one removed it, the other moved it);
+//! - version history with "Restore";
+//! - diagnostics: status, services, network log.
 
 use mixtape_core::{ProviderId, TrackRef};
-use mixtape_sync::{Activity, ActivityKind, JournalKind, PlaylistId};
+use mixtape_p2p::{Activity, ActivityKind, JournalKind, PlaylistId};
 use mixtape_ui::components::{
     Avatar, Banner, Button, ButtonSize, ButtonVariant, DialogFrame, EmptyState, Tone,
 };
@@ -26,7 +25,7 @@ use crate::shell::widgets::{ago, card, heading, note, peer_for, person};
 
 use mixtape_core::now_ms;
 
-/// Conflit à trancher : un membre a retiré un titre qu'un autre déplaçait.
+/// Conflict to settle: a member removed a track that another one moved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Conflict {
     pub key: String,
@@ -36,16 +35,16 @@ pub struct Conflict {
     pub from: usize,
     pub to: usize,
     pub at_ms: u64,
-    /// Le titre est-il encore dans la playlist (le déplacement l'a emporté) ?
+    /// Is the track still in the playlist (did the move win)?
     pub present: bool,
 }
 
-/// Fenêtre dans laquelle un retrait et un déplacement du même titre se contredisent.
+/// Window in which a removal and a move of the same track contradict each other.
 const CONFLICT_WINDOW_MS: u64 = 24 * 3600 * 1000;
 
-/// Conflits retrait contre déplacement : un membre a retiré un titre qu'un autre
-/// a déplacé dans les 24 h. `resolved` écarte ceux déjà tranchés ; `tracks` est
-/// le contenu actuel (pour savoir lequel l'a emporté).
+/// Removal-versus-move conflicts: a member removed a track that another member
+/// moved within 24 h. `resolved` skips those already settled; `tracks` is the
+/// current content (to know which change won).
 fn find_conflicts(
     id: &PlaylistId,
     activity: &[Activity],
@@ -93,7 +92,7 @@ fn title(t: &TrackRef) -> String {
 }
 
 impl AppShell {
-    /// Modifications des autres depuis `since`.
+    /// Changes made by others since `since`.
     fn changes_since(
         &self,
         id: &PlaylistId,
@@ -108,7 +107,7 @@ impl AppShell {
             .collect()
     }
 
-    /// Début de la période à résumer : la dernière coupure, sinon la dernière visite.
+    /// Start of the period to summarize: the last outage, otherwise the last visit.
     fn absence_start(
         &self,
         id: &PlaylistId,
@@ -120,7 +119,6 @@ impl AppShell {
         (seen, None)
     }
 
-    /// Conflits encore ouverts d'une playlist partagée.
     pub(in crate::shell) fn conflicts_of(
         &self,
         id: &PlaylistId,
@@ -139,7 +137,7 @@ impl AppShell {
         find_conflicts(id, &activity, &tracks, |key| self.social.resolved.contains(key))
     }
 
-    /// Tranche un conflit : `keep` garde le titre, sinon le retire.
+    /// Resolves a conflict: `keep` keeps the track, otherwise removes it.
     fn resolve_conflict(
         &mut self,
         id: PlaylistId,
@@ -173,7 +171,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Le dialogue « Modifications fusionnées » s'ouvre une fois par conflit.
+    /// The "Merged changes" dialog opens once per conflict.
     pub(in crate::shell) fn check_merges(
         &mut self,
         window: &mut Window,
@@ -289,7 +287,7 @@ impl AppShell {
         }
     }
 
-    /// Écran « Ce qui a changé pendant votre absence » (et refus éventuels).
+    /// "What changed while you were away" page (and any refusals).
     pub(in crate::shell) fn changes_page(
         &self,
         id: PlaylistId,
@@ -310,7 +308,7 @@ impl AppShell {
             None if since > 0 => t!("changes-since", when = clock(since), count = conflicts.len()),
             None => t!("changes-all", count = conflicts.len()),
         };
-        let can_edit = view.my_role.is_some_and(mixtape_sync::Role::can_edit);
+        let can_edit = view.my_role.is_some_and(mixtape_p2p::Role::can_edit);
         let others: Vec<String> = view
             .members
             .iter()
@@ -504,9 +502,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Diagnostic ────────────────────────────────────────────────────────
-
-    /// En-tête du diagnostic : état en une phrase et « Lancer le diagnostic ».
+    /// Diagnostic header: status in one sentence and "Run diagnostic".
     pub(in crate::shell) fn diagnostic_header(
         &self,
         cx: &mut Context<Self>,
@@ -521,7 +517,7 @@ impl AppShell {
                     .filter(|p| {
                         matches!(
                             p.link,
-                            mixtape_sync::LinkKind::Direct | mixtape_sync::LinkKind::Relay
+                            mixtape_p2p::LinkKind::Direct | mixtape_p2p::LinkKind::Relay
                         )
                     })
                     .count()
@@ -592,7 +588,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Services de musique : connectés, à reconnecter, ou non configurés.
+    /// Music services: connected, to reconnect, or not configured.
     pub(in crate::shell) fn services_card(
         &self,
         cx: &mut Context<Self>,
@@ -652,7 +648,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Journal réseau, avec « Copier ».
+    /// Network log, with "Copy".
     pub(in crate::shell) fn journal_card(
         &self,
         cx: &mut Context<Self>,
@@ -731,7 +727,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Mémorise la visite d'une playlist (pour « depuis votre dernière visite »).
+    /// Records a playlist visit (for "since your last visit").
     pub(in crate::shell) fn mark_seen(
         &mut self,
         id: PlaylistId,
@@ -745,7 +741,7 @@ impl AppShell {
 mod tests {
     use super::{CONFLICT_WINDOW_MS, find_conflicts};
     use mixtape_core::{ProviderId, TrackRef};
-    use mixtape_sync::{Activity, ActivityKind, Identity, PlaylistId, PublicKey};
+    use mixtape_p2p::{Activity, ActivityKind, Identity, PlaylistId, PublicKey};
 
     fn act(
         id: &str,
@@ -781,12 +777,12 @@ mod tests {
         );
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].from, found[0].to, found[0].present), (1, 4, true));
-        // Le titre n'est plus là : c'est le retrait qui l'a emporté.
+        // The track is gone: the removal won.
         assert!(
             !find_conflicts(&pl, &[removed.clone(), moved(b, 2_000)], &[other], |_| { false })[0]
                 .present
         );
-        // Même auteur, trop éloigné dans le temps, ou déjà tranché : pas de conflit.
+        // Same author, too far apart in time, or already settled: no conflict.
         assert!(
             find_conflicts(&pl, &[removed.clone(), moved(a, 2_000)], &[], |_| false).is_empty()
         );

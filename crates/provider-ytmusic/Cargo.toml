@@ -1,0 +1,34 @@
+[package]
+name = "mixtape-provider-ytmusic"
+description = "YouTube Music provider: internal web API of music.youtube.com, audio streams, yt-dlp as fallback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["login-webview"]
+# Google sign-in window (system webview). Optional: without it, search and playback
+# work; only the library requires sign-in.
+login-webview = ["dep:wry", "dep:tao"]
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+# Verification of the downloaded yt-dlp binary.
+sha2 = "0.10"
+sha1_smol = "1"
+wry = { version = "0.58", optional = true }
+tao = { version = "0.38", optional = true }
+
+[dev-dependencies]
+mixtape-audio.workspace = true
+mixtape-provider-spotify.workspace = true
+futures.workspace = true
+keyring.workspace = true

@@ -1,0 +1,29 @@
+[package]
+name = "mixtape-lyrics"
+description = "Lyrics: model, LRC/TTML/Lyricsfile readers (portable), Unison and LRCLIB sources with cache (desktop)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Portable (desktop and browser): the model and format readers.
+[dependencies]
+mixtape-platform.workspace = true
+serde.workspace = true
+# Unison TTML (word by word) and LRCLIB Lyricsfile YAML.
+roxmltree = "0.21"
+serde_yaml_ng = "0.10"
+
+# Desktop only: blocking requests (`ureq`) and on-disk cache. The browser
+# will replace them with the `Http` and `Storage` traits of `mixtape-platform`.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mixtape-core.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

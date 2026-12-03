@@ -1,11 +1,7 @@
-//! Glisser-déposer (maquette « Glisser-déposer ») :
-//!
-//! - pistes d'une playlist ou de la file glissées sur une playlist de la barre
-//!   latérale : la cible valide s'éclaire et dit ce qui va se passer, la cible
-//!   refusée (lecture seule) explique pourquoi ;
-//! - fichier déposé sur la fenêtre : un voile « Déposez ici pour importer »
-//!   apparaît pendant le survol ; une liste `.m3u` devient une playlist locale,
-//!   un export Spotify part à l'import, des fichiers audio vont dans la file.
+//! Drag and drop: tracks dragged from a playlist or the queue onto a sidebar
+//! playlist (a read-only target refuses and says why), and files dropped on the
+//! window (a `.m3u` list becomes a local playlist, a Spotify export is imported,
+//! audio files go to the queue).
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -17,26 +13,26 @@ use mixtape_ui::{ActiveTheme, ToHsla};
 
 use crate::shell::{AppShell, Screen};
 
-/// Pistes en cours de glissement (lignes de playlist sélectionnées).
+/// Tracks being dragged (the selected playlist rows).
 #[derive(Debug, Clone)]
 pub struct DraggedTracks {
-    /// Partagées : chaque ligne sélectionnée porte la même charge sans la copier.
+    /// Shared: each selected row carries the same payload without copying it.
     pub tracks: std::sync::Arc<[TrackRef]>,
     pub label: SharedString,
 }
 
-/// État du glissement, lu par le rendu.
+/// Drag state, read by the renderer.
 #[derive(Debug, Default)]
 pub struct DragState {
-    /// Dernier mouvement d'un fichier au-dessus de la fenêtre.
+    /// Last time a file hovered over the window.
     pub file_over: Option<Instant>,
-    /// Nombre de pistes glissées (pour « Relâcher pour ajouter N titres »).
+    /// Number of dragged tracks (for the "Release to add N tracks" label).
     pub count: usize,
 }
 
-/// Piste d'une ligne de liste `.m3u` : lien Spotify ou YouTube (Music).
+/// Track from a `.m3u` line: a Spotify or YouTube (Music) link.
 fn track_from_line(line: &str) -> Option<TrackRef> {
-    if let Some(id) = mixtape_spotify::public::track_id(line) {
+    if let Some(id) = mixtape_provider_spotify::public::track_id(line) {
         return Some(TrackRef::new(ProviderId::Spotify, id));
     }
     let l = line.trim();
@@ -51,8 +47,8 @@ fn track_from_line(line: &str) -> Option<TrackRef> {
     None
 }
 
-/// Lit une liste `.m3u` : pistes de services d'un côté, fichiers locaux de l'autre.
-/// Les lignes `#EXTINF:durée,Artiste - Titre` donnent les métadonnées.
+/// Parses a `.m3u` list: service tracks on one side, local files on the other.
+/// `#EXTINF:duration,Artist - Title` lines provide the metadata (duration in seconds).
 pub fn parse_m3u(
     text: &str,
     base: &std::path::Path,
@@ -95,7 +91,7 @@ pub fn parse_m3u(
 }
 
 impl AppShell {
-    /// Une liste `.m3u` déposée : playlist locale pour les liens, file pour les fichiers.
+    /// A dropped `.m3u` list: a playlist for the service links, the queue for the local files.
     pub(in crate::shell) fn import_m3u(
         &mut self,
         paths: Vec<PathBuf>,
@@ -133,7 +129,7 @@ impl AppShell {
         }
     }
 
-    /// Voile de dépôt de fichier, pendant le survol.
+    /// Drop scrim shown while a file hovers over the window.
     pub(in crate::shell) fn drop_overlay(
         &self,
         cx: &mut Context<Self>,
@@ -184,7 +180,7 @@ impl AppShell {
 
 #[cfg(test)]
 mod tests {
-    // Pas de « use super::* » : il importerait l'attribut  de GPUI.
+    // No `use super::*`: it would import GPUI's attribute.
     use super::parse_m3u;
     use mixtape_core::ProviderId;
 

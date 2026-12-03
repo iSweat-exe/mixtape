@@ -1,10 +1,10 @@
-# Bobine, thème sombre par défaut (maquette « Jetons et composants »).
-# Il définit tous les jetons : les autres thèmes peuvent en hériter avec
-# `extends = "bobine-dark"` et ne changer que quelques valeurs.
+# Bobine, default dark theme (mockup "Tokens and components").
+# It defines all tokens: other themes can inherit from it with
+# `extends = "bobine-dark"` and change only a few values.
 
 [meta]
 id = "bobine-dark"
-name = "Bobine sombre"
+name = "Bobine Dark"
 kind = "dark"
 schema = 1
 
@@ -23,7 +23,7 @@ danger         = "#E77B6B"
 info           = "#8FB8D9"
 now_playing    = "#FFD08A"
 
-# Icônes de service seulement, jamais en fond de bouton.
+# Service icons only, never as a button background.
 [providers]
 spotify    = "#1DB954"
 ytmusic    = "#FF3B30"
@@ -57,11 +57,11 @@ size_lg   = 18
 size_xl   = 28
 
 [motion]
-fast_ms = 120 # survol, appui, bascules
-base_ms = 200 # dialogues, panneaux
-slow_ms = 320 # changement de thème ou de fond
+fast_ms = 120 # hover, press, toggles
+base_ms = 200 # dialogs, panels
+slow_ms = 320 # theme or background change
 
-# Dégradé ambiant sauge et ambre, comme sur l'accueil de la maquette.
+# Ambient sage and amber gradient, as on the mockup's home screen.
 [background]
 kind   = "gradient"
 glass  = 0.72

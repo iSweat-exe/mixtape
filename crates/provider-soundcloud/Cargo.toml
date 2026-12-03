@@ -1,0 +1,18 @@
+[package]
+name = "mixtape-provider-soundcloud"
+description = "SoundCloud provider: official API (user's key) or client_id entered by the user"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true

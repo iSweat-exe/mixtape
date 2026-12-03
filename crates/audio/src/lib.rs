@@ -1,9 +1,9 @@
-//! Moteur audio de Mixtape : décodage (symphonia), rééchantillonnage (rubato) et
-//! sortie (cpal sur le bureau, Web Audio dans le navigateur), avec lecture de
-//! fichiers locaux et de flux HTTP (bureau seulement pour l'instant).
+//! Mixtape audio engine: decoding (symphonia), resampling (rubato) and output
+//! (cpal on desktop, Web Audio in the browser). Plays local files and HTTP
+//! streams (desktop only for now).
 //!
-//! Ce crate ne connaît ni l'interface ni les services : on lui donne une
-//! [`SourceSpec`], il joue. La file de lecture vit dans `mixtape-core`.
+//! This crate knows nothing about the UI or the services: it is given a
+//! [`SourceSpec`] and plays it. The playback queue lives in `mixtape-core`.
 
 mod decode;
 mod source;
@@ -11,9 +11,9 @@ mod spectrum;
 mod status;
 mod tone;
 
-// Deux moteurs, une seule API : le bureau décode sur un fil et joue par un tampon
-// circulaire (cpal) ; le navigateur n'a qu'un fil et programme des blocs d'avance
-// dans Web Audio. Décodage, rééchantillonnage et spectre sont communs.
+// Two engines, one API: desktop decodes on a thread and plays through a ring
+// buffer (cpal); the browser has a single thread and schedules look-ahead blocks
+// in Web Audio. Decoding, resampling and the spectrum are shared.
 #[cfg(not(target_family = "wasm"))]
 mod engine;
 #[cfg(target_family = "wasm")]
@@ -28,12 +28,12 @@ pub use tone::tone_wav;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    #[error("impossible d'ouvrir la source : {0}")]
+    #[error("cannot open source: {0}")]
     Open(String),
-    #[error("format non pris en charge : {0}")]
+    #[error("unsupported format: {0}")]
     Unsupported(String),
-    #[error("erreur de décodage : {0}")]
+    #[error("decoding error: {0}")]
     Decode(String),
-    #[error("sortie audio indisponible : {0}")]
+    #[error("audio output unavailable: {0}")]
     Output(String),
 }

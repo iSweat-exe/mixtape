@@ -5,15 +5,15 @@ use crate::{Error, Result};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// HTTP du bureau, avec `ureq`. **Bloque le fil appelant** jusqu'à la réponse
-/// (la future rendue est déjà prête) : à appeler depuis un fil d'arrière-plan.
+/// Desktop HTTP, with `ureq`. **Blocks the calling thread** until the reply (the
+/// returned future is already ready): call it from a background thread.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct UreqHttp;
 
 fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
-        // Un 404 ou un 429 est une réponse que l'appelant interprète.
+        // A 404 or 429 is a reply the caller interprets.
         .http_status_as_error(false)
         .build()
         .into()
@@ -68,7 +68,7 @@ mod tests {
 
     use super::*;
 
-    /// Serveur d'une seule réponse ; renvoie l'adresse et la requête reçue.
+    /// Server for a single reply; returns the address and the request received.
     fn serve_once(
         status: &'static str,
         body: &'static str,
@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn get_passes_query_and_headers_and_keeps_error_statuses() {
-        let (base, server) = serve_once("429 Too Many Requests", "calme");
+        let (base, server) = serve_once("429 Too Many Requests", "calm");
         let request = Request::get(format!("{base}/x"))
             .query("a", "é &")
             .header("User-Agent", "Mixtape/test");
@@ -99,7 +99,7 @@ mod tests {
 
         assert_eq!(reply.status, 429);
         assert!(!reply.is_success());
-        assert_eq!(reply.text(), "calme");
+        assert_eq!(reply.text(), "calm");
         assert_eq!(reply.header("retry-after"), Some("2"));
         let sent = server.join().unwrap();
         assert!(sent.starts_with("GET /x?a=%C3%A9%20%26 "), "{sent}");
@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn network_failure_is_an_error() {
-        // Port fermé : rien n'écoute.
+        // Closed port: nothing listens.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener);

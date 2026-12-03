@@ -1,5 +1,5 @@
-//! Palette de la maquette (fond chaud, accent ambre). L'installeur a la sienne :
-//! il ne dépend pas du design system de l'application.
+//! Mockup palette (warm background, amber accent). The installer has its own: it does not
+//! depend on the application's design system.
 
 use gpui::{Hsla, Rgba, rgb};
 
@@ -36,12 +36,12 @@ pub const YOUTUBE: u32 = 0xFF3B30;
 pub const SOUNDCLOUD: u32 = 0xFF7A1A;
 pub const CLOSE_HOVER: u32 = 0xC4473A;
 
-/// Couleur opaque.
+/// Opaque color.
 pub fn c(hex: u32) -> Hsla {
     rgb(hex).into()
 }
 
-/// Couleur `hex` à l'opacité `alpha` (0 à 1).
+/// Color `hex` at opacity `alpha` (0 to 1).
 pub fn ca(
     hex: u32,
     alpha: f32,
@@ -51,13 +51,13 @@ pub fn ca(
     color
 }
 
-/// Voile clair de la maquette : `rgba(241, 236, 228, alpha)`.
+/// Light veil of the mockup: `rgba(241, 236, 228, alpha)`.
 pub fn veil(alpha: f32) -> Hsla {
     ca(TEXT, alpha)
 }
 
-/// Mélange de deux couleurs dans l'espace RVB (pas en teinte : pas de détour
-/// par le cercle chromatique entre deux couleurs voisines).
+/// Mixes two colors in RGB space (not in hue: no detour through the color wheel between
+/// neighboring colors).
 pub fn mix(
     from: Hsla,
     to: Hsla,

@@ -5864,48 +5864,56 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape"
+name = "mixtape-app"
 version = "1.0.0-rc.1"
 dependencies = [
  "chrono",
  "futures",
  "image",
- "mixtape-applemusic",
  "mixtape-audio",
  "mixtape-core",
- "mixtape-deezer",
+ "mixtape-desktop",
  "mixtape-i18n",
- "mixtape-platform",
+ "mixtape-lyrics",
+ "mixtape-p2p",
  "mixtape-provider",
- "mixtape-soundcloud",
- "mixtape-spotify",
- "mixtape-sync",
+ "mixtape-provider-applemusic",
+ "mixtape-provider-deezer",
+ "mixtape-provider-soundcloud",
+ "mixtape-provider-spotify",
+ "mixtape-provider-tidal",
+ "mixtape-provider-ytmusic",
  "mixtape-theme",
- "mixtape-tidal",
  "mixtape-ui",
- "mixtape-ytmusic",
- "notify-rust",
- "roxmltree 0.21.2",
- "serde",
+ "mixtape-userdata",
  "serde_json",
- "serde_yaml_ng",
- "sha2 0.10.9",
- "tempfile",
- "toml 1.2.3+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
+name = "mixtape-app-desktop"
+version = "1.0.0-rc.1"
+dependencies = [
+ "mixtape-app",
+ "mixtape-core",
+ "mixtape-provider-spotify",
+ "mixtape-provider-ytmusic",
+ "mixtape-ui",
  "tracing",
  "tracing-subscriber",
- "ureq",
  "winresource",
 ]
 
 [[package]]
-name = "mixtape-applemusic"
+name = "mixtape-app-web"
 version = "1.0.0-rc.1"
 dependencies = [
- "async-trait",
- "futures",
+ "log",
+ "mixtape-audio",
  "mixtape-core",
- "mixtape-provider",
+ "mixtape-platform",
+ "mixtape-ui",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -5933,13 +5941,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape-deezer"
+name = "mixtape-desktop"
 version = "1.0.0-rc.1"
 dependencies = [
- "async-trait",
- "futures",
  "mixtape-core",
- "mixtape-provider",
+ "mixtape-userdata",
+ "notify-rust",
+ "serde_json",
+ "sha2 0.10.9",
+ "tracing",
+ "ureq",
 ]
 
 [[package]]
@@ -5978,10 +5989,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "mixtape-lyrics"
+version = "1.0.0-rc.1"
+dependencies = [
+ "mixtape-core",
+ "mixtape-platform",
+ "roxmltree 0.21.2",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2 0.10.9",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "mixtape-motion"
 version = "1.0.0-rc.1"
 dependencies = [
  "gpui-kit",
+]
+
+[[package]]
+name = "mixtape-p2p"
+version = "1.0.0-rc.1"
+dependencies = [
+ "bytes",
+ "iroh",
+ "iroh-gossip",
+ "loro",
+ "mixtape-core",
+ "mixtape-share",
+ "n0-future",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "url",
 ]
 
 [[package]]
@@ -6014,7 +6058,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape-soundcloud"
+name = "mixtape-provider-applemusic"
+version = "1.0.0-rc.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "mixtape-core",
+ "mixtape-provider",
+]
+
+[[package]]
+name = "mixtape-provider-deezer"
+version = "1.0.0-rc.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "mixtape-core",
+ "mixtape-provider",
+]
+
+[[package]]
+name = "mixtape-provider-soundcloud"
 version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
@@ -6026,7 +6090,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape-spotify"
+name = "mixtape-provider-spotify"
 version = "1.0.0-rc.1"
 dependencies = [
  "async-trait",
@@ -6047,25 +6111,51 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape-sync"
+name = "mixtape-provider-tidal"
+version = "1.0.0-rc.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "mixtape-core",
+ "mixtape-provider",
+]
+
+[[package]]
+name = "mixtape-provider-ytmusic"
+version = "1.0.0-rc.1"
+dependencies = [
+ "async-trait",
+ "futures",
+ "keyring",
+ "mixtape-audio",
+ "mixtape-core",
+ "mixtape-provider",
+ "mixtape-provider-spotify",
+ "serde_json",
+ "sha1_smol",
+ "sha2 0.10.9",
+ "tao",
+ "ureq",
+ "wry",
+]
+
+[[package]]
+name = "mixtape-share"
 version = "1.0.0-rc.1"
 dependencies = [
  "blake3",
- "bytes",
  "data-encoding",
+ "getrandom 0.2.17",
  "getrandom 0.3.4",
- "iroh",
- "iroh-gossip",
+ "getrandom 0.4.3",
+ "iroh-base",
  "loro",
  "mixtape-core",
  "mixtape-platform",
- "n0-future",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
- "tokio",
- "url",
 ]
 
 [[package]]
@@ -6077,16 +6167,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
-]
-
-[[package]]
-name = "mixtape-tidal"
-version = "1.0.0-rc.1"
-dependencies = [
- "async-trait",
- "futures",
- "mixtape-core",
- "mixtape-provider",
 ]
 
 [[package]]
@@ -6103,34 +6183,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixtape-web"
+name = "mixtape-userdata"
 version = "1.0.0-rc.1"
 dependencies = [
- "log",
+ "image",
  "mixtape-audio",
  "mixtape-core",
  "mixtape-platform",
- "mixtape-ui",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "mixtape-ytmusic"
-version = "1.0.0-rc.1"
-dependencies = [
- "async-trait",
- "futures",
- "keyring",
- "mixtape-audio",
- "mixtape-core",
- "mixtape-provider",
- "mixtape-spotify",
+ "mixtape-share",
+ "mixtape-theme",
+ "serde",
  "serde_json",
- "sha1_smol",
- "sha2 0.10.9",
- "tao",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
  "ureq",
- "wry",
 ]
 
 [[package]]
@@ -12580,6 +12647,13 @@ name = "xmlwriter"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
+
+[[package]]
+name = "xtask"
+version = "1.0.0-rc.1"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "xxhash-rust"

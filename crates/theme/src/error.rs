@@ -4,29 +4,27 @@ use crate::file::SCHEMA_VERSION;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum ThemeError {
-    #[error("fichier de thème invalide : {0}")]
+    #[error("invalid theme file: {0}")]
     Parse(String),
-    #[error("version de schéma {found} non prise en charge (maximum : {SCHEMA_VERSION})")]
+    #[error("unsupported schema version {found} (maximum: {SCHEMA_VERSION})")]
     UnsupportedSchema { found: u32 },
-    #[error(
-        "identifiant de thème invalide {0:?} : lettres minuscules, chiffres et tirets uniquement"
-    )]
+    #[error("invalid theme id {0:?}: lowercase letters, digits and hyphens only")]
     InvalidId(String),
-    #[error("l'identifiant {0:?} est réservé à un thème livré avec l'application")]
+    #[error("the id {0:?} is reserved for a theme shipped with the app")]
     Reserved(String),
-    #[error("l'identifiant {id:?} est déjà utilisé par {}", other.display())]
+    #[error("the id {id:?} is already used by {}", other.display())]
     Duplicate { id: String, other: PathBuf },
-    #[error("thème inconnu : {0:?}")]
+    #[error("unknown theme: {0:?}")]
     Unknown(String),
-    #[error("héritage circulaire : {}", .0.join(" → "))]
+    #[error("circular inheritance: {}", .0.join(" → "))]
     Cycle(Vec<String>),
-    #[error("jetons manquants : {}", .0.join(", "))]
+    #[error("missing tokens: {}", .0.join(", "))]
     Missing(Vec<String>),
-    #[error("lecture impossible : {0}")]
+    #[error("cannot read: {0}")]
     Io(String),
 }
 
-/// Erreur rattachée à un fichier de thème utilisateur, à afficher dans les réglages.
+/// Error attached to a user theme file, to display in the settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileError {
     pub path: PathBuf,

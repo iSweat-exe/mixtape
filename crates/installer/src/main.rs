@@ -1,9 +1,9 @@
-// Fenêtre graphique, sans console, en version publiée. En développement la
-// console reste ouverte (les erreurs d'arguments s'y affichent).
+// Graphical window without console in release builds. In development the console stays
+// open so argument errors are visible.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-// Même alias que `mixtape-ui` : les macros de GPUI résolvent leurs chemins par `gpui::`.
+// Same alias as `mixtape-ui`: GPUI's macros resolve their paths through `gpui::`.
 extern crate gpui_kit as gpui;
 
 mod ui;
@@ -31,8 +31,8 @@ fn main() -> ExitCode {
 
 #[allow(clippy::print_stderr)]
 fn usage_error(message: &str) {
-    eprintln!("mixtape-setup : {message}");
+    eprintln!("mixtape-setup: {message}");
     eprintln!(
-        "options : --uninstall  --silent (/S)  --passive (/P)  --dir <dossier>  --lang <langue>"
+        "options: --uninstall  --silent (/S)  --passive (/P)  --dir <folder>  --lang <language>"
     );
 }

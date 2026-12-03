@@ -1,10 +1,10 @@
-//! Moteur d'installation : pur, sans GPUI. Il tourne dans un fil et rend compte
-//! par des [`Event`] ; l'interface ne fait que les afficher.
+//! Installation engine: pure, no GPUI. It runs in a thread and reports through [`Event`]s;
+//! the UI only displays them.
 //!
-//! Garanties :
-//! - rien n'est écrit tant que le dossier n'a pas prouvé qu'on peut y écrire ;
-//! - un échec ou une annulation défait tout (fichiers, dossiers créés, registre) ;
-//! - la désinstallation ne retire que les fichiers listés dans le manifeste.
+//! Guarantees:
+//! - nothing is written until the folder has proven it is writable;
+//! - a failure or cancellation undoes everything (files, created folders, registry);
+//! - uninstallation only removes the files listed in the manifest.
 
 mod install;
 mod system;
@@ -18,19 +18,19 @@ pub use install::{InstallJob, install, installed_size};
 pub use system::{Integration, NoIntegration, Registration, SystemIntegration};
 pub use uninstall::{Layout, UninstallJob, find_layout, uninstall};
 
-/// Nom du manifeste écrit dans le dossier d'installation.
+/// Name of the manifest written in the installation folder.
 pub const MANIFEST: &str = "install.manifest";
-/// Copie de l'installeur sans charge utile, qui sert de désinstalleur.
+/// Copy of the installer without payload, which serves as the uninstaller.
 pub const UNINSTALLER: &str = "uninstall.exe";
 pub use mixtape_core::layout::APP_EXE;
 
-/// Étapes de l'installation (leurs libellés sont traduits par l'interface :
-/// `task-install-0` à `task-install-4`).
+/// Installation steps (their labels are translated by the UI: `task-install-0` to
+/// `task-install-4`).
 pub const INSTALL_TASK_COUNT: usize = 5;
-/// Étapes de la désinstallation (`task-uninstall-0` à `task-uninstall-3`).
+/// Uninstallation steps (`task-uninstall-0` to `task-uninstall-3`).
 pub const UNINSTALL_TASK_COUNT: usize = 4;
 
-/// Services que l'utilisateur a cochés (le choix est consigné dans le manifeste).
+/// Services the user ticked (the choice is recorded in the manifest).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Services {
     pub spotify: bool,
@@ -44,7 +44,7 @@ impl Default for Services {
     }
 }
 
-/// Choix de l'utilisateur pour une installation.
+/// User's choices for an installation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     pub dir: PathBuf,
@@ -75,29 +75,29 @@ pub enum TaskState {
     Done,
 }
 
-/// Nature d'un échec : l'interface en tire le message dans la langue choisie.
+/// Nature of a failure: the UI builds the message from it in the chosen language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureKind {
-    /// Dossier protégé en écriture.
+    /// Folder write-protected.
     AccessDenied,
-    /// Le dossier ne peut pas être créé (un fichier sur le chemin, nom refusé…).
+    /// The folder cannot be created (a file on the path, refused name…).
     BadFolder,
-    /// Un fichier est utilisé (mixtape est ouvert).
+    /// A file is in use (mixtape is open).
     InUse,
     DiskFull,
-    /// Charge utile non signée, altérée ou signée par une autre clé.
+    /// Payload unsigned, altered or signed by another key.
     Signature,
-    /// Charge utile illisible ou corrompue.
+    /// Payload unreadable or corrupted.
     Payload,
-    /// Écriture dans le registre impossible.
+    /// Registry write impossible.
     Registry,
-    /// Désinstallation d'un dossier qui n'est pas une installation de mixtape.
+    /// Uninstallation of a folder that is not a mixtape installation.
     NotInstalled,
     Other,
 }
 
 impl FailureKind {
-    /// Code à communiquer au support.
+    /// Code to give to support.
     pub const fn code(self) -> &'static str {
         match self {
             Self::Payload => "INS-0001",
@@ -112,7 +112,7 @@ impl FailureKind {
         }
     }
 
-    /// Suffixe des clés de traduction (`error-message-<clé>`, `error-detail-<clé>`).
+    /// Suffix of the translation keys (`error-message-<key>`, `error-detail-<key>`).
     pub const fn key(self) -> &'static str {
         match self {
             Self::AccessDenied => "access-denied",
@@ -127,19 +127,19 @@ impl FailureKind {
         }
     }
 
-    /// Le dossier est en cause : « Changer de dossier » est alors pertinent.
+    /// The folder is at fault: "Change folder" is then relevant.
     pub const fn folder_related(self) -> bool {
         matches!(self, Self::AccessDenied | Self::DiskFull | Self::BadFolder)
     }
 }
 
-/// Échec présenté à l'utilisateur : une nature, l'objet concerné et le détail technique.
+/// Failure presented to the user: a kind, the object concerned and the technical detail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     pub kind: FailureKind,
-    /// Dossier ou fichier concerné.
+    /// Folder or file concerned.
     pub path: String,
-    /// Message technique de l'erreur d'origine (non traduit).
+    /// Technical message of the original error (not translated).
     pub detail: String,
 }
 
@@ -160,12 +160,12 @@ impl Failure {
         self.kind.code()
     }
 
-    /// Classe une erreur d'entrée/sortie survenue sur `path`.
+    /// Classifies an input/output error that occurred on `path`.
     pub fn from_io(
         error: &io::Error,
         path: &Path,
     ) -> Self {
-        // 32/33 : violation de partage (fichier ouvert par mixtape) ; 112 : disque plein.
+        // 32/33: sharing violation (file opened by mixtape); 112: disk full.
         let raw = error.raw_os_error();
         let kind = if error.kind() == io::ErrorKind::PermissionDenied || raw == Some(5) {
             FailureKind::AccessDenied
@@ -181,7 +181,7 @@ impl Failure {
                     | io::ErrorKind::InvalidInput
             )
         {
-            // 3 : chemin introuvable ; 123 et 267 : nom refusé ; 183 : existe déjà.
+            // 3: path not found; 123 and 267: refused name; 183: already exists.
             FailureKind::BadFolder
         } else {
             FailureKind::Other
@@ -189,13 +189,13 @@ impl Failure {
         Self::new(kind, path, error.to_string())
     }
 
-    /// Texte à copier dans le presse-papiers (« Copier le rapport »).
+    /// Text to copy to the clipboard ("Copy report").
     pub fn report(
         &self,
         version: &str,
     ) -> String {
         format!(
-            "mixtape {version}\ncode {}\n{} : {}\n{}",
+            "mixtape {version}\ncode {}\n{}: {}\n{}",
             self.code(),
             self.kind.key(),
             self.path,
@@ -204,7 +204,7 @@ impl Failure {
     }
 }
 
-/// Fin d'un travail.
+/// End of a job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Done,
@@ -212,18 +212,18 @@ pub enum Outcome {
     Failed(Failure),
 }
 
-/// Ce que le moteur dit à l'interface.
+/// What the engine tells the UI.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     Task(usize, TaskState),
-    /// Avancement global, de 0 à 1.
+    /// Overall progress, from 0 to 1.
     Progress(f32),
-    /// Ligne du journal (« Afficher les détails »).
+    /// Log line ("Show details").
     Log(String),
     Finished(Outcome),
 }
 
-/// Drapeau d'annulation partagé avec l'interface.
+/// Cancellation flag shared with the UI.
 #[derive(Debug, Default)]
 pub struct Cancel(AtomicBool);
 
@@ -237,7 +237,7 @@ impl Cancel {
     }
 }
 
-/// Interruption d'une étape : annulation demandée, ou échec.
+/// Interruption of a step: cancellation requested, or failure.
 #[derive(Debug)]
 enum Stop {
     Cancelled,
@@ -252,8 +252,8 @@ impl From<Failure> for Stop {
 
 type Step<T = ()> = Result<T, Stop>;
 
-/// Vérifie le dossier avant toute écriture : on peut y créer un fichier. Renvoie
-/// les dossiers créés pour l'occasion, que l'appelant devra retirer s'il abandonne.
+/// Checks the folder before any write: we can create a file in it. Returns the folders
+/// created for the occasion, which the caller must remove if it gives up.
 fn probe_directory(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
     let created = create_dir_tracked(dir).map_err(|e| Failure::from_io(&e, dir))?;
     let probe = dir.join(".mixtape-write-test");
@@ -268,21 +268,21 @@ fn probe_directory(dir: &Path) -> Result<Vec<PathBuf>, Failure> {
     }
 }
 
-/// `create_dir_all` qui renvoie la racine de ce qu'il a créé (vide si tout existait).
+/// `create_dir_all` that returns the root of what it created (empty if everything existed).
 fn create_dir_tracked(dir: &Path) -> io::Result<Vec<PathBuf>> {
     let root = dir.ancestors().take_while(|a| !a.exists()).last().map(Path::to_path_buf);
     std::fs::create_dir_all(dir)?;
     Ok(root.into_iter().collect())
 }
 
-/// Retire les dossiers qu'on a créés (entièrement à nous, donc récursivement).
+/// Removes the folders we created (entirely ours, hence recursively).
 fn remove_created(roots: &[PathBuf]) {
     for root in roots {
         let _ = std::fs::remove_dir_all(root);
     }
 }
 
-/// Lit le manifeste d'une installation : `(clé, valeur)` par ligne.
+/// Reads an installation's manifest: `(key, value)` per line.
 fn read_manifest(dir: &Path) -> Option<Vec<(String, String)>> {
     let text = std::fs::read_to_string(dir.join(MANIFEST)).ok()?;
     Some(

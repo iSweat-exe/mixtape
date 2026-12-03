@@ -1,9 +1,9 @@
-# Bobine, thème clair (maquette « Jetons et composants · thème clair »).
-# Hérite des formes, espacements, polices, durées et icônes du thème sombre.
+# Bobine, light theme (mockup "Tokens and components · light theme").
+# Inherits shapes, spacing, fonts, durations and icons from the dark theme.
 
 [meta]
 id = "bobine-light"
-name = "Bobine clair"
+name = "Bobine Light"
 kind = "light"
 extends = "bobine-dark"
 schema = 1

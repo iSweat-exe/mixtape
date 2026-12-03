@@ -1,18 +1,17 @@
-//! Spectre du son joué, pour les visualiseurs : FFT sur les dernières
-//! 1024 valeurs de la sortie, regroupées en bandes de fréquences espacées
-//! de façon logarithmique (comme l'oreille).
+//! Spectrum of the played audio, for visualizers: FFT over the last 1024 output
+//! samples, grouped into logarithmically spaced frequency bands (like the ear).
 
 use std::f32::consts::PI;
 
-/// Nombre d'échantillons analysés (puissance de deux).
+/// Number of analysed samples (a power of two).
 pub(crate) const WINDOW: usize = 1024;
 const LOWEST_HZ: f32 = 45.0;
 const HIGHEST_HZ: f32 = 14_000.0;
-/// Niveau (dB) ramené à 0 : en dessous, la bande est vide.
+/// Level (dB) mapped to 0: below it, the band is empty.
 const FLOOR_DB: f32 = -62.0;
 
-/// Niveaux de 0 à 1 de `bands` bandes, du grave à l'aigu, pour des
-/// échantillons mono (`WINDOW` valeurs, la plus récente en dernier).
+/// Levels from 0 to 1 for `bands` bands, from bass to treble, for mono samples
+/// (`WINDOW` values, most recent last).
 pub(crate) fn analyze(
     samples: &[f32],
     rate: u32,
@@ -33,7 +32,7 @@ pub(crate) fn analyze(
     let mut im = vec![0.0f32; WINDOW];
     fft(&mut re, &mut im);
 
-    // Amplitude d'un sinus de 1.0 après fenêtre de Hann : WINDOW / 4.
+    // Amplitude of a 1.0 sine after a Hann window: WINDOW / 4.
     let unit = WINDOW as f32 / 4.0;
     let bin_hz = rate as f32 / WINDOW as f32;
     let top = HIGHEST_HZ.min(rate as f32 / 2.0 * 0.95);
@@ -53,8 +52,8 @@ pub(crate) fn analyze(
             let peak = (first..=last.min(WINDOW / 2 - 1))
                 .map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt() / unit)
                 .fold(0.0f32, f32::max);
-            // L'énergie est faible dans l'aigu : on relève un peu les hautes
-            // fréquences (3 dB par octave) pour que la courbe reste lisible.
+            // Energy is low in the treble: boost high frequencies (3 dB per octave)
+            // so the curve stays readable.
             let tilt = 3.0 * (((lo * hi).sqrt()) / 120.0).max(1.0).log2();
             let db = 20.0 * (peak + 1e-9).log10() + tilt;
             ((db - FLOOR_DB) / -FLOOR_DB).clamp(0.0, 1.0)
@@ -62,7 +61,7 @@ pub(crate) fn analyze(
         .collect()
 }
 
-/// FFT itérative de Cooley-Tukey (taille : puissance de deux).
+/// Iterative Cooley-Tukey FFT (size: a power of two).
 fn fft(
     re: &mut [f32],
     im: &mut [f32],
@@ -133,8 +132,8 @@ mod tests {
             .unwrap();
         let ratio = (HIGHEST_HZ / LOWEST_HZ).powf(1.0 / 32.0);
         let expected = ((1_000.0f32 / LOWEST_HZ).ln() / ratio.ln()).floor() as usize;
-        assert!(loudest.abs_diff(expected) <= 1, "bande {loudest}, attendue {expected}");
-        assert!(levels[loudest] > 0.8, "niveau {}", levels[loudest]);
+        assert!(loudest.abs_diff(expected) <= 1, "band {loudest}, expected {expected}");
+        assert!(levels[loudest] > 0.8, "level {}", levels[loudest]);
         assert!(levels[0] < 0.3 && levels[31] < 0.3);
     }
 

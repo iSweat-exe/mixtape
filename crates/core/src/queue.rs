@@ -1,4 +1,4 @@
-//! File de lecture : ordre visible, ordre de lecture (aléatoire ou non), répétition.
+//! Play queue: visible order, play order (shuffled or not), repeat.
 
 use crate::TrackRef;
 
@@ -6,14 +6,14 @@ use crate::TrackRef;
 pub enum RepeatMode {
     #[default]
     Off,
-    /// Reprend au début après la dernière piste.
+    /// Starts again from the beginning after the last track.
     All,
-    /// Rejoue la piste en cours à la fin (« Suivant » passe quand même à la suivante).
+    /// Replays the current track at the end ("Next" still goes to the next one).
     One,
 }
 
 impl RepeatMode {
-    /// Mode suivant, dans l'ordre du bouton de la barre de lecture.
+    /// Next mode, in the order of the play bar button.
     pub fn cycle(self) -> Self {
         match self {
             Self::Off => Self::All,
@@ -23,19 +23,19 @@ impl RepeatMode {
     }
 }
 
-/// File de lecture.
+/// Play queue.
 ///
-/// `tracks` est l'ordre affiché, que l'utilisateur réordonne. `order` est l'ordre
-/// de lecture : identique sans aléatoire, mélangé avec. La piste en cours garde sa
-/// place quand on active ou désactive l'aléatoire.
+/// `tracks` is the displayed order, which the user reorders. `order` is the play order:
+/// identical without shuffle, shuffled with it. The current track keeps its place when
+/// shuffle is turned on or off.
 #[derive(Debug, Clone, Default)]
 pub struct Queue {
     tracks: Vec<TrackRef>,
-    /// Pour chaque piste (ordre affiché) : ajoutée « à la file » par l'utilisateur,
-    /// donc lue avant la suite de la playlist ou de l'album en cours.
+    /// For each track (displayed order): added "to the queue" by the user, so it plays
+    /// before the rest of the current playlist or album.
     added: Vec<bool>,
     order: Vec<usize>,
-    /// Position dans `order`.
+    /// Position in `order`.
     pos: Option<usize>,
     shuffle: bool,
     repeat: RepeatMode,
@@ -74,7 +74,7 @@ impl Queue {
         self.repeat = repeat;
     }
 
-    /// Ajoute à la fin de la file.
+    /// Appends to the end of the queue.
     pub fn push(
         &mut self,
         track: TrackRef,
@@ -83,7 +83,7 @@ impl Queue {
         self.added.push(false);
         let index = self.tracks.len() - 1;
         if self.shuffle {
-            // Place aléatoire parmi les pistes encore à jouer.
+            // Random slot among the tracks still to play.
             let start = self.pos.map_or(0, |p| p + 1);
             let span = self.order.len() - start + 1;
             let at = start + (self.next_random() % span as u64) as usize;
@@ -102,10 +102,10 @@ impl Queue {
         }
     }
 
-    /// Lit une collection (playlist, album…) : ses pistes sont insérées juste
-    /// après la piste en cours et la lecture passe à `tracks[first]`. Avec
-    /// l'aléatoire, les autres suivent dans un ordre mélangé ; sinon dans
-    /// l'ordre, celles d'avant `first` restant derrière (« Précédent »).
+    /// Reads a collection (playlist, album…): its tracks are inserted right after the
+    /// current track and playback moves to `tracks[first]`. With shuffle, the others
+    /// follow in shuffled order; otherwise in order, those before `first` staying
+    /// behind (Previous).
     pub fn play_next_collection(
         &mut self,
         tracks: Vec<TrackRef>,
@@ -143,7 +143,7 @@ impl Queue {
         self.current()
     }
 
-    /// Insère juste après la piste en cours (« Lire ensuite »).
+    /// Inserts right after the current track ("Play next").
     pub fn insert_next(
         &mut self,
         track: TrackRef,
@@ -160,8 +160,8 @@ impl Queue {
         self.order.insert(order_at, at);
     }
 
-    /// « Ajouter à la file » : après la piste en cours et après les pistes déjà
-    /// ajoutées, donc avant la suite de la playlist, dans l'ordre des ajouts.
+    /// "Add to queue": after the current track and after the tracks already added, so
+    /// before the rest of the playlist, in the order they were added.
     pub fn add_to_queue(
         &mut self,
         track: TrackRef,
@@ -184,7 +184,7 @@ impl Queue {
         self.order.insert(order_at, at);
     }
 
-    /// Vrai si la piste `index` (ordre affiché) a été ajoutée à la file.
+    /// True if track `index` (displayed order) was added to the queue.
     pub fn is_added(
         &self,
         index: usize,
@@ -192,7 +192,7 @@ impl Queue {
         self.added.get(index).copied().unwrap_or(false)
     }
 
-    /// Retire tout ce qui reste à lire ; garde la piste en cours et l'historique.
+    /// Removes everything still to play; keeps the current track and the history.
     pub fn clear_upcoming(&mut self) {
         let upcoming: Vec<usize> = self.upcoming().collect();
         let mut sorted = upcoming;
@@ -202,23 +202,22 @@ impl Queue {
         }
     }
 
-    /// Piste en cours.
     pub fn current(&self) -> Option<&TrackRef> {
         self.current_index().map(|i| &self.tracks[i])
     }
 
-    /// Index de la piste en cours dans l'ordre affiché.
+    /// Index of the current track in the displayed order.
     pub fn current_index(&self) -> Option<usize> {
         self.pos.and_then(|p| self.order.get(p).copied())
     }
 
-    /// Pistes à venir, dans l'ordre de lecture (index dans l'ordre affiché).
+    /// Upcoming tracks, in play order (indices in the displayed order).
     pub fn upcoming(&self) -> impl Iterator<Item = usize> + '_ {
         let start = self.pos.map_or(0, |p| p + 1);
         self.order[start.min(self.order.len())..].iter().copied()
     }
 
-    /// Lit la piste `index` (ordre affiché).
+    /// Plays track `index` (displayed order).
     pub fn jump_to(
         &mut self,
         index: usize,
@@ -228,9 +227,9 @@ impl Queue {
         self.tracks.get(index)
     }
 
-    /// « Suivant » demandé par l'utilisateur : passe à la piste suivante même en
-    /// répétition d'une piste ; en fin de file, reprend au début si une répétition
-    /// est active (comme les lecteurs habituels).
+    /// "Next" requested by the user: goes to the next track even when repeating one
+    /// track; at the end of the queue, starts again from the beginning if a repeat mode
+    /// is active (like usual players).
     pub fn advance(&mut self) -> Option<&TrackRef> {
         if self.order.is_empty() {
             return None;
@@ -246,8 +245,8 @@ impl Queue {
         self.current()
     }
 
-    /// Fin naturelle de la piste : comme `advance`, mais rejoue la même piste en
-    /// répétition d'une piste.
+    /// Natural end of a track: like `advance`, but replays the same track when repeating
+    /// one track.
     pub fn advance_auto(&mut self) -> Option<&TrackRef> {
         if self.repeat == RepeatMode::One && self.pos.is_some() {
             return self.current();
@@ -255,7 +254,7 @@ impl Queue {
         self.advance()
     }
 
-    /// Piste précédente, sans dépasser le début (sauf en répétition de la file).
+    /// Previous track, without going past the beginning (unless repeating the queue).
     pub fn back(&mut self) -> Option<&TrackRef> {
         let p = self.pos?;
         if p > 0 {
@@ -268,7 +267,7 @@ impl Queue {
         self.current()
     }
 
-    /// Déplace une piste dans l'ordre affiché. La piste en cours reste la même.
+    /// Moves a track in the displayed order. The current track stays the same.
     pub fn move_track(
         &mut self,
         from: usize,
@@ -296,15 +295,15 @@ impl Queue {
             *i = remap(*i);
         }
         if !self.shuffle {
-            // Sans aléatoire, l'ordre de lecture suit l'ordre affiché.
+            // Without shuffle, the play order follows the displayed order.
             let current = self.current_index();
             self.order = (0..self.tracks.len()).collect();
             self.pos = current;
         }
     }
 
-    /// Retire une piste. Si c'était la piste en cours, la tête passe à la suivante
-    /// (renvoie `true` pour que l'appelant relance la lecture).
+    /// Removes a track. If it was the current track, the head moves to the next one
+    /// (returns `true` so the caller restarts playback).
     pub fn remove(
         &mut self,
         index: usize,
@@ -341,8 +340,8 @@ impl Queue {
         self.pos = None;
     }
 
-    /// Active ou désactive l'aléatoire. `seed` initialise le mélange (l'heure, par
-    /// exemple) : ce crate n'a pas de source de hasard.
+    /// Turns shuffle on or off. `seed` initialises the shuffle (the time, for example):
+    /// this crate has no randomness source.
     pub fn set_shuffle(
         &mut self,
         shuffle: bool,
@@ -367,7 +366,7 @@ impl Queue {
         }
     }
 
-    /// xorshift64 : suffisant pour mélanger une file.
+    /// xorshift64: good enough to shuffle a queue.
     fn next_random(&mut self) -> u64 {
         if self.rng == 0 {
             self.rng = 0x9E37_79B9_7F4A_7C15;
@@ -405,7 +404,7 @@ mod tests {
         assert_eq!(q.advance().unwrap().id, "0");
         assert_eq!(q.advance().unwrap().id, "1");
         assert!(q.advance().is_none());
-        assert_eq!(q.current_index(), Some(1), "la tête reste sur la dernière piste");
+        assert_eq!(q.current_index(), Some(1), "the head stays on the last track");
         assert_eq!(q.back().unwrap().id, "0");
         assert!(q.back().is_none());
     }
@@ -423,15 +422,15 @@ mod tests {
         let mut q = queue(2);
         q.set_repeat(RepeatMode::All);
         q.jump_to(1);
-        assert_eq!(q.advance().unwrap().id, "0", "reprend au début");
-        assert_eq!(q.back().unwrap().id, "1", "et revient à la fin");
+        assert_eq!(q.advance().unwrap().id, "0", "starts again from the beginning");
+        assert_eq!(q.back().unwrap().id, "1", "and goes back to the end");
 
         q.set_repeat(RepeatMode::One);
-        assert_eq!(q.advance_auto().unwrap().id, "1", "fin de piste : on la rejoue");
-        assert_eq!(q.advance().unwrap().id, "0", "Suivant passe quand même, en bouclant");
+        assert_eq!(q.advance_auto().unwrap().id, "1", "end of track: it replays");
+        assert_eq!(q.advance().unwrap().id, "0", "Next still goes through, looping");
         q.set_repeat(RepeatMode::Off);
         q.jump_to(1);
-        assert!(q.advance().is_none(), "sans répétition, la file s'arrête");
+        assert!(q.advance().is_none(), "without repeat, the queue stops");
         assert_eq!(RepeatMode::Off.cycle().cycle().cycle(), RepeatMode::Off);
     }
 
@@ -450,7 +449,7 @@ mod tests {
         let mut q = Queue::new();
         assert_eq!(q.play_next_collection(collection(4), 1).unwrap().id, "p1");
         assert_eq!(play_order(&q), ["p1", "p2", "p3"]);
-        assert_eq!(q.back().unwrap().id, "p0", "celles d'avant restent derrière");
+        assert_eq!(q.back().unwrap().id, "p0", "the ones before stay behind");
     }
 
     #[test]
@@ -459,17 +458,17 @@ mod tests {
         q.jump_to(0);
         q.set_shuffle(true, 7);
         let start = q.play_next_collection(collection(30), 4).unwrap().id.clone();
-        assert_eq!(start, "p4", "la piste choisie d'abord");
+        assert_eq!(start, "p4", "the chosen track first");
         let order = play_order(&q);
         let playlist: Vec<&String> = order.iter().filter(|id| id.starts_with('p')).collect();
-        assert_eq!(playlist.len(), 30, "chaque piste une fois");
+        assert_eq!(playlist.len(), 30, "each track once");
         let sorted: Vec<String> = (0..30).map(|i| format!("p{i}")).collect();
         assert_ne!(
             playlist.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
             sorted.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
-            "mélangées"
+            "shuffled"
         );
-        // Les 30 pistes passent avant le reste de l'ancienne file.
+        // The 30 tracks come before the rest of the old queue.
         assert!(order[..30].iter().all(|id| id.starts_with('p')));
     }
 
@@ -481,9 +480,9 @@ mod tests {
         assert_eq!(q.current_index(), Some(7));
         let mut seen: Vec<usize> = q.upcoming().collect();
         assert_eq!(seen.len(), 19);
-        assert_ne!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "mélangé");
+        assert_ne!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "shuffled");
         seen.sort_unstable();
-        assert_eq!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "chaque piste une fois");
+        assert_eq!(seen, (0..20).filter(|&i| i != 7).collect::<Vec<_>>(), "each track once");
 
         q.set_shuffle(false, 0);
         assert_eq!(q.current_index(), Some(7));
@@ -497,12 +496,12 @@ mod tests {
         q.move_track(1, 3);
         assert_eq!(ids(&q), ["0", "2", "3", "1"]);
         assert_eq!(q.current().unwrap().id, "1");
-        assert!(q.upcoming().next().is_none(), "elle est maintenant la dernière");
+        assert!(q.upcoming().next().is_none(), "it is now the last one");
 
         q.move_track(3, 0);
         assert_eq!(ids(&q), ["1", "0", "2", "3"]);
         assert_eq!(q.upcoming().collect::<Vec<_>>(), [1, 2, 3]);
-        q.move_track(9, 0); // hors limites : ignoré
+        q.move_track(9, 0); // out of bounds: ignored
         assert_eq!(q.len(), 4);
     }
 
@@ -511,9 +510,9 @@ mod tests {
         let mut q = queue(4);
         q.jump_to(1);
         assert!(!q.remove(3));
-        assert!(q.remove(1), "piste en cours retirée");
+        assert!(q.remove(1), "current track removed");
         assert_eq!(ids(&q), ["0", "2"]);
-        assert_eq!(q.current().unwrap().id, "2", "la tête passe à la suivante");
+        assert_eq!(q.current().unwrap().id, "2", "the head moves to the next one");
 
         q.insert_next(TrackRef::new(ProviderId::Spotify, "x"));
         assert_eq!(ids(&q), ["0", "2", "x"]);
@@ -534,7 +533,7 @@ mod tests {
         let ids: Vec<&str> = q.upcoming().map(|i| q.tracks()[i].id.as_str()).collect();
         assert_eq!(ids, ["x", "y", "b", "c"]);
         assert!(q.is_added(1) && q.is_added(2) && !q.is_added(3));
-        // Déplacer garde le marqueur avec la piste.
+        // Moving keeps the marker with the track.
         q.move_track(2, 4);
         assert_eq!(q.tracks()[4].id, "y");
         assert!(q.is_added(4) && !q.is_added(2));

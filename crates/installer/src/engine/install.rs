@@ -1,4 +1,4 @@
-//! Installation : vérification, copie, raccourcis, enregistrement, nettoyage.
+//! Installation: verification, copy, shortcuts, registration, cleanup.
 
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -13,23 +13,23 @@ use super::{
 use crate::paths::{format_size, free_space};
 use crate::payload::{Payload, Verification};
 
-/// Poids de chaque étape dans la barre de progression ; la copie domine.
+/// Weight of each step in the progress bar; the copy dominates.
 const WEIGHTS: [f32; 5] = [0.04, 0.80, 0.06, 0.06, 0.04];
 const BACKUP_SUFFIX: &str = ".mixtape-old";
 
-/// Tout ce qu'il faut pour installer. Sans charge utile : mode démonstration.
+/// Everything needed to install. Without a payload: demo mode.
 #[derive(Debug)]
 pub struct InstallJob {
     pub payload: Option<Payload>,
     pub options: Options,
     pub system: Arc<dyn Integration>,
-    /// Clé publique de vérification (`None` : version de développement).
+    /// Public verification key (`None`: development build).
     pub key: Option<[u8; 32]>,
     pub cancel: Arc<Cancel>,
     pub version: String,
 }
 
-/// Fichiers de démonstration : (chemin, octets).
+/// Demo files: (path, bytes).
 const DEMO_FILES: [(&str, u64); 4] = [
     ("mixtape.exe", 39_946_240),
     ("locales/fr-FR/main.ftl", 14_336),
@@ -37,8 +37,8 @@ const DEMO_FILES: [(&str, u64); 4] = [
     ("themes/aurora.toml", 3_072),
 ];
 
-/// Octets que l'installation va écrire : la charge utile et le désinstalleur, ou
-/// la taille des fichiers de démonstration. L'interface l'affiche à l'accueil.
+/// Bytes the installation is going to write: the payload and the uninstaller, or the size of
+/// the demo files. The UI shows it on the welcome screen.
 pub fn installed_size(payload: Option<&Payload>) -> u64 {
     match payload {
         Some(p) => p.unpacked_size() + p.lean_len(),
@@ -46,15 +46,15 @@ pub fn installed_size(payload: Option<&Payload>) -> u64 {
     }
 }
 
-/// Journal de ce qu'on a fait, pour tout défaire.
+/// Log of what was done, to undo everything.
 #[derive(Debug, Default)]
 struct Journal {
     created_files: Vec<PathBuf>,
-    /// (fichier d'origine, sauvegarde) : renommés avant d'être remplacés.
+    /// (original file, backup): renamed before being replaced.
     backups: Vec<(PathBuf, PathBuf)>,
     created_roots: Vec<PathBuf>,
     registered: bool,
-    /// Une installation existait déjà : on ne retire ni raccourcis ni registre.
+    /// An installation already existed: we remove neither shortcuts nor registry entries.
     was_installed: bool,
 }
 
@@ -100,7 +100,7 @@ impl Progress<'_> {
         (self.emit)(Event::Progress(base(task) + WEIGHTS[task]));
     }
 
-    /// Avancement dans l'étape, limité à ~60 messages par seconde.
+    /// Progress within the step, limited to ~60 messages per second.
     fn within(
         &mut self,
         task: usize,
@@ -124,7 +124,7 @@ fn base(task: usize) -> f32 {
     WEIGHTS[..task].iter().sum()
 }
 
-/// Lance l'installation et termine toujours par [`Event::Finished`].
+/// Runs the installation and always ends with [`Event::Finished`].
 pub fn install(
     job: &InstallJob,
     emit: &dyn Fn(Event),
@@ -179,13 +179,13 @@ fn run(
     if job.payload.is_some() {
         write_manifest(job, &files, journal)?;
     } else {
-        // Simulation : le dossier n'a servi qu'à prouver qu'on pouvait y écrire.
+        // Simulation: the folder only served to prove it was writable.
         remove_created(&journal.created_roots);
         journal.created_roots.clear();
     }
     progress.finish(1);
 
-    // Passé ce point l'installation est presque finie : on ne l'interrompt plus.
+    // Past this point the installation is nearly finished: it is no longer interrupted.
     let exe = dir.join(APP_EXE);
     let size_kb = u32::try_from(total / 1024).unwrap_or(u32::MAX);
 
@@ -197,7 +197,7 @@ fn run(
         real && job.options.start_menu_shortcut,
     ) {
         Ok(()) => progress.log("shortcuts created"),
-        // Sans raccourci, l'application reste utilisable : on le note sans échouer.
+        // Without shortcuts the application stays usable: note it without failing.
         Err(e) => progress.log(format!("shortcuts not created: {e}")),
     }
     progress.finish(2);
@@ -260,8 +260,7 @@ fn payload_error(e: &impl std::fmt::Display) -> Stop {
     Stop::Failed(Failure::new(FailureKind::Payload, "", e.to_string()))
 }
 
-/// Extrait la charge utile, puis copie le désinstalleur. Renvoie les chemins
-/// relatifs installés.
+/// Extracts the payload, then copies the uninstaller. Returns the installed relative paths.
 fn copy_payload(
     job: &InstallJob,
     payload: &Payload,
@@ -293,7 +292,7 @@ fn copy_payload(
         installed.push(entry.path.clone());
     }
 
-    // Le désinstalleur est l'installeur sans sa charge utile.
+    // The uninstaller is the installer without its payload.
     let uninstaller = dir.join(UNINSTALLER);
     progress.log(format!("copy {UNINSTALLER} ({})", format_size(payload.lean_len())));
     let mut lean = std::fs::File::open(payload.file())
@@ -308,8 +307,8 @@ fn copy_payload(
     Ok(installed)
 }
 
-/// Écrit `source` dans `target` ; un fichier existant est mis de côté d'abord
-/// (Windows permet de renommer un exécutable en cours d'utilisation, pas de l'écraser).
+/// Writes `source` to `target`; an existing file is set aside first (Windows allows renaming
+/// a running executable, but not overwriting it).
 fn write_file(
     job: &InstallJob,
     target: &Path,
@@ -346,8 +345,8 @@ fn write_file(
     Ok(())
 }
 
-/// Mode démonstration : simule la copie sans rien écrire (le dossier, lui, a
-/// été vérifié pour de vrai).
+/// Demo mode: simulates the copy without writing anything (the folder, however, was really
+/// checked).
 fn copy_demo(
     job: &InstallJob,
     progress: &mut Progress<'_>,
@@ -386,8 +385,8 @@ fn write_manifest(
         text.push_str(&format!("file={}\n", file.display()));
     }
     if path.exists() {
-        // Mis de côté comme les autres fichiers : si l'installation échoue plus loin,
-        // l'ancienne version doit garder son manifeste (sans lui, plus de désinstallation).
+        // Set aside like the other files: if the installation fails later, the old version must
+        // keep its manifest (without it, there is no uninstallation).
         let mut backup = path.as_os_str().to_owned();
         backup.push(BACKUP_SUFFIX);
         let backup = PathBuf::from(backup);
@@ -400,8 +399,8 @@ fn write_manifest(
     Ok(())
 }
 
-/// Retire les sauvegardes et les fichiers d'une version précédente que la
-/// nouvelle ne livre plus. Les échecs sont sans importance : le prochain passage reprendra.
+/// Removes the backups and the files of a previous version that the new one no longer ships.
+/// Failures do not matter: the next run will pick them up.
 fn cleanup(
     previous: &Option<Vec<(String, String)>>,
     files: &[PathBuf],
@@ -417,7 +416,7 @@ fn cleanup(
     let Some(previous) = previous else { return };
     for (key, value) in previous {
         let path = PathBuf::from(value);
-        // Un manifeste ne peut jamais viser hors du dossier (`..`, chemin absolu, lecteur).
+        // A manifest can never point outside the folder (`..`, absolute path, drive).
         if key == "file"
             && super::uninstall::is_safe_relative(&path)
             && !files.contains(&path)
@@ -444,7 +443,7 @@ mod tests {
     fn outcome(events: &[Event]) -> &Outcome {
         match events.last() {
             Some(Event::Finished(o)) => o,
-            other => panic!("pas d'événement final : {other:?}"),
+            other => panic!("no final event: {other:?}"),
         }
     }
 
@@ -492,7 +491,7 @@ mod tests {
         let manifest = std::fs::read_to_string(target.join(MANIFEST)).unwrap();
         assert!(manifest.contains("file=mixtape.exe"));
         assert!(manifest.contains("services=spotify,ytmusic,soundcloud"));
-        // La progression finit à 100 % et chaque étape passe à « fait ».
+        // Progress ends at 100% and each step is marked as done.
         let last = events.iter().rev().find_map(|e| match e {
             Event::Progress(p) => Some(*p),
             _ => None,
@@ -531,13 +530,13 @@ mod tests {
     #[test]
     fn unwritable_target_fails_with_access_code_and_changes_nothing() {
         let tmp = tempfile::tempdir().unwrap();
-        // Un fichier à la place du dossier : impossible d'y créer quoi que ce soit.
+        // A file in place of the folder: nothing can be created inside it.
         let blocker = tmp.path().join("blocker");
         std::fs::write(&blocker, b"x").unwrap();
         let events = collect(&job(None, blocker.join("mixtape")));
         match outcome(&events) {
             Outcome::Failed(f) => assert!(f.kind.folder_related(), "{f:?}"),
-            other => panic!("échec attendu : {other:?}"),
+            other => panic!("expected failure: {other:?}"),
         }
         assert_eq!(std::fs::read(&blocker).unwrap(), b"x");
     }
@@ -548,14 +547,14 @@ mod tests {
         let target = tmp.path().join("mixtape");
         let events = collect(&job(None, target.clone()));
         assert_eq!(outcome(&events), &Outcome::Done);
-        // Le dossier a été éprouvé, puis laissé comme on l'a trouvé : absent.
+        // The folder was checked, then left as found: absent.
         assert!(!target.join("mixtape.exe").exists());
-        assert!(!target.exists(), "la simulation ne laisse rien derrière elle");
+        assert!(!target.exists(), "the simulation leaves nothing behind");
     }
 
-    // --- Scénarios d'échec : l'installeur ne doit jamais laisser un état à moitié fait. ---
+    // --- Failure scenarios: the installer must never leave a half-done state. ---
 
-    /// Intégration espion : note les appels, peut refuser l'enregistrement.
+    /// Spy integration: records calls, can refuse the registration.
     #[derive(Debug, Default)]
     struct Spy {
         fail_register: bool,
@@ -589,7 +588,7 @@ mod tests {
         ) -> io::Result<()> {
             self.calls.lock().unwrap().push("register");
             if self.fail_register {
-                Err(io::Error::new(io::ErrorKind::PermissionDenied, "registre refusé"))
+                Err(io::Error::new(io::ErrorKind::PermissionDenied, "registry refused"))
             } else {
                 Ok(())
             }
@@ -609,7 +608,7 @@ mod tests {
         }
     }
 
-    /// Charge utile à contenu choisi, éventuellement signée.
+    /// Payload with chosen content, optionally signed.
     fn payload_with(
         dir: &Path,
         files: &[(&str, &[u8])],
@@ -638,7 +637,7 @@ mod tests {
         InstallJob { system, ..job(Some(payload), dir) }
     }
 
-    /// Arbre des fichiers d'un dossier, pour comparer avant et après.
+    /// Tree of a folder's files, to compare before and after.
     fn tree(dir: &Path) -> Vec<(PathBuf, u64)> {
         fn walk(
             base: &Path,
@@ -671,9 +670,9 @@ mod tests {
         let events = collect(&job_with(payload, target.clone(), spy.clone()));
         match outcome(&events) {
             Outcome::Failed(f) => assert_eq!(f.kind, FailureKind::Registry),
-            other => panic!("échec attendu : {other:?}"),
+            other => panic!("expected failure: {other:?}"),
         }
-        assert!(!tmp.path().join("fresh").exists(), "aucun dossier créé ne doit rester");
+        assert!(!tmp.path().join("fresh").exists(), "no created folder must remain");
         let calls = spy.calls();
         assert!(calls.contains(&"unregister") && calls.contains(&"remove_shortcuts"), "{calls:?}");
     }
@@ -695,7 +694,7 @@ mod tests {
         });
         let events = collect(&job_with(payload, target.clone(), spy.clone()));
         assert!(matches!(outcome(&events), Outcome::Failed(_)));
-        // L'ancienne version tourne encore, et ses raccourcis/entrées ne sont pas touchés.
+        // The old version still runs, and its shortcuts and entries are untouched.
         assert_eq!(tree(&target), before);
         assert_eq!(std::fs::read(target.join("mixtape.exe")).unwrap(), b"previous build");
         let calls = spy.calls();
@@ -715,7 +714,7 @@ mod tests {
         let job = job(Some(payload), target.clone());
         let cancel = job.cancel.clone();
         let events = Mutex::new(Vec::new());
-        // L'utilisateur annule dès que la copie du premier fichier commence.
+        // The user cancels as soon as the first file's copy starts.
         install(&job, &|e| {
             if matches!(&e, Event::Log(line) if line.starts_with("copy mixtape.exe")) {
                 cancel.request();
@@ -728,7 +727,7 @@ mod tests {
         assert_eq!(
             tree(&target).len(),
             1,
-            "ni sauvegarde ni fichier à moitié copié : {:?}",
+            "neither backup nor half-copied file: {:?}",
             tree(&target)
         );
     }
@@ -740,7 +739,7 @@ mod tests {
         std::fs::create_dir_all(target.join("themes")).unwrap();
         std::fs::write(target.join("mixtape.exe"), b"old").unwrap();
         std::fs::write(target.join("themes/retired.toml"), b"old theme").unwrap();
-        std::fs::write(target.join("notes-de-lutilisateur.txt"), b"mine").unwrap();
+        std::fs::write(target.join("user-notes.txt"), b"mine").unwrap();
         std::fs::write(
             target.join(MANIFEST),
             "version=0.0.1\nservices=\nfile=mixtape.exe\nfile=themes/retired.toml\nfile=mixtape.manifest\n",
@@ -755,11 +754,8 @@ mod tests {
         assert_eq!(outcome(&events), &Outcome::Done);
         assert_eq!(std::fs::read(target.join("mixtape.exe")).unwrap(), b"new");
         assert!(target.join("themes/aurora.toml").is_file());
-        assert!(
-            !target.join("themes/retired.toml").exists(),
-            "fichier retiré par la nouvelle version"
-        );
-        assert_eq!(std::fs::read(target.join("notes-de-lutilisateur.txt")).unwrap(), b"mine");
+        assert!(!target.join("themes/retired.toml").exists(), "file removed by the new version");
+        assert_eq!(std::fs::read(target.join("user-notes.txt")).unwrap(), b"mine");
     }
 
     #[test]
@@ -788,7 +784,7 @@ mod tests {
                 _: bool,
                 _: bool,
             ) -> io::Result<()> {
-                Err(io::Error::other("powershell indisponible"))
+                Err(io::Error::other("powershell unavailable"))
             }
             fn remove_shortcuts(&self) -> io::Result<()> {
                 Ok(())
@@ -866,7 +862,7 @@ mod tests {
         assert_eq!(*record.0.lock().unwrap(), vec![(true, false)]);
     }
 
-    // --- Signature : une charge utile non conforme n'écrit rien du tout. ---
+    // --- Signature: a non-compliant payload writes nothing at all. ---
 
     fn signing_key(seed: u8) -> ed25519_dalek::SigningKey {
         ed25519_dalek::SigningKey::from_bytes(&[seed; 32])
@@ -898,7 +894,7 @@ mod tests {
         install_job.key = Some(signing_key(2).verifying_key().to_bytes());
         match outcome(&collect(&install_job)) {
             Outcome::Failed(f) => assert_eq!(f.kind, FailureKind::Signature),
-            other => panic!("échec attendu : {other:?}"),
+            other => panic!("expected failure: {other:?}"),
         }
         assert!(!target.exists());
     }
@@ -912,7 +908,7 @@ mod tests {
         install_job.key = Some(signing_key(3).verifying_key().to_bytes());
         match outcome(&collect(&install_job)) {
             Outcome::Failed(f) => assert_eq!(f.kind, FailureKind::Signature),
-            other => panic!("échec attendu : {other:?}"),
+            other => panic!("expected failure: {other:?}"),
         }
         assert!(!target.exists());
     }
@@ -922,14 +918,14 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let key = signing_key(9);
         let payload = payload_with(tmp.path(), &[("mixtape.exe", &[0xAB; 4096])], Some(&key));
-        // On abîme un octet au milieu de l'archive, après la signature.
+        // Corrupt one byte in the middle of the archive, after the signature.
         let file = payload.file().to_path_buf();
         let mut bytes = std::fs::read(&file).unwrap();
         let middle = bytes.len() / 2;
         bytes[middle] ^= 0xFF;
         std::fs::write(&file, &bytes).unwrap();
         let target = tmp.path().join("mixtape");
-        // Soit le fichier n'est plus lisible, soit la signature ne correspond plus : jamais d'installation.
+        // Either the file is no longer readable or the signature no longer matches: never an installation.
         if let Ok(Some(tampered)) = Payload::from_file(&file) {
             let mut install_job = job(Some(tampered), target.clone());
             install_job.key = Some(key.verifying_key().to_bytes());
@@ -954,14 +950,14 @@ mod tests {
         ] {
             assert!(
                 manifest.lines().any(|l| l.replace('\\', "/") == expected),
-                "« {expected} » absent de {manifest}"
+                "\"{expected}\" missing from {manifest}"
             );
         }
     }
 
     #[test]
     fn an_insufficient_disk_space_message_is_a_disk_full_failure() {
-        // 112 = ERROR_DISK_FULL : c'est ce code que l'installeur lève quand il manque de place.
+        // 112 = ERROR_DISK_FULL: the code the installer raises when space is lacking.
         let failure = Failure::from_io(&io::Error::from_raw_os_error(112), Path::new("C:/x"));
         assert_eq!(failure.kind, FailureKind::DiskFull);
         assert!(failure.kind.folder_related());

@@ -1,4 +1,4 @@
-//! Format TOML d'un fichier de thème.
+//! TOML format of a theme file.
 
 use serde::Deserialize;
 
@@ -9,7 +9,7 @@ use crate::tokens::{
     TypographyPartial,
 };
 
-/// Version du format de thème comprise par cette version de l'application.
+/// Theme format version understood by this version of the app.
 pub const SCHEMA_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -25,13 +25,13 @@ pub struct ThemeMeta {
     pub id: String,
     pub name: String,
     pub kind: ThemeKind,
-    /// Thème parent dont on hérite les jetons non définis.
+    /// Parent theme whose undefined tokens are inherited.
     #[serde(default)]
     pub extends: Option<String>,
     pub schema: u32,
 }
 
-/// Jetons d'un fichier, tous facultatifs.
+/// Tokens of a file, all optional.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PartialTokens {
     pub colors: ColorsPartial,
@@ -98,8 +98,8 @@ impl ThemeFile {
         }
     }
 
-    /// Lit un fichier de thème. Ne vérifie pas que tous les jetons sont présents :
-    /// c'est le rôle de la résolution, qui tient compte de `extends`.
+    /// Reads a theme file. Does not check that all tokens are present: that is the job of
+    /// resolution, which takes `extends` into account.
     pub fn parse(source: &str) -> Result<Self, ThemeError> {
         let file: ThemeFile =
             toml::from_str(source).map_err(|e| ThemeError::Parse(e.to_string()))?;

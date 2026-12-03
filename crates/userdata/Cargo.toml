@@ -1,0 +1,30 @@
+[package]
+name = "mixtape-userdata"
+description = "User data: settings, resume playback, liked tracks, local library, avatars, cover art"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-platform.workspace = true
+mixtape-theme.workspace = true
+mixtape-audio.workspace = true
+mixtape-share.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tracing.workspace = true
+# Imported cover art (cropped, downscaled, JPEG).
+image = { workspace = true, features = ["png", "jpeg", "webp"] }
+
+# Desktop only: blocking cover art download (`artwork::download`).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

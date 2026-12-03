@@ -1,5 +1,5 @@
-//! Lecture : lien entre la file (`mixtape-core`), le moteur (`mixtape-audio`) et
-//! l'interface. Toutes les actions de lecture passent par ici.
+//! Playback: link between the queue (`mixtape-core`), the engine (`mixtape-audio`) and the UI.
+//! All playback actions go through here.
 
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -14,7 +14,7 @@ use mixtape_ui::i18n::t;
 use crate::library::{self, LocalTrack};
 use crate::shell::AppShell;
 
-/// Piste affichée par la barre de lecture.
+/// Track shown by the player bar.
 #[derive(Debug, Clone)]
 pub(in crate::shell) struct NowPlaying {
     pub title: String,
@@ -24,14 +24,14 @@ pub(in crate::shell) struct NowPlaying {
     pub color: mixtape_theme::Color,
     pub image: Option<PathBuf>,
     pub album: Option<String>,
-    /// Service d'origine quand la piste est rejouée ailleurs par repli.
+    /// Original service when the track is replayed elsewhere as a fallback.
     pub fallback_from: Option<ProviderId>,
     pub duration_ms: u64,
     pub position_ms: u64,
     pub playing: bool,
 }
 
-/// Ce qu'il faut pour afficher une piste de la file, locale ou d'un service.
+/// What is needed to display a queue track, local or from a service.
 #[derive(Debug, Clone)]
 pub(in crate::shell) struct TrackDisplay {
     pub title: String,
@@ -44,7 +44,7 @@ pub(in crate::shell) struct TrackDisplay {
     pub duration_ms: u64,
 }
 
-/// Source décodable par le moteur, à partir de ce que renvoie un provider.
+/// Source the engine can decode, from what a provider returns.
 pub(in crate::shell) fn to_spec(source: AudioSource) -> Result<SourceSpec, String> {
     match source {
         AudioSource::Http { url, headers } => Ok(SourceSpec::Http { url, headers }),
@@ -52,15 +52,15 @@ pub(in crate::shell) fn to_spec(source: AudioSource) -> Result<SourceSpec, Strin
             Ok(SourceSpec::Hls { url, headers, container })
         }
         AudioSource::Media { reader, len, container } => Ok(SourceSpec::Media {
-            // Deux traits `ReadSeek` (provider, moteur) : la boîte implémente les deux.
+            // Two `ReadSeek` traits (provider, engine): the box implements both.
             media: mixtape_audio::MediaHandle::new(Box::new(reader), len),
             container,
         }),
-        AudioSource::Reader(_) => Err("source non prise en charge".into()),
+        AudioSource::Reader(_) => Err("unsupported source".into()),
     }
 }
 
-/// Indice au hasard dans `0..len` (0 si vide), tiré de l'horloge.
+/// Random index in `0..len` (0 if empty), drawn from the clock.
 pub(in crate::shell) fn random_index(len: usize) -> usize {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -108,13 +108,12 @@ impl AppShell {
         })
     }
 
-    /// La piste en cours est-elle aimée ?
+    /// Is the current track liked?
     pub(in crate::shell) fn is_liked(&self) -> bool {
         self.queue.current().is_some_and(|t| self.likes.contains(t))
     }
 
-    /// Cœur du lecteur : aime la piste en cours (avec ses métadonnées et sa
-    /// pochette), ou n'aime plus.
+    /// Heart button: likes the current track (with its metadata and cover), or unlikes it.
     pub(in crate::shell) fn toggle_like(
         &mut self,
         cx: &mut Context<Self>,
@@ -134,8 +133,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Identifiants des titres aimés : ceux d'ici d'abord, puis YouTube Music
-    /// et Spotify, sans doublon.
+    /// IDs of liked tracks: local ones first, then YouTube Music and Spotify, without duplicates.
     pub(in crate::shell) fn liked_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = self.likes.tracks().iter().map(|t| t.id.clone()).collect();
         if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.browse.library {
@@ -159,14 +157,14 @@ impl AppShell {
 
     pub(in crate::shell) fn now_playing(&self) -> Option<NowPlaying> {
         let track = self.display(self.queue.current()?)?;
-        // Flux en cours de résolution : pas encore d'état moteur pour cette piste.
+        // Stream being resolved: no engine state for this track yet.
         let status = self.status.as_ref().filter(|_| self.resolving.is_none());
         let duration_ms = status
             .and_then(|s| s.duration)
             .map(|d| d.as_millis() as u64)
             .filter(|&d| d > 0)
             .unwrap_or(track.duration_ms);
-        // Piste rejouée par repli : on montre le service qui la joue vraiment.
+        // Track replayed as a fallback: show the service that actually plays it.
         let provider = match self.playing_via(self.queue.current()?) {
             ProviderId::YtMusic => ProviderId::YtMusic,
             _ => track.provider,
@@ -187,7 +185,7 @@ impl AppShell {
         })
     }
 
-    /// La sortie audio est ouverte (ou n'a pas pu l'être).
+    /// The audio output is open (or could not be).
     pub(in crate::shell) fn audio_opened(
         &mut self,
         result: Result<Player, mixtape_audio::Error>,
@@ -199,19 +197,19 @@ impl AppShell {
                 self.player = Some(player);
             }
             Err(e) => {
-                tracing::error!("sortie audio : {e}");
+                tracing::error!("audio output: {e}");
                 self.audio_error = Some(e.to_string());
             }
         }
         cx.notify();
     }
 
-    /// Relit les sorties audio du système (à l'ouverture du dialogue).
+    /// Re-reads the system's audio outputs (when the dialog opens).
     pub(in crate::shell) fn refresh_outputs(&mut self) {
         self.outputs = mixtape_audio::output_devices();
     }
 
-    /// Rang de la sortie en service dans `outputs` : celle choisie, sinon celle par défaut.
+    /// Rank of the output in use in `outputs`: the chosen one, otherwise the default.
     pub(in crate::shell) fn selected_output(&self) -> Option<usize> {
         let wanted = self.settings.audio.output.as_deref();
         self.outputs
@@ -220,9 +218,9 @@ impl AppShell {
             .or_else(|| self.outputs.iter().position(|d| d.is_default))
     }
 
-    /// Bascule la lecture sur la sortie `index` de `outputs` : le moteur est rouvert sur ce
-    /// périphérique (en arrière-plan, comme au lancement), puis la piste en cours reprend
-    /// à la même position, en lecture ou en pause comme avant.
+    /// Switches playback to output `index` of `outputs`: the engine is reopened on this device
+    /// (in the background, as at launch), then the current track resumes at the same position,
+    /// playing or paused as before.
     pub(in crate::shell) fn pick_output(
         &mut self,
         index: usize,
@@ -270,20 +268,20 @@ impl AppShell {
                 }
             }
             Err(e) => {
-                tracing::error!("sortie audio : {e}");
+                tracing::error!("audio output: {e}");
                 self.audio_error = Some(e.to_string());
             }
         }
         cx.notify();
     }
 
-    /// Lit l'état du moteur et traite la fin de piste.
-    #[allow(clippy::cognitive_complexity, reason = "machine à états de la lecture")]
+    /// Reads the engine state and handles the end of track.
+    #[allow(clippy::cognitive_complexity, reason = "playback state machine")]
     pub(in crate::shell) fn tick(
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        // Fichier sorti de la fenêtre sans être déposé : le voile disparaît.
+        // File dragged out of the window without being dropped: the veil disappears.
         if self
             .drag
             .file_over
@@ -296,22 +294,22 @@ impl AppShell {
         self.sync_presence();
         self.sharing_tick(cx);
         self.ytdlp_tick(cx);
-        // Titres aimés : fiches au catalogue pour les lire et les afficher.
+        // Liked tracks: catalog entries to read and display them.
         if !self.likes_cataloged {
             self.likes_cataloged = true;
             for t in self.likes.tracks().to_vec() {
                 self.ensure_catalog(&t);
             }
         }
-        // Bandeaux de résultat : ils s'effacent seuls au bout de quelques secondes.
+        // Result banners: they clear themselves after a few seconds.
         let [social_fade, sharing_fade] = &mut self.banner_fade;
         if social_fade.expire(&mut self.social.message)
             | sharing_fade.expire(&mut self.sharing.message)
         {
             cx.notify();
         }
-        // Dernière piste du lancement précédent, en pause à sa position.
-        // Attend que la sortie audio soit ouverte (ou en échec) pour charger la piste.
+        // Last track of the previous launch, paused at its position.
+        // Waits for the audio output to open (or fail) before loading the track.
         if (self.player.is_some() || self.audio_error.is_some())
             && let Some(saved) = self.restore.take()
         {
@@ -319,7 +317,7 @@ impl AppShell {
         }
         self.apply_resume_position();
         self.save_resume(false);
-        // Pochettes vues à l'écran mais pas encore en cache.
+        // Covers seen on screen but not yet cached.
         for url in self.artwork.take_wanted() {
             self.ensure_artwork(&url, cx);
         }
@@ -340,11 +338,11 @@ impl AppShell {
                     }
                 }
                 PlayerEvent::Failed { load_id, message } if load_id == self.current_load => {
-                    tracing::warn!(load_id, "lecture impossible : {message}");
+                    tracing::warn!(load_id, "playback failed: {message}");
                     self.playback_error = Some(message);
                 }
                 PlayerEvent::OutputError(message) => {
-                    tracing::error!("sortie audio : {message}");
+                    tracing::error!("audio output: {message}");
                     self.audio_error = Some(message);
                     cx.notify();
                 }
@@ -354,17 +352,17 @@ impl AppShell {
         self.observe_status(player.status(), cx);
     }
 
-    /// Mémorise la lecture du moteur et redessine si quelque chose de visible change.
+    /// Records the engine's playback and redraws if something visible changes.
     fn observe_status(
         &mut self,
         status: Status,
         cx: &mut Context<Self>,
     ) {
         if self.status.as_ref() != Some(&status) {
-            // Toujours mémorisé (la position sert à l'extrapolation et à la reprise),
-            // mais l'interface n'est redessinée que si quelque chose de visible change :
-            // sinon chaque tick (5 par seconde) reconstruirait toute la page pour rien.
-            // Lecteur plein écran ouvert : les paroles suivent chaque lecture du moteur.
+            // Always recorded (the position feeds extrapolation and resume), but the UI is only
+            // redrawn if something visible changes: otherwise each tick (5 per second) would
+            // rebuild the whole page for nothing.
+            // Full-screen player open: the lyrics follow each engine read.
             let step = if self.full_player.is_some() { Duration::ZERO } else { POSITION_STEP };
             let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position, step);
             if redraw {
@@ -384,7 +382,7 @@ impl AppShell {
         }
     }
 
-    /// Envoie la piste en cours de la file au moteur.
+    /// Sends the queue's current track to the engine.
     pub(in crate::shell) fn load_current(
         &mut self,
         autoplay: bool,
@@ -412,8 +410,8 @@ impl AppShell {
             ProviderId::SoundCloud if self.provider_usable(ProviderId::SoundCloud) => {
                 let soundcloud = self.soundcloud.clone();
                 let id = track.id.parse::<u64>().unwrap_or_default();
-                // Titre protégé (flux chiffrés) ou sans flux lisible : on tente
-                // son équivalent sur YouTube Music plutôt que d'échouer.
+                // Protected title (encrypted streams) or no readable stream: try its YouTube Music
+                // equivalent rather than failing.
                 self.resolve_and_load_with_fallback(
                     generation,
                     autoplay,
@@ -424,12 +422,12 @@ impl AppShell {
             }
             ProviderId::YtMusic => self.load_ytmusic(track.id, generation, autoplay, cx),
             ProviderId::Spotify => self.load_spotify(track, generation, autoplay, cx),
-            // Service non connecté (ou lecture pas encore prise en charge) : repli.
+            // Service not connected (or playback not yet supported): fallback.
             _ => self.load_via_fallback(track, generation, autoplay, cx),
         }
     }
 
-    /// Demande l'adresse du flux au service en arrière-plan, puis l'envoie au moteur.
+    /// Asks the service for the stream URL in the background, then sends it to the engine.
     pub(in crate::shell) fn resolve_and_load(
         &mut self,
         generation: u64,
@@ -440,8 +438,8 @@ impl AppShell {
         self.resolve_and_load_with_fallback(generation, autoplay, cx, None, resolve);
     }
 
-    /// Comme `resolve_and_load`, mais si le service échoue et que `fallback`
-    /// est fourni, cherche l'équivalent de cette piste sur YouTube Music.
+    /// Like `resolve_and_load`, but if the service fails and `fallback` is given, looks for this
+    /// track's equivalent on YouTube Music.
     pub(in crate::shell) fn resolve_and_load_with_fallback(
         &mut self,
         generation: u64,
@@ -460,7 +458,7 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                // Une autre piste a été demandée entre-temps.
+                // Another track was requested in the meantime.
                 if shell.resolve_generation != generation {
                     return;
                 }
@@ -468,14 +466,14 @@ impl AppShell {
                 match result {
                     Ok(spec) => shell.current_load = player.load(spec, !autoplay),
                     Err(e) if fallback.is_some() => {
-                        tracing::warn!("flux introuvable : {e} ; recherche d'un équivalent");
+                        tracing::warn!("stream not found: {e}; looking for an equivalent");
                         if let Some(track) = fallback {
                             shell.load_via_fallback(track, generation, autoplay, cx);
                         }
                     }
                     Err(e) => {
-                        tracing::warn!("flux introuvable : {e}");
-                        // `yt-dlp` manquant : boîte de dialogue au lieu d'une erreur.
+                        tracing::warn!("stream not found: {e}");
+                        // `yt-dlp` missing: dialog instead of an error.
                         shell.playback_error = shell.playback_failure(e, cx);
                     }
                 }
@@ -498,8 +496,8 @@ impl AppShell {
         }
     }
 
-    /// Lit un fichier de la bibliothèque : depuis la file s'il y est déjà, sinon
-    /// ajouté juste après la piste en cours.
+    /// Plays a library file: from the queue if it is already there, otherwise added right after
+    /// the current track.
     pub(in crate::shell) fn play_library_index(
         &mut self,
         index: usize,
@@ -517,7 +515,7 @@ impl AppShell {
         match existing {
             Some(i) => self.play_queue_index(i, cx),
             None => {
-                // Insérée juste après la piste en cours (ou en tête) : `advance` y va.
+                // Inserted right after the current track (or at the head): `advance` goes there.
                 self.queue.insert_next(TrackRef::new(ProviderId::Local, id));
                 self.queue.advance();
                 self.load_current(true, cx);
@@ -530,9 +528,9 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let cmd = if self.is_playing() {
-            mixtape_sync::Command::Pause
+            mixtape_p2p::Command::Pause
         } else {
-            mixtape_sync::Command::Resume
+            mixtape_p2p::Command::Resume
         };
         if self.listen_intercept(cmd, cx) {
             return;
@@ -543,7 +541,7 @@ impl AppShell {
         match self.status.as_ref().map(|s| s.state.clone()) {
             Some(PlaybackState::Playing | PlaybackState::Loading) => player.pause(),
             Some(PlaybackState::Paused) => player.play(),
-            // Rien de chargé, ou piste terminée : on (re)lance la piste en cours.
+            // Nothing loaded, or track ended: (re)start the current track.
             _ => {
                 if self.queue.current().is_none() {
                     self.queue.advance();
@@ -553,7 +551,7 @@ impl AppShell {
         }
         let status = player.status();
         let now = std::time::Instant::now();
-        // Pause, reprise ou rechargement : l'horloge repart de la position lue.
+        // Pause, resume or reload: the clock restarts from the read position.
         self.clock.observe(status.position.as_millis() as u64, false, now);
         self.status = Some(status);
         self.status_at = now;
@@ -564,7 +562,7 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if self.listen_intercept(mixtape_sync::Command::Skip, cx) {
+        if self.listen_intercept(mixtape_p2p::Command::Skip, cx) {
             return;
         }
         if self.queue.advance().is_some() {
@@ -572,12 +570,12 @@ impl AppShell {
         }
     }
 
-    /// Comme les lecteurs habituels : retour au début d'abord, puis piste précédente.
+    /// As usual players do: back to the start first, then previous track.
     pub(in crate::shell) fn previous(
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if self.listen_intercept(mixtape_sync::Command::Previous, cx) {
+        if self.listen_intercept(mixtape_p2p::Command::Previous, cx) {
             return;
         }
         let position = self.status.as_ref().map_or(Duration::ZERO, |s| s.position);
@@ -607,9 +605,8 @@ impl AppShell {
         if self.guest_seek(position, cx) {
             return;
         }
-        // Piste terminée : le moteur n'a plus de flux à repositionner. On la
-        // recharge et on saute à la position demandée, au lieu de la rejouer
-        // depuis le début (ou de ne rien faire).
+        // Track ended: the engine has no stream left to reposition. Reload it and jump to the
+        // requested position, instead of replaying it from the start (or doing nothing).
         let ended = self.resolving.is_none()
             && self.status.as_ref().is_some_and(|s| s.state == PlaybackState::Ended);
         if ended && let Some(track) = self.queue.current().cloned() {
@@ -620,7 +617,7 @@ impl AppShell {
         }
         if let Some(player) = &self.player {
             player.seek(position);
-            // Affichage immédiat, avant que le moteur confirme.
+            // Immediate display, before the engine confirms.
             if let Some(s) = &mut self.status {
                 s.position = position;
             }
@@ -685,7 +682,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Ouvre le sélecteur de fichiers du système.
+    /// Opens the system's file picker.
     pub(in crate::shell) fn open_files(
         &mut self,
         cx: &mut Context<Self>,
@@ -704,20 +701,20 @@ impl AppShell {
         .detach();
     }
 
-    /// Ajoute des fichiers (ou dossiers) : analyse en arrière-plan, puis file de lecture.
+    /// Adds files (or folders): analyzed in the background, then into the play queue.
     pub fn add_paths(
         &mut self,
         paths: Vec<PathBuf>,
         cx: &mut Context<Self>,
     ) {
-        // Fichiers JSON : export de données Spotify, pour l'import.
+        // JSON files: Spotify data export, for import.
         let (json, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths
             .into_iter()
             .partition(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")));
         if !json.is_empty() {
             self.import_files(json, cx);
         }
-        // Listes .m3u : playlist locale (liens) et file (fichiers).
+        // .m3u lists: local playlist (links) and queue (files).
         let (m3u, paths): (Vec<PathBuf>, Vec<PathBuf>) = paths.into_iter().partition(|p| {
             p.extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8"))
@@ -745,7 +742,7 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let tracks = task.await;
             let _ = this.update(cx, |shell, cx| {
-                // Tous les fichiers annoncés sont traités, lisibles ou non.
+                // Every announced file is processed, readable or not.
                 shell.analyzing = shell.analyzing.saturating_sub(count);
                 let start_playing = shell.queue.current().is_none();
                 for track in tracks {
@@ -762,7 +759,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Bandeaux d'erreur au-dessus de la page.
+    /// Error banners above the page.
     pub(in crate::shell) fn banners(
         &self,
         cx: &mut Context<Self>,
@@ -807,22 +804,20 @@ impl AppShell {
         out
     }
 
-    /// Enregistre les réglages ; un échec s'affiche en bandeau au lieu d'être ignoré.
+    /// Saves the settings; a failure shows as a banner instead of being ignored.
     pub(in crate::shell) fn persist_settings(&mut self) {
         self.settings_error = self.settings.save().err();
     }
 
-    // ------------------------------------------------------------ Reprise
-
-    /// Remet en file la dernière piste jouée, chargée en pause ; la position
-    /// est rendue une fois le flux ouvert (voir [`Self::apply_resume_position`]).
+    /// Requeues the last played track, loaded paused; the position is applied once the stream
+    /// is open (see [`Self::apply_resume_position`]).
     fn restore_session(
         &mut self,
         saved: crate::resume::Resume,
         cx: &mut Context<Self>,
     ) {
         self.resume_saved = Some(saved.clone());
-        let Some(mixtape_sync::Track(track)) = saved.track else {
+        let Some(mixtape_p2p::Track(track)) = saved.track else {
             return;
         };
         if self.queue.current().is_some() || !track.provider.is_shareable() {
@@ -837,8 +832,8 @@ impl AppShell {
         }
     }
 
-    /// Piste reprise : saute à la position enregistrée dès que le moteur l'a
-    /// ouverte. Abandonné si l'utilisateur est passé à autre chose.
+    /// Resumed track: jumps to the saved position as soon as the engine has opened it. Abandoned
+    /// if the user has moved on.
     fn apply_resume_position(&mut self) {
         let Some((track, ms)) = &self.resume_at else {
             return;
@@ -854,17 +849,17 @@ impl AppShell {
             return;
         }
         let Some(player) = &self.player else { return };
-        // Jamais au-delà de la fin : la piste se terminerait aussitôt.
+        // Never past the end: the track would end straight away.
         let end = status.duration.map_or(u64::MAX, |d| d.as_millis() as u64);
         player.seek(Duration::from_millis((*ms).min(end.saturating_sub(2_000))));
         self.resume_at = None;
     }
 
-    /// Ce qu'il faut rendre au prochain lancement.
+    /// What to return at the next launch.
     fn resume_state(&self) -> crate::resume::Resume {
         let track = self.queue.current().and_then(|t| self.enrich(t));
         let position_ms = match &self.resume_at {
-            // Position pas encore rendue : on garde celle enregistrée.
+            // Position not yet applied: keep the saved one.
             Some((_, ms)) => *ms,
             None => self
                 .status
@@ -874,13 +869,12 @@ impl AppShell {
         };
         crate::resume::Resume {
             volume: self.volume,
-            track: track.map(mixtape_sync::Track),
+            track: track.map(mixtape_p2p::Track),
             position_ms,
         }
     }
 
-    /// Écrit la reprise si elle a changé : toutes les 5 s au plus, ou tout de
-    /// suite (`now`, à la fermeture).
+    /// Writes the resume state if it changed: every 5 s at most, or straight away (`now`, on quit).
     pub(in crate::shell) fn save_resume(
         &mut self,
         now: bool,
@@ -898,12 +892,11 @@ impl AppShell {
     }
 }
 
-/// Pas de rafraîchissement de la position affichée (barre de progression, temps).
+/// Refresh interval of the displayed position (progress bar, time).
 const POSITION_STEP: Duration = Duration::from_millis(500);
 
-/// Le nouvel état du moteur change-t-il quelque chose de visible ? Tout changement
-/// d'état, de durée ou de piste, un saut de position (déplacement, reprise) ou une
-/// progression d'au moins `step` depuis le dernier dessin.
+/// Does the new engine state change anything visible? Any change of state, duration or track,
+/// a position jump (seek, resume), or progress of at least `step` since the last draw.
 fn needs_redraw(
     previous: Option<&Status>,
     next: &Status,
@@ -928,7 +921,7 @@ mod tests {
 
     use mixtape_audio::{PlaybackState, Status, TrackInfo};
 
-    // Pas de `use super::*` : il ramènerait la macro `gpui::test`, qui masque `#[test]`.
+    // No `use super::*`: it would bring in the `gpui::test` macro, which shadows `#[test]`.
     use super::{POSITION_STEP, needs_redraw};
 
     fn status(

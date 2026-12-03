@@ -1,4 +1,4 @@
-//! Ensemble des thèmes connus (livrés + utilisateur) et résolution de l'héritage.
+//! All known themes (bundled + user) and inheritance resolution.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,14 +11,14 @@ use crate::{FileError, ThemeError};
 pub const DEFAULT_DARK: &str = "bobine-dark";
 pub const DEFAULT_LIGHT: &str = "bobine-light";
 
-/// Thèmes livrés avec l'application, embarqués dans le binaire.
+/// Themes bundled with the app, embedded in the binary.
 const BUILTIN: &[&str] = &[
     include_str!("../../../themes/bobine-dark.toml"),
     include_str!("../../../themes/bobine-light.toml"),
     include_str!("../../../themes/aurora.toml"),
 ];
 
-/// Thème entièrement résolu : tous les jetons ont une valeur.
+/// Fully resolved theme: every token has a value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
     pub id: String,
@@ -40,7 +40,7 @@ pub enum Origin {
     User(PathBuf),
 }
 
-/// Résumé d'un thème, pour la liste des réglages.
+/// Summary of a theme, for the settings list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThemeInfo<'a> {
     pub id: &'a str,
@@ -62,25 +62,25 @@ pub struct ThemeRegistry {
 }
 
 impl ThemeRegistry {
-    /// Registre vide, sans même les thèmes livrés.
+    /// Empty registry, without even the bundled themes.
     pub fn empty() -> Self {
         Self::default()
     }
 
-    /// Registre contenant les thèmes livrés avec l'application.
-    #[allow(clippy::panic, reason = "les thèmes livrés sont embarqués et vérifiés par les tests")]
+    /// Registry holding the themes bundled with the app.
+    #[allow(clippy::panic, reason = "bundled themes are embedded and checked by the tests")]
     pub fn with_builtins() -> Self {
         let mut registry = Self::empty();
         for source in BUILTIN {
             if let Err(e) = registry.add(source, Origin::BuiltIn) {
-                // Couvert par les tests : n'arrive que si un thème livré est cassé.
-                panic!("thème livré invalide : {e}");
+                // Covered by the tests: only happens if a bundled theme is broken.
+                panic!("bundled theme is invalid: {e}");
             }
         }
         registry
     }
 
-    /// Ajoute un thème depuis son texte TOML et renvoie son identifiant.
+    /// Adds a theme from its TOML text and returns its id.
     pub fn add(
         &mut self,
         source: &str,
@@ -98,9 +98,9 @@ impl ThemeRegistry {
         Ok(id)
     }
 
-    /// Charge tous les `*.toml` d'un dossier. Un fichier invalide est noté dans
-    /// [`errors`](Self::errors) sans empêcher le chargement des autres. Un dossier
-    /// absent n'est pas une erreur.
+    /// Loads every `*.toml` in a folder. An invalid file is recorded in
+    /// [`errors`](Self::errors) without preventing the others from loading. A missing
+    /// folder is not an error.
     pub fn load_dir(
         &mut self,
         dir: &Path,
@@ -118,7 +118,8 @@ impl ThemeRegistry {
             .filter_map(|entry| entry.ok().map(|e| e.path()))
             .filter(|p| p.is_file() && is_theme_file(p))
             .collect();
-        paths.sort(); // ordre déterministe, donc doublons signalés toujours sur le même fichier
+        // Deterministic order, so duplicates are always reported on the same file.
+        paths.sort();
 
         for path in paths {
             let result = std::fs::read_to_string(&path)
@@ -130,7 +131,7 @@ impl ThemeRegistry {
         }
     }
 
-    /// Erreurs rencontrées pendant le chargement des fichiers utilisateur.
+    /// Errors met while loading user files.
     pub fn errors(&self) -> &[FileError] {
         &self.errors
     }
@@ -142,7 +143,7 @@ impl ThemeRegistry {
         self.entries.contains_key(id)
     }
 
-    /// Thèmes connus, triés par identifiant.
+    /// Known themes, sorted by id.
     pub fn list(&self) -> impl Iterator<Item = ThemeInfo<'_>> {
         self.entries.iter().map(|(id, e)| ThemeInfo {
             id,
@@ -152,7 +153,7 @@ impl ThemeRegistry {
         })
     }
 
-    /// Résout un thème en suivant sa chaîne `extends`.
+    /// Resolves a theme by following its `extends` chain.
     pub fn resolve(
         &self,
         id: &str,

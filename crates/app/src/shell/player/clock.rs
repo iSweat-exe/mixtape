@@ -1,18 +1,17 @@
-//! Horloge de lecture lissée pour les paroles mot par mot.
+//! Smoothed playback clock for word-by-word lyrics.
 //!
-//! Le moteur n'est lu que cinq fois par seconde et sa position avance par à-coups
-//! (taille des tampons audio). Entre deux lectures on avance donc avec l'horloge
-//! de l'interface, et à chaque lecture on se recale en douceur : un petit écart
-//! est absorbé peu à peu, un grand écart (déplacement, changement de piste) est
-//! suivi aussitôt.
+//! The engine is only read five times a second, and its position advances in jumps (audio
+//! buffer size). Between two reads we therefore advance with the UI clock, and at each read we
+//! re-sync gently: a small gap is absorbed gradually, a large one (seek, track change) is
+//! followed at once.
 
 use std::time::Instant;
 
-/// Au-delà de cet écart (ms) entre l'horloge et le moteur, on se cale d'un coup.
+/// Beyond this gap (ms) between the clock and the engine, snap at once.
 const SNAP_MS: f64 = 150.0;
-/// Part de l'écart rattrapée à chaque lecture du moteur.
+/// Share of the gap caught up at each engine read.
 const BLEND: f64 = 0.25;
-/// On n'extrapole jamais plus loin que cela sans nouvelle lecture (ms).
+/// Never extrapolate further than this without a new read (ms).
 const MAX_AHEAD_MS: f64 = 600.0;
 
 #[derive(Debug, Clone, Copy)]
@@ -38,7 +37,7 @@ impl PlayClock {
         self.base_ms + ahead.min(MAX_AHEAD_MS)
     }
 
-    /// Une nouvelle lecture du moteur : `measured_ms` à l'instant `now`.
+    /// A new engine read: `measured_ms` at instant `now`.
     pub fn observe(
         &mut self,
         measured_ms: u64,
@@ -57,7 +56,7 @@ impl PlayClock {
         self.playing = playing;
     }
 
-    /// Position à l'instant `now`, en millisecondes.
+    /// Position at instant `now`, in milliseconds.
     pub fn position_ms(
         &self,
         now: Instant,
@@ -92,7 +91,7 @@ mod tests {
         let t0 = Instant::now();
         let mut c = PlayClock::new(t0);
         c.observe(10_000, true, t0);
-        // Le moteur lit 10_240 alors que l'horloge dit 10_200 : écart de 40 ms.
+        // The engine reads 10_240 while the clock says 10_200: a 40 ms gap.
         c.observe(10_240, true, at(t0, 200));
         let p = c.position_ms(at(t0, 200));
         assert!((10_205..10_215).contains(&p), "recalage doux attendu, {p}");

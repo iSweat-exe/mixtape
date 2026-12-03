@@ -1,7 +1,7 @@
-//! Bibliothèque (maquette « Bibliothèque ») : onglets, filtres, tri, grille ou
-//! liste, carte « Titres aimés » épinglée, cartes de playlist avec pairs et état.
-//! Playlists de démo (partagées, locales, importées) et vraies playlists des
-//! services connectés ; titres aimés de YouTube Music et Spotify.
+//! Library ("Library" mockup): tabs, filters, sort, grid or list, the pinned
+//! "Liked tracks" card, and playlist cards with peers and status. Demo playlists
+//! (shared, local, imported) and real playlists from connected services; liked
+//! tracks from YouTube Music and Spotify.
 
 use mixtape_core::ProviderId;
 use mixtape_ui::components::{
@@ -39,10 +39,10 @@ pub enum LibraryFilter {
     Service(ProviderId),
 }
 
-/// Tris proposés, dans l'ordre du sélecteur.
+/// Sort options, in selector order.
 pub const SORTS: usize = 3;
 
-/// Durée d'une playlist : « 2 h 31 » ou « 48 min ».
+/// Playlist duration: "2 h 31" or "48 min".
 pub(in crate::shell) fn hours(minutes: u32) -> String {
     if minutes >= 60 {
         t!("duration-hm", h = minutes / 60, m = format!("{:02}", minutes % 60))
@@ -51,7 +51,6 @@ pub(in crate::shell) fn hours(minutes: u32) -> String {
     }
 }
 
-/// Une carte de la grille : playlist de démo ou d'un service.
 enum Card {
     Service {
         provider: ProviderId,
@@ -119,10 +118,9 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let (total, services) = self.liked_counts();
-        // Bannière : la pochette du dernier titre aimé, agrandie ; à défaut, le
-        // dégradé violet du cœur.
+        // Banner: cover of the latest liked track, enlarged; otherwise the purple heart gradient.
         let art = self.likes.tracks().last().and_then(|t| self.row_artwork(t));
-        // Les trois derniers titres aimés dont la pochette est là (le plus récent en tête).
+        // Last three liked tracks that have a cover, newest first.
         let covers: Vec<(String, mixtape_theme::Color, std::path::PathBuf)> = self
             .likes
             .tracks()
@@ -153,7 +151,6 @@ impl AppShell {
                 this.library_tab = LibraryTab::Liked;
                 cx.notify();
             }))
-            // Un cœur plein sur du verre dépoli, en haut à gauche, à la place de l'ancien carré.
             .child(
                 div()
                     .absolute()
@@ -201,7 +198,7 @@ impl AppShell {
                         services = services
                     ))),
             )
-            // Les dernières pochettes aimées, qui se chevauchent à droite.
+            // Latest liked covers, overlapping on the right.
             .when(!covers.is_empty(), |d| {
                 d.child(div().flex().flex_none().items_end().pr(px(6.0)).children(
                     covers.into_iter().rev().enumerate().map(|(i, (mono, color, path))| {
@@ -230,7 +227,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Bas de carte : pairs et présence, appareil, ou service d'origine.
+    /// Card footer: peers and presence, device, or source service.
     fn card_footer(
         &self,
         index: usize,
@@ -367,7 +364,6 @@ impl AppShell {
             2 => v.sort_by_key(|&i| std::cmp::Reverse(self.playlists[i].track_count)),
             _ => {}
         }
-        // Les playlists épinglées passent devant.
         v.sort_by_key(|i| !self.pinned.contains(i));
         v
     }
@@ -394,8 +390,8 @@ impl AppShell {
         if self.library_list {
             return self.playlists_list(&visible, cx);
         }
-        // La carte épinglée couvre deux colonnes de la grille : elle doit en rester un
-        // enfant direct (une enveloppe d'animation lui ferait perdre sa largeur).
+        // The pinned card spans two grid columns: it must stay a direct child
+        // (an animation wrapper would lose its width).
         let pinned =
             (self.library_filter == LibraryFilter::All && cols >= 3).then(|| self.pinned_card(cx));
         let mut cards: Vec<AnyElement> = Vec::new();
@@ -530,12 +526,12 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Titres aimés connus (YouTube Music puis Spotify), du catalogue.
+    /// Known liked tracks (YouTube Music then Spotify), from the catalog.
     fn liked_remote(&self) -> Vec<crate::shell::search::RemoteTrack> {
         self.liked_ids().iter().filter_map(|id| self.catalog.get(id).cloned()).collect()
     }
 
-    /// Onglets Albums et Artistes : regroupement des titres aimés.
+    /// Albums and Artists tabs: liked tracks grouped by album or artist.
     fn collections_tab(
         &self,
         albums: bool,
@@ -544,8 +540,8 @@ impl AppShell {
         use std::collections::BTreeMap;
         let theme = cx.theme();
         let c = theme.colors.clone();
-        // (nom, sous-titre, identifiant de page YouTube Music, nombre de titres,
-        // image : pochette d'un titre pour un album, photo pour un artiste)
+        // (name, subtitle, YouTube Music page id, track count,
+        // image: a track's cover for an album, a photo for an artist)
         type Group = (String, String, Option<String>, usize, Option<std::path::PathBuf>);
         let mut groups: BTreeMap<String, Group> = BTreeMap::new();
         for t in self.liked_remote() {

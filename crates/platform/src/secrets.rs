@@ -1,9 +1,9 @@
 use crate::Result;
 
-/// Coffre de secrets, par nom : le trousseau de l'OS sur le bureau.
+/// Secret store, by name: the OS keychain on desktop.
 ///
-/// Les noms sont ceux que l'application a toujours utilisés : un secret enregistré
-/// par une version précédente reste lisible.
+/// The names are the ones the application has always used: a secret saved by a
+/// previous version stays readable.
 pub trait SecretStore: Send + Sync {
     fn get(
         &self,
@@ -16,7 +16,7 @@ pub trait SecretStore: Send + Sync {
         secret: &str,
     ) -> Result<()>;
 
-    /// Efface le secret ; s'il n'existe pas, ce n'est pas une erreur.
+    /// Erases the secret; if it does not exist, that is not an error.
     fn delete(
         &self,
         name: &str,

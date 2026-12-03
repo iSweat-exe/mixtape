@@ -1,4 +1,4 @@
-# Fins de ligne normalisées en LF dans le dépôt, quel que soit le système.
+# Line endings normalized to LF in the repository, whatever the system.
 * text=auto eol=lf
 
 *.png binary

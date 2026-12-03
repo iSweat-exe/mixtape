@@ -17,21 +17,21 @@ struct SliderState {
     dragging: bool,
 }
 
-/// Curseur de lecture ou de volume : piste, tampon, remplissage et poignée.
+/// Playback or volume slider: track, buffer, fill and thumb.
 ///
-/// Valeur entre 0 et 1. Clic ou glissement pour la changer, flèches au clavier
-/// (pas de 5 %, Maj : 15 %). L'état de glissement est gardé par GPUI d'un rendu à
-/// l'autre grâce à l'identifiant.
+/// Value between 0 and 1. Click or drag to change it, arrow keys on the keyboard
+/// (step 5 %, Shift: 15 %). GPUI keeps the drag state across renders thanks to the
+/// identifier.
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,
     value: f32,
     buffered: Option<f32>,
-    /// Remplissage en accent même au repos (lecture en cours).
+    /// Fill in accent even at rest (track playing).
     emphasized: bool,
-    /// Poignée visible en permanence (barre de lecture), sinon au survol.
+    /// Thumb always visible (playback bar), otherwise only on hover.
     thumb_always: bool,
-    /// Lecture seule : grisé, ni clic, ni glissement, ni clavier.
+    /// Read-only: grayed out, no click, drag or keyboard.
     disabled: bool,
     on_change: Option<ChangeHandler>,
 }
@@ -64,7 +64,7 @@ impl Slider {
         }
     }
 
-    /// Part déjà téléchargée, affichée derrière le remplissage.
+    /// Part already downloaded, shown behind the fill.
     pub fn buffered(
         mut self,
         buffered: f32,
@@ -81,7 +81,7 @@ impl Slider {
         self
     }
 
-    /// Poignée toujours visible, avec son halo (barre de lecture de la maquette).
+    /// Thumb always visible, with its halo (mockup playback bar).
     pub fn thumb_always(
         mut self,
         always: bool,
@@ -98,7 +98,7 @@ impl Slider {
         self
     }
 
-    /// Le rappel reçoit la nouvelle valeur (entre 0 et 1), comme un `cx.listener`.
+    /// The callback receives the new value (between 0 and 1), like a `cx.listener`.
     pub fn on_change(
         mut self,
         handler: impl Fn(&f32, &mut Window, &mut App) + 'static,
@@ -122,7 +122,7 @@ fn ratio(
 impl RenderOnce for Slider {
     #[allow(
         clippy::too_many_lines,
-        reason = "rendu d'un seul élément : le scinder disperserait son état"
+        reason = "single-element render: splitting it would scatter its state"
     )]
     fn render(
         self,
@@ -135,14 +135,14 @@ impl RenderOnce for Slider {
         let (focus, focused) = focus_state(&self.id, window, cx);
         let dragging = state.read(cx).dragging;
         let disabled = self.disabled;
-        // Survol et glissement lissés : la piste s'épaissit, la poignée apparaît et
-        // grossit, le remplissage prend l'accent, tout en douceur.
+        // Smoothed hover and drag: the track thickens, the thumb appears and grows,
+        // the fill takes the accent, all gently.
         let motion = interact(&self.id, window, cx);
         let drag_key = ElementId::NamedChild(Arc::new(self.id.clone()), "drag".into());
         let drag_t = spring(drag_key, f32::from(u8::from(dragging)), 180, 0.7, window, cx);
         let engaged = (if disabled { drag_t } else { motion.hover.max(drag_t) }).clamp(0.0, 1.0);
         let value = self.value;
-        // Maquette : remplissage accent pour la lecture, gris secondaire pour le volume.
+        // Mockup: accent fill for playback, secondary gray for volume.
         let rest_fill = if self.emphasized { c.accent.hsla() } else { c.text_secondary.hsla() };
         let fill = lerp_color(rest_fill, c.accent.hsla(), engaged);
         let thumb_vis = if self.thumb_always { 1.0 } else { engaged };
@@ -163,7 +163,6 @@ impl RenderOnce for Slider {
             .when(!disabled, |d| d.cursor_pointer())
             .track_focus(&focus)
             .when(focused, |d| d.child(ring(px(4.0), cx)))
-            // Piste.
             .child(
                 div()
                     .relative()
@@ -194,7 +193,7 @@ impl RenderOnce for Slider {
                             .bg(fill),
                     ),
             )
-            // Poignée : 12 px, halo de 4 px à 25 % d'accent (maquette).
+            // Thumb: 12 px, 4 px halo at 25 % accent (mockup).
             .child(
                 div()
                     .absolute()
@@ -214,7 +213,7 @@ impl RenderOnce for Slider {
                     )
                     .opacity(thumb_vis),
             )
-            // Mesure des bornes et suivi du glissement hors de l'élément.
+            // Measures the bounds and tracks dragging outside the element.
             .child({
                 let measure = state.clone();
                 let state = state.clone();

@@ -1,15 +1,13 @@
-//! Playlists de l'utilisateur, telles que les écrans les affichent.
+//! User playlists, as the screens display them.
 //!
-//! Toutes viennent du nœud de partage : une playlist « locale » est une
-//! playlist dont on est le seul membre (enregistrée sur disque, partageable à
-//! tout moment), une playlist « importée » porte l'origine de son import, et
-//! les autres sont partagées. Cet instantané est recalculé quand le nœud
-//! signale un changement.
+//! All of them come from the sharing node. A "local" playlist has the user as its only member
+//! (saved to disk, shareable at any time), an "imported" playlist keeps the origin of its import,
+//! and the others are shared. This snapshot is rebuilt whenever the node reports a change.
 
 use std::collections::HashSet;
 
 use mixtape_core::{ProviderId, TrackRef};
-use mixtape_sync::{Activity, ActivityKind, LinkKind, PlaylistId, PublicKey, Role};
+use mixtape_p2p::{Activity, ActivityKind, LinkKind, PlaylistId, PublicKey, Role};
 use mixtape_theme::Color;
 use mixtape_ui::gpui;
 use mixtape_ui::i18n::t;
@@ -17,7 +15,7 @@ use mixtape_ui::i18n::t;
 use super::AppShell;
 use super::widgets::person;
 
-/// Origine d'une playlist, pour les filtres de la bibliothèque.
+/// Origin of a playlist, used by the library filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaylistKind {
     Shared,
@@ -31,7 +29,7 @@ pub struct LibMember {
     pub name: String,
     pub role: Role,
     pub me: bool,
-    /// Meilleur lien vers l'un de ses appareils (`None` pour soi).
+    /// Best link to one of the member's devices (`None` for yourself).
     pub link: Option<LinkKind>,
     pub devices: usize,
 }
@@ -42,27 +40,27 @@ impl LibMember {
     }
 }
 
-/// Nombre de titres examinés pour trouver la pochette par défaut d'une playlist.
+/// Number of tracks examined to find a playlist's default cover.
 const LEAD_TRACKS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibPlaylist {
     pub id: PlaylistId,
     pub title: String,
-    /// Sous-titre dans la barre latérale (« 3 en ligne », « Locale »).
+    /// Sidebar subtitle ("3 online", "Local").
     pub status: String,
-    /// Sous-titre des cartes de l'accueil (« 38 pistes · avec Inès, Malo »).
+    /// Home card subtitle ("38 tracks · with Ines, Malo").
     pub card_meta: String,
     pub monogram: String,
     pub color: Color,
-    /// Image de pochette (copie locale), si la playlist en a une.
+    /// Cover image (local copy), if the playlist has one.
     pub cover: Option<std::path::PathBuf>,
-    /// Premiers titres de la liste : leur pochette sert d'image par défaut.
+    /// First tracks of the list: their cover is used as the default image.
     pub lead: Vec<mixtape_core::TrackRef>,
     pub kind: PlaylistKind,
     pub track_count: u32,
     pub minutes: u32,
-    /// Membres, propriétaire en premier.
+    /// Members, owner first.
     pub members: Vec<LibMember>,
     pub online: u32,
     pub description: String,
@@ -79,15 +77,15 @@ impl LibPlaylist {
     }
 }
 
-/// État particulier d'une ligne du tableau des pistes.
+/// Special state of a row in the track table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
     Normal,
-    /// Titre Spotify sans Premium : équivalent incertain trouvé ailleurs (score en %).
+    /// Spotify track without Premium: uncertain equivalent found elsewhere (score in %).
     NeedsPremium {
         score: u8,
     },
-    /// Ajoutée hors ligne, pas encore envoyée aux pairs.
+    /// Added offline, not yet sent to peers.
     PendingOffline,
 }
 
@@ -98,14 +96,14 @@ pub struct PlaylistRow {
     pub artist: String,
     pub provider: ProviderId,
     pub duration_ms: u64,
-    /// Nom de qui l'a ajoutée, `None` si c'est soi.
+    /// Name of the person who added it, `None` if it was you.
     pub added_by: Option<String>,
-    /// Clé de celui qui l'a ajoutée (soi si inconnue), pour sa photo.
+    /// Key of the person who added it (yourself if unknown), for their photo.
     pub added_by_key: Option<PublicKey>,
     pub state: RowState,
 }
 
-/// Entrée de l'historique d'une playlist (dernières activités).
+/// History entry of a playlist (latest activities).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryEvent {
     pub when: String,
@@ -125,7 +123,7 @@ fn link_rank(l: LinkKind) -> u8 {
     }
 }
 
-/// Phrase courte d'une activité, sans le nom de l'auteur.
+/// Short sentence describing an activity, without the author's name.
 pub(super) fn activity_action(
     a: &Activity,
     mine: bool,
@@ -144,7 +142,7 @@ pub(super) fn activity_action(
             None => t!("activity-revoked", name = person(pseudo.as_deref(), user)),
         },
         ActivityKind::Added(tracks) if tracks.len() == 1 => {
-            format!("{} « {} »", t!("activity-added-one", you = you), title(&tracks[0]))
+            format!("{} “{}”", t!("activity-added-one", you = you), title(&tracks[0]))
         }
         ActivityKind::Added(tracks) => t!("activity-added", count = tracks.len(), you = you),
         ActivityKind::Removed(tracks) => format!(
@@ -153,7 +151,7 @@ pub(super) fn activity_action(
             tracks.iter().map(title).collect::<Vec<_>>().join(", ")
         ),
         ActivityKind::Moved { track, to, .. } => format!(
-            "{} « {} » {}",
+            "{} “{}” {}",
             t!("activity-moved", you = you),
             title(track),
             if *to == 0 {
@@ -163,7 +161,7 @@ pub(super) fn activity_action(
             }
         ),
         ActivityKind::Renamed { new, .. } => {
-            format!("{} « {new} »", t!("activity-renamed", you = you))
+            format!("{} “{new}”", t!("activity-renamed", you = you))
         }
         ActivityKind::DescriptionChanged => t!("activity-description", you = you),
         ActivityKind::OwnerChanged { to, pseudo } => {
@@ -171,13 +169,12 @@ pub(super) fn activity_action(
         }
         ActivityKind::LinksRevoked => t!("activity-links-revoked"),
         ActivityKind::ListenedTogether { title, .. } => {
-            format!("{} « {title} » {}", t!("activity-listened"), t!("activity-with-you"))
+            format!("{} “{title}” {}", t!("activity-listened"), t!("activity-with-you"))
         }
     }
 }
 
 impl AppShell {
-    /// Recalcule les playlists affichées à partir du nœud.
     pub(super) fn rebuild_collections(&mut self) {
         let me = self.sharing.me_key();
         let diag = self.sharing.diag_ref().cloned();
@@ -258,7 +255,6 @@ impl AppShell {
         self.rebuild_rows();
     }
 
-    /// Lignes et historique de la playlist ouverte.
     pub(super) fn rebuild_rows(&mut self) {
         let super::Screen::Shared(id) = self.screen else {
             return;
@@ -271,7 +267,7 @@ impl AppShell {
         let me = self.sharing.me_key();
         let premium = self.spotify.can_stream();
         let unsent_since = self.sharing.service_handle().and_then(|s| s.node().unsent_since(&id));
-        // Correspondance incertaine en attente : la ligne propose « Utiliser ».
+        // Uncertain match pending: the row offers "Use".
         let pending = self
             .pending_match
             .as_ref()
@@ -340,7 +336,6 @@ impl AppShell {
             .collect();
     }
 
-    /// Index dans `playlists` de la playlist ouverte.
     pub(super) fn open_playlist_index(&self) -> Option<usize> {
         match self.screen {
             super::Screen::Shared(id) => self.playlists.iter().position(|p| p.id == id),
@@ -350,7 +345,7 @@ impl AppShell {
 }
 
 impl AppShell {
-    /// Pistes visées par un menu (ligne, sélection, file).
+    /// Tracks targeted by a menu (row, selection, queue).
     pub(super) fn target_tracks(
         &self,
         target: super::overlay::MenuTarget,
@@ -379,7 +374,7 @@ impl AppShell {
         }
     }
 
-    /// Ajoute des pistes à la playlist `index` (les fichiers locaux sont ignorés).
+    /// Adds tracks to playlist `index` (local files are ignored).
     pub(super) fn add_tracks_to(
         &mut self,
         index: usize,
@@ -397,7 +392,7 @@ impl AppShell {
         self.shared_edit(cx, move |n| n.push_tracks(&id, &items));
     }
 
-    /// Retire des lignes de la playlist ouverte (de la dernière à la première).
+    /// Removes rows from the open playlist, last to first.
     pub(super) fn remove_rows(
         &mut self,
         mut rows: Vec<usize>,
@@ -430,7 +425,7 @@ impl AppShell {
         self.rebuild_rows();
     }
 
-    /// Supprime (propriétaire : retire aussi tous les membres) ou quitte une playlist.
+    /// Deletes a playlist (owner: also removes all members) or leaves it.
     pub(super) fn delete_playlist(
         &mut self,
         index: usize,
@@ -454,7 +449,7 @@ impl AppShell {
         self.pinned.clear();
     }
 
-    /// Copie un lien d'invitation (éditeur, 7 jours) de la playlist `index`.
+    /// Copies an invite link (editor role, valid 7 days) for playlist `index`.
     pub(super) fn copy_invite(
         &mut self,
         index: usize,
@@ -476,7 +471,6 @@ impl AppShell {
         }
     }
 
-    /// Clé du membre numéro `index` de la playlist ouverte.
     pub(super) fn member_key(
         &self,
         index: usize,
@@ -487,7 +481,7 @@ impl AppShell {
             .map(|m| m.user)
     }
 
-    /// « Utiliser » : accepte l'équivalent proposé pour la piste en cours.
+    /// "Use": accepts the proposed equivalent for the current track.
     pub(super) fn accept_pending_match(
         &mut self,
         cx: &mut gpui::Context<Self>,
@@ -498,12 +492,12 @@ impl AppShell {
 }
 
 impl AppShell {
-    /// Le nom montré aux amis (Réglages › Réseau), sinon « Vous ».
+    /// Name shown to friends (Settings › Network), otherwise "You".
     pub(super) fn my_name(&self) -> String {
         self.settings.network.pseudo().unwrap_or_else(|| t!("you-capital"))
     }
 
-    /// Avatar de l'utilisateur, couleur tirée de sa clé.
+    /// The user's avatar, coloured from their key.
     pub(super) fn me_peer(&self) -> mixtape_ui::components::Peer {
         let name = self.my_name();
         let online = self.sharing.service_handle().is_some_and(|s| s.node().is_online());
@@ -516,7 +510,7 @@ impl AppShell {
             .image(crate::avatars::mine())
     }
 
-    /// « Bonjour », « Bon après-midi » ou « Bonsoir », selon l'heure locale.
+    /// "Good morning", "Good afternoon" or "Good evening", by local time.
     pub(super) fn greeting(&self) -> String {
         use chrono::Timelike;
         let name = self.my_name();
@@ -527,7 +521,7 @@ impl AppShell {
         }
     }
 
-    /// Lit une piste seule (vue chez un ami, dans une notification…).
+    /// Plays a single track (seen at a friend's, or in a notification…).
     pub(super) fn play_track_ref(
         &mut self,
         track: &TrackRef,

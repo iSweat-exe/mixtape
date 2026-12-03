@@ -1,6 +1,6 @@
-//! File d'attente, d'après la maquette : piste en cours (avec le service qui la
-//! joue vraiment après un repli), pistes « ajoutées à la file », suite de la
-//! playlist ou de l'album, et panneau Session d'écoute.
+//! Queue, following the mockup: the current track (with the service that actually
+//! plays it after a fallback), tracks "added to the queue", the rest of the
+//! playlist or album, and the listening session panel.
 
 use mixtape_ui::components::{
     Avatar, Button, ButtonVariant, Cover, EmptyState, Equalizer, Icon, IconButton, format_duration,
@@ -15,12 +15,12 @@ use crate::shell::pages::{DragGhost, DraggedRow};
 use crate::shell::player_bar::provider_name;
 use crate::shell::ytmusic::OpenTarget;
 
-/// Place d'une ligne dans la file.
+/// Position of a row in the queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RowKind {
-    /// Ajoutée à la file : poignée et bouton Retirer.
+    /// Added to the queue: grip handle and Remove button.
     Added,
-    /// Suite de la playlist : numéro et bouton Lire.
+    /// Rest of the playlist: number and Play button.
     Next(usize),
 }
 
@@ -36,7 +36,6 @@ impl AppShell {
             .child(text.to_uppercase())
     }
 
-    /// Carte « En cours de lecture ».
     fn now_playing_card(
         &self,
         cx: &mut Context<Self>,
@@ -160,7 +159,7 @@ impl AppShell {
         )
     }
 
-    /// Ligne de la file (ajoutée, ou suite de la playlist).
+    /// Queue row: added track, or rest of the playlist.
     fn queue_row(
         &self,
         index: usize,
@@ -246,7 +245,7 @@ impl AppShell {
                         )
                     }),
                 )
-                // Glisser une ligne sur une autre la place à cet endroit.
+                // Dropping a row onto another moves it to that position.
                 .on_drag(dragged, |row, _, _, cx| cx.new(|_| DragGhost(row.title.clone())))
                 .drag_over::<DraggedRow>(move |s, _, _, _| {
                     s.border_color(accent.hsla()).bg(accent.alpha(0.06))
@@ -332,8 +331,8 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Panneau « Session d'écoute » : la session en cours (participants, contrôle
-    /// partagé), ou l'invitation à en démarrer une.
+    /// "Listening session" panel: the current session (participants, shared
+    /// control), or the invitation to start one.
     fn session_panel(
         &self,
         width: f32,
@@ -351,16 +350,16 @@ impl AppShell {
                     if p.is_me { t!("session-you", name = name.clone()) } else { name.clone() };
                 let (status, dot) = match (p.is_host, p.status) {
                     (true, _) => (t!("session-host"), c.success.hsla()),
-                    (_, mixtape_sync::ListenStatus::Listening) => {
+                    (_, mixtape_p2p::ListenStatus::Listening) => {
                         (t!("session-live"), c.success.hsla())
                     }
-                    (_, mixtape_sync::ListenStatus::Drifted) => {
+                    (_, mixtape_p2p::ListenStatus::Drifted) => {
                         (t!("listen-status-drifted"), c.danger.hsla())
                     }
-                    (_, mixtape_sync::ListenStatus::Buffering) => {
+                    (_, mixtape_p2p::ListenStatus::Buffering) => {
                         (t!("listen-status-buffering"), c.warning.hsla())
                     }
-                    (_, mixtape_sync::ListenStatus::Paused) => {
+                    (_, mixtape_p2p::ListenStatus::Paused) => {
                         (t!("listen-status-paused"), c.text_secondary.hsla())
                     }
                 };
@@ -466,9 +465,9 @@ impl AppShell {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if am_host && let Some(s) = this.sharing.service_handle() {
                                 s.node().set_listen_rights(if shared {
-                                    mixtape_sync::GuestRights::HOST_ONLY
+                                    mixtape_p2p::GuestRights::HOST_ONLY
                                 } else {
-                                    mixtape_sync::GuestRights::ALL
+                                    mixtape_p2p::GuestRights::ALL
                                 });
                             }
                             cx.notify();
@@ -537,7 +536,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let width = self.main_width;
-        // File (flex 999 1 520) et panneau Session (flex 1 1 260, 300 au plus).
+        // Queue (flex 999 1 520) and Session panel (flex 1 1 260, 300 max).
         let side_by_side = width >= 520.0 + 24.0 + 260.0;
         let aside = if side_by_side { (width - 520.0 - 24.0).min(300.0) } else { width };
         let upcoming: Vec<usize> = self.queue.upcoming().collect();

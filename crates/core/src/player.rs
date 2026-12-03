@@ -1,4 +1,4 @@
-//! État du lecteur, tel que l'interface l'affiche.
+//! Player state, as the UI displays it.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Playback {
@@ -12,7 +12,7 @@ pub enum Playback {
 pub struct PlayerState {
     pub playback: Playback,
     pub position_ms: u64,
-    /// Volume linéaire entre 0.0 et 1.0.
+    /// Linear volume between 0.0 and 1.0.
     pub volume: f32,
 }
 

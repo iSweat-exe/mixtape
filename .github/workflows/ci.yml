@@ -1,4 +1,4 @@
-# Tests, clippy et refus des textes en dur dans le crate ui, sur les trois systèmes.
+# Tests, clippy and rejection of hardcoded text in the ui crate, on all three OSes.
 name: CI
 
 on:
@@ -24,7 +24,7 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Dépendances système (Linux)
+      - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -35,5 +35,44 @@ jobs:
         run: cargo clippy --workspace --all-targets
       - name: Tests
         run: cargo test --workspace
-      - name: Textes en dur dans le crate ui
+      - name: Hardcoded text in the ui crate
         run: cargo test -p mixtape-ui --test no_hardcoded_text
+
+  # Dependency layers (docs/crates.md) and English-only text. Linux only, no system
+  # dependencies: a misplaced crate or a French comment fails this job quickly, without
+  # waiting for clippy or the tests.
+  layers:
+    name: Dependency layers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependency layers
+        run: cargo run -p xtask --locked -- check-layers
+      - name: English only
+        run: cargo run -p xtask --locked -- check-english
+
+  # Crates that are already portable must stay so: a native dependency added by
+  # mistake (ureq, cpal, std::fs...) breaks the browser target silently.
+  # `mixtape-desktop` is empty on wasm. `mixtape-app`, `mixtape-p2p` (iroh transport)
+  # and the providers do not compile there yet (see crates/app-web/README.md).
+  wasm:
+    name: wasm target
+    runs-on: ubuntu-latest
+    env:
+      # `getrandom` (ed25519 keys of `mixtape-share`) has no default randomness source
+      # on wasm: we select `crypto.getRandomValues`.
+      RUSTFLAGS: -D warnings --cfg getrandom_backend="wasm_js"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Portable crates
+        run: |
+          cargo check --target wasm32-unknown-unknown \
+            -p mixtape-core -p mixtape-theme -p mixtape-i18n -p mixtape-motion \
+            -p mixtape-ui -p mixtape-platform -p mixtape-audio -p mixtape-lyrics \
+            -p mixtape-share -p mixtape-userdata -p mixtape-desktop

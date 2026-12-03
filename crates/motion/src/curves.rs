@@ -1,23 +1,23 @@
-//! Courbes, interpolation d'une valeur dans le temps et calcul d'échelonnage.
+//! Curves, interpolating a value over time, and stagger computation.
 //!
-//! Tout est pur (sans GPUI) donc testable : `tween` et `rise` (voir `widgets`)
-//! les branchent sur l'interface.
+//! Everything is pure (no GPUI) so it is testable: `tween` and `rise` (see `widgets`)
+//! hook them up to the UI.
 
 use std::time::{Duration, Instant};
 
-/// Décélération marquée : démarrage vif, arrivée douce.
+/// Pronounced deceleration: quick start, soft arrival.
 pub fn out_cubic(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     1.0 - (1.0 - t).powi(3)
 }
 
-/// Décélération plus longue encore, pour les entrées d'écran.
+/// Even longer deceleration, for screen entrances.
 pub fn out_quint(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     1.0 - (1.0 - t).powi(5)
 }
 
-/// Dépasse 1 puis revient : le « rebond » du badge de réussite.
+/// Overshoots 1 then comes back: the "bounce" of the success badge.
 pub fn out_back(t: f32) -> f32 {
     const C1: f32 = 1.70158;
     const C3: f32 = C1 + 1.0;
@@ -25,8 +25,8 @@ pub fn out_back(t: f32) -> f32 {
     1.0 + C3 * t.powi(3) + C1 * t.powi(2)
 }
 
-/// Rebond discret (pic autour de 1,04) : pour les petits éléments qui « se posent »,
-/// là où `out_back` (pic à 1,1) serait trop démonstratif.
+/// Subtle bounce (peak around 1.04): for small elements that "settle", where `out_back`
+/// (peak at 1.1) would be too showy.
 pub fn out_back_soft(t: f32) -> f32 {
     const C1: f32 = 0.9;
     const C3: f32 = C1 + 1.0;
@@ -34,8 +34,8 @@ pub fn out_back_soft(t: f32) -> f32 {
     1.0 + C3 * t.powi(3) + C1 * t.powi(2)
 }
 
-/// Avancement (0 à 1) d'un élément qui n'entre qu'après `delay_ms`, dans une
-/// animation de `delay_ms + duration_ms` au total, vue à l'instant normalisé `t`.
+/// Progress (0 to 1) of an element that only enters after `delay_ms`, within an animation
+/// of `delay_ms + duration_ms` in total, seen at normalized time `t`.
 pub fn staggered(
     t: f32,
     delay_ms: f32,
@@ -48,14 +48,14 @@ pub fn staggered(
     ((t.clamp(0.0, 1.0) * total - delay_ms) / duration_ms).clamp(0.0, 1.0)
 }
 
-/// Décalage horizontal d'une secousse, amorti, en pixels (`t` de 0 à 1).
+/// Horizontal offset of a shake, damped, in pixels (`t` from 0 to 1).
 pub fn shake(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     (t * std::f32::consts::PI * 6.0).sin() * (1.0 - t) * 7.0
 }
 
-/// Lissage exponentiel : rapproche `current` de `target`, indépendamment de la
-/// cadence d'affichage (`rate` en 1/s : plus c'est grand, plus c'est vif).
+/// Exponential smoothing: moves `current` toward `target`, independently of the display
+/// rate (`rate` in 1/s: the larger, the snappier).
 pub fn approach(
     current: f32,
     target: f32,
@@ -66,8 +66,8 @@ pub fn approach(
     current + (target - current) * k
 }
 
-/// Valeur qui glisse vers sa cible. Une nouvelle cible repart de la valeur
-/// affichée à cet instant : pas de saut si on change d'avis en route.
+/// Value that slides toward its target. A new target starts from the value displayed at
+/// that instant: no jump if the target changes midway.
 #[derive(Debug, Clone, Copy)]
 pub struct Tween {
     from: f32,
@@ -115,7 +115,7 @@ impl Tween {
         self.progress(now) < 1.0
     }
 
-    /// Nouvelle cible, atteinte en `duration` (nulle : on y est tout de suite).
+    /// New target, reached in `duration` (zero: it is reached right away).
     pub fn retarget(
         &mut self,
         to: f32,
@@ -132,13 +132,12 @@ impl Tween {
     }
 }
 
-/// Ressort : une valeur qui rejoint sa cible en gardant sa vitesse. Interrompu en
-/// route (nouvelle cible), il repart de la position **et de la vitesse** du moment :
-/// pas de saccade, contrairement à une courbe à durée fixe qui redémarre à zéro.
+/// Spring: a value that reaches its target while keeping its speed. Interrupted midway
+/// (new target), it restarts from the position **and speed** of that moment: no jerk,
+/// unlike a fixed-duration curve that restarts from zero.
 ///
-/// `response` est la période naturelle (en secondes : plus elle est petite, plus
-/// c'est vif) ; `damping` vaut 1 pour arriver sans rebond, moins pour rebondir
-/// (0,6 à 0,8 : rebond léger).
+/// `response` is the natural period (in seconds: the smaller, the snappier); `damping` is
+/// 1 to arrive without bounce, lower to bounce (0.6 to 0.8: slight bounce).
 #[derive(Debug, Clone, Copy)]
 pub struct Spring {
     value: f32,
@@ -164,7 +163,7 @@ impl Spring {
         self.target
     }
 
-    /// Arrivé et immobile : plus besoin de demander d'images.
+    /// Arrived and still: no need to request frames anymore.
     pub fn settled(&self) -> bool {
         (self.value - self.target).abs() < 1e-3 && self.velocity.abs() < 1e-2
     }
@@ -176,8 +175,8 @@ impl Spring {
         self.target = target;
     }
 
-    /// Fait avancer le ressort jusqu'à `now`. Indépendant de la cadence : le temps
-    /// écoulé est découpé en pas fins (et plafonné, pour un retour après une pause).
+    /// Advances the spring to `now`. Independent of the frame rate: the elapsed time is cut
+    /// into fine steps (and capped, for a return after a pause).
     pub fn advance(
         &mut self,
         now: Instant,
@@ -221,8 +220,8 @@ mod tests {
     #[test]
     fn easings_start_at_zero_and_end_at_one() {
         for f in [out_cubic, out_quint, out_back] {
-            assert!(close(f(0.0), 0.0), "début");
-            assert!(close(f(1.0), 1.0), "fin");
+            assert!(close(f(0.0), 0.0), "start");
+            assert!(close(f(1.0), 1.0), "end");
         }
     }
 
@@ -245,15 +244,15 @@ mod tests {
     #[test]
     fn out_back_overshoots_then_settles() {
         let peak = (0..=100).map(|i| out_back(i as f32 / 100.0)).fold(0.0_f32, f32::max);
-        assert!(peak > 1.05 && peak < 1.2, "pic : {peak}");
+        assert!(peak > 1.05 && peak < 1.2, "peak: {peak}");
     }
 
     #[test]
     fn stagger_waits_for_its_turn() {
-        // Retard 100 ms, durée 300 ms, total 400 ms.
+        // Delay 100 ms, duration 300 ms, total 400 ms.
         assert!(close(staggered(0.0, 100.0, 300.0), 0.0));
-        assert!(close(staggered(0.25, 100.0, 300.0), 0.0), "pile à la fin du retard");
-        assert!(close(staggered(0.625, 100.0, 300.0), 0.5), "à mi-chemin");
+        assert!(close(staggered(0.25, 100.0, 300.0), 0.0), "exactly at the end of the delay");
+        assert!(close(staggered(0.625, 100.0, 300.0), 0.5), "halfway");
         assert!(close(staggered(1.0, 100.0, 300.0), 1.0));
     }
 
@@ -274,7 +273,7 @@ mod tests {
         assert!(close(shake(0.0), 0.0));
         assert!(close(shake(1.0), 0.0));
         let peak = (0..=100).map(|i| shake(i as f32 / 100.0).abs()).fold(0.0_f32, f32::max);
-        assert!(peak > 3.0 && peak <= 7.0, "amplitude : {peak}");
+        assert!(peak > 3.0 && peak <= 7.0, "amplitude: {peak}");
         assert!(shake(0.9).abs() < shake(0.1).abs() + 1.0);
     }
 
@@ -323,7 +322,7 @@ mod tests {
         assert!(t.is_animating(start));
         assert!(close(t.value(start), 0.0));
         let mid = t.value(start + Duration::from_millis(50));
-        assert!(mid > 0.5 && mid < 1.0, "décélération : {mid}");
+        assert!(mid > 0.5 && mid < 1.0, "deceleration: {mid}");
         let end = start + Duration::from_millis(100);
         assert!(close(t.value(end), 1.0));
         assert!(!t.is_animating(end));
@@ -337,7 +336,7 @@ mod tests {
         let later = start + Duration::from_millis(40);
         let before = t.value(later);
         t.retarget(0.0, later, Duration::from_millis(100));
-        assert!(close(t.value(later), before), "repart de la valeur affichée");
+        assert!(close(t.value(later), before), "restarts from the displayed value");
         assert!(close(t.target(), 0.0));
     }
 
@@ -349,7 +348,7 @@ mod tests {
         let later = start + Duration::from_millis(60);
         let before = t.value(later);
         t.retarget(1.0, later, Duration::from_millis(100));
-        assert!(close(t.value(later), before), "ne redémarre pas");
+        assert!(close(t.value(later), before), "does not restart");
     }
 
     #[test]
@@ -384,7 +383,7 @@ mod tests {
         let mut s = Spring::new(0.0);
         s.set_target(1.0);
         let peak = run(&mut s, 1.5, 60.0, 0.25, 1.0);
-        assert!(peak <= 1.0 + 1e-3, "pic : {peak}");
+        assert!(peak <= 1.0 + 1e-3, "peak: {peak}");
         assert!(s.settled() && close(s.value(), 1.0));
     }
 
@@ -393,7 +392,7 @@ mod tests {
         let mut s = Spring::new(0.0);
         s.set_target(1.0);
         let peak = run(&mut s, 2.0, 60.0, 0.3, 0.6);
-        assert!(peak > 1.02 && peak < 1.15, "pic : {peak}");
+        assert!(peak > 1.02 && peak < 1.15, "peak: {peak}");
         assert!(s.settled());
     }
 
@@ -403,9 +402,12 @@ mod tests {
         s.set_target(1.0);
         run(&mut s, 0.08, 60.0, 0.25, 1.0);
         let (value, velocity) = (s.value(), s.velocity());
-        assert!(velocity > 0.5, "il est en route : {velocity}");
+        assert!(velocity > 0.5, "it is in motion: {velocity}");
         s.set_target(0.0);
-        assert!(close(s.value(), value) && close(s.velocity(), velocity), "ni saut ni arrêt net");
+        assert!(
+            close(s.value(), value) && close(s.velocity(), velocity),
+            "neither a jump nor an abrupt stop"
+        );
     }
 
     #[test]
@@ -431,7 +433,7 @@ mod tests {
         let peak =
             |f: fn(f32) -> f32| (0..=100).map(|i| f(i as f32 / 100.0)).fold(0.0_f32, f32::max);
         let soft = peak(out_back_soft);
-        assert!(soft > 1.01 && soft < peak(out_back), "pic : {soft}");
+        assert!(soft > 1.01 && soft < peak(out_back), "peak: {soft}");
         assert!(close(out_back_soft(0.0), 0.0) && close(out_back_soft(1.0), 1.0));
     }
 }

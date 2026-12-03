@@ -1,12 +1,12 @@
-//! Partage P2P des playlists dans l'application (milestone 9).
+//! Peer-to-peer playlist sharing in the app (milestone 9).
 //!
-//! - le nœud iroh tourne dans [`mixtape_sync::Service`], démarré en arrière-plan ;
-//! - l'interface lit un instantané (`playlists`, `diag`), relu quand le nœud
-//!   signale un changement ;
-//! - écrans : Playlist partagée, Conflits, et Réglages › Réseau (adresses de
-//!   relais et d'annuaire, diagnostic réseau) ;
-//! - dialogues : Création (dans « Nouvelle playlist »), Édition, Invitation
-//!   (lien à copier), Rejoindre (lien collé ou ouvert depuis le système).
+//! - the iroh node runs in [`mixtape_p2p::Service`], started in the background;
+//! - the UI reads a snapshot (`playlists`, `diag`), re-read when the node
+//!   signals a change;
+//! - screens: Shared playlist, Conflicts, and Settings › Network (relay and
+//!   directory addresses, network diagnostics);
+//! - dialogs: Create (from "New playlist"), Edit, Invite (link to copy), Join
+//!   (pasted link or one opened from the system).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mixtape_sync::{
+use mixtape_p2p::{
     Activity, DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey,
     RejectReason, RelayChoice, Role, Service, Version,
 };
@@ -35,7 +35,6 @@ use crate::shell::widgets::{
 };
 use crate::shell::{AppShell, Screen};
 
-/// Durée de validité d'un lien d'invitation.
 const INVITE_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,8 +44,8 @@ pub enum ServiceState {
     Failed(String),
 }
 
-/// Résultats coûteux du nœud (chaque appel rejoue l'historique Loro de la playlist),
-/// gardés jusqu'à la prochaine actualisation du partage.
+/// Costly node results (each call replays the playlist's Loro history), kept
+/// until the next sharing refresh.
 #[derive(Default)]
 struct Memo {
     activity: HashMap<PlaylistId, Rc<Vec<Activity>>>,
@@ -59,18 +58,18 @@ pub struct Sharing {
     state: ServiceState,
     playlists: Vec<PlaylistView>,
     diag: Option<NetDiagnostics>,
-    /// Résultat de la dernière action : (réussie, message).
+    /// Result of the last action: (success, message).
     pub(in crate::shell) message: Option<(bool, String)>,
     busy: bool,
     generation: u64,
     ticks: u32,
-    /// Lien reçu au lancement (`mixtape mixtape://join/…`), ouvert dès que le nœud est prêt.
+    /// Link received at launch (`mixtape mixtape://join/…`), opened as soon as the node is ready.
     pending_link: Option<String>,
-    /// Lien à proposer dans le dialogue Rejoindre tant que le champ est vide.
+    /// Link to offer in the Join dialog while its field is empty.
     queued_link: Option<String>,
-    /// Playlists importées dont la pochette a déjà été tentée.
+    /// Imported playlists whose cover has already been attempted.
     covers_tried: std::collections::HashSet<PlaylistId>,
-    /// Amis déjà invités depuis le dialogue Inviter ouvert.
+    /// Friends already invited from the open Invite dialog.
     invited: std::collections::HashSet<PublicKey>,
     relay: Entity<InputState>,
     dns: Entity<InputState>,
@@ -97,7 +96,7 @@ impl Sharing {
         });
         let dns = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(mixtape_sync::config::N0_DNS)
+                .placeholder(mixtape_p2p::config::N0_DNS)
                 .default_value(dns_value)
         });
         let pseudo = cx.new(|cx| {
@@ -108,7 +107,7 @@ impl Sharing {
         let join = cx.new(|cx| InputState::new(window, cx).placeholder("mixtape://join/…"));
         let title = cx.new(|cx| InputState::new(window, cx));
         let description = cx.new(|cx| InputState::new(window, cx));
-        // L'aperçu de l'invitation suit la saisie du lien.
+        // The invite preview follows what is typed in the link field.
         let sub = cx.subscribe_in(&join, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) {
                 cx.notify();
@@ -173,7 +172,7 @@ impl Sharing {
         self.service.clone()
     }
 
-    /// Fil d'activité d'une playlist, calculé une fois entre deux actualisations.
+    /// A playlist's activity feed, computed once between two refreshes.
     pub(in crate::shell) fn activity_of(
         &self,
         id: &PlaylistId,
@@ -181,7 +180,7 @@ impl Sharing {
         if let Some(hit) = self.memo.borrow().activity.get(id) {
             return Rc::clone(hit);
         }
-        // Pas de service (pas encore prêt) : rien à garder.
+        // No service yet (not ready): nothing to cache.
         let Some(service) = &self.service else {
             return Rc::default();
         };
@@ -190,7 +189,7 @@ impl Sharing {
         fresh
     }
 
-    /// Versions de l'historique d'une playlist, calculées une fois entre deux actualisations.
+    /// A playlist's history versions, computed once between two refreshes.
     pub(in crate::shell) fn versions_of(
         &self,
         id: &PlaylistId,
@@ -198,7 +197,7 @@ impl Sharing {
         if let Some(hit) = self.memo.borrow().versions.get(id) {
             return Rc::clone(hit);
         }
-        // Pas de service (pas encore prêt) : rien à garder.
+        // No service yet (not ready): nothing to cache.
         let Some(service) = &self.service else {
             return Rc::default();
         };
@@ -226,19 +225,17 @@ fn reason_text(r: RejectReason) -> String {
     }
 }
 
-fn error_text(e: &mixtape_sync::Error) -> String {
+fn error_text(e: &mixtape_p2p::Error) -> String {
     match e {
-        mixtape_sync::Error::InviteExpired => t!("join-expired"),
-        mixtape_sync::Error::BadInvite(_) | mixtape_sync::Error::BadSignature => t!("join-invalid"),
-        mixtape_sync::Error::Forbidden(_) => t!("share-forbidden", error = e.to_string()),
+        mixtape_p2p::Error::InviteExpired => t!("join-expired"),
+        mixtape_p2p::Error::BadInvite(_) | mixtape_p2p::Error::BadSignature => t!("join-invalid"),
+        mixtape_p2p::Error::Forbidden(_) => t!("share-forbidden", error = e.to_string()),
         _ => t!("share-error", error = e.to_string()),
     }
 }
 
 impl AppShell {
-    // ── Cycle de vie du service ───────────────────────────────────────────
-
-    /// (Re)démarre le nœud avec les réglages réseau courants.
+    /// (Re)starts the node with the current network settings.
     pub(in crate::shell) fn start_sharing(
         &mut self,
         cx: &mut Context<Self>,
@@ -247,7 +244,7 @@ impl AppShell {
         let generation = self.sharing.generation;
         self.sharing.state = ServiceState::Starting;
         self.sharing.diag = None;
-        // L'arrêt de l'ancien nœud ferme ses connexions : pas sur le fil de l'interface.
+        // Stopping the old node closes its connections: keep it off the UI thread.
         if let Some(old) = self.sharing.service.take() {
             cx.background_executor().spawn(async move { drop(old) }).detach();
         }
@@ -259,7 +256,7 @@ impl AppShell {
             if offline {
                 service.block_on(service.node().set_online(false));
             }
-            Ok::<_, mixtape_sync::Error>(Arc::new(service))
+            Ok::<_, mixtape_p2p::Error>(Arc::new(service))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -269,7 +266,7 @@ impl AppShell {
                 }
                 match result {
                     Ok(service) => {
-                        // Ma photo part avec la présence ; ma clé l'affiche partout.
+                        // My photo goes out with presence; my key displays it everywhere.
                         service.node().set_avatar(crate::avatars::load_mine());
                         crate::avatars::set_my_key(&service.node().identity().user());
                         shell.sharing.service = Some(service);
@@ -287,7 +284,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Choisit une photo de profil, l'enregistre et l'envoie aux amis.
+    /// Picks a profile photo, saves it and sends it to friends.
     fn pick_avatar(
         &mut self,
         cx: &mut Context<Self>,
@@ -305,7 +302,7 @@ impl AppShell {
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
-            // Décodage et réduction hors du fil d'affichage.
+            // Decoding and downscaling off the UI thread.
             let result = cx
                 .background_executor()
                 .spawn(async move { crate::avatars::set_mine(&path) })
@@ -342,7 +339,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Lien d'invitation passé en argument au lancement.
+    /// Invitation link passed as a launch argument.
     pub fn open_invite_link(
         &mut self,
         link: String,
@@ -356,7 +353,7 @@ impl AppShell {
     }
 
     pub(in crate::shell) fn refresh_sharing(&mut self) {
-        // L'historique a pu changer : les résultats gardés ne valent plus.
+        // History may have changed: cached results are stale.
         *self.sharing.memo.get_mut() = Memo::default();
         if let Some(service) = &self.sharing.service {
             self.sharing.playlists = service.node().playlists();
@@ -365,7 +362,7 @@ impl AppShell {
         self.rebuild_collections();
     }
 
-    /// Appelé à chaque battement de l'interface (200 ms).
+    /// Called on every UI tick (200 ms).
     pub(in crate::shell) fn sharing_tick(
         &mut self,
         cx: &mut Context<Self>,
@@ -374,7 +371,7 @@ impl AppShell {
             return;
         };
         self.sharing.ticks = self.sharing.ticks.wrapping_add(1);
-        // Le diagnostic (RTT, chemins) bouge sans événement : relu toutes les 2 s.
+        // Diagnostics (RTT, paths) change without events: re-read every 2 s.
         let periodic = self.sharing.ticks.is_multiple_of(10)
             && self.screen == Screen::Settings
             && self.settings_tab == crate::shell::settings_page::SettingsTab::Network;
@@ -385,7 +382,7 @@ impl AppShell {
             cx.notify();
         }
         self.social_tick(dirty, cx);
-        // Mise à jour : nouvelle vérification toutes les 6 h ; progression redessinée.
+        // Update: check again every 6 h; progress is redrawn.
         self.ticks = self.ticks.wrapping_add(1);
         if self.ticks.is_multiple_of(6 * 3600 * 5) {
             self.check_update(cx);
@@ -393,12 +390,12 @@ impl AppShell {
         if matches!(self.polish.update, crate::shell::polish::UpdateState::Downloading(..)) {
             cx.notify();
         }
-        // Import interrompu : la correspondance reprend toute seule.
+        // Interrupted import: matching resumes on its own.
         self.import_step(cx);
     }
 
-    /// Playlist importée sans pochette, que je peux modifier : mosaïque de ses
-    /// premières pochettes (une tentative par playlist et par lancement).
+    /// Imported playlist without a cover that I can edit: a mosaic of its first
+    /// covers (one attempt per playlist and per launch).
     fn backfill_covers(
         &mut self,
         cx: &mut Context<Self>,
@@ -439,7 +436,7 @@ impl AppShell {
 
     fn report(
         &mut self,
-        result: mixtape_sync::Result<()>,
+        result: mixtape_p2p::Result<()>,
         cx: &mut Context<Self>,
     ) {
         match result {
@@ -449,12 +446,10 @@ impl AppShell {
         cx.notify();
     }
 
-    // ── Actions ───────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn shared_edit(
         &mut self,
         cx: &mut Context<Self>,
-        f: impl FnOnce(&mixtape_sync::Node) -> mixtape_sync::Result<()>,
+        f: impl FnOnce(&mixtape_p2p::Node) -> mixtape_p2p::Result<()>,
     ) {
         let Some(service) = self.service(cx) else {
             return;
@@ -463,7 +458,7 @@ impl AppShell {
         self.report(result, cx);
     }
 
-    /// Lit la playlist partagée à partir de la piste `start`.
+    /// Plays the shared playlist from track `start`.
     pub(in crate::shell) fn play_shared(
         &mut self,
         id: PlaylistId,
@@ -589,7 +584,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Réglages › Réseau : enregistre relais, annuaire et pseudo, puis redémarre.
+    /// Settings › Network: saves relay, directory and pseudo, then restarts.
     fn apply_network(
         &mut self,
         cx: &mut Context<Self>,
@@ -619,8 +614,6 @@ impl AppShell {
         cx.notify();
     }
 
-    // ── Dialogues ─────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn open_share_link(
         &mut self,
         id: PlaylistId,
@@ -643,7 +636,7 @@ impl AppShell {
         self.share_link(id, Role::Editor, false, 1, cx);
     }
 
-    /// (Re)génère le lien du dialogue d'invitation pour ces options.
+    /// (Re)generates the invite dialog's link for these options.
     fn share_link(
         &mut self,
         id: PlaylistId,
@@ -655,7 +648,7 @@ impl AppShell {
         let ttl = match expiry {
             0 => Duration::from_secs(24 * 3600),
             1 => INVITE_TTL,
-            // « Jamais » : dix ans.
+            // "Never": ten years.
             _ => Duration::from_secs(10 * 365 * 24 * 3600),
         };
         let link = self
@@ -680,7 +673,7 @@ impl AppShell {
         });
     }
 
-    /// Événements des dialogues du partage.
+    /// Sharing dialog events.
     pub(in crate::shell) fn sharing_modal_event(
         &mut self,
         modal: Modal,
@@ -729,13 +722,13 @@ impl AppShell {
                 if self.sharing.message.is_none() {
                     self.sharing.message = Some((true, t!("invite-revoked")));
                 }
-                // Le lien affiché était révoqué aussi : un nouveau le remplace.
+                // The displayed link was revoked too: replace it with a new one.
                 self.share_link(id, role, single_use, expiry, cx);
             }
             (Modal::JoinLink, Event::Confirm) => {
                 let link = self.join_text(cx);
-                if let Ok(invite) = mixtape_sync::ListenInvite::parse(&link)
-                    && link.trim_start().starts_with(mixtape_sync::listen::LISTEN_SCHEME)
+                if let Ok(invite) = mixtape_p2p::ListenInvite::parse(&link)
+                    && link.trim_start().starts_with(mixtape_p2p::listen::LISTEN_SCHEME)
                 {
                     self.close_overlays(window, cx);
                     self.join_listening(invite, cx);
@@ -774,7 +767,7 @@ impl AppShell {
                 let entry = self.playlists.iter().find(|p| p.id == *id);
                 let color = entry.map_or(placeholder_color, |p| p.color);
                 let cover = entry.and_then(|p| self.playlist_image(p));
-                // Amis de l'application : ceux en ligne d'abord, invitables en un clic.
+                // App friends: those online first, invitable in one click.
                 let mut friends: Vec<(usize, _)> = self.social.friends.iter().enumerate().collect();
                 friends.sort_by_key(|(_, f)| !f.online());
                 let friend_rows = friends
@@ -1131,7 +1124,7 @@ impl AppShell {
                                 .loading(self.sharing.busy)
                                 .disabled(
                                     Invite::parse(&text).is_err()
-                                        && mixtape_sync::ListenInvite::parse(&text).is_err(),
+                                        && mixtape_p2p::ListenInvite::parse(&text).is_err(),
                                 )
                                 .on_click(on(Event::Confirm)),
                         )
@@ -1141,8 +1134,6 @@ impl AppShell {
             _ => None,
         }
     }
-
-    // ── Écran Playlist partagée ───────────────────────────────────────────
 
     pub(in crate::shell) fn sharing_message(&self) -> Option<Banner> {
         self.sharing
@@ -1160,8 +1151,6 @@ impl AppShell {
             ServiceState::Ready => None,
         }
     }
-
-    // ── Écran Conflits ────────────────────────────────────────────────────
 
     pub(in crate::shell) fn conflicts_page(
         &self,
@@ -1244,8 +1233,6 @@ impl AppShell {
             )
             .into_any_element()
     }
-
-    // ── Réglages › Réseau ─────────────────────────────────────────────────
 
     pub(in crate::shell) fn network_tab(
         &self,
@@ -1546,7 +1533,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Entrée de la barre latérale « Rejoindre par lien ».
+    /// Sidebar entry "Join by link".
     pub(in crate::shell) fn join_button(
         &self,
         cx: &mut Context<Self>,
@@ -1558,14 +1545,14 @@ impl AppShell {
 }
 
 impl AppShell {
-    /// Ouvre le dialogue Rejoindre avec un lien reçu du système.
+    /// Opens the Join dialog with a link received from the system.
     fn join_link_on_ready(
         &mut self,
         link: String,
         cx: &mut Context<Self>,
     ) {
-        if link.starts_with(mixtape_sync::listen::LISTEN_SCHEME) {
-            if let Ok(invite) = mixtape_sync::ListenInvite::parse(&link) {
+        if link.starts_with(mixtape_p2p::listen::LISTEN_SCHEME) {
+            if let Ok(invite) = mixtape_p2p::ListenInvite::parse(&link) {
                 self.join_listening(invite, cx);
             }
             return;
@@ -1577,7 +1564,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Lien du dialogue Rejoindre : la saisie, sinon le lien reçu du système.
+    /// Link for the Join dialog: what was typed, otherwise the link received from the system.
     fn join_text(
         &self,
         cx: &App,
@@ -1596,8 +1583,8 @@ fn opt(el: Option<Banner>) -> AnyElement {
 
 use mixtape_core::now_ms;
 
-/// `true` si l'argument de ligne de commande est un lien d'invitation.
+/// `true` if the command-line argument is an invitation link.
 pub fn is_invite_link(arg: &str) -> bool {
-    arg.starts_with(mixtape_sync::invite::SCHEME)
-        || arg.starts_with(mixtape_sync::listen::LISTEN_SCHEME)
+    arg.starts_with(mixtape_p2p::invite::SCHEME)
+        || arg.starts_with(mixtape_p2p::listen::LISTEN_SCHEME)
 }

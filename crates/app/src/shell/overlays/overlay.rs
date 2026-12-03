@@ -1,9 +1,8 @@
-//! Couches au-dessus de l'écran : dialogues modaux et menus contextuels.
+//! Layers above the screen: modal dialogs and the context menu.
 //!
-//! Un seul menu contextuel pour tous les contextes (maquette « Menus
-//! contextuels ») : les entrées changent selon la cible, le rôle et la
-//! disponibilité du titre, l'ordre reste lire, organiser, partager, puis les
-//! actions destructrices en bas, séparées et en rouge.
+//! One context menu for every target: its entries change with the target, the
+//! role and the track's availability. The order stays play, organize, share, then
+//! destructive actions at the bottom, separated and in red.
 
 use std::mem::Discriminant;
 use std::rc::Rc;
@@ -21,25 +20,24 @@ use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 use crate::shell::collection::{PlaylistKind, RowState};
 use crate::shell::{AppShell, Screen};
 
-/// Durée de l'entrée d'un dialogue, de sa sortie, et de l'ouverture d'un menu (ms).
+/// Dialog enter and exit durations, and menu enter duration (ms).
 const MODAL_IN_MS: u64 = 240;
 const MODAL_OUT_MS: u64 = 140;
 const MENU_IN_MS: u64 = 130;
 
-/// Suivi des ouvertures et fermetures pour animer les couches : un dialogue qui
-/// vient de se fermer reste affiché `MODAL_OUT_MS` pour s'effacer.
+/// Tracks opens and closes to animate the layers: a dialog that just closed stays
+/// displayed for `MODAL_OUT_MS` so it can fade out.
 #[derive(Debug, Default)]
 pub(in crate::shell) struct OverlayMotion {
     kind: Option<Discriminant<Modal>>,
     last: Option<Modal>,
     exit: Option<(Modal, u64)>,
-    /// Change à chaque ouverture (ou changement de type) de dialogue.
+    /// Changes on each dialog open (or type change).
     modal_gen: u64,
-    /// Change à chaque ouverture de menu.
+    /// Changes on each menu open.
     pub menu_gen: u64,
 }
 
-/// Dialogue ouvert.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Modal {
     NewPlaylist {
@@ -63,67 +61,65 @@ pub enum Modal {
         row: usize,
         remember: bool,
     },
-    /// Invitation à une playlist partagée : rôle, usage unique, lien généré.
+    /// Invitation to a shared playlist: role, single use, generated link.
     ShareLink {
-        id: mixtape_sync::PlaylistId,
-        role: mixtape_sync::Role,
+        id: mixtape_p2p::PlaylistId,
+        role: mixtape_p2p::Role,
         single_use: bool,
         link: Option<String>,
-        /// Expiration : 0 = 24 h, 1 = 7 jours, 2 = jamais.
+        /// Expiry: 0 = 24 h, 1 = 7 days, 2 = never.
         expiry: u8,
     },
-    /// Rejoindre une playlist par un lien d'invitation.
     JoinLink,
-    /// Démarrer une session d'écoute : amis invités, contrôle partagé.
+    /// Start a listening session: invited friends, shared control.
     StartListen {
-        selected: Vec<mixtape_sync::PublicKey>,
+        selected: Vec<mixtape_p2p::PublicKey>,
         shared_control: bool,
-        playlist: Option<mixtape_sync::PlaylistId>,
+        playlist: Option<mixtape_p2p::PlaylistId>,
     },
-    /// Import : pistes sans équivalent, avant de terminer.
+    /// Import: tracks without an equivalent, shown before finishing.
     ImportMissing,
-    /// Deux modifications se sont croisées sur le même titre.
+    /// Two edits crossed on the same title.
     Merged {
-        playlist: mixtape_sync::PlaylistId,
+        playlist: mixtape_p2p::PlaylistId,
         key: String,
     },
-    /// Invitation directe reçue d'un ami.
+    /// Direct invitation received from a friend.
     Offer {
-        playlist: mixtape_sync::PlaylistId,
+        playlist: mixtape_p2p::PlaylistId,
     },
-    /// Nouveautés, après une mise à jour.
+    /// What's new, shown after an update.
     WhatsNew {
         slide: usize,
     },
-    /// Raccourcis clavier (« ? »).
     Shortcuts,
-    /// Fiche ami › Inviter dans une playlist : choix d'une playlist dont on est propriétaire.
+    /// From a friend's profile, Invite to a playlist: pick one of your own playlists.
     InviteToPlaylist {
-        user: mixtape_sync::PublicKey,
+        user: mixtape_p2p::PublicKey,
     },
-    /// `yt-dlp` manque pour lire un titre : proposition de l'installer.
+    /// `yt-dlp` is missing to play a track: offers to install it.
     YtDlp,
 }
 
-/// Ce sur quoi porte un menu contextuel.
+/// What a context menu applies to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuTarget {
-    /// Ligne de la playlist ouverte (index dans `playlist_rows`).
+    /// Row of the open playlist (index into `playlist_rows`).
     PlaylistRow(usize),
-    /// Plusieurs lignes sélectionnées (Maj clic, Ctrl clic).
+    /// Several selected rows (Shift-click, Ctrl-click).
     Selection,
     QueueRow(usize),
     Playlist(usize),
-    /// Membre d'une playlist partagée (index dans `demo::members()`).
+    /// Member of a shared playlist (index into `demo::members()`).
     Friend(usize),
-    /// Piste d'un service (recherche, artiste, album) : voir `menu_remote`.
+    /// A service track (search, artist, album): see `menu_remote`.
     Remote,
 }
 
-/// Sous-menu ouvert à droite d'une entrée.
+/// Submenu opened to the right of an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Submenu {
-    /// Choix d'une playlist, avec recherche.
+    /// Pick a playlist, with search.
     Playlists,
     Services,
     Share,
@@ -164,19 +160,19 @@ pub enum MenuAction {
     Mute,
     Unfriend,
     Block,
-    /// Propriétaire : rôle d'un membre, exclusion ou bannissement de la playlist.
+    /// Owner only: change a member's role, or kick or ban them from the playlist.
     SetEditor,
     SetReader,
     Kick,
     Ban,
-    /// Ajouter à la playlist numérotée (sous-menu).
+    /// Add to the numbered playlist (submenu).
     AddTo(usize),
     NewPlaylist,
-    /// Ouvre le dialogue « Ajouter à une playlist » (plusieurs à la fois).
+    /// Opens the "Add to playlist" dialog (several tracks at once).
     ManagePlaylists,
 }
 
-/// Une ligne de menu, avant rendu.
+/// A menu row, before rendering.
 #[derive(Debug, Clone)]
 pub enum Spec {
     Item {
@@ -192,7 +188,7 @@ pub enum Spec {
     Separator,
     Header(String),
     Notice(String),
-    /// En-tête d'identité d'un ami : (pair, statut).
+    /// Identity header of a friend: (peer, status).
     Identity(Peer, String),
 }
 
@@ -262,14 +258,14 @@ impl Spec {
 pub struct MenuState {
     pub target: MenuTarget,
     pub position: Point<Pixels>,
-    /// Coin du menu posé sur `position` (bas droit pour un bouton en bas d'écran).
+    /// Corner of the menu anchored at `position` (bottom right for a button at the bottom of the screen).
     pub corner: Anchor,
     pub submenu: Option<Submenu>,
-    /// Entrée active au clavier (index parmi les entrées cliquables).
+    /// Keyboard-focused entry (index among clickable entries).
     pub focused: Option<usize>,
 }
 
-/// Champs de saisie des dialogues et menus.
+/// Text inputs for dialogs and menus.
 pub struct Inputs {
     pub new_playlist: Entity<InputState>,
     pub add_query: Entity<InputState>,
@@ -292,7 +288,7 @@ impl Inputs {
         let picker = mk(t!("atp-search"), window, cx);
         let palette = mk(t!("palette-placeholder"), window, cx);
         let playlist_filter = mk(t!("pl-filter"), window, cx);
-        // Chaque frappe redessine (aperçu du monogramme, filtres).
+        // Every keystroke re-renders (monogram preview, filters).
         let subscriptions = [&new_playlist, &add_query, &picker, &palette, &playlist_filter]
             .into_iter()
             .map(|input| {
@@ -324,7 +320,7 @@ impl Inputs {
     }
 }
 
-/// Lien public d'une piste chez son service.
+/// Public link of a track on its service.
 pub(in crate::shell) fn track_link(t: &TrackRef) -> String {
     match t.provider {
         ProviderId::Spotify => format!("https://open.spotify.com/track/{}", t.id),
@@ -338,8 +334,6 @@ pub(in crate::shell) fn track_link(t: &TrackRef) -> String {
 }
 
 impl AppShell {
-    // ── Dialogues ─────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn open_modal(
         &mut self,
         modal: Modal,
@@ -398,7 +392,7 @@ impl AppShell {
         })
     }
 
-    /// Playlists où l'on peut ajouter un titre (partagées et locales).
+    /// Playlists a track can be added to (shared and local).
     pub(in crate::shell) fn playlist_choices(&self) -> Vec<(usize, PlaylistChoice)> {
         self.playlists
             .iter()
@@ -516,8 +510,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// À appeler à chaque rendu : repère l'ouverture et la fermeture des dialogues
-    /// (quel que soit l'endroit qui pose `self.modal`) pour animer la couche.
+    /// Call on every render: detects dialogs opening and closing (wherever `self.modal` is set) to animate the layer.
     pub(in crate::shell) fn track_overlays(
         &mut self,
         cx: &mut Context<Self>,
@@ -546,8 +539,7 @@ impl AppShell {
         self.overlay.last = self.modal.clone();
     }
 
-    /// Couche des dialogues : voile, puis le dialogue centré. Entrée en fondu avec
-    /// montée ; à la fermeture, le dernier dialogue s'efface (sans réagir aux clics).
+    /// Dialog layer: a scrim, then the centered dialog. Fades in while rising; on close, the last dialog fades out without reacting to clicks.
     pub(in crate::shell) fn modal_layer(
         &self,
         window: &mut Window,
@@ -622,7 +614,7 @@ impl AppShell {
         let width = match modal {
             Modal::Palette { .. } => 560.0,
             Modal::Output | Modal::Delete { .. } => 520.0,
-            // La même largeur que le cadre du dialogue : sinon il déborde et paraît décentré.
+            // Same width as the dialog frame, otherwise it overflows and looks off-center.
             Modal::Shortcuts => 860.0,
             _ => 580.0,
         };
@@ -633,7 +625,7 @@ impl AppShell {
             (false, true) => (100, format!("modal-in-{generation}")),
             (false, false) => (MODAL_IN_MS, format!("modal-in-{generation}")),
         };
-        // Progression de la visibilité (0 à 1) à l'instant normalisé `t`.
+        // Visibility progress (0 to 1) at normalized time `t`.
         let shown = move |t: f32| if leaving { 1.0 - out_cubic(t) } else { out_cubic(t) };
         let dialog = div()
             .relative()
@@ -644,7 +636,7 @@ impl AppShell {
                 ElementId::Name(format!("{id}-dialog").into()),
                 Animation::new(Duration::from_millis(ms)),
                 move |el, t| {
-                    // Le dialogue monte de 10 px en arrivant, et ne bouge pas en partant.
+                    // The dialog rises 10 px on entry and stays still on exit.
                     let rise = if leaving || reduced {
                         0.0
                     } else {
@@ -678,7 +670,7 @@ impl AppShell {
                 )
             })
             .child(dialog)
-            // En partance : un calque arrête les clics qui atteindraient le dialogue.
+            // Leaving: an overlay blocks clicks that would reach the dialog.
             .when(leaving, |d| d.child(div().absolute().top_0().left_0().size_full().occlude()));
         Some(
             layer
@@ -719,8 +711,6 @@ impl AppShell {
         }
     }
 
-    // ── Menus contextuels ────────────────────────────────────────────────
-
     pub(in crate::shell) fn open_menu(
         &mut self,
         target: MenuTarget,
@@ -736,7 +726,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Menu contextuel d'une piste d'un service (ligne de résultat).
+    /// Context menu of a service track (result row).
     pub(in crate::shell) fn open_remote_menu(
         &mut self,
         id: String,
@@ -748,7 +738,7 @@ impl AppShell {
         self.open_menu(MenuTarget::Remote, position, Anchor::TopLeft, window, cx);
     }
 
-    /// Piste visée par le menu `Remote`, si elle est encore au catalogue.
+    /// Track targeted by the `Remote` menu, if it is still in the catalog.
     fn menu_remote_track(&self) -> Option<&crate::shell::search::RemoteTrack> {
         self.menu_remote.as_ref().and_then(|id| self.catalog.get(id))
     }
@@ -969,13 +959,13 @@ impl AppShell {
                     .map(|p| p.title.clone())
                     .unwrap_or_default();
                 let muted = self.social.muted.contains(&m.user);
-                // Le propriétaire gère les membres de sa playlist (pas lui-même).
+                // The owner manages the members of their playlist (not themselves).
                 let manage = self
                     .open_playlist_index()
                     .and_then(|i| self.playlists.get(i))
                     .is_some_and(|p| p.owner())
                     && !m.me
-                    && m.role != mixtape_sync::Role::Owner;
+                    && m.role != mixtape_p2p::Role::Owner;
                 let mut v = vec![
                     Spec::Identity(peer.online(online), status),
                     item(IconName::User, t!("menu-profile"), ViewProfile),
@@ -991,20 +981,20 @@ impl AppShell {
                     v.push(
                         item(
                             IconName::Edit,
-                            crate::shell::widgets::role_name(mixtape_sync::Role::Editor),
+                            crate::shell::widgets::role_name(mixtape_p2p::Role::Editor),
                             SetEditor,
                         )
                         .detail(t!("invite-role-editor"))
-                        .checked(m.role == mixtape_sync::Role::Editor),
+                        .checked(m.role == mixtape_p2p::Role::Editor),
                     );
                     v.push(
                         item(
                             IconName::Headphones,
-                            crate::shell::widgets::role_name(mixtape_sync::Role::Reader),
+                            crate::shell::widgets::role_name(mixtape_p2p::Role::Reader),
                             SetReader,
                         )
                         .detail(t!("invite-role-reader"))
-                        .checked(m.role == mixtape_sync::Role::Reader),
+                        .checked(m.role == mixtape_p2p::Role::Reader),
                     );
                     v.push(Spec::Separator);
                     v.push(item(IconName::LogOut, t!("menu-kick"), Kick).danger());
@@ -1053,7 +1043,7 @@ impl AppShell {
             .collect()
     }
 
-    #[allow(clippy::expect_used, reason = "le menu est ouvert quand une touche lui parvient")]
+    #[allow(clippy::expect_used, reason = "the menu is open when a key reaches it")]
     fn menu_key(
         &mut self,
         ev: &KeyDownEvent,
@@ -1063,7 +1053,7 @@ impl AppShell {
         let Some(state) = self.menu.clone() else {
             return;
         };
-        // Le champ de recherche du sous-menu garde ses touches.
+        // The submenu search field keeps its keys.
         if state.submenu == Some(Submenu::Playlists)
             && self.inputs.picker.read(cx).focus_handle(cx).is_focused(window)
             && ev.keystroke.key != "escape"
@@ -1086,7 +1076,7 @@ impl AppShell {
             };
             Some(enabled[next as usize])
         };
-        let menu = self.menu.as_mut().expect("menu ouvert");
+        let menu = self.menu.as_mut().expect("menu is open");
         match key {
             "escape" => {
                 if menu.submenu.is_some() {
@@ -1099,7 +1089,7 @@ impl AppShell {
             "up" => menu.focused = step(-1),
             "left" => menu.submenu = None,
             "right" | "enter" => {
-                // Le focus peut viser une entrée disparue si le menu a changé.
+                // Focus may point to an entry that disappeared if the menu changed.
                 if let Some(action) = menu.focused.and_then(|f| actions.get(f)).map(|a| a.0)
                     && (key == "enter" || matches!(action, MenuAction::Open(_)))
                 {
@@ -1107,7 +1097,7 @@ impl AppShell {
                 }
             }
             k if k.chars().count() == 1 && k.chars().all(char::is_alphabetic) => {
-                // Saut par lettre : entrée suivante qui commence par cette lettre.
+                // Jump to the next entry starting with this letter.
                 let letter = k.to_lowercase();
                 let start = menu.focused.map_or(0, |f| f + 1);
                 let found = (0..actions.len())
@@ -1133,7 +1123,7 @@ impl AppShell {
             .unwrap_or_default()
     }
 
-    #[allow(clippy::cognitive_complexity, reason = "gestion de touches : un seul aiguillage")]
+    #[allow(clippy::cognitive_complexity, reason = "key handling: a single dispatch")]
     pub(in crate::shell) fn run_menu(
         &mut self,
         action: MenuAction,
@@ -1211,7 +1201,7 @@ impl AppShell {
                 if up && rows.first() == Some(&0)
                     || !up && rows.last().map(|r| r + 1) >= Some(self.playlist_rows.len())
                 {
-                    // Déjà en bord de liste.
+                    // Already at the edge of the list.
                 } else {
                     if !up {
                         rows.reverse();
@@ -1341,8 +1331,8 @@ impl AppShell {
                 if let (Some(id), Some(user)) = (id, self.member_key(i)) {
                     self.menu = None;
                     self.shared_edit(cx, move |n| match action {
-                        SetEditor => n.set_role(&id, user, Some(mixtape_sync::Role::Editor)),
-                        SetReader => n.set_role(&id, user, Some(mixtape_sync::Role::Reader)),
+                        SetEditor => n.set_role(&id, user, Some(mixtape_p2p::Role::Editor)),
+                        SetReader => n.set_role(&id, user, Some(mixtape_p2p::Role::Reader)),
                         Kick => n.set_role(&id, user, None),
                         _ => n.ban(&id, user),
                     });
@@ -1362,7 +1352,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Rend le menu ouvert (et son sous-menu), ancré au curseur ou au bouton.
+    /// Renders the open menu (and its submenu), anchored to the cursor or the button.
     pub(in crate::shell) fn menu_layer(
         &self,
         window: &mut Window,
@@ -1474,9 +1464,9 @@ impl AppShell {
                 }
             }
         }
-        // Le menu est ancré seul : sa position ne dépend pas du sous-menu. Avec le
-        // sous-menu dans le même bloc, ouvrir celui-ci élargissait le bloc et la
-        // fenêtre le repoussait vers la gauche, ce qui faisait sauter le menu.
+        // The menu is anchored on its own: its position must not depend on the submenu.
+        // With the submenu in the same block, opening it widened the block and the
+        // window pushed it left, making the menu jump.
         const MENU_W: f32 = 260.0;
         const MARGIN: f32 = 8.0;
         const GAP: f32 = 4.0;
@@ -1487,7 +1477,7 @@ impl AppShell {
         let menu_h = (y + 7.0).min(max_h);
         let right_aligned = matches!(state.corner, Anchor::TopRight | Anchor::BottomRight);
         let bottom_aligned = matches!(state.corner, Anchor::BottomLeft | Anchor::BottomRight);
-        // Coin haut gauche du menu, tel que la fenêtre le laissera.
+        // Top-left corner of the menu, as the window will place it.
         let left = (f32::from(state.position.x) - if right_aligned { MENU_W } else { 0.0 })
             .clamp(MARGIN, (vw - MENU_W - MARGIN).max(MARGIN));
         let top = (f32::from(state.position.y) - if bottom_aligned { menu_h } else { 0.0 })
@@ -1499,9 +1489,9 @@ impl AppShell {
                 }
                 _ => (230.0, 12.0 + 33.0 * self.submenu_specs(s).len() as f32),
             };
-            // À droite s'il y a la place, sinon à gauche du menu.
+            // On the right if there is room, otherwise on the left of the menu.
             let on_right = left + MENU_W + GAP + width + MARGIN <= vw;
-            // Aligné sur l'entrée qui l'ouvre, sans sortir de la fenêtre.
+            // Aligned with the entry that opens it, without leaving the window.
             let offset = (sub_offset - 6.0).min(vh - MARGIN - top - height).max(MARGIN - top);
             div()
                 .absolute()
@@ -1525,8 +1515,8 @@ impl AppShell {
             .children(sub);
         Some(
             deferred(
-                // Le sous-menu déborde du menu : un clic « dehors » se détecte donc
-                // sur un calque plein écran, que le menu et le sous-menu masquent.
+                // The submenu overflows the menu, so an outside click is detected on a
+                // full-screen layer that the menu and submenu cover.
                 div()
                     .absolute()
                     .top_0()
@@ -1564,7 +1554,7 @@ impl AppShell {
         )
     }
 
-    /// Sous-menu : choix d'une playlist (avec recherche) ou liste simple.
+    /// Submenu: pick a playlist (with search) or a simple list.
     fn submenu_panel(
         &self,
         sub: Submenu,
@@ -1697,8 +1687,7 @@ impl AppShell {
     }
 }
 
-/// Libellé d'un rôle de membre.
-pub(in crate::shell) fn role_label(role: mixtape_sync::Role) -> String {
+pub(in crate::shell) fn role_label(role: mixtape_p2p::Role) -> String {
     crate::shell::widgets::role_name(role)
 }
 

@@ -1,8 +1,8 @@
-//! Jetons du design system, chargement des thèmes TOML et rechargement à chaud.
+//! Design system tokens, TOML theme loading and hot reload.
 //!
-//! Un thème est un petit fichier TOML qui ne contient que des valeurs, jamais de code.
-//! Il peut hériter d'un autre thème (`extends`) et ne redéfinir que quelques jetons.
-//! Ce crate ne dépend pas de GPUI : le crate `ui` convertit les jetons en types GPUI.
+//! A theme is a small TOML file that only holds values, never code. It can inherit from
+//! another theme (`extends`) and only redefine a few tokens. This crate does not depend
+//! on GPUI: the `ui` crate converts the tokens into GPUI types.
 
 mod background;
 mod color;

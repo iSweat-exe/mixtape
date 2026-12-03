@@ -11,8 +11,8 @@ use mixtape_motion::{Interact, interact, lerp_color, ripple_click, ripple_clicks
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Bouton icône sans fond (barre de lecture, en-têtes). Le libellé sert d'info-bulle
-/// et de nom accessible : il est obligatoire.
+/// Icon button without background (playback bar, headers). The label serves as
+/// tooltip and accessible name: it is required.
 #[derive(IntoElement)]
 pub struct IconButton {
     id: ElementId,
@@ -79,7 +79,7 @@ impl IconButton {
         self
     }
 
-    /// État activé (aléatoire, répétition…) : icône en accent.
+    /// Activated state (shuffle, repeat…): icon in accent.
     pub fn active(
         mut self,
         active: bool,
@@ -88,7 +88,7 @@ impl IconButton {
         self
     }
 
-    /// Action indisponible : grisée, sans survol ni clic.
+    /// Unavailable action: grayed out, no hover or click.
     pub fn disabled(
         mut self,
         disabled: bool,
@@ -97,7 +97,7 @@ impl IconButton {
         self
     }
 
-    /// Une ondulation part du bouton à chaque clic (J'aime, lecture…).
+    /// A ripple starts from the button on each click (like, play…).
     pub fn ripple(mut self) -> Self {
         self.ripple = true;
         self
@@ -149,7 +149,7 @@ impl RenderOnce for IconButton {
         let label = self.label.clone();
         let disabled = self.disabled;
         let on_click = self.on_click.filter(|_| !disabled);
-        // Survol : teinte et fond en fondu. Appui : l'icône se rétracte de 12 %.
+        // Hover: tint and background fade. Press: the icon shrinks by 12 %.
         let hover = if disabled { 0.0 } else { motion.hover };
         let press = if disabled { 0.0 } else { motion.press };
         let fg = lerp_color(base, hover_fg, hover);
@@ -189,7 +189,7 @@ impl RenderOnce for IconButton {
     }
 }
 
-/// Info-bulle minimale (libellé seul).
+/// Minimal tooltip (label only).
 pub(in crate::components) struct TooltipText(pub SharedString);
 
 impl Render for TooltipText {

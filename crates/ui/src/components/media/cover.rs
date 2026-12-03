@@ -6,8 +6,8 @@ use mixtape_theme::Color;
 
 use crate::{ActiveTheme, ToHsla};
 
-/// Pochette : l'image si elle est en cache, sinon un monogramme sur une couleur,
-/// avec un léger reflet.
+/// Cover: the image if it is cached, otherwise a monogram on a color, with a slight
+/// sheen.
 #[derive(Debug, IntoElement)]
 pub struct Cover {
     monogram: SharedString,
@@ -47,7 +47,7 @@ impl Cover {
         self
     }
 
-    /// Image locale (pochette en cache) affichée par-dessus le monogramme.
+    /// Local image (cached cover) shown over the monogram.
     pub fn image(
         mut self,
         image: Option<PathBuf>,
@@ -78,8 +78,8 @@ impl RenderOnce for Cover {
             .text_color(theme.colors.on_accent.hsla())
             .text_size(px(font))
             .font_weight(FontWeight::BOLD)
-            // Monogramme seulement sans image : sinon sa couleur et son bord
-            // dépassent autour de la pochette (liseré coloré).
+            // Monogram only without an image: otherwise its color and border show
+            // around the cover (colored fringe).
             .when(!has_image, |d| {
                 d.bg(self.color.hsla())
                     .border_1()
@@ -90,8 +90,8 @@ impl RenderOnce for Cover {
                             .top_0()
                             .left_0()
                             .size_full()
-                            // Arrondi comme la pochette : le découpage de GPUI ne
-                            // suit pas les coins (carré gris derrière un cercle).
+                            // Rounded like the cover: GPUI's clipping does not follow the
+                            // corners (gray square behind a circle).
                             .rounded(self.radius)
                             .bg(linear_gradient(
                                 180.0,

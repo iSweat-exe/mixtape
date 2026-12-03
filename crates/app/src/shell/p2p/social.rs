@@ -1,19 +1,19 @@
-//! Écoute synchronisée et social (milestone 10).
+//! Synchronized listening and social features (milestone 10).
 //!
-//! - **Écoute synchronisée** : l'hôte publie son état de lecture au nœud ; un
-//!   invité charge la même piste avec son propre compte (ou une version
-//!   équivalente par le repli YouTube Music), suit lecture et pause, et rattrape
-//!   la position attendue quand il dérive.
-//! - **Activité de la playlist**, **Amis** et **Fiche ami** : lus du nœud.
-//! - **Notifications système** : invitation à écouter, ami arrivé, titres
-//!   ajoutés (regroupés), connexion perdue ; avec les limites de la maquette.
+//! - **Synchronized listening**: the host publishes its playback state to the
+//!   node; a guest loads the same track with its own account (or an equivalent
+//!   version via the YouTube Music fallback), follows playback and pause, and
+//!   catches up to the expected position when it drifts.
+//! - **Playlist activity**, **Friends** and **Friend card**: read from the node.
+//! - **System notifications**: invitation to listen, friend arrived, added
+//!   tracks (grouped), lost connection; within the limits of the mockup.
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use chrono::{Datelike, Local};
 use mixtape_core::{ProviderId, TrackMeta, TrackRef};
-use mixtape_sync::{
+use mixtape_p2p::{
     Activity, ActivityKind, Command, Event as SyncEvent, Friend, GuestRights, LinkKind,
     ListenInvite, ListenStatus, ListenView, PlaybackState, PlaylistId, PublicKey, Role, Track,
 };
@@ -38,23 +38,23 @@ use crate::shell::{AppShell, Screen};
 mod listen;
 mod notifications;
 
-/// Écart au-delà duquel un invité se recale.
+/// Drift beyond which a guest re-aligns.
 const DRIFT_SEEK_MS: i64 = 350;
-/// Écart affiché comme « décalé ».
+/// Drift shown as "drifted".
 const DRIFT_BAD_MS: i64 = 1000;
-/// Délai minimal entre deux recalages (le flux doit se stabiliser).
+/// Minimum delay between two re-alignments (the stream needs to settle).
 const SEEK_COOLDOWN_MS: u64 = 2500;
-/// Notifications de titres ajoutés : regroupées sur cette fenêtre.
+/// Added-track notifications are grouped over this window.
 const ADDS_WINDOW_MS: u64 = 5 * 60_000;
-/// Jamais plus d'une notification par minute et par ami.
+/// At most one notification per minute per friend.
 const PER_FRIEND_MS: u64 = 60_000;
-/// Connexion perdue : prévenir après ce délai sans aucun pair.
+/// Lost connection: warn after this delay with no peer.
 const OFFLINE_AFTER_MS: u64 = 60_000;
 const LISTEN_LINK_TTL: Duration = Duration::from_secs(6 * 3600);
 
 use mixtape_core::now_ms;
 
-/// Une notification envoyée (gardée pour l'aperçu des réglages).
+/// A sent notification (kept for the settings preview).
 #[derive(Debug, Clone)]
 pub struct Sent {
     pub who: Option<(String, PublicKey)>,
@@ -63,7 +63,7 @@ pub struct Sent {
     pub at_ms: u64,
 }
 
-/// Filtre du fil d'activité.
+/// Activity feed filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ActivityFilter {
     #[default]
@@ -74,8 +74,8 @@ pub enum ActivityFilter {
     Members,
 }
 
-/// Titres ajoutés par un ami, en attente de notification groupée :
-/// (début de la fenêtre, nom, clé, titres).
+/// Tracks added by a friend, awaiting a grouped notification:
+/// (window start, name, key, titles).
 type PendingAdds = (u64, String, PublicKey, Vec<String>);
 
 #[derive(Default)]
@@ -84,41 +84,40 @@ pub struct Social {
     pub friends: Vec<Friend>,
     activity: HashMap<PlaylistId, Vec<Activity>>,
     pub filter: ActivityFilter,
-    /// Invitations à écouter affichées en bas de la fenêtre.
+    /// Listen invitations shown at the bottom of the window.
     toasts: Vec<ListenInvite>,
-    /// Hôte : dernier état publié (piste, lecture, position, heure).
+    /// Host: last published state (track, playback, position, time).
     published: Option<(Option<PlaybackState>, Vec<String>)>,
-    /// Invité : piste demandée au moteur pour suivre l'hôte.
+    /// Guest: track requested from the engine to follow the host.
     following: Option<String>,
-    /// Quand l'invité a relancé la piste de l'hôte pour la dernière fois.
+    /// When the guest last restarted the host's track.
     followed_at: u64,
-    /// Vrai pendant que l'invité applique l'état de l'hôte : ces lectures et
-    /// sauts-là ne sont pas des demandes à renvoyer à l'hôte.
+    /// True while the guest applies the host's state: those plays and seeks
+    /// are not requests to send back to the host.
     applying_host: bool,
     last_seek_ms: u64,
     seeks: Vec<u64>,
     resync: bool,
-    // Notifications.
     pub recent: Vec<Sent>,
-    /// Activités déjà vues, par playlist (remplacé à chaque relevé : borné par l'historique).
+    /// Activities already seen, per playlist (replaced on each snapshot, so bounded by the history).
     seen: HashMap<PlaylistId, HashSet<String>>,
-    /// Dernière notification par émetteur (ami, ou titre pour les anonymes).
+    /// Last notification per sender (friend, or title for anonymous ones).
     last_sent: HashMap<String, u64>,
-    /// Arrivées déjà annoncées aujourd'hui : (ami, jour).
+    /// Arrivals already announced today: (friend, day).
     joined_today: HashSet<(String, i32, u32)>,
     pending_adds: HashMap<(PlaylistId, [u8; 32]), PendingAdds>,
     offline_since: Option<u64>,
     offline_notified: bool,
     ticks: u32,
     pub message: Option<(bool, String)>,
-    /// Amis dont on ne veut plus de notifications.
+    /// Friends whose notifications are no longer wanted.
     pub muted: HashSet<PublicKey>,
-    /// Dernière coupure : (début, retour), pour « Ce qui a changé ».
+    /// Last outage: (start, return), for "What changed".
     pub last_offline: Option<(u64, u64)>,
-    /// Conflits tranchés, et déjà annoncés par le dialogue « Modifications fusionnées ».
+    /// Conflicts settled, and already announced by the "Merged changes" dialog.
     pub resolved: HashSet<String>,
     pub announced: HashSet<String>,
-    /// Une playlist a changé : chercher un conflit au prochain affichage.
+    /// A playlist changed: look for a conflict on the next display.
     pub merge_check: bool,
 }
 
@@ -157,7 +156,7 @@ fn tone_color(
     }
 }
 
-/// Pastille « point + texte » (statut d'un participant, état de la session).
+/// "Dot + text" badge (a participant's status, session state).
 fn dot_label(
     text: String,
     tone: Tone,
@@ -222,11 +221,11 @@ fn is_online(link: Option<LinkKind>) -> bool {
 }
 
 impl AppShell {
-    fn node_service(&self) -> Option<std::sync::Arc<mixtape_sync::Service>> {
+    fn node_service(&self) -> Option<std::sync::Arc<mixtape_p2p::Service>> {
         self.sharing.service_handle()
     }
 
-    /// Piste avec ses métadonnées connues (titre, artiste, durée).
+    /// Track with its known metadata (title, artist, duration).
     pub(in crate::shell) fn enrich(
         &self,
         track: &TrackRef,
@@ -247,8 +246,8 @@ impl AppShell {
         Some(t)
     }
 
-    /// Fait connaître une piste reçue d'un pair au catalogue (pour la jouer).
-    /// Pochette d'une piste reçue (sinon monogramme et couleur stables).
+    /// Makes a track received from a peer known to the catalog (so it can be played).
+    /// Cover of a received track (otherwise a stable monogram and colour).
     pub(in crate::shell) fn track_cover(
         &self,
         t: &TrackRef,
@@ -268,7 +267,7 @@ impl AppShell {
             .image(url.and_then(|u| self.artwork.lookup(&u)))
     }
 
-    /// Pochette choisie d'une playlist partagée, si elle en a une.
+    /// Chosen cover of a shared playlist, if it has one.
     pub(in crate::shell) fn playlist_cover_image(
         &self,
         id: &PlaylistId,
@@ -281,13 +280,13 @@ impl AppShell {
             .and_then(crate::shell::manage::cover_path)
     }
 
-    /// Piste connue seulement par sa référence : fiche minimale au catalogue.
+    /// Track known only by its reference: minimal catalog entry.
     pub(in crate::shell) fn ensure_catalog(
         &mut self,
         t: &TrackRef,
     ) {
         if let Some(known) = self.catalog.get_mut(&t.id) {
-            // Fiche connue sans pochette : celle du pair la complète.
+            // Known entry without a cover: the peer's one completes it.
             if known.artwork_url.is_none() {
                 known.artwork_url =
                     self.artwork.url_for(t.provider, &t.id, t.artwork_url.as_deref());
@@ -313,10 +312,8 @@ impl AppShell {
             .collect()
     }
 
-    // ── Battement ─────────────────────────────────────────────────────────
-
-    /// Appelé par le battement du partage (200 ms) : événements du nœud,
-    /// suivi de l'écoute, présence et notifications.
+    /// Called by the sharing tick (200 ms): node events, listening follow-up,
+    /// presence and notifications.
     pub(in crate::shell) fn social_tick(
         &mut self,
         dirty: bool,
@@ -355,7 +352,7 @@ impl AppShell {
         if dirty || self.social.listen.is_some() {
             let was_host = self.social.listen.as_ref().map(|v| (v.id, v.am_host));
             self.social.listen = node.listening();
-            // Main passée à cet appareil : il reprend la file commune.
+            // Host role moved to this device: it takes over the shared queue.
             if let Some(view) = self.social.listen.clone()
                 && view.am_host
                 && was_host == Some((view.id, false))
@@ -379,7 +376,7 @@ impl AppShell {
                 self.guest_follow(&view, cx);
             }
         }
-        // Présence et notifications : toutes les secondes suffit.
+        // Presence and notifications: once a second is enough.
         if self.social.ticks.is_multiple_of(5) {
             let listening = self.queue.current().and_then(|t| self.enrich(t));
             node.set_presence(listening.filter(|_| self.is_playing()), self.connected_providers());
@@ -391,9 +388,7 @@ impl AppShell {
         }
     }
 
-    // ── Actions ───────────────────────────────────────────────────────────
-
-    /// Démarre une session d'écoute et invite ces amis.
+    /// Starts a listening session and invites these friends.
     pub(in crate::shell) fn start_listening(
         &mut self,
         friends: Vec<PublicKey>,
@@ -419,7 +414,7 @@ impl AppShell {
                     offline += 1;
                 }
             }
-            Ok::<_, mixtape_sync::Error>((id, offline))
+            Ok::<_, mixtape_p2p::Error>((id, offline))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -591,8 +586,6 @@ impl AppShell {
         }
         cx.notify();
     }
-
-    // ── Écran Écoute synchronisée ─────────────────────────────────────────
 
     pub(in crate::shell) fn listen_page(
         &self,
@@ -856,7 +849,7 @@ impl AppShell {
                                     })),
                             )
                         })
-                        // Passage de main en un clic : l'invité devient l'hôte.
+                        // One-click host handover: the guest becomes the host.
                         .when(view.am_host && !p.is_me, |d| {
                             let label_name = name.clone();
                             d.child(
@@ -1136,8 +1129,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Écran Activité de la playlist ─────────────────────────────────────
-
     pub(in crate::shell) fn activity_page(
         &self,
         id: PlaylistId,
@@ -1342,7 +1333,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    #[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
+    #[allow(clippy::too_many_arguments, reason = "internal rendering helper")]
     fn activity_row(
         &self,
         id: PlaylistId,
@@ -1517,8 +1508,6 @@ impl AppShell {
             })
     }
 
-    // ── Écrans Amis et Fiche ami ──────────────────────────────────────────
-
     pub(in crate::shell) fn friends_page(
         &self,
         cx: &mut Context<Self>,
@@ -1617,7 +1606,7 @@ impl AppShell {
         let online = f.online();
         let week_ms = 7 * 24 * 3600 * 1000;
         let now = now_ms();
-        // Titres en commun : ses ajouts que j'ai aussi ajoutés quelque part.
+        // Common tracks: its adds that I also added somewhere.
         let mine: HashSet<String> = self
             .sharing
             .playlists()
@@ -1938,8 +1927,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Dialogues ─────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn social_modal_event(
         &mut self,
         modal: Modal,
@@ -2166,7 +2153,7 @@ impl AppShell {
         }
     }
 
-    /// Invitations à écouter, en bas à droite de la fenêtre.
+    /// Listen invitations, bottom right of the window.
     pub(in crate::shell) fn toast_layer(
         &self,
         cx: &mut Context<Self>,
@@ -2268,7 +2255,7 @@ impl AppShell {
                                 }
                             })),
                         );
-                    // Glisse depuis la droite en apparaissant, une fois par invitation.
+                    // Slides in from the right on appearance, once per invitation.
                     mixtape_ui::motion::rise_with(
                         mixtape_ui::motion::RiseSpec {
                             base_ms: 0.0,
@@ -2285,8 +2272,6 @@ impl AppShell {
                 .into_any_element(),
         )
     }
-
-    // ── Réglages › Notifications ──────────────────────────────────────────
 
     pub(in crate::shell) fn notifications_tab(
         &self,
@@ -2453,7 +2438,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    /// Bouton de la barre de lecture : session en cours, ou amis en ligne.
+    /// Playback-bar button: the current session, or online friends.
     pub(in crate::shell) fn listen_participants(&self) -> Option<Vec<Peer>> {
         let view = self.social.listen.as_ref()?;
         Some(

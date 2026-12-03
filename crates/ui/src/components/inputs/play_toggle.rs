@@ -11,9 +11,9 @@ use crate::{ActiveTheme, ToHsla};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Bouton rond lecture / pause : l'icône se transforme (les deux glyphes se
-/// fondent, le nouveau arrive en rebondissant), le fond s'éclaircit au survol, le
-/// bouton s'enfonce à l'appui.
+/// Round play / pause button: the icon transforms (the two glyphs cross-fade and
+/// the new one bounces in), the background lightens on hover, and the button sinks
+/// on press.
 #[derive(IntoElement)]
 pub struct PlayToggle {
     id: ElementId,
@@ -63,7 +63,7 @@ impl PlayToggle {
         self
     }
 
-    /// Halo coloré sous le bouton (lecteur plein écran).
+    /// Colored glow under the button (full-screen player).
     pub fn glow(
         mut self,
         color: Hsla,
@@ -90,7 +90,7 @@ impl RenderOnce for PlayToggle {
         let theme = cx.theme();
         let c = &theme.colors;
         let motion = interact(&self.id, window, cx);
-        // Ressort léger : le nouveau glyphe se pose en dépassant à peine sa taille.
+        // Light spring: the new glyph settles by overshooting its size slightly.
         let t = spring(
             ElementId::NamedChild(Arc::new(self.id.clone()), "glyph".into()),
             f32::from(u8::from(self.playing)),
@@ -108,7 +108,7 @@ impl RenderOnce for PlayToggle {
         );
         let glyph_size = self.size * 0.41;
         let reduced = cx.reduce_motion();
-        // Le glyphe qui arrive grossit en rebondissant ; celui qui part rétrécit.
+        // The incoming glyph grows with a bounce; the outgoing one shrinks.
         let scale_in = |p: f32| if reduced { 1.0 } else { 0.6 + 0.4 * p.max(0.0) };
         let scale_out = |p: f32| if reduced { 1.0 } else { 1.0 - 0.3 * p.clamp(0.0, 1.0) };
         let glyph = |name: IconName, opacity: f32, scale: f32| {

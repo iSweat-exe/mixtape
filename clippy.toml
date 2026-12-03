@@ -1,13 +1,6 @@
-# Maximum de paramètres avant avertissement
 too-many-arguments-threshold = 6
 
-# Maximum de lignes par fonction
-# too-many-lines-threshold = 100
-
-# Complexité cognitive maximale
-# cognitive-complexity-threshold = 20
-
-# Les tests peuvent paniquer, déballer et afficher : c'est leur façon d'échouer.
+# Tests may panic, unwrap, and print: that is how they fail.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true

@@ -16,12 +16,12 @@ fn js(e: wasm_bindgen::JsValue) -> String {
     e.as_string().unwrap_or_else(|| format!("{e:?}"))
 }
 
-/// Fichiers dans `localStorage`, en base64, sous la clé `mixtape:<emplacement>:<nom>`.
+/// Files in `localStorage`, base64-encoded, under the key `mixtape:<location>:<name>`.
 ///
-/// `localStorage` est synchrone (comme le trait) mais plafonné à environ 5 Mo pour
-/// toute l'origine : c'est assez pour les réglages, la reprise et les playlists. Le
-/// cache ([`Location::Cache`]) reste en mémoire, perdu au rechargement. IndexedDB,
-/// asynchrone, lèvera ces limites plus tard.
+/// `localStorage` is synchronous (like the trait) but capped at about 5 MB for the
+/// whole origin: enough for settings, resume position and playlists. The cache
+/// ([`Location::Cache`]) stays in memory and is lost on reload. IndexedDB, being
+/// asynchronous, will lift these limits later.
 #[derive(Debug, Default)]
 pub struct LocalStorageStorage {
     cache: MemoryStorage,
@@ -68,7 +68,7 @@ impl Storage for LocalStorageStorage {
         validate_name(name)?;
         local_storage()?
             .set_item(&key(location, name), &BASE64.encode(data))
-            // Le plus souvent : quota dépassé.
+            // Most often: quota exceeded.
             .map_err(|e| Error::Storage(js(e)))
     }
 
@@ -114,11 +114,11 @@ impl Storage for LocalStorageStorage {
     }
 }
 
-/// Secrets dans `localStorage`, sous `mixtape:secret:<nom>`.
+/// Secrets in `localStorage`, under `mixtape:secret:<name>`.
 ///
-/// **Pas un vrai coffre** : le navigateur n'en offre pas de synchrone, et ces valeurs
-/// sont lisibles par tout script de l'origine et par les extensions. À remplacer par
-/// du chiffrement WebCrypto (clé non exportable) avant d'y mettre des jetons réels.
+/// **Not a real vault**: the browser offers no synchronous one, and these values
+/// are readable by any script of the origin and by extensions. Replace with
+/// WebCrypto encryption (non-exportable key) before storing real tokens.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LocalStorageSecrets;
 
