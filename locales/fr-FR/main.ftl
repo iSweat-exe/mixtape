@@ -382,6 +382,14 @@ lib-sort-recent = Récemment jouées
 lib-sort-name = Nom
 lib-sort-size = Taille
 lib-pinned = Épinglée
+lib-tracks = { $count ->
+    [one] 1 piste
+   *[other] { $count } pistes
+}
+lib-services = { $count ->
+    [one] 1 service
+   *[other] { $count } services
+}
 lib-liked-meta = { $tracks ->
     [one] 1 piste
    *[other] { $tracks } pistes

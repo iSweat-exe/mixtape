@@ -2,134 +2,15 @@
 //! local files library.
 
 use mixtape_core::ProviderId;
-use mixtape_theme::Color;
-use mixtape_ui::components::{Avatar, Icon, Surface, format_duration};
+use mixtape_ui::components::{Avatar, SearchLauncher, format_duration};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
-use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
+use mixtape_ui::{ActiveTheme, ToHsla, icons};
 
 use crate::settings::SoundCloudMode;
 use crate::shell::AppShell;
 use crate::shell::player_bar::provider_name;
-
-/// Shared surface of playlist cards (home, library): background lightens, with
-/// a slight lift and shadow on hover.
-pub(in crate::shell) fn card_surface(
-    id: impl Into<ElementId>,
-    gap: f32,
-    c: &mixtape_theme::tokens::Colors,
-) -> Surface {
-    Surface::new(id)
-        .flex()
-        .flex_col()
-        .gap(px(gap))
-        .p(px(12.0))
-        .rounded(px(12.0))
-        .border_1()
-        .border_color(c.text_primary.alpha(0.06))
-        .cursor_pointer()
-        .rest_bg(c.surface_raised.alpha(0.72))
-        .hover_bg(c.surface_raised.mix(c.text_primary, 0.04).alpha(0.9))
-        .lift(2.0)
-        .hover_shadow(Color::BLACK.alpha(0.28))
-        .sink()
-}
-
-/// Cover of a card: image or colored monogram, with a play button that fades in
-/// on hover.
-pub(in crate::shell) struct CardTile {
-    cover: Option<std::path::PathBuf>,
-    color: Color,
-    monogram: SharedString,
-    side: f32,
-    on_accent: Hsla,
-    surface: Hsla,
-    accent: Hsla,
-}
-
-impl CardTile {
-    pub(in crate::shell) fn new(
-        cover: Option<std::path::PathBuf>,
-        color: Color,
-        monogram: impl Into<SharedString>,
-        side: f32,
-        c: &mixtape_theme::tokens::Colors,
-    ) -> Self {
-        Self {
-            cover,
-            color,
-            monogram: monogram.into(),
-            side,
-            on_accent: c.on_accent.hsla(),
-            surface: c.surface.hsla(),
-            accent: c.accent.hsla(),
-        }
-    }
-
-    /// `hover`: hover progress of the card (0 to 1).
-    pub(in crate::shell) fn render(
-        &self,
-        hover: f32,
-    ) -> AnyElement {
-        let has_cover = self.cover.is_some();
-        div()
-            .relative()
-            .flex()
-            .items_end()
-            .justify_between()
-            .size(px(self.side))
-            .p(px(12.0))
-            .rounded(px(8.0))
-            .overflow_hidden()
-            // Color, border and sheen of the monogram only apply without an image:
-            // under a cover they would show as a colored edge.
-            .when(!has_cover, |d| {
-                d.bg(self.color.hsla()).border_1().border_color(white().opacity(0.10)).child(
-                    div().absolute().top_0().left_0().size_full().bg(linear_gradient(
-                        180.0,
-                        linear_color_stop(white().opacity(0.14), 0.0),
-                        linear_color_stop(white().opacity(0.0), 0.55),
-                    )),
-                )
-            })
-            .when_some(self.cover.clone(), |d, path| {
-                d.child(
-                    img(path)
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full()
-                        .rounded(px(8.0))
-                        .object_fit(ObjectFit::Cover),
-                )
-            })
-            .when(!has_cover, |d| {
-                d.child(
-                    div()
-                        .text_size(px(26.0))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(self.on_accent)
-                        .child(self.monogram.clone()),
-                )
-            })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(40.0))
-                    .rounded_full()
-                    .bg(self.surface)
-                    .text_color(self.accent)
-                    .opacity(hover)
-                    .relative()
-                    .top(px((1.0 - hover) * 6.0))
-                    .child(Icon::new(IconName::Play).size(px(16.0))),
-            )
-            .into_any_element()
-    }
-}
 
 /// Column count and cell width of a `repeat(auto-fill, minmax(min, 1fr))` grid for a given width.
 pub(in crate::shell) fn auto_fill(
@@ -158,7 +39,9 @@ impl AppShell {
                 .h(px(28.0))
                 .px(px(10.0))
                 .rounded(px(14.0))
-                .bg(c.surface_raised.hsla())
+                .bg(c.surface_raised.alpha(0.4))
+                .border_1()
+                .border_color(c.text_primary.alpha(0.08))
                 .text_size(px(12.0))
                 .text_color(c.text_secondary.hsla())
                 .child(icons::service_icon(provider))
@@ -183,43 +66,11 @@ impl AppShell {
             .items_center()
             .gap(px(16.0))
             .child(
-                div()
-                    .id("home-search")
-                    .flex()
-                    .flex_1()
-                    .items_center()
-                    .gap(px(10.0))
-                    .min_w(px(260.0))
-                    .max_w(px(560.0))
-                    .h(px(40.0))
-                    .px(px(14.0))
-                    .rounded(px(10.0))
-                    .bg(c.surface_raised.hsla())
-                    .border_1()
-                    .border_color(c.text_primary.alpha(0.07))
-                    .text_color(c.text_secondary.hsla())
-                    .cursor_text()
-                    .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx)))
-                    .child(Icon::new(IconName::Search).size(px(16.0)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(14.0))
-                            .child(t!("search-placeholder")),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme.typography.font_mono.clone())
-                            .text_size(px(11.0))
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(4.0))
-                            .border_1()
-                            .border_color(c.text_primary.alpha(0.07))
-                            .child("Ctrl K"),
-                    ),
+                div().flex_1().min_w(px(260.0)).max_w(px(560.0)).child(
+                    SearchLauncher::new("home-search", t!("search-placeholder"))
+                        .hint("Ctrl K")
+                        .on_click(cx.listener(|this, _, window, cx| this.open_search(window, cx))),
+                ),
             )
             .child(
                 div()
@@ -231,44 +82,6 @@ impl AppShell {
                     .child(pill(ProviderId::YtMusic, t!("status-ytmusic")))
                     .child(pill(ProviderId::SoundCloud, soundcloud)),
             )
-    }
-
-    /// Playlist card: square cover, monogram bottom-left, play button shown on
-    /// hover; the card lifts and its background lightens.
-    fn playlist_card(
-        &self,
-        index: usize,
-        cell: f32,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        let p = &self.lib.playlists[index];
-        let side = (cell - 24.0).max(40.0);
-        let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
-        let text = div()
-            .flex()
-            .flex_col()
-            .gap(px(3.0))
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(14.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(p.title.clone()),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(12.0))
-                    .text_color(c.text_secondary.hsla())
-                    .child(p.card_meta.clone()),
-            )
-            .into_any_element();
-        card_surface(("plcard", index), 10.0, c)
-            .w(px(cell))
-            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
-            .content(move |hover| vec![tile.render(hover), text])
     }
 
     /// Recent additions by friends to shared playlists, newest first.
@@ -397,11 +210,17 @@ impl AppShell {
             .flex_none()
             .gap(px(14.0))
             .w(px(width))
-            .p(px(18.0))
-            .rounded(px(12.0))
-            .bg(c.surface_raised.alpha(0.72))
+            .px(px(20.0))
+            .py(px(16.0))
+            .rounded(px(22.0))
+            // Translucent: the blurred window backdrop shows through.
+            .bg(linear_gradient(
+                165.0,
+                linear_color_stop(c.surface_raised.mix(c.text_primary, 0.06).alpha(0.5), 0.0),
+                linear_color_stop(c.surface_raised.alpha(0.36), 1.0),
+            ))
             .border_1()
-            .border_color(c.text_primary.alpha(0.06))
+            .border_color(c.text_primary.alpha(0.12))
             .child(
                 div()
                     .flex()
@@ -409,11 +228,17 @@ impl AppShell {
                     .justify_between()
                     .child(
                         div()
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(18.0))
+                            .font_weight(FontWeight::BOLD)
                             .child(t!("peers-title")),
                     )
-                    .child(div().text_size(px(12.0)).text_color(tone).child(state)),
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tone)
+                            .child(state),
+                    ),
             )
             .when(friends.is_empty(), |d| {
                 d.child(
@@ -439,8 +264,8 @@ impl AppShell {
                     .id(("home-peer", i))
                     .flex()
                     .items_center()
-                    .gap(px(10.0))
-                    .rounded(px(8.0))
+                    .gap(px(12.0))
+                    .rounded(px(12.0))
                     .cursor_pointer()
                     .hover(move |s| s.bg(hover))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -448,36 +273,37 @@ impl AppShell {
                     }))
                     .child(
                         Avatar::new(crate::shell::widgets::peer_for(&name, &f.user, None))
-                            .diameter(30.0),
+                            .diameter(38.0),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .gap(px(2.0))
+                            .gap(px(3.0))
                             .child(
                                 div()
-                                    .text_size(px(13.0))
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(14.5))
+                                    .font_weight(FontWeight::BOLD)
                                     .child(name),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.0))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(7.0))
+                                    .text_size(px(12.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(c.text_secondary.hsla())
+                                    .child(div().flex_none().size(px(8.0)).rounded_full().bg(dot))
                                     .child(link),
                             ),
                     )
-                    .child(div().size(px(8.0)).rounded_full().bg(dot))
             }))
             .child(
                 div()
-                    .pt(px(12.0))
-                    .border_t_1()
-                    .border_color(c.text_primary.alpha(0.07))
-                    .text_size(px(12.0))
-                    .line_height(relative(1.5))
+                    .text_size(px(12.5))
+                    .line_height(relative(1.55))
                     .text_color(c.text_secondary.hsla())
                     .child(t!("peers-note")),
             )
@@ -489,14 +315,14 @@ impl AppShell {
     ) -> impl IntoElement {
         let width = self.main_width;
         let online = self.online_friends().len();
-        let (cols, cell) = auto_fill(width, 180.0, 16.0);
-        // Additions (flex 999 1 520) and Peers panel (flex 1 1 280, 360 max).
+        let (cols, cell) = auto_fill(width, 200.0, 16.0);
+        // Additions (flex 999 1 520) and Peers panel (flex 1 1 280, 400 max).
         let side_by_side = width >= 520.0 + 24.0 + 280.0;
-        let aside = if side_by_side { (width - 520.0 - 24.0).min(360.0) } else { width };
+        let aside = if side_by_side { (width - 520.0 - 24.0).min(400.0) } else { width };
 
         let header = self.home_header(cx).into_any_element();
         let cards: Vec<AnyElement> = (0..self.lib.playlists.len().min(6))
-            .map(|i| self.playlist_card(i, cell, cx).into_any_element())
+            .map(|i| self.playlist_art_card(("plcard", i), i, cell, cx).into_any_element())
             .collect();
         let cards = self.cascade("cards", cards, cx);
         let adds = self.friend_adds();

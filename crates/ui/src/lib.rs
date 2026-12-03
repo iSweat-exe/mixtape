@@ -16,7 +16,7 @@ use foundation::color;
 pub use foundation::{assets, fonts, i18n, icons, theme};
 /// Shared motion (curves, entrances, durations), re-exported for the app.
 pub use mixtape_motion as motion;
-pub use render::{backdrop, chrome, glow};
+pub use render::{backdrop, chrome, glow, scrim};
 
 gpui::actions!(
     mixtape,

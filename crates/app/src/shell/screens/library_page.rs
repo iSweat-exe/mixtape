@@ -5,8 +5,8 @@
 
 use mixtape_core::ProviderId;
 use mixtape_ui::components::{
-    Button, ButtonSize, ButtonVariant, Chip, Cover, EmptyState, Icon, PresenceStack, Tabs,
-    TrackRow, TrackState, select_box,
+    ArtCard, ArtCardFooter, ArtCardKind, Button, ButtonSize, ButtonVariant, Chip, Cover,
+    EmptyState, Icon, PresenceStack, Tabs, TrackRow, TrackState, select_box,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
@@ -14,13 +14,12 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use crate::shell::collection::PlaylistKind;
-use crate::shell::home::{CardTile, card_surface};
 use crate::shell::overlay::{MenuTarget, Modal};
-use crate::shell::widgets::playlist_banner;
 use crate::shell::ytmusic::View;
 use crate::shell::{AppShell, Screen};
 
 mod cards;
+use cards::GRID_GAP;
 mod tabs;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

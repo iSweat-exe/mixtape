@@ -3,3 +3,5 @@
 pub mod backdrop;
 pub mod chrome;
 pub mod glow;
+pub mod scrim;
+pub mod tilt;

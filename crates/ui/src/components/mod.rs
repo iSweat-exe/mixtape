@@ -12,9 +12,10 @@ use inputs::{
     button, controls, dropdown, icon_button, menu, play_toggle, slider, surface, switch,
     text_field, vslider,
 };
-use media::{ambient, avatar, cover, equalizer, logo, track_row};
+use media::{ambient, art_card, avatar, cover, equalizer, logo, track_row};
 
 pub use ambient::Ambient;
+pub use art_card::{ArtCard, ArtCardFooter, ArtCardKind};
 pub use avatar::{Avatar, AvatarSize, Peer, PresenceStack};
 pub use badge::{Badge, BadgeSize};
 pub use banner::Banner;
@@ -34,7 +35,7 @@ pub use play_toggle::PlayToggle;
 pub use slider::Slider;
 pub use surface::Surface;
 pub use switch::{Switch, SwitchSize};
-pub use text_field::{FieldSize, TextField};
+pub use text_field::{FieldSize, SearchLauncher, TextField};
 pub use toast::Toast;
 pub use tone::Tone;
 pub use track_row::{TrackRow, TrackState};

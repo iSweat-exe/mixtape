@@ -308,6 +308,9 @@ struct Flags {
 pub struct Interact {
     pub hover: f32,
     pub press: f32,
+    /// Raw state (not smoothed): to drive other animations that have their own curve.
+    pub hovered: bool,
+    pub pressed: bool,
     flags: Entity<Flags>,
 }
 
@@ -334,7 +337,7 @@ pub fn interact(
         .clamp(0.0, 1.0);
     let press =
         spring(key("press"), f32::from(u8::from(pressed)), PRESS_MS, PRESS_DAMPING, window, cx);
-    Interact { hover, press, flags }
+    Interact { hover, press, hovered, pressed, flags }
 }
 
 impl Interact {

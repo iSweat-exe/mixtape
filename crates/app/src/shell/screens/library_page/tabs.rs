@@ -30,7 +30,8 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let width = self.main_width;
-        let (cols, cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
+        // Cover cards are 320 × 420 in the mockup: wider columns than the old square tiles.
+        let (cols, cell) = crate::shell::home::auto_fill(width, 200.0, GRID_GAP);
         let services: Vec<Card> = self
             .service_cards()
             .into_iter()
@@ -50,7 +51,7 @@ impl AppShell {
         // The pinned card spans two grid columns: it must stay a direct child
         // (an animation wrapper would lose its width).
         let pinned = (self.lib.library_filter == LibraryFilter::All && cols >= 3)
-            .then(|| self.pinned_card(cx));
+            .then(|| self.pinned_card(cell, cx));
         let mut cards: Vec<AnyElement> = Vec::new();
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
@@ -60,7 +61,7 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(28.0))
-            .child(div().grid().grid_cols(cols as u16).gap(px(16.0)).children(cards));
+            .child(div().grid().grid_cols(cols as u16).gap(px(GRID_GAP)).children(cards));
         if !self.lib.library.is_empty() && self.lib.library_filter == LibraryFilter::All {
             body = body.child(self.local_files(cx));
         }

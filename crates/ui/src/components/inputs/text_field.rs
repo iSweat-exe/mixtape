@@ -1,6 +1,8 @@
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_kit::base::input::InputState;
+use mixtape_motion::interact;
+use mixtape_theme::tokens::Colors;
 
 use crate::assets::IconName;
 use crate::components::Icon;
@@ -98,12 +100,14 @@ impl RenderOnce for TextField {
         let theme = cx.theme();
         let c = &theme.colors;
         let focus_handle = self.state.read(cx).focus_handle(cx);
-        let focused = focus_handle.is_focused(window);
         let (height, radius, font, pad) = match self.size {
-            FieldSize::Medium => (40.0, 8.0, 14.0, 12.0),
-            FieldSize::Large => (48.0, 12.0, 16.0, 16.0),
+            FieldSize::Medium => (40.0, 10.0, 14.0, 12.0),
+            FieldSize::Large => (48.0, 14.0, 16.0, 16.0),
         };
-        div()
+        let id = ElementId::from(("text-field", self.state.entity_id().as_u64() as usize));
+        let ix = interact(&id, window, cx);
+        let hover = ix.hover;
+        frame(ix.attach(div().id(id)), c, radius, hover)
             .relative()
             .flex()
             .flex_row()
@@ -113,30 +117,20 @@ impl RenderOnce for TextField {
             .w_full()
             .px(px(pad))
             .rounded(px(radius))
-            .bg(c.surface_raised.hsla())
-            .border_1()
-            .border_color(if focused { c.accent.hsla() } else { c.text_primary.alpha(0.07) })
-            .text_color(c.text_secondary.hsla())
+            .text_color(c.text_secondary.mix(c.text_primary, 0.5 * hover).hsla())
             .cursor_text()
             // A click anywhere in the frame gives focus to the field.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.focus(&focus_handle, cx);
             })
-            // 4 px halo around the frame when the field has focus (mockup).
-            .when(focused, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(-4.0))
-                        .left(px(-4.0))
-                        .right(px(-4.0))
-                        .bottom(px(-4.0))
-                        .rounded(px(radius + 4.0))
-                        .border_4()
-                        .border_color(c.accent.alpha(0.14)),
-                )
-            })
-            .children(self.icon.map(|i| Icon::new(i).size(px(18.0))))
+            .children(self.icon.map(|i| {
+                div()
+                    .flex_none()
+                    .text_color(
+                        c.text_secondary.mix(c.text_primary, 0.5 * hover).hsla(),
+                    )
+                    .child(Icon::new(i).size(px(18.0)))
+            }))
             .child(
                 div()
                     .flex_1()
@@ -173,18 +167,7 @@ impl RenderOnce for TextField {
                             .size(px(18.0)),
                     )
             }))
-            .children(self.hint.map(|h| {
-                div()
-                    .flex_none()
-                    .font_family(theme.typography.font_mono.clone())
-                    .text_size(px(11.0))
-                    .px(px(6.0))
-                    .py(px(2.0))
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(c.text_primary.alpha(0.07))
-                    .child(h)
-            }))
+            .children(self.hint.map(|h| hint_chip(h, &theme, hover)))
     }
 }
 
@@ -208,5 +191,117 @@ impl Render for RevealTip {
             .text_color(theme.colors.text_primary.hsla())
             .font_family(theme.typography.font_ui.clone())
             .child(self.0.clone())
+    }
+}
+
+/// Translucent frame shared by every field and search bar: the background lets the
+/// window backdrop show through, and the frame gets more opaque on hover; the edge
+/// stays the classic one.
+pub(crate) fn frame<E: Styled>(
+    el: E,
+    c: &Colors,
+    radius: f32,
+    hover: f32,
+) -> E {
+    let bg = c.surface_raised.mix(c.text_primary, 0.05 * hover).alpha(0.5 + 0.2 * hover);
+    el.rounded(px(radius)).bg(bg).border_1().border_color(c.text_primary.alpha(0.08))
+}
+
+/// Key hint ("Ctrl K", "Esc"): a translucent pill with no border, in the UI font.
+pub(crate) fn hint_chip(
+    text: impl Into<SharedString>,
+    theme: &mixtape_theme::Theme,
+    hover: f32,
+) -> Div {
+    let c = &theme.colors;
+    div()
+        .flex_none()
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded(px(7.0))
+        .bg(c.text_primary.alpha(0.05 + 0.05 * hover))
+        .font_family(theme.typography.font_ui.clone())
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(12.0))
+        .text_color(c.text_secondary.mix(c.text_primary, 0.6 * hover).hsla())
+        .child(text.into())
+}
+
+/// Search bar that is only a button (opens the search screen): same look and
+/// reactions as a focused-on-hover field.
+#[derive(IntoElement)]
+pub struct SearchLauncher {
+    id: ElementId,
+    label: SharedString,
+    hint: Option<SharedString>,
+    on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
+}
+
+impl std::fmt::Debug for SearchLauncher {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.debug_struct("SearchLauncher").field("label", &self.label).finish_non_exhaustive()
+    }
+}
+
+impl SearchLauncher {
+    pub fn new(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+    ) -> Self {
+        Self { id: id.into(), label: label.into(), hint: None, on_click: None }
+    }
+
+    pub fn hint(
+        mut self,
+        hint: impl Into<SharedString>,
+    ) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for SearchLauncher {
+    fn render(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        let ix = interact(&self.id, window, cx);
+        let hover = ix.hover;
+        let press = ix.press.clamp(0.0, 1.0);
+        // Pressing dims the frame back, like a field about to take focus.
+        let lit = (hover - 0.4 * press).max(0.0);
+        let tone = c.text_secondary.mix(c.text_primary, 0.5 * lit);
+        frame(ix.attach(div().id(self.id.clone())), c, 14.0, lit)
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .w_full()
+            .h(px(44.0))
+            .px(px(16.0))
+            .text_color(tone.hsla())
+            .cursor_text()
+            .when_some(self.on_click, |d, f| d.on_click(f))
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(tone.mix(c.accent, 0.7 * lit).hsla())
+                    .child(Icon::new(IconName::Search).size(px(18.0))),
+            )
+            .child(div().flex_1().min_w_0().truncate().text_size(px(15.0)).child(self.label))
+            .children(self.hint.map(|h| hint_chip(h, &theme, lit)))
     }
 }
