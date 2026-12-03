@@ -108,7 +108,7 @@ jobs:
             formats: dmg
           - os: ubuntu-22.04
             platform: linux-x86_64
-            formats: appimage,deb
+            formats: deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +126,13 @@ jobs:
       - name: Paquet
         working-directory: crates/app
         run: cargo packager --release --formats ${{ matrix.formats }}
+      # L'AppImage reste facultative : appimagetool refuse l'AppRun (mode 0744) que
+      # cargo-packager génère. Elle ne doit pas empêcher la publication du reste.
+      - name: Paquet AppImage (facultatif)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        working-directory: crates/app
+        run: cargo packager --release --formats appimage
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.platform }}
