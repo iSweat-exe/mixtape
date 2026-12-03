@@ -36,13 +36,13 @@ type Resolver = Box<dyn FnOnce() -> Result<AudioSource, String> + Send>;
 impl AppShell {
     /// Drops the track opened ahead (the queue or the current track changed).
     pub(in crate::shell) fn clear_preload(&mut self) {
-        if self.preload.take().is_some()
-            && let Some(player) = &self.player
+        if self.playback.preload.take().is_some()
+            && let Some(player) = &self.playback.player
         {
             player.cancel_preload();
         }
         // Answers still being resolved are out of date.
-        self.preload_generation += 1;
+        self.playback.preload_generation += 1;
     }
 
     /// Keeps the engine's next track in line with the queue; called by every tick.
@@ -50,21 +50,21 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let Some(player) = self.player.clone() else {
+        let Some(player) = self.playback.player.clone() else {
             return;
         };
         let next = self.queue.peek_next_auto().cloned();
         // The queue moved: what was opened ahead is not the next track any more.
-        if let Some(p) = &self.preload
+        if let Some(p) = &self.playback.preload
             && next.as_ref() != Some(&p.track)
         {
             self.clear_preload();
         }
-        let (Some(next), Some(status)) = (next, self.status.as_ref()) else {
+        let (Some(next), Some(status)) = (next, self.playback.status.as_ref()) else {
             return;
         };
-        if self.preload.is_some()
-            || self.resolving.is_some()
+        if self.playback.preload.is_some()
+            || self.playback.resolving.is_some()
             || status.state != PlaybackState::Playing
         {
             return;
@@ -81,19 +81,20 @@ impl AppShell {
         }
         let Some(resolve) = self.preload_resolver(&next) else {
             // Cannot be opened ahead: remembered so that it is not looked at again.
-            self.preload = Some(Preload {
+            self.playback.preload = Some(Preload {
                 track: next,
                 load_id: None,
                 failed: true,
-                generation: self.preload_generation,
+                generation: self.playback.preload_generation,
             });
             return;
         };
-        self.preload_generation += 1;
-        let generation = self.preload_generation;
+        self.playback.preload_generation += 1;
+        let generation = self.playback.preload_generation;
         let hint = self.display(&next).map(|d| d.duration_ms).filter(|ms| *ms > 0);
         let hint = hint.map(Duration::from_millis);
-        self.preload = Some(Preload { track: next, load_id: None, failed: false, generation });
+        self.playback.preload =
+            Some(Preload { track: next, load_id: None, failed: false, generation });
         let task = match resolve {
             Resolved::Spec(spec) => {
                 self.preload_opened(generation, Ok(spec), hint, &player);
@@ -106,7 +107,7 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                if let Some(player) = shell.player.clone() {
+                if let Some(player) = shell.playback.player.clone() {
                     shell.preload_opened(generation, result, hint, &player);
                 }
                 cx.notify();
@@ -123,7 +124,7 @@ impl AppShell {
         hint: Option<Duration>,
         player: &mixtape_audio::Player,
     ) {
-        let Some(p) = self.preload.as_mut().filter(|p| p.generation == generation) else {
+        let Some(p) = self.playback.preload.as_mut().filter(|p| p.generation == generation) else {
             return;
         };
         match result {
@@ -145,17 +146,17 @@ impl AppShell {
         }
         match track.provider {
             ProviderId::YtMusic => {
-                let yt = self.ytmusic.clone();
+                let yt = self.services.ytmusic.clone();
                 let id = track.id.clone();
                 Some(Resolved::Stream(Box::new(move || yt.stream(&id).map_err(|e| e.to_string()))))
             }
             ProviderId::SoundCloud if self.provider_usable(ProviderId::SoundCloud) => {
-                let sc = self.soundcloud.clone();
+                let sc = self.services.soundcloud.clone();
                 let id = track.id.parse::<u64>().ok()?;
                 Some(Resolved::Stream(Box::new(move || sc.stream(id).map_err(|e| e.to_string()))))
             }
-            ProviderId::Spotify if self.spotify.can_stream() => {
-                let spotify = self.spotify.clone();
+            ProviderId::Spotify if self.services.spotify.can_stream() => {
+                let spotify = self.services.spotify.clone();
                 let id = track.id.clone();
                 Some(Resolved::Stream(Box::new(move || {
                     spotify.stream(&id).map_err(|e| e.to_string())
@@ -164,8 +165,8 @@ impl AppShell {
             // Spotify without playback, or another service: the same track on YouTube Music,
             // as when it is played.
             _ => {
-                let yt = self.ytmusic.clone();
-                let known = self.matches.get(&track.to_string()).map(|m| m.id.clone());
+                let yt = self.services.ytmusic.clone();
+                let known = self.services.matches.get(&track.to_string()).map(|m| m.id.clone());
                 let want = self.equivalent_query(track);
                 Some(Resolved::Stream(Box::new(move || {
                     let id = match known {
@@ -190,7 +191,9 @@ impl AppShell {
         track: &TrackRef,
     ) -> TrackRef {
         let mut want = track.clone();
-        if let Some(r) = self.catalog.get(&track.id).filter(|r| r.provider == track.provider) {
+        if let Some(r) =
+            self.services.catalog.get(&track.id).filter(|r| r.provider == track.provider)
+        {
             want.title.get_or_insert_with(|| r.title.clone());
             want.artist.get_or_insert_with(|| r.artist.clone());
             if want.duration_ms.is_none() && r.duration_ms > 0 {
@@ -207,16 +210,16 @@ impl AppShell {
         load_id: u64,
         cx: &mut Context<Self>,
     ) {
-        if self.preload.as_ref().and_then(|p| p.load_id) != Some(load_id) {
+        if self.playback.preload.as_ref().and_then(|p| p.load_id) != Some(load_id) {
             return;
         }
-        self.preload = None;
-        self.preload_generation += 1;
+        self.playback.preload = None;
+        self.playback.preload_generation += 1;
         if self.queue.advance_auto().is_some() {
-            self.current_load = load_id;
-            self.playback_error = None;
-            self.pending_match = None;
-            self.resolve_generation += 1;
+            self.playback.current_load = load_id;
+            self.playback.playback_error = None;
+            self.services.pending_match = None;
+            self.playback.resolve_generation += 1;
             cx.notify();
         }
     }
@@ -226,7 +229,7 @@ impl AppShell {
         &mut self,
         load_id: u64,
     ) {
-        if let Some(p) = self.preload.as_mut().filter(|p| p.load_id == Some(load_id)) {
+        if let Some(p) = self.playback.preload.as_mut().filter(|p| p.load_id == Some(load_id)) {
             p.failed = true;
         }
     }

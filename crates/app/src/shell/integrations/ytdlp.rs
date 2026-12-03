@@ -54,19 +54,19 @@ impl AppShell {
             return Some(error);
         }
         let retry = self.queue.current().cloned();
-        if matches!(self.ytdlp_install.phase, Phase::Downloading(..)) {
+        if matches!(self.services.ytdlp_install.phase, Phase::Downloading(..)) {
             // Already running: the last requested track will be the one retried.
-            self.ytdlp_install.retry = retry;
+            self.services.ytdlp_install.retry = retry;
             return None;
         }
         if !ytdlp::can_install() {
             return Some(t!("ytdlp-unsupported"));
         }
-        if self.ytdlp_install.declined || self.modal.is_some() {
+        if self.services.ytdlp_install.declined || self.layer.modal.is_some() {
             return Some(t!("ytdlp-missing"));
         }
-        self.ytdlp_install = YtDlpInstall { phase: Phase::Asking, retry, declined: false };
-        self.modal = Some(Modal::YtDlp);
+        self.services.ytdlp_install = YtDlpInstall { phase: Phase::Asking, retry, declined: false };
+        self.layer.modal = Some(Modal::YtDlp);
         cx.notify();
         None
     }
@@ -77,21 +77,21 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(self.ytdlp_install.phase, Phase::Downloading(..)) {
+        if matches!(self.services.ytdlp_install.phase, Phase::Downloading(..)) {
             self.open_modal(Modal::YtDlp, window, cx);
             return;
         }
-        self.ytdlp_install = YtDlpInstall::default();
+        self.services.ytdlp_install = YtDlpInstall::default();
         self.open_modal(Modal::YtDlp, window, cx);
     }
 
     /// The dialog closes ("Not now", Escape, click outside): on the question this
     /// is a refusal; during the download it keeps going.
     pub(in crate::shell) fn ytdlp_dialog_closed(&mut self) {
-        if matches!(self.ytdlp_install.phase, Phase::Asking) {
-            self.ytdlp_install.declined = true;
-            if self.ytdlp_install.retry.take().is_some() {
-                self.playback_error = Some(t!("ytdlp-missing"));
+        if matches!(self.services.ytdlp_install.phase, Phase::Asking) {
+            self.services.ytdlp_install.declined = true;
+            if self.services.ytdlp_install.retry.take().is_some() {
+                self.playback.playback_error = Some(t!("ytdlp-missing"));
             }
         }
     }
@@ -101,8 +101,8 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if matches!(self.ytdlp_install.phase, Phase::Downloading(..))
-            && matches!(self.modal, Some(Modal::YtDlp))
+        if matches!(self.services.ytdlp_install.phase, Phase::Downloading(..))
+            && matches!(self.layer.modal, Some(Modal::YtDlp))
         {
             cx.notify();
         }
@@ -113,7 +113,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let progress = Arc::new(Progress::default());
-        self.ytdlp_install.phase = Phase::Downloading(progress.clone());
+        self.services.ytdlp_install.phase = Phase::Downloading(progress.clone());
         let task = cx.background_executor().spawn(async move { ytdlp::install(&progress) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -131,17 +131,17 @@ impl AppShell {
         match result {
             Ok(path) => {
                 tracing::info!(path = %path.display(), "yt-dlp installed");
-                self.yt_dlp = true;
-                let retry = self.ytdlp_install.retry.take();
-                self.ytdlp_install = YtDlpInstall::default();
-                if matches!(self.modal, Some(Modal::YtDlp)) {
-                    self.modal = None;
+                self.services.yt_dlp = true;
+                let retry = self.services.ytdlp_install.retry.take();
+                self.services.ytdlp_install = YtDlpInstall::default();
+                if matches!(self.layer.modal, Some(Modal::YtDlp)) {
+                    self.layer.modal = None;
                 }
                 // The waiting track restarts on its own.
                 if let Some(track) = retry
                     && self.queue.current().is_some_and(|c| c.same_track(&track))
                 {
-                    self.playback_error = None;
+                    self.playback.playback_error = None;
                     self.load_current(true, cx);
                 }
             }
@@ -149,7 +149,7 @@ impl AppShell {
             Err(e) if e == CANCELLED => {}
             Err(e) => {
                 tracing::warn!("yt-dlp installation: {e}");
-                self.ytdlp_install.phase = Phase::Failed(e);
+                self.services.ytdlp_install.phase = Phase::Failed(e);
             }
         }
         cx.notify();
@@ -161,12 +161,13 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match (&self.ytdlp_install.phase, ev) {
+        match (&self.services.ytdlp_install.phase, ev) {
             (Phase::Asking | Phase::Failed(_), Event::Confirm) => self.start_ytdlp_install(cx),
             (Phase::Asking | Phase::Failed(_), Event::Secondary) => self.close_overlays(window, cx),
             (Phase::Downloading(progress), Event::Secondary) => {
                 progress.cancel.store(true, Ordering::SeqCst);
-                self.ytdlp_install = YtDlpInstall { declined: true, ..YtDlpInstall::default() };
+                self.services.ytdlp_install =
+                    YtDlpInstall { declined: true, ..YtDlpInstall::default() };
                 self.close_overlays(window, cx);
             }
             _ => {}
@@ -187,7 +188,7 @@ impl AppShell {
                 .child(s)
         };
         let frame = DialogFrame::new("dlg-ytdlp").title(t!("ytdlp-title"));
-        match &self.ytdlp_install.phase {
+        match &self.services.ytdlp_install.phase {
             Phase::Asking => frame
                 .child(text(t!("ytdlp-body")))
                 .child(text(t!("ytdlp-detail")))

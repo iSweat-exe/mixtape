@@ -45,7 +45,7 @@ impl AppShell {
         &self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.listen_history.is_empty() {
+        if self.listens.listen_history.is_empty() {
             let body = if self.settings.system.history {
                 t!("history-empty-body")
             } else {
@@ -60,14 +60,14 @@ impl AppShell {
         }
         let c = cx.theme().colors.clone();
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let stats = self.listen_history.stats(self.history_period, now, TOP);
+        let stats = self.listens.listen_history.stats(self.listens.history_period, now, TOP);
         let period = |value: Period| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
-                this.history_period = value;
+                this.listens.history_period = value;
                 cx.notify();
             })
         };
-        let selected = match self.history_period {
+        let selected = match self.listens.history_period {
             Period::Week => 0,
             Period::Month => 1,
             Period::All => 2,
@@ -152,7 +152,7 @@ impl AppShell {
                     )
             }));
         let recent = card(cx).child(heading(t!("history-recent"))).children(
-            self.listen_history.recent().take(RECENT).map(|l| {
+            self.listens.listen_history.recent().take(RECENT).map(|l| {
                 div()
                     .flex()
                     .justify_between()
@@ -215,7 +215,7 @@ impl AppShell {
                         .size(ButtonSize::Small)
                         .variant(ButtonVariant::Secondary)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Err(e) = this.listen_history.clear() {
+                            if let Err(e) = this.listens.listen_history.clear() {
                                 tracing::warn!("history not cleared: {e}");
                             }
                             cx.notify();

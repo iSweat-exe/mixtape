@@ -17,6 +17,8 @@ use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla, icons};
 use crate::shell::settings_page::SettingsTab;
 use crate::shell::{AppShell, Screen};
 
+mod results;
+
 /// Delay after the last keystroke before querying the service.
 const DEBOUNCE: Duration = Duration::from_millis(350);
 /// A track from a service, as displayed.
@@ -185,7 +187,7 @@ impl AppShell {
                                 shell.ensure_artwork(&u, cx);
                             }
                             shell.search.results = vec![track.id.clone()];
-                            shell.catalog.insert(track.id.clone(), track);
+                            shell.services.catalog.insert(track.id.clone(), track);
                             shell.search.status = SearchStatus::Done;
                         }
                         Err(e) => shell.search.status = SearchStatus::Error(e.to_string()),
@@ -198,16 +200,16 @@ impl AppShell {
         }
 
         // YouTube Music (no account needed) and SoundCloud (if configured), in parallel.
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let q = query.clone();
         let yt_task = cx.background_executor().spawn(async move { yt.search_all(&q) });
         // Spotify, if an account is connected (Web API).
-        let spotify = self.spotify.clone();
+        let spotify = self.services.spotify.clone();
         let q = query.clone();
         let sp_task = cx
             .background_executor()
             .spawn(async move { spotify.is_connected().then(|| spotify.search_tracks(&q, 10)) });
-        let soundcloud = self.soundcloud.clone();
+        let soundcloud = self.services.soundcloud.clone();
         let sc_task = cx.background_executor().spawn(async move {
             soundcloud.is_configured().then(|| soundcloud.search_tracks(&query, 30))
         });
@@ -252,7 +254,10 @@ impl AppShell {
                         let urls: Vec<String> = tracks.iter().filter_map(|t| t.artwork()).collect();
                         for t in &tracks {
                             results.push(t.id.to_string());
-                            shell.catalog.insert(t.id.to_string(), RemoteTrack::from_soundcloud(t));
+                            shell
+                                .services
+                                .catalog
+                                .insert(t.id.to_string(), RemoteTrack::from_soundcloud(t));
                         }
                         for url in urls {
                             shell.ensure_artwork(&url, cx);
@@ -314,9 +319,10 @@ impl AppShell {
         query: crate::artwork::ArtistQuery,
         cx: &mut Context<Self>,
     ) {
-        let yt = self.ytmusic.clone();
-        let soundcloud =
-            self.provider_usable(ProviderId::SoundCloud).then(|| self.soundcloud.clone());
+        let yt = self.services.ytmusic.clone();
+        let soundcloud = self
+            .provider_usable(ProviderId::SoundCloud)
+            .then(|| self.services.soundcloud.clone());
         let name = query.name.clone();
         let task = cx.background_executor().spawn(async move {
             if let (Some(sc), Some((ProviderId::SoundCloud, id))) = (soundcloud, &query.track)
@@ -351,8 +357,10 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let service: Arc<dyn mixtape_provider::Provider> = match provider {
-            ProviderId::SoundCloud if self.soundcloud.is_configured() => self.soundcloud.clone(),
-            ProviderId::Spotify => self.spotify.clone(),
+            ProviderId::SoundCloud if self.services.soundcloud.is_configured() => {
+                self.services.soundcloud.clone()
+            }
+            ProviderId::Spotify => self.services.spotify.clone(),
             _ => return,
         };
         let track = TrackRef::new(provider, id.clone());
@@ -366,6 +374,7 @@ impl AppShell {
             let _ = this.update(cx, |shell, cx| {
                 shell.artwork.remember(provider, &id, &url);
                 if let Some(r) = shell
+                    .services
                     .catalog
                     .get_mut(&id)
                     .filter(|r| r.provider == provider && r.artwork_url.is_none())
@@ -388,7 +397,7 @@ impl AppShell {
         if !self.can_pick_tracks() {
             return;
         }
-        let Some(track) = self.catalog.get(id).cloned() else {
+        let Some(track) = self.services.catalog.get(id).cloned() else {
             return;
         };
         let existing = self
@@ -411,7 +420,7 @@ impl AppShell {
         id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(track) = self.catalog.get(id).map(RemoteTrack::track_ref) {
+        if let Some(track) = self.services.catalog.get(id).map(RemoteTrack::track_ref) {
             self.queue_tracks(vec![track], false, cx);
         }
     }
@@ -472,274 +481,6 @@ impl AppShell {
             )
     }
 
-    /// Track row: columns 40 · 1fr · 150 · 56 · 36 · 36, gap 14; the Play and Add
-    /// buttons appear on hover.
-    pub(in crate::shell) fn result_row(
-        &self,
-        index: usize,
-        track: &RemoteTrack,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        let group = SharedString::from(format!("result-{index}"));
-        let is_current = self
-            .queue
-            .current()
-            .is_some_and(|q| q.provider == track.provider && q.id == track.id);
-        let hover = c.text_primary.alpha(0.05);
-        let play_bg = c.surface_raised.mix(c.text_primary, 0.04).hsla();
-        let (id_row, id_play, id_add) = (track.id.clone(), track.id.clone(), track.id.clone());
-        let id_menu = track.id.clone();
-        let playable = track.playable;
-        // Guest without control rights: nothing to start, only "+" to propose.
-        let pickable = playable && self.can_pick_tracks();
-        let underline = c.text_primary.hsla();
-        // Artist and album open their page when the service provides one.
-        let artist_link = track.artist_id.clone();
-        let album_link = track.album_id.clone();
-        let artist = div()
-            .id(("result-artist", index))
-            .truncate()
-            .child(track.artist.clone())
-            .when_some(artist_link, |d, id| {
-                d.cursor_pointer().hover(move |s| s.text_color(underline).underline()).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.open_artist(id.clone(), cx);
-                    }),
-                )
-            });
-        let album = div()
-            .id(("result-album", index))
-            .flex_none()
-            .w(px(150.0))
-            .truncate()
-            .text_size(px(12.0))
-            .text_color(c.text_secondary.hsla())
-            .child(track.album.clone().unwrap_or_default())
-            .when_some(album_link, |d, id| {
-                d.cursor_pointer().hover(move |s| s.text_color(underline).underline()).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.open_album(id.clone(), cx);
-                    }),
-                )
-            });
-        div()
-            .id(("result-row", index))
-            .group(group.clone())
-            .flex()
-            .items_center()
-            .gap(px(14.0))
-            .h(px(56.0))
-            .px(px(12.0))
-            .rounded(px(8.0))
-            .hover(move |s| s.bg(hover))
-            .when(!playable, |d| d.opacity(0.45))
-            .when(pickable, |d| {
-                d.cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| this.play_remote(&id_row, cx)))
-            })
-            // Right click: play, queue, add to a playlist…
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.open_remote_menu(id_menu.clone(), ev.position, window, cx);
-                }),
-            )
-            .child(
-                Cover::new(track.monogram.clone(), track.color)
-                    .size(px(40.0))
-                    .image(self.artwork_for(track)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.0))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .when(is_current, |d| d.text_color(c.now_playing.hsla()))
-                            .child(track.title.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .min_w_0()
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(icons::service_icon_sized(track.provider, 12.0))
-                            .child(artist),
-                    ),
-            )
-            .child(album)
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .justify_end()
-                    .w(px(56.0))
-                    .font_family(theme.typography.font_mono.clone())
-                    .text_size(px(12.0))
-                    .text_color(c.text_secondary.hsla())
-                    .child(format_duration(track.duration_ms)),
-            )
-            .child(
-                div()
-                    .id(("result-play", index))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(px(36.0))
-                    .rounded_full()
-                    .bg(play_bg)
-                    .text_color(c.accent.hsla())
-                    .invisible()
-                    .when(pickable, |d| d.group_hover(group.clone(), |s| s.visible()))
-                    .when(pickable, |d| {
-                        d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.play_remote(&id_play, cx);
-                        }))
-                    })
-                    .child(Icon::new(IconName::Play).size(px(14.0))),
-            )
-            .child(
-                div().invisible().group_hover(group, |s| s.visible()).child(
-                    IconButton::new(("result-add", index), IconName::Plus, t!("queue-add"))
-                        .ripple()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.enqueue_remote(&id_add, cx);
-                        })),
-                ),
-            )
-    }
-
-    fn best_result(
-        &self,
-        track: &RemoteTrack,
-        width: f32,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        let id = track.id.clone();
-        let id_menu = track.id.clone();
-        let playable = track.playable;
-        // Guest without control rights: nothing to start, only "+" to propose.
-        let pickable = playable && self.can_pick_tracks();
-        let accent_hover = c.accent.mix(Color::WHITE, 0.14).hsla();
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(12.0))
-            .w(px(width))
-            .child(
-                div()
-                    .text_size(px(18.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t!("search-best")),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.0))
-                    .p(px(20.0))
-                    .rounded(px(14.0))
-                    .bg(c.surface_raised.alpha(0.72))
-                    .border_1()
-                    .border_color(c.text_primary.alpha(0.06))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                            this.open_remote_menu(id_menu.clone(), ev.position, window, cx);
-                        }),
-                    )
-                    .child(
-                        Cover::new(track.monogram.clone(), track.color)
-                            .size(px(112.0))
-                            .radius(px(10.0))
-                            .image(self.artwork_for(track)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.0))
-                            .child(
-                                div()
-                                    .text_size(px(26.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .line_clamp(2)
-                                    .child(track.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .text_color(c.text_secondary.hsla())
-                                    .child(t!(
-                                        "search-track-meta",
-                                        artist = track.artist.clone(),
-                                        duration = format_duration(track.duration_ms)
-                                    )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.0))
-                                    .h(px(26.0))
-                                    .px(px(10.0))
-                                    .rounded(px(13.0))
-                                    .bg(c.surface_raised.mix(c.text_primary, 0.04).hsla())
-                                    .text_size(px(12.0))
-                                    .text_color(c.text_primary.mix(c.text_secondary, 0.35).hsla())
-                                    .child(icons::service_icon(track.provider))
-                                    .child(crate::shell::player_bar::provider_name(track.provider)),
-                            )
-                            .child(div().flex_1())
-                            .child(
-                                div()
-                                    .id("best-play")
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .size(px(52.0))
-                                    .rounded_full()
-                                    .bg(c.accent.hsla())
-                                    .text_color(c.on_accent.hsla())
-                                    .when(!pickable, |d| d.opacity(0.45))
-                                    .when(pickable, |d| {
-                                        d.cursor_pointer()
-                                            .hover(move |s| s.bg(accent_hover))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.play_remote(&id, cx)
-                                            }))
-                                    })
-                                    .child(Icon::new(IconName::Play).size(px(20.0))),
-                            ),
-                    ),
-            )
-    }
-
     /// Artists in the results, in order of appearance, with their track count.
     fn result_artists(tracks: &[&RemoteTrack]) -> Vec<(String, usize, Color)> {
         let mut artists: Vec<(String, usize, Color)> = Vec::new();
@@ -753,76 +494,6 @@ impl AppShell {
             }
         }
         artists
-    }
-
-    #[allow(clippy::too_many_arguments, reason = "internal render function")]
-    fn artist_card(
-        &self,
-        index: usize,
-        name: &str,
-        count: usize,
-        color: Color,
-        cell: f32,
-        cx: &App,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let c = &theme.colors;
-        let monogram: String = name
-            .split_whitespace()
-            .filter_map(|w| w.chars().find(|ch| ch.is_alphanumeric()))
-            .take(2)
-            .flat_map(char::to_uppercase)
-            .collect();
-        div()
-            .id(("artist", index))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(10.0))
-            .w(px(cell))
-            .px(px(12.0))
-            .py(px(16.0))
-            .rounded(px(12.0))
-            .bg(c.surface_raised.alpha(0.72))
-            .border_1()
-            .border_color(c.text_primary.alpha(0.06))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(96.0))
-                    .rounded_full()
-                    .bg(color.hsla())
-                    .text_size(px(26.0))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(c.on_accent.hsla())
-                    .child(monogram),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(2.0))
-                    .w_full()
-                    .child(
-                        div()
-                            .w_full()
-                            .truncate()
-                            .text_center()
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.to_owned()),
-                    )
-                    .child(
-                        div()
-                            .text_center()
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(t!("search-artist-meta", count = count)),
-                    ),
-            )
     }
 
     fn album_card(
@@ -881,8 +552,12 @@ impl AppShell {
     ) -> impl IntoElement {
         let width = self.main_width;
         // References: the catalog is no longer copied on each render.
-        let all: Vec<&RemoteTrack> =
-            self.search.results.iter().filter_map(|id| self.catalog.get(id)).collect();
+        let all: Vec<&RemoteTrack> = self
+            .search
+            .results
+            .iter()
+            .filter_map(|id| self.services.catalog.get(id))
+            .collect();
         let count_for = |p: ProviderId| all.iter().filter(|t| t.provider == p).count();
         let tracks: Vec<&RemoteTrack> = all
             .iter()
@@ -901,7 +576,32 @@ impl AppShell {
             count_for(ProviderId::YtMusic),
             count_for(ProviderId::SoundCloud),
         );
-        let chips = div()
+        let chips = self.search_page_chips(&all, n_sc, n_sp, n_yt, cx);
+
+        // SoundCloud filter without a configured account: explain how to configure it.
+        let sc_missing = self.search.filter == Some(ProviderId::SoundCloud)
+            && !self.services.soundcloud.is_configured();
+        let status =
+            if sc_missing { SearchStatus::NotConfigured } else { self.search.status.clone() };
+        let body = self.search_page_body(&status, &tracks, width, cx);
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips))
+            .child(body)
+    }
+
+    fn search_page_chips(
+        &self,
+        all: &[&RemoteTrack],
+        n_sc: usize,
+        n_sp: usize,
+        n_yt: usize,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
             .flex()
             .flex_wrap()
             .items_center()
@@ -927,14 +627,17 @@ impl AppShell {
                 Some(ProviderId::SoundCloud),
                 n_sc,
                 cx,
-            ));
+            ))
+    }
 
-        // SoundCloud filter without a configured account: explain how to configure it.
-        let sc_missing =
-            self.search.filter == Some(ProviderId::SoundCloud) && !self.soundcloud.is_configured();
-        let status =
-            if sc_missing { SearchStatus::NotConfigured } else { self.search.status.clone() };
-        let body: AnyElement = match &status {
+    fn search_page_body(
+        &self,
+        status: &SearchStatus,
+        tracks: &[&RemoteTrack],
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match &status {
             SearchStatus::NotConfigured => div()
                 .flex()
                 .justify_center()
@@ -984,7 +687,7 @@ impl AppShell {
                     .map(|(i, t)| self.result_row(i, t, cx).into_any_element())
                     .collect();
 
-                let artists = Self::result_artists(&tracks);
+                let artists = Self::result_artists(tracks);
                 let (a_cols, a_cell) = crate::shell::home::auto_fill(width, 150.0, 16.0);
                 let (b_cols, b_cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
                 // YouTube Music returns real artists and albums, which open their page.
@@ -1137,13 +840,6 @@ impl AppShell {
                     })
                     .into_any_element()
             }
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips))
-            .child(body)
+        }
     }
 }

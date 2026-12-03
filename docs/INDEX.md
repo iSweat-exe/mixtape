@@ -10,6 +10,7 @@
 - `docs/legal/licences-tierces.md`: inventory of third-party licenses (legal review)
 - `docs/roadmap/milestones.md`: project milestones
 - `docs/notes/optimisations-fluidite.md`: notes on interface smoothness
+- `docs/audit-code-reduction.md`: Rust code size audit, what can be shortened or removed without changing behavior (2026-12-03)
 - `crates/app-web/README.md`: web support (GPUI/wasm spike), final goal (persistent progress) and remaining work (2026-12-02)
 
 ---

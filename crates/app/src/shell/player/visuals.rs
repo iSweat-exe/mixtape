@@ -146,7 +146,8 @@ impl AppShell {
     /// High-definition URL of the current cover, if the service has one.
     fn current_hd_url(&self) -> Option<String> {
         let track = self.queue.current()?;
-        let remote = self.catalog.get(&track.id).filter(|r| r.provider == track.provider)?;
+        let remote =
+            self.services.catalog.get(&track.id).filter(|r| r.provider == track.provider)?;
         let url =
             self.artwork
                 .url_for(remote.provider, &remote.id, remote.artwork_url.as_deref())?;
@@ -262,6 +263,7 @@ impl AppShell {
                         (0..VIZ_BANDS).map(|i| 0.25 + 0.2 * (i as f32 * 0.45).sin().abs()).collect()
                     } else {
                         shell
+                            .playback
                             .player
                             .as_ref()
                             .map_or_else(|| vec![0.0; VIZ_BANDS], |p| p.spectrum(VIZ_BANDS))
@@ -491,12 +493,13 @@ impl AppShell {
             if t.provider == mixtape_core::ProviderId::YtMusic {
                 Some(t.id.clone())
             } else {
-                self.matches.get(&t.to_string()).map(|m| m.id.clone())
+                self.services.matches.get(&t.to_string()).map(|m| m.id.clone())
             }
         });
         let isrc = track.and_then(|t| {
             t.isrc.clone().or_else(|| {
-                self.catalog
+                self.services
+                    .catalog
                     .get(&t.id)
                     .filter(|r| r.provider == t.provider)
                     .and_then(|r| r.isrc.clone())

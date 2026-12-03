@@ -44,16 +44,17 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if !self.settings.audio.radio || self.radio_busy {
+        if !self.settings.audio.radio || self.playback.radio_busy {
             return;
         }
         let Some(seed) = self.queue.current().cloned() else {
             return;
         };
-        if self.queue.peek_next_auto().is_some() || self.radio_seed.as_ref() == Some(&seed) {
+        if self.queue.peek_next_auto().is_some() || self.playback.radio_seed.as_ref() == Some(&seed)
+        {
             return;
         }
-        let Some(status) = self.status.as_ref() else {
+        let Some(status) = self.playback.status.as_ref() else {
             return;
         };
         let near_end = status
@@ -66,15 +67,15 @@ impl AppShell {
             return;
         };
         // One attempt per track, whatever the outcome.
-        self.radio_seed = Some(seed.clone());
-        self.radio_busy = true;
+        self.playback.radio_seed = Some(seed.clone());
+        self.playback.radio_busy = true;
         let query = format!("{} {}", display.artist, display.title);
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let task = cx.background_executor().spawn(async move { yt.search_songs(&query) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.radio_busy = false;
+                shell.playback.radio_busy = false;
                 let found: Vec<RemoteTrack> = result
                     .map(|songs| songs.iter().map(RemoteTrack::from_song).collect())
                     .unwrap_or_default();
@@ -85,7 +86,7 @@ impl AppShell {
                 }
                 for track in fresh {
                     let reference = track.track_ref();
-                    shell.catalog.insert(track.id.clone(), track);
+                    shell.services.catalog.insert(track.id.clone(), track);
                     shell.queue.push(reference);
                 }
                 shell.notify_user(

@@ -22,8 +22,8 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let owner = self.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.owner());
-        let can_edit = self.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.can_edit());
+        let owner = self.lib.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.owner());
+        let can_edit = self.lib.playlists.iter().find(|p| p.id == id).is_some_and(|p| p.can_edit());
         card(cx)
             .items_center()
             .gap(px(12.0))
@@ -104,7 +104,7 @@ impl AppShell {
                             .icon(IconName::UserPlus)
                             .size(ButtonSize::Small)
                             .on_click(cx.listener(|this, _, window, cx| {
-                                match this.playlists.iter().find(|p| p.owner()).map(|p| p.id) {
+                                match this.lib.playlists.iter().find(|p| p.owner()).map(|p| p.id) {
                                     Some(id) => this.open_share_link(id, window, cx),
                                     None => this.open_modal(
                                         Modal::NewPlaylist { color: 0, shared: true },
@@ -356,7 +356,7 @@ impl AppShell {
     }
 
     fn spotify_session_expired(&self) -> bool {
-        matches!(&self.spotify_state.library, Some(crate::shell::ytmusic::View::Failed(e)) if *e == t!("sp-session-expired"))
+        matches!(&self.services.spotify_state.library, Some(crate::shell::ytmusic::View::Failed(e)) if *e == t!("sp-session-expired"))
     }
 
     /// Service to reconnect: persistent banner with a one-click action.

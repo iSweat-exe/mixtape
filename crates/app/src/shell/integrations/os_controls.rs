@@ -78,7 +78,7 @@ impl AppShell {
             self.settings.system.tray_icon,
             self.settings.system.global_shortcuts,
         ];
-        let os = &mut self.os;
+        let os = &mut self.sys.os;
         // Turned off: stopped, and allowed to try again next time.
         if !want[0] {
             os.media = None;
@@ -142,11 +142,11 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         self.reconcile_os_controls(cx);
-        let mut commands = self.os.inbox.poll();
-        if let Some(t) = &self.os.tray {
+        let mut commands = self.sys.os.inbox.poll();
+        if let Some(t) = &self.sys.os.tray {
             commands.extend(t.poll());
         }
-        if let Some(s) = &self.os.shortcuts {
+        if let Some(s) = &self.sys.os.shortcuts {
             commands.extend(s.poll());
         }
         for command in commands {
@@ -173,7 +173,7 @@ impl AppShell {
                 }
             }
             Command::Show => {
-                if let Some(handle) = self.os.window {
+                if let Some(handle) = self.sys.os.window {
                     let _ = handle.update(cx, |_, window, _| window.activate_window());
                 }
             }
@@ -183,10 +183,10 @@ impl AppShell {
 
     /// Current track and state for the system's panel.
     fn publish_now_playing(&mut self) {
-        if self.os.media.is_none() {
+        if self.sys.os.media.is_none() {
             return;
         }
-        let Some(status) = self.status.clone() else {
+        let Some(status) = self.playback.status.clone() else {
             return;
         };
         let state = |position: Duration| match status.state {
@@ -203,12 +203,12 @@ impl AppShell {
             cover_url: self.queue.current().and_then(crate::artwork::url_of),
             duration: status.duration,
         });
-        let state = if self.resolving.is_some() || track.is_none() {
+        let state = if self.playback.resolving.is_some() || track.is_none() {
             PlaybackState::Stopped
         } else {
             state(status.position)
         };
-        if let (Some(media), Some(track)) = (&mut self.os.media, track) {
+        if let (Some(media), Some(track)) = (&mut self.sys.os.media, track) {
             media.update(&track, state);
         }
     }

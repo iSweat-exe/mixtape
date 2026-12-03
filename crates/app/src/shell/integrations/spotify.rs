@@ -122,7 +122,7 @@ impl AppShell {
                 self.ensure_artwork(&url, cx);
             }
             ids.push(track.id.clone());
-            self.catalog.insert(track.id.clone(), track);
+            self.services.catalog.insert(track.id.clone(), track);
         }
         ids
     }
@@ -132,10 +132,10 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if !self.spotify.is_connected() && !self.spotify.has_playback() {
+        if !self.services.spotify.is_connected() && !self.services.spotify.has_playback() {
             return;
         }
-        let spotify = self.spotify.clone();
+        let spotify = self.services.spotify.clone();
         let task = cx.background_executor().spawn(async move {
             // Unofficial login: no Web API, so there is no account to check.
             let account = if spotify.is_connected() { spotify.account().map(drop) } else { Ok(()) };
@@ -146,7 +146,7 @@ impl AppShell {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 if let Err(e) = result {
-                    shell.spotify_state.account_message = Some((
+                    shell.services.spotify_state.account_message = Some((
                         false,
                         match e {
                             Error::NotAuthenticated => t!("sp-session-expired"),
@@ -169,17 +169,17 @@ impl AppShell {
         autoplay: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(player) = self.player.clone() else {
+        let Some(player) = self.playback.player.clone() else {
             return;
         };
-        if !self.spotify.can_stream() {
+        if !self.services.spotify.can_stream() {
             self.load_via_fallback(track, generation, autoplay, cx);
             return;
         }
         player.stop();
-        self.resolving = Some(generation);
+        self.playback.resolving = Some(generation);
         cx.notify();
-        let spotify = self.spotify.clone();
+        let spotify = self.services.spotify.clone();
         let id = track.id.clone();
         let task = cx.background_executor().spawn(async move {
             spotify
@@ -189,22 +189,22 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                if shell.resolve_generation != generation {
+                if shell.playback.resolve_generation != generation {
                     return;
                 }
-                shell.resolving = None;
+                shell.playback.resolving = None;
                 match result {
                     Ok(Ok(spec)) => {
-                        shell.current_load =
+                        shell.playback.current_load =
                             player.load_hinted(spec, !autoplay, shell.duration_hint());
                     }
-                    Ok(Err(e)) => shell.playback_error = Some(e.to_string()),
+                    Ok(Err(e)) => shell.playback.playback_error = Some(e.to_string()),
                     // Spotify refuses playback (free account) or cannot find the
                     // file: replay the track elsewhere.
                     Err(Error::PremiumRequired | Error::NotFound(_)) => {
                         shell.load_via_fallback(track, generation, autoplay, cx);
                     }
-                    Err(e) => shell.playback_error = Some(format!("Spotify: {e}")),
+                    Err(e) => shell.playback.playback_error = Some(format!("Spotify: {e}")),
                 }
                 cx.notify();
             });
@@ -217,22 +217,25 @@ impl AppShell {
         force: bool,
         cx: &mut Context<Self>,
     ) {
-        if !self.spotify.is_connected()
+        if !self.services.spotify.is_connected()
             || (!force
-                && matches!(self.spotify_state.library, Some(View::Ready(_) | View::Loading)))
+                && matches!(
+                    self.services.spotify_state.library,
+                    Some(View::Ready(_) | View::Loading)
+                ))
         {
             return;
         }
-        self.spotify_state.library = Some(View::Loading);
+        self.services.spotify_state.library = Some(View::Loading);
         cx.notify();
-        let spotify = self.spotify.clone();
+        let spotify = self.services.spotify.clone();
         let task = cx
             .background_executor()
             .spawn(async move { Ok::<_, Error>((spotify.playlists()?, spotify.liked()?)) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.spotify_state.library = Some(match result {
+                shell.services.spotify_state.library = Some(match result {
                     Ok((playlists, liked)) => {
                         for u in playlists.iter().filter_map(|p| p.image.as_ref()) {
                             shell.ensure_artwork(u, cx);
@@ -255,19 +258,19 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         self.browse.back.push(self.screen);
-        self.spotify_state.playlist = Some(View::Loading);
+        self.services.spotify_state.playlist = Some(View::Loading);
         self.navigate(Screen::SpotifyPlaylist, cx);
-        self.spotify_state.generation += 1;
-        let generation = self.spotify_state.generation;
-        let spotify = self.spotify.clone();
+        self.services.spotify_state.generation += 1;
+        let generation = self.services.spotify_state.generation;
+        let spotify = self.services.spotify.clone();
         let task = cx.background_executor().spawn(async move { spotify.playlist(&id) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                if shell.spotify_state.generation != generation {
+                if shell.services.spotify_state.generation != generation {
                     return;
                 }
-                shell.spotify_state.playlist = Some(match result {
+                shell.services.spotify_state.playlist = Some(match result {
                     Ok(page) => {
                         shell.catalog_spotify(&page.tracks, cx);
                         if let Some(u) = &page.playlist.image {
@@ -288,28 +291,28 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if self.spotify_state.signing_in.is_some() {
+        if self.services.spotify_state.signing_in.is_some() {
             return;
         }
         if self.settings.spotify.mode == SpotifyMode::Unofficial {
             self.sign_in_spotify_unofficial(cx);
             return;
         }
-        let client_id = self.spotify_state.client_id.read(cx).value().trim().to_owned();
+        let client_id = self.services.spotify_state.client_id.read(cx).value().trim().to_owned();
         if client_id.is_empty() {
-            self.spotify_state.account_message = Some((false, t!("sp-client-id-missing")));
+            self.services.spotify_state.account_message = Some((false, t!("sp-client-id-missing")));
             cx.notify();
             return;
         }
         self.settings.spotify.client_id = client_id.clone();
         if let Err(e) = self.settings.save() {
-            self.spotify_state.account_message = Some((false, e));
+            self.services.spotify_state.account_message = Some((false, e));
             cx.notify();
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.spotify_state.signing_in = Some(cancel.clone());
-        self.spotify_state.account_message = Some((true, t!("sp-signing-in")));
+        self.services.spotify_state.signing_in = Some(cancel.clone());
+        self.services.spotify_state.account_message = Some((true, t!("sp-signing-in")));
         cx.notify();
         let task = cx
             .background_executor()
@@ -318,16 +321,17 @@ impl AppShell {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 let cancelled = shell
+                    .services
                     .spotify_state
                     .signing_in
                     .take()
                     .is_some_and(|c| c.load(Ordering::Relaxed));
-                shell.spotify_state.account_message = Some(match result {
+                shell.services.spotify_state.account_message = Some(match result {
                     Ok(outcome) => match credentials::store_spotify_secrets(Some(&outcome.secrets))
                     {
                         Ok(()) => {
-                            shell.spotify = provider(&shell.settings);
-                            shell.spotify_state.library = None;
+                            shell.services.spotify = provider(&shell.settings);
+                            shell.services.spotify_state.library = None;
                             shell.load_spotify_library(true, cx);
                             shell.check_spotify(cx);
                             playback_message(&outcome.playback).unwrap_or_else(|| {
@@ -352,13 +356,13 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         if let Err(e) = self.settings.save() {
-            self.spotify_state.account_message = Some((false, e));
+            self.services.spotify_state.account_message = Some((false, e));
             cx.notify();
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.spotify_state.signing_in = Some(cancel.clone());
-        self.spotify_state.account_message = Some((true, t!("sp-signing-in-unofficial")));
+        self.services.spotify_state.signing_in = Some(cancel.clone());
+        self.services.spotify_state.account_message = Some((true, t!("sp-signing-in-unofficial")));
         cx.notify();
         let task = cx
             .background_executor()
@@ -367,11 +371,12 @@ impl AppShell {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 let cancelled = shell
+                    .services
                     .spotify_state
                     .signing_in
                     .take()
                     .is_some_and(|c| c.load(Ordering::Relaxed));
-                shell.spotify_state.account_message = Some(match result {
+                shell.services.spotify_state.account_message = Some(match result {
                     Ok(outcome) => {
                         let secrets = mixtape_provider_spotify::Secrets {
                             web_refresh: String::new(),
@@ -379,8 +384,8 @@ impl AppShell {
                         };
                         match credentials::store_spotify_secrets(Some(&secrets)) {
                             Ok(()) => {
-                                shell.spotify = provider(&shell.settings);
-                                shell.spotify_state.library = None;
+                                shell.services.spotify = provider(&shell.settings);
+                                shell.services.spotify_state.library = None;
                                 shell.check_spotify(cx);
                                 playback_message(&outcome.playback)
                                     .unwrap_or_else(|| (true, t!("sp-signed-in-unofficial")))
@@ -407,7 +412,7 @@ impl AppShell {
             self.settings.spotify.mode = mode;
             self.persist_settings();
         }
-        self.spotify_state.account_message = None;
+        self.services.spotify_state.account_message = None;
         cx.notify();
     }
 
@@ -415,7 +420,7 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if let Some(c) = &self.spotify_state.signing_in {
+        if let Some(c) = &self.services.spotify_state.signing_in {
             c.store(true, Ordering::Relaxed);
         }
         cx.notify();
@@ -426,10 +431,10 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let result = credentials::store_spotify_secrets(None);
-        self.spotify = Arc::new(Spotify::disconnected());
-        self.spotify_state.library = None;
-        self.spotify_state.playlist = None;
-        self.spotify_state.account_message = Some(match result {
+        self.services.spotify = Arc::new(Spotify::disconnected());
+        self.services.spotify_state.library = None;
+        self.services.spotify_state.playlist = None;
+        self.services.spotify_state.account_message = Some(match result {
             Ok(()) => (true, t!("sp-signed-out")),
             Err(e) => (false, e),
         });
@@ -444,10 +449,11 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         // Connected: Web API (official) or read-only (unofficial).
-        let connected = self.spotify.is_connected() || self.spotify.has_playback();
+        let connected =
+            self.services.spotify.is_connected() || self.services.spotify.has_playback();
         let mode = self.settings.spotify.mode;
-        let account = self.spotify.cached_account();
-        let playback = self.spotify.playback_status();
+        let account = self.services.spotify.cached_account();
+        let playback = self.services.spotify.playback_status();
         let status = match (&account, &playback) {
             (_, _) if !connected => Badge::new(t!("sp-status-off")),
             (_, PlaybackStatus::Ready) => {
@@ -468,7 +474,7 @@ impl AppShell {
                 .text_color(c.text_primary.hsla())
                 .child(text)
         };
-        let signing_in = self.spotify_state.signing_in.is_some();
+        let signing_in = self.services.spotify_state.signing_in.is_some();
 
         let mut card = div()
             .flex()
@@ -551,7 +557,7 @@ impl AppShell {
                 SpotifyMode::Official => card
                     .child(note(t!("sp-account-note")))
                     .child(label(t!("sp-client-id")))
-                    .child(TextField::new(&self.spotify_state.client_id))
+                    .child(TextField::new(&self.services.spotify_state.client_id))
                     .child(note(t!(
                         "sp-redirect-note",
                         uri = mixtape_provider_spotify::redirect_uri()
@@ -581,7 +587,7 @@ impl AppShell {
                 .on_click(cx.listener(|this, _, _, cx| this.sign_in_spotify(cx)))
         };
         card.child(div().flex().items_center().gap(px(12.0)).child(action).children(
-            self.spotify_state.account_message.clone().map(|(ok, text)| {
+            self.services.spotify_state.account_message.clone().map(|(ok, text)| {
                 div()
                     .flex_1()
                     .min_w_0()
@@ -598,10 +604,10 @@ impl AppShell {
     ) -> impl IntoElement {
         let mut page =
             div().flex().flex_col().gap(px(24.0)).child(div().child(self.back_button(cx)));
-        if let Some(state) = self.view_state(self.spotify_state.playlist.as_ref(), cx) {
+        if let Some(state) = self.view_state(self.services.spotify_state.playlist.as_ref(), cx) {
             return page.child(state);
         }
-        let Some(View::Ready(p)) = &self.spotify_state.playlist else {
+        let Some(View::Ready(p)) = &self.services.spotify_state.playlist else {
             return page;
         };
         let ids: Vec<String> = p.tracks.iter().map(|t| t.id.clone()).collect();
@@ -645,7 +651,7 @@ impl AppShell {
         let rows: Vec<AnyElement> = ids
             .iter()
             .enumerate()
-            .filter_map(|(i, id)| self.catalog.get(id).map(|t| (i, t.clone())))
+            .filter_map(|(i, id)| self.services.catalog.get(id).map(|t| (i, t.clone())))
             .map(|(i, t)| {
                 let all = ids.clone();
                 let context = context.clone();
