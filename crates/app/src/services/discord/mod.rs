@@ -38,7 +38,9 @@ impl Presence {
     pub fn start() -> Self {
         // Compilation d'abord ; la variable d'environnement sert au développement.
         let runtime = std::env::var("MIXTAPE_DISCORD_APP_ID").ok();
-        Self::with_application_id(APPLICATION_ID.or(runtime.as_deref()))
+        // Un secret absent donne une variable vide à la compilation : on l'ignore.
+        let compiled = APPLICATION_ID.filter(|id| !id.trim().is_empty());
+        Self::with_application_id(compiled.or(runtime.as_deref()))
     }
 
     fn with_application_id(id: Option<&str>) -> Self {
