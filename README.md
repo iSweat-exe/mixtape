@@ -45,7 +45,7 @@ The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics
 
 ## What it does
 
-- **Single search**: tracks, artists and albums from the three services, with a per-service filter (`Ctrl` + `K`).
+- **Single search**: tracks, artists and albums from the three services, with a per-service filter, a filter by type (songs, albums, EPs and singles, artists) and a sort order (relevance, title, artist, newest, duration) (`Ctrl` + `K`).
 - **Player**: queue, shuffle, repeat, volume, resume the last track at startup, add local files.
 - **Sound**: a 10-band **equalizer** with 11 presets, **crossfade** between tracks (or gapless playback), volume **normalization**, an anti-clipping **limiter**, and **playback speed** with the choice to keep the pitch or shift it. All in Settings › Playback.
 - **Autoplay**: when the queue ends, similar tracks are added so the music keeps going (off by default).
@@ -56,6 +56,7 @@ The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics
 - **Lyrics** and a **sound visualizer** in the background.
 - **Themes**: Bobine dark, Bobine light and Aurora, each with its own background (gradient, image, video, visualizer, cover of the current track). Your themes are simple `.toml` files.
 - **Import** of your Spotify playlists.
+- **Profiles**: several people can share one computer. At launch, a "Who's listening today?" screen lets each person pick their profile, with its own settings, likes, history, music accounts and sharing identity. A profile can be exported to a file and imported on another device (settings, likes, history and picture, never your account sessions), and saved automatically to a folder kept in sync by Google Drive, OneDrive, Dropbox, iCloud Drive or any other cloud service (Settings › Profile).
 - **Translated interface**: the language is chosen in the settings.
 
 <table>

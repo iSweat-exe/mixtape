@@ -31,7 +31,7 @@ use serde_json::json;
 pub use api::{Cookies, Endpoints};
 pub use model::{
     AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Library,
-    PlaylistSummary, SearchResults, Song,
+    PlaylistSummary, ReleaseKind, SearchResults, Song,
 };
 pub use stream::{pick_format, yt_dlp_available};
 

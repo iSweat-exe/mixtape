@@ -313,6 +313,19 @@ share-invite = { $friend } vous a invité à « { $playlist } »
 - **Adding a language**: copy the `en` folder, translate, declare the language. Contributors do not need to know how to program.
 - **Text coming from services**: titles and artists come from Spotify, YouTube or SoundCloud and stay in their original language; we do not translate them.
 
+## 7. Profiles and backups
+
+Several people can share one device. A **profile** is a folder of user data plus its own entries in the system vault:
+
+- **Folders**: `mixtape_core::layout` resolves every path against the *active profile* (`set_active_profile`, called once at launch). The default profile keeps the folders the app has always used, so nothing is moved on update; the others live in `profiles/<id>/` under the settings and data roots. Caches, logs, tools and user themes are shared.
+- **Vault**: the keyring service is `mixtape` for the default profile and `mixtape.<id>` for the others (`layout::keyring_service`), so each profile has its own music accounts and its own sharing identity (iroh keys), hence its own shared playlists.
+- **Registry**: `profiles.json` (`mixtape_userdata::profiles`) lists the profiles. Identifiers are checked on every read, because they become folder names.
+- **Switching** restarts the app (`mixtape --choose-profile`): settings, history, accounts and the sharing node are all read once at launch, and swapping them under a running window would be fragile. The picker (`mixtape-app::profile_picker`) runs before the application and only touches the registry.
+
+A **backup** (`mixtape_userdata::backup`) is one JSON file (`.mixtape-profile`) with the settings, likes, history, resume point and picture of a profile. It never holds credentials (SoundCloud and Last.fm keys are removed from the settings, vault entries are not read) nor shared playlists, which are bound to the sharing identity. Reading is all or nothing: every file is checked, unknown file names are refused, and sizes are capped. Importing never overwrites the profile in use: it fills the default profile if it is still empty, otherwise it adds a new one.
+
+**Cloud backup** (`mixtape_userdata::cloud`) writes that file to `<folder>/Mixtape/<name>-<sync id>.mixtape-profile` in a folder the user picks, usually one kept in sync by the Google Drive, OneDrive, Dropbox or iCloud client (`detect` suggests them). Mixtape never talks to a cloud API: no account, no key, and it works with any service. The profile's `sync id` follows the profile across devices (an imported profile keeps it), so each profile owns one file; the backup is rewritten at launch, every five minutes when the content changed (the resume point is ignored) and on quit.
+
 ## 7. Project structure, risks and roadmap
 
 ### Cargo workspace

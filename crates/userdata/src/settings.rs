@@ -348,6 +348,18 @@ pub struct Settings {
     pub notifications: NotificationSettings,
     pub discord: DiscordSettings,
     pub app: AppSettings,
+    pub backup: BackupSettings,
+}
+
+/// Settings › Profile: automatic backup of the profile to a folder that a cloud service
+/// (Google Drive, OneDrive, Dropbox, iCloud Drive…) keeps in sync.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BackupSettings {
+    /// Write the backup by itself (at launch, then when something changed, and on quit).
+    pub enabled: bool,
+    /// Synchronized folder the backup goes to.
+    pub folder: Option<PathBuf>,
 }
 
 /// Application state from one launch to the next.
@@ -582,6 +594,10 @@ mod tests {
                 pending_installer: None,
                 seen: Default::default(),
                 hide_no_friends: false,
+            },
+            backup: BackupSettings {
+                enabled: true,
+                folder: Some(PathBuf::from("/drive/Mixtape")),
             },
         };
         let text = toml::to_string_pretty(&s).unwrap();

@@ -359,6 +359,11 @@ impl AppShell {
                     ),
             )
             .child(
+                IconButton::new("switch-profile", IconName::Users, t!("profile-switch"))
+                    .size(px(32.0), px(18.0))
+                    .on_click(cx.listener(|this, _, _, cx| this.switch_profile(cx))),
+            )
+            .child(
                 IconButton::new("settings", IconName::Settings, t!("nav-settings"))
                     .size(px(32.0), px(18.0))
                     .active(current == Screen::Settings)
@@ -462,6 +467,11 @@ impl AppShell {
             .border_t_1()
             .border_color(divider)
             .child(Avatar::new(self.me_peer()).diameter(32.0))
+            .child(
+                IconButton::new("switch-profile-c", IconName::Users, t!("profile-switch"))
+                    .size(px(44.0), px(18.0))
+                    .on_click(cx.listener(|this, _, _, cx| this.switch_profile(cx))),
+            )
             .child(
                 IconButton::new("settings-c", IconName::Settings, t!("nav-settings"))
                     .size(px(44.0), px(18.0))

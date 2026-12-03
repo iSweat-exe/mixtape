@@ -37,17 +37,27 @@ fn main() {
         return;
     }
     logging::init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `--profile <id>`: the value is not a file to open.
+    let profile_at = args.iter().position(|a| a == launch::PROFILE_ARG);
     let launch = Launch {
         // `mixtape --workshop` opens the component workshop instead of the app.
-        workshop: std::env::args().any(|a| a == "--workshop"),
+        workshop: args.iter().any(|a| a == "--workshop"),
         // Invitation link opened by the system (`mixtape://join/…` scheme).
-        invite: std::env::args().skip(1).find(|a| launch::is_invite_link(a)),
+        invite: args.iter().find(|a| launch::is_invite_link(a)).cloned(),
         // The other arguments are files or folders to read ("Open with").
-        files: std::env::args()
-            .skip(1)
-            .filter(|a| !a.starts_with("--") && !launch::is_invite_link(a))
-            .map(PathBuf::from)
+        files: args
+            .iter()
+            .enumerate()
+            .filter(|(i, a)| {
+                !a.starts_with("--")
+                    && !launch::is_invite_link(a)
+                    && profile_at.is_none_or(|at| *i != at + 1)
+            })
+            .map(|(_, a)| PathBuf::from(a))
             .collect(),
+        profile: profile_at.and_then(|at| args.get(at + 1)).cloned(),
+        choose_profile: args.iter().any(|a| a == launch::CHOOSE_PROFILE_ARG),
     };
     let user_themes_dir = mixtape_core::layout::themes_dir();
 

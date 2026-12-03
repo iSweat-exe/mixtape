@@ -29,6 +29,8 @@ pub enum SettingsTab {
     /// Media keys, tray icon, global shortcuts, history, Last.fm.
     System,
     Accounts,
+    /// Who is listening: name, switching, export and import, cloud backup.
+    Profile,
     /// Relay, DNS directory and network diagnostics for P2P sharing.
     Network,
     /// System notifications: when to notify, preview.
@@ -145,6 +147,7 @@ impl AppShell {
             SettingsTab::Accounts => {
                 div().max_w(px(760.0)).child(self.accounts_tab(cx)).into_any_element()
             }
+            SettingsTab::Profile => self.profile_tab(cx),
             SettingsTab::Network => self.network_tab(cx),
             SettingsTab::Notifications => self.notifications_tab(cx),
             SettingsTab::Discord => self.discord_tab(cx),
@@ -157,14 +160,18 @@ impl AppShell {
             SettingsTab::Playback => 2,
             SettingsTab::System => 3,
             SettingsTab::Accounts => 4,
-            SettingsTab::Network => 5,
-            SettingsTab::Notifications => 6,
-            SettingsTab::Discord => 7,
-            SettingsTab::About => 8,
+            SettingsTab::Profile => 5,
+            SettingsTab::Network => 6,
+            SettingsTab::Notifications => 7,
+            SettingsTab::Discord => 8,
+            SettingsTab::About => 9,
         };
         let tab = |value: SettingsTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
                 this.settings_tab = value;
+                if value == SettingsTab::Profile {
+                    this.profile_tab_opened(cx);
+                }
                 cx.notify();
             })
         };
@@ -185,6 +192,7 @@ impl AppShell {
                     .tab(t!("settings-tab-playback"), tab(SettingsTab::Playback))
                     .tab(t!("settings-tab-system"), tab(SettingsTab::System))
                     .tab(t!("settings-tab-accounts"), tab(SettingsTab::Accounts))
+                    .tab(t!("settings-tab-profile"), tab(SettingsTab::Profile))
                     .tab(t!("settings-tab-network"), tab(SettingsTab::Network))
                     .tab(t!("settings-tab-notifications"), tab(SettingsTab::Notifications))
                     .tab(t!("settings-tab-discord"), tab(SettingsTab::Discord))

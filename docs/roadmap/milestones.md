@@ -197,7 +197,7 @@ On the sharing side, the members log gains ownership transfer and link revocatio
 
 A pull request adds the sound features and the integrations that were missing:
 
-- **Engine**: 10-band equalizer (RBJ biquads, 11 presets, automatic pre-amp), look-ahead limiter, crossfade (equal power, 1 to 12 s, can be turned off) and gapless playback, BS.1770 loudness normalization to -14 LUFS, speed from 0.5× to 2× with or without keeping the pitch (WSOLA time stretching plus resampling), pitch shift of ±12 semitones. 21 unit tests on the DSP blocks and 9 on the pipeline (gapless, crossfade, seek, speed, preload failure).
+- **Engine**: 10-band equalizer (RBJ biquads, 11 presets, automatic pre-amp), look-ahead limiter, crossfade (the first track fades down while the next one rises, 1 to 12 s, can be turned off) and gapless playback, BS.1770 loudness normalization to -14 LUFS, speed from 0.5× to 2× with or without keeping the pitch (WSOLA time stretching plus resampling), pitch shift of ±12 semitones. 21 unit tests on the DSP blocks and 9 on the pipeline (gapless, crossfade, seek, speed, preload failure).
 - **Settings › Playback**: switches, vertical sliders for the bands, preset menu, speed and pitch.
 - **Settings › System**: media keys and now-playing panel (souvlaki), notification-area icon (`tray-icon`, StatusNotifierItem on Linux), global shortcuts (`global-hotkey`), history on/off, Last.fm (own API key; the session key and shared secret live in the system vault).
 - **Library › History**: listening history and statistics; **autoplay** when the queue ends.

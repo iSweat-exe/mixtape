@@ -225,14 +225,21 @@ fn normalizer_brings_a_loud_track_down_and_a_quiet_one_up() {
 }
 
 #[test]
-fn crossfade_keeps_the_power_constant() {
-    for i in 0..=20 {
-        let (out, inn) = equal_power(i as f32 / 20.0);
-        assert!((out * out + inn * inn - 1.0).abs() < 1e-5);
+fn crossfade_never_plays_both_tracks_loudly() {
+    assert_eq!(crossfade_gains(0.0), (1.0, 0.0));
+    let (out, inn) = crossfade_gains(1.0);
+    assert!(out.abs() < 1e-6 && (inn - 1.0).abs() < 1e-6);
+    assert_eq!(crossfade_gains(-3.0), crossfade_gains(0.0));
+    assert_eq!(crossfade_gains(9.0), crossfade_gains(1.0));
+    let mut last = (1.0, 0.0);
+    for i in 0..=100 {
+        let (out, inn) = crossfade_gains(i as f32 / 100.0);
+        // The outgoing track only goes down, the incoming one only goes up.
+        assert!(out <= last.0 + 1e-6 && inn >= last.1 - 1e-6);
+        // Whenever one is loud, the other is nearly silent.
+        assert!(out.min(inn) < 0.2, "{out} / {inn} at {i} %");
+        last = (out, inn);
     }
-    assert_eq!(equal_power(0.0).0, 1.0);
-    assert!(equal_power(1.0).0.abs() < 1e-6);
-    assert_eq!(equal_power(-3.0), equal_power(0.0));
 }
 
 #[test]

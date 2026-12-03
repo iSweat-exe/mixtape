@@ -17,7 +17,21 @@ use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla, icons};
 use crate::shell::settings_page::SettingsTab;
 use crate::shell::{AppShell, Screen};
 
+mod order;
 mod results;
+
+use order::{SearchKind, SearchSort};
+
+/// An artist found among the tracks of the results.
+struct ResultArtist {
+    name: String,
+    count: usize,
+    color: Color,
+    /// Their page on the service, when a track says which.
+    page: Option<String>,
+    /// One of their tracks.
+    track: (ProviderId, String),
+}
 
 /// Delay after the last keystroke before querying the service.
 const DEBOUNCE: Duration = Duration::from_millis(350);
@@ -94,6 +108,9 @@ pub struct SearchState {
     yt_artists: Vec<mixtape_provider_ytmusic::ArtistSummary>,
     /// Service selected in the chips (`None`: all).
     filter: Option<ProviderId>,
+    /// Kind of result shown (songs, albums, EPs and singles, artists) and their order.
+    kind: SearchKind,
+    sort: SearchSort,
     generation: u64,
     debounce: Option<Task<()>>,
     _subscription: Option<Subscription>,
@@ -132,6 +149,8 @@ impl SearchState {
             yt_albums: Vec::new(),
             yt_artists: Vec::new(),
             filter: None,
+            kind: SearchKind::default(),
+            sort: SearchSort::default(),
             generation: 0,
             debounce: None,
             _subscription: Some(subscription),
@@ -434,6 +453,128 @@ impl AppShell {
         cx.notify();
     }
 
+    fn set_search_kind(
+        &mut self,
+        kind: SearchKind,
+        cx: &mut Context<Self>,
+    ) {
+        self.search.kind = kind;
+        // The order chosen may not exist for this kind of result (no year for songs).
+        if !kind.sorts().contains(&self.search.sort) {
+            self.search.sort = SearchSort::Relevance;
+        }
+        cx.notify();
+    }
+
+    fn set_search_sort(
+        &mut self,
+        sort: SearchSort,
+        cx: &mut Context<Self>,
+    ) {
+        self.search.sort = sort;
+        cx.notify();
+    }
+
+    /// Chip with a text only (kind of result, order): same look as the service chips.
+    #[allow(clippy::too_many_arguments, reason = "internal render function")]
+    fn option_chip(
+        &self,
+        id: SharedString,
+        label: String,
+        active: bool,
+        small: bool,
+        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        let idle_fg = c.text_primary.mix(c.text_secondary, 0.35).hsla();
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .h(px(if small { 28.0 } else { 34.0 }))
+            .px(px(if small { 12.0 } else { 14.0 }))
+            .rounded(px(if small { 14.0 } else { 17.0 }))
+            .border_1()
+            .cursor_pointer()
+            .text_size(px(if small { 12.0 } else { 13.0 }))
+            .font_weight(FontWeight::MEDIUM)
+            .when(active, |d| {
+                d.bg(c.text_primary.hsla())
+                    .border_color(c.text_primary.hsla())
+                    .text_color(c.surface.hsla())
+            })
+            .when(!active, |d| {
+                d.bg(c.surface_raised.hsla())
+                    .border_color(c.text_primary.alpha(0.07))
+                    .text_color(idle_fg)
+            })
+            .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
+            .child(label)
+    }
+
+    /// What to show: all, songs, albums, EPs and singles, artists.
+    fn search_kind_chips(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div().flex().flex_wrap().items_center().gap(px(8.0)).children(
+            SearchKind::ALL.into_iter().map(|kind| {
+                let label = match kind {
+                    SearchKind::All => t!("search-all"),
+                    SearchKind::Songs => t!("search-kind-songs"),
+                    SearchKind::Albums => t!("search-albums"),
+                    SearchKind::Singles => t!("search-singles"),
+                    SearchKind::Artists => t!("search-artists"),
+                };
+                self.option_chip(
+                    SharedString::from(format!("kind-{kind:?}")),
+                    label,
+                    self.search.kind == kind,
+                    false,
+                    move |this, cx| this.set_search_kind(kind, cx),
+                    cx,
+                )
+            }),
+        )
+    }
+
+    /// How to order what is shown.
+    fn search_sort_chips(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let label = div()
+            .text_size(px(12.0))
+            .text_color(theme.colors.text_secondary.hsla())
+            .child(t!("search-sort-by"));
+        div().flex().flex_wrap().items_center().gap(px(6.0)).child(label).children(
+            self.search.kind.sorts().iter().map(|sort| {
+                let sort = *sort;
+                let label = match sort {
+                    SearchSort::Relevance => t!("search-sort-relevance"),
+                    SearchSort::Title if self.search.kind == SearchKind::Artists => {
+                        t!("search-sort-name")
+                    }
+                    SearchSort::Title => t!("search-sort-title"),
+                    SearchSort::Artist => t!("search-sort-artist"),
+                    SearchSort::Year => t!("search-sort-year"),
+                    SearchSort::Duration => t!("search-sort-duration"),
+                };
+                self.option_chip(
+                    SharedString::from(format!("sort-{sort:?}")),
+                    label,
+                    self.search.sort == sort,
+                    true,
+                    move |this, cx| this.set_search_sort(sort, cx),
+                    cx,
+                )
+            }),
+        )
+    }
+
     /// Service chip: light background when active, monospaced count.
     fn search_chip(
         &self,
@@ -481,19 +622,44 @@ impl AppShell {
             )
     }
 
-    /// Artists in the results, in order of appearance, with their track count.
-    fn result_artists(tracks: &[&RemoteTrack]) -> Vec<(String, usize, Color)> {
-        let mut artists: Vec<(String, usize, Color)> = Vec::new();
+    /// Artists in the results, in order of appearance, with their track count and one of
+    /// their tracks (to find their photo).
+    fn result_artists(tracks: &[&RemoteTrack]) -> Vec<ResultArtist> {
+        let mut artists: Vec<ResultArtist> = Vec::new();
         for t in tracks {
             if t.artist.is_empty() {
                 continue;
             }
-            match artists.iter_mut().find(|(name, ..)| *name == t.artist) {
-                Some(a) => a.1 += 1,
-                None => artists.push((t.artist.clone(), 1, t.color)),
+            match artists.iter_mut().find(|a| a.name == t.artist) {
+                Some(a) => a.count += 1,
+                None => artists.push(ResultArtist {
+                    name: t.artist.clone(),
+                    count: 1,
+                    color: t.color,
+                    page: t.artist_id.clone(),
+                    track: (t.provider, t.id.clone()),
+                }),
             }
         }
         artists
+    }
+
+    /// Photo of an artist, if it is already on disk. Otherwise it is looked up in the
+    /// background (their page, the SoundCloud avatar of the uploader, a search) and the
+    /// card shows it as soon as it arrives.
+    fn artist_photo_path(
+        &self,
+        name: &str,
+        page: Option<&str>,
+        track: Option<(ProviderId, String)>,
+    ) -> Option<std::path::PathBuf> {
+        self.artwork
+            .artist_url(crate::artwork::ArtistQuery {
+                name: name.to_owned(),
+                page: page.map(str::to_owned),
+                track,
+            })
+            .and_then(|url| self.artwork.lookup(&url))
     }
 
     fn album_card(
@@ -577,6 +743,17 @@ impl AppShell {
             count_for(ProviderId::SoundCloud),
         );
         let chips = self.search_page_chips(&all, n_sc, n_sp, n_yt, cx);
+        // Kind and order only mean something once there are results.
+        let refine = (self.search.status == SearchStatus::Done).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(24.0))
+                .gap_y(px(10.0))
+                .child(self.search_kind_chips(cx))
+                .child(self.search_sort_chips(cx))
+        });
 
         // SoundCloud filter without a configured account: explain how to configure it.
         let sc_missing = self.search.filter == Some(ProviderId::SoundCloud)
@@ -589,7 +766,15 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(24.0))
-            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.0))
+                    .child(field)
+                    .child(chips)
+                    .children(refine),
+            )
             .child(body)
     }
 
@@ -675,171 +860,253 @@ impl AppShell {
             SearchStatus::Error(e) => Banner::new(Tone::Danger, t!("playback-error"))
                 .description(e.clone())
                 .into_any_element(),
-            SearchStatus::Done => {
-                // Best result (flex 1 1 300, 380 max) and tracks (flex 999 1 520).
-                let side_by_side = width >= 300.0 + 28.0 + 520.0;
-                let best_w = if side_by_side { 380.0f32.min(width - 520.0 - 28.0) } else { width };
-                let best =
-                    tracks.first().map(|b| self.best_result(b, best_w, cx).into_any_element());
-                let rows: Vec<AnyElement> = tracks
-                    .iter()
-                    .enumerate()
-                    .map(|(i, t)| self.result_row(i, t, cx).into_any_element())
-                    .collect();
+            SearchStatus::Done => self.search_results(tracks, width, cx),
+        }
+    }
 
-                let artists = Self::result_artists(tracks);
-                let (a_cols, a_cell) = crate::shell::home::auto_fill(width, 150.0, 16.0);
-                let (b_cols, b_cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
-                // YouTube Music returns real artists and albums, which open their page.
-                let show_yt = self.search.filter.is_none_or(|f| f == ProviderId::YtMusic);
-                let yt_artist_cards: Vec<AnyElement> = if show_yt {
-                    self.search
-                        .yt_artists
-                        .iter()
-                        .take(a_cols * 2)
-                        .enumerate()
-                        .map(|(i, a)| {
-                            let id = a.id.clone();
-                            self.collection_card(
-                                ("yt-artist", i),
-                                &a.name,
-                                "YouTube Music",
-                                a.thumbnail.as_deref(),
-                                true,
-                                a_cell,
-                                move |this, cx| this.open_artist(id.clone(), cx),
-                                cx,
-                            )
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let yt_album_cards: Vec<AnyElement> = if show_yt {
-                    self.search
-                        .yt_albums
-                        .iter()
-                        .take(b_cols * 2)
-                        .enumerate()
-                        .map(|(i, a)| {
-                            let id = a.id.clone();
-                            let sub = match &a.year {
-                                Some(y) if !a.artist.is_empty() => format!("{} · {y}", a.artist),
-                                Some(y) => y.clone(),
-                                None => a.artist.clone(),
-                            };
-                            self.collection_card(
-                                ("yt-album", i),
-                                &a.title,
-                                &sub,
-                                a.thumbnail.as_deref(),
-                                false,
-                                b_cell,
-                                move |this, cx| this.open_album(id.clone(), cx),
-                                cx,
-                            )
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let artist_cards: Vec<AnyElement> = artists
-                    .iter()
-                    .take(a_cols * 2)
-                    .enumerate()
-                    .map(|(i, (name, n, color))| {
-                        self.artist_card(i, name, *n, *color, a_cell, cx).into_any_element()
-                    })
-                    .collect();
-                let artist_cards =
-                    if yt_artist_cards.is_empty() { artist_cards } else { yt_artist_cards };
-                let mut seen_albums: Vec<String> = Vec::new();
-                let album_tracks: Vec<&RemoteTrack> = tracks
-                    .iter()
-                    .copied()
-                    .filter(|t| match &t.album {
-                        Some(a) if !seen_albums.contains(a) => {
-                            seen_albums.push(a.clone());
-                            true
-                        }
-                        _ => false,
-                    })
-                    .collect();
-                let album_cards: Vec<AnyElement> = if yt_album_cards.is_empty() {
-                    album_tracks
-                        .iter()
-                        .take(b_cols * 2)
-                        .enumerate()
-                        .map(|(i, t)| self.album_card(i, t, b_cell, cx).into_any_element())
-                        .collect()
-                } else {
-                    yt_album_cards
-                };
+    /// The results: top result, songs, artists and albums, or only the kind chosen, in the
+    /// order chosen.
+    fn search_results(
+        &self,
+        tracks: &[&RemoteTrack],
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let kind = self.search.kind;
+        let sort = self.search.sort;
+        // Two rows of cards next to the songs; the whole list on its own page.
+        let limit = |cols: usize| if kind == SearchKind::All { cols * 2 } else { cols * 8 };
 
-                let count =
-                    |p: mixtape_core::ProviderId| tracks.iter().filter(|t| t.provider == p).count();
-                let counts = [
-                    (mixtape_core::ProviderId::Spotify, count(mixtape_core::ProviderId::Spotify)),
-                    (mixtape_core::ProviderId::YtMusic, count(mixtape_core::ProviderId::YtMusic)),
-                    (
-                        mixtape_core::ProviderId::SoundCloud,
-                        count(mixtape_core::ProviderId::SoundCloud),
-                    ),
-                ];
-                let empty = self.search_empty(counts, cx);
-                let theme = cx.theme();
-                let _c = &theme.colors;
-                let no_rows = rows.is_empty();
-                let titles = div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w(px(if side_by_side { 520.0 } else { 0.0 }))
-                    .gap(px(2.0))
-                    .child(
-                        div()
-                            .mb(px(6.0))
-                            .text_size(px(18.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("search-tracks")),
-                    )
-                    .when(no_rows, |d| d.child(empty))
-                    .children(self.cascade("results", rows, cx));
-                let section = |title: String, cols: usize, cards: Vec<AnyElement>| {
+        // Top result: the service's first, before any sorting.
+        let side_by_side = kind == SearchKind::All && width >= 300.0 + 28.0 + 520.0;
+        let best_w = if side_by_side { 380.0f32.min(width - 520.0 - 28.0) } else { width };
+        let best = tracks
+            .first()
+            .filter(|_| kind == SearchKind::All)
+            .map(|b| self.best_result(b, best_w, cx).into_any_element());
+        let mut sorted: Vec<&RemoteTrack> = tracks.to_vec();
+        order::sort_tracks(&mut sorted, sort);
+        let rows: Vec<AnyElement> = sorted
+            .iter()
+            .enumerate()
+            .map(|(i, t)| self.result_row(i, t, cx).into_any_element())
+            .collect();
+
+        let (a_cols, a_cell) = crate::shell::home::auto_fill(width, 150.0, 16.0);
+        let (b_cols, b_cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
+        // YouTube Music returns real artists and albums, which open their page.
+        let show_yt = self.search.filter.is_none_or(|f| f == ProviderId::YtMusic);
+
+        let artist_cards: Vec<AnyElement> = if kind.shows_artists() {
+            self.search_artist_cards(tracks, show_yt, limit(a_cols), a_cell, cx)
+        } else {
+            Vec::new()
+        };
+        let album_cards: Vec<AnyElement> = if kind.shows_albums() {
+            self.search_album_cards(tracks, show_yt, limit(b_cols), b_cell, cx)
+        } else {
+            Vec::new()
+        };
+
+        let count = |p: ProviderId| tracks.iter().filter(|t| t.provider == p).count();
+        let counts = [
+            (ProviderId::Spotify, count(ProviderId::Spotify)),
+            (ProviderId::YtMusic, count(ProviderId::YtMusic)),
+            (ProviderId::SoundCloud, count(ProviderId::SoundCloud)),
+        ];
+        let empty = self.search_empty(counts, cx);
+        let no_rows = rows.is_empty();
+        let titles = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(if side_by_side { 520.0 } else { 0.0 }))
+            .gap(px(2.0))
+            .child(
+                div()
+                    .mb(px(6.0))
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t!("search-tracks")),
+            )
+            .when(no_rows, |d| d.child(empty))
+            .children(self.cascade("results", rows, cx));
+        let section = |title: String, cols: usize, cards: Vec<AnyElement>| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(14.0))
+                .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(div().grid().grid_cols(cols as u16).gap(px(16.0)).children(cards))
+        };
+        let albums_title =
+            if kind == SearchKind::Singles { t!("search-singles") } else { t!("search-albums") };
+        // A kind with nothing in it says so, instead of leaving the page blank.
+        let nothing = match kind {
+            SearchKind::All | SearchKind::Songs => false,
+            SearchKind::Artists => artist_cards.is_empty(),
+            SearchKind::Albums | SearchKind::Singles => album_cards.is_empty(),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .when(kind.shows_songs(), |d| {
+                d.child(
                     div()
                         .flex()
-                        .flex_col()
-                        .gap(px(14.0))
-                        .child(
-                            div()
-                                .text_size(px(18.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(title),
-                        )
-                        .child(div().grid().grid_cols(cols as u16).gap(px(16.0)).children(cards))
-                };
+                        .flex_wrap()
+                        .items_start()
+                        .gap(px(28.0))
+                        .children(best)
+                        .child(titles),
+                )
+            })
+            .when(!artist_cards.is_empty(), |d| {
+                d.child(section(t!("search-artists"), a_cols, artist_cards))
+            })
+            .when(!album_cards.is_empty(), |d| d.child(section(albums_title, b_cols, album_cards)))
+            .when(nothing, |d| {
+                d.child(
+                    div().flex().justify_center().pt(px(24.0)).child(
+                        EmptyState::new(IconName::Search, t!("search-kind-empty-title"))
+                            .body(t!("search-kind-empty-body")),
+                    ),
+                )
+            })
+            .into_any_element()
+    }
 
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(24.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_start()
-                            .gap(px(28.0))
-                            .children(best)
-                            .child(titles),
+    /// Artist cards: the service's artists when it gives some, otherwise the artists of the
+    /// tracks. Every card shows the artist's photo.
+    fn search_artist_cards(
+        &self,
+        tracks: &[&RemoteTrack],
+        show_yt: bool,
+        max: usize,
+        cell: f32,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let sort = self.search.sort;
+        if show_yt && !self.search.yt_artists.is_empty() {
+            let mut artists: Vec<&mixtape_provider_ytmusic::ArtistSummary> =
+                self.search.yt_artists.iter().collect();
+            order::sort_names(&mut artists, sort, |a| a.name.as_str());
+            return artists
+                .into_iter()
+                .take(max)
+                .enumerate()
+                .map(|(i, a)| {
+                    let id = a.id.clone();
+                    // The photo of the search result, or the one found for this artist.
+                    let url = a.thumbnail.clone().or_else(|| {
+                        self.artwork.artist_url(crate::artwork::ArtistQuery {
+                            name: a.name.clone(),
+                            page: Some(a.id.clone()),
+                            track: None,
+                        })
+                    });
+                    self.collection_card(
+                        ("yt-artist", i),
+                        &a.name,
+                        "YouTube Music",
+                        url.as_deref(),
+                        true,
+                        cell,
+                        move |this, cx| this.open_artist(id.clone(), cx),
+                        cx,
                     )
-                    .when(!artist_cards.is_empty(), |d| {
-                        d.child(section(t!("search-artists"), a_cols, artist_cards))
-                    })
-                    .when(!album_cards.is_empty(), |d| {
-                        d.child(section(t!("search-albums"), b_cols, album_cards))
-                    })
-                    .into_any_element()
-            }
+                })
+                .collect();
         }
+        let mut artists = Self::result_artists(tracks);
+        order::sort_names(&mut artists, sort, |a| a.name.as_str());
+        artists
+            .iter()
+            .take(max)
+            .enumerate()
+            .map(|(i, a)| {
+                let photo =
+                    self.artist_photo_path(&a.name, a.page.as_deref(), Some(a.track.clone()));
+                self.artist_card(i, &a.name, a.count, a.color, photo, cell, cx).into_any_element()
+            })
+            .collect()
+    }
+
+    /// Album, EP and single cards: the service's when it gives some, otherwise the albums of
+    /// the tracks.
+    fn search_album_cards(
+        &self,
+        tracks: &[&RemoteTrack],
+        show_yt: bool,
+        max: usize,
+        cell: f32,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        use mixtape_provider_ytmusic::ReleaseKind;
+        let (kind, sort) = (self.search.kind, self.search.sort);
+        if show_yt && !self.search.yt_albums.is_empty() {
+            let mut albums: Vec<&mixtape_provider_ytmusic::AlbumSummary> =
+                self.search.yt_albums.iter().filter(|a| kind.accepts(a.kind)).collect();
+            order::sort_albums(&mut albums, sort);
+            return albums
+                .into_iter()
+                .take(max)
+                .enumerate()
+                .map(|(i, a)| {
+                    let id = a.id.clone();
+                    let release = match a.kind {
+                        ReleaseKind::Album => None,
+                        ReleaseKind::Single => Some(t!("search-release-single")),
+                        ReleaseKind::Ep => Some(t!("search-release-ep")),
+                    };
+                    let parts: Vec<String> = release
+                        .into_iter()
+                        .chain((!a.artist.is_empty()).then(|| a.artist.clone()))
+                        .chain(a.year.clone())
+                        .collect();
+                    self.collection_card(
+                        ("yt-album", i),
+                        &a.title,
+                        &parts.join(" · "),
+                        a.thumbnail.as_deref(),
+                        false,
+                        cell,
+                        move |this, cx| this.open_album(id.clone(), cx),
+                        cx,
+                    )
+                })
+                .collect();
+        }
+        // Without the service's albums, the tracks' ones are plain albums.
+        if !kind.accepts(ReleaseKind::Album) {
+            return Vec::new();
+        }
+        let mut seen: Vec<String> = Vec::new();
+        let mut album_tracks: Vec<&RemoteTrack> = tracks
+            .iter()
+            .copied()
+            .filter(|t| match &t.album {
+                Some(a) if !seen.contains(a) => {
+                    seen.push(a.clone());
+                    true
+                }
+                _ => false,
+            })
+            .collect();
+        match sort {
+            SearchSort::Title => album_tracks.sort_by_key(|t| {
+                t.album.as_deref().unwrap_or_default().to_lowercase()
+            }),
+            SearchSort::Artist => album_tracks.sort_by_key(|t| t.artist.to_lowercase()),
+            _ => {}
+        }
+        album_tracks
+            .iter()
+            .take(max)
+            .enumerate()
+            .map(|(i, t)| self.album_card(i, t, cell, cx).into_any_element())
+            .collect()
     }
 }
