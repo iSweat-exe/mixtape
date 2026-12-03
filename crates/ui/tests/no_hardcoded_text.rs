@@ -2,6 +2,7 @@
 //! traductions (`t!`) ou vient de l'application. Ce test lit les sources et
 //! refuse une chaîne littérale contenant des lettres passée à un élément affiché
 //! (`.child("…")`, `.label("…")`, `Badge::new("…")`…). Lancé par la CI.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;
 

@@ -120,6 +120,10 @@ fn ratio(
 }
 
 impl RenderOnce for Slider {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "rendu d'un seul élément : le scinder disperserait son état"
+    )]
     fn render(
         self,
         window: &mut Window,

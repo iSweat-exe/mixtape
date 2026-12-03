@@ -269,7 +269,7 @@ impl RenderOnce for Button {
         let motion = interact(&self.id, window, cx);
         let clicks = self.ripple.then(|| ripple_clicks(&self.id, window, cx));
         let wave = clicks.as_ref().and_then(|c| {
-            let size = f32::from(d.height);
+            let size = d.height;
             ripple_ring(
                 &self.id,
                 *c.read(cx),

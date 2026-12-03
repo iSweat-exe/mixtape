@@ -34,6 +34,10 @@ impl ThemeManager {
             Appearance::Light => DEFAULT_LIGHT,
             Appearance::Dark => DEFAULT_DARK,
         };
+        #[allow(
+            clippy::panic,
+            reason = "les thèmes livrés sont embarqués et vérifiés par les tests"
+        )]
         let fallback = match builtins.resolve(fallback_id) {
             Ok(theme) => theme,
             // Couvert par les tests : les thèmes livrés sont toujours complets.

@@ -423,6 +423,7 @@ struct CatchUp {
 /// Saute quand l'écart dépasse le seuil (ou sur demande), jamais plus d'une
 /// fois par délai de grâce ; « décalé » si l'écart reste grand malgré
 /// plusieurs sauts récents. Met à jour l'heure du dernier saut et l'historique.
+#[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
 fn catch_up(
     expected: u64,
     local: u64,

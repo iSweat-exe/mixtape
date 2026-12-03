@@ -131,7 +131,7 @@ impl RenderOnce for PlayToggle {
         };
         let label = self.label;
 
-        let button = div()
+        div()
             .id(self.id)
             .relative()
             .top(px(press))
@@ -153,7 +153,6 @@ impl RenderOnce for PlayToggle {
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
             .when_some(self.on_click.filter(|_| self.enabled), |d, handler| d.on_click(handler))
             .child(glyph(IconName::Play, 1.0 - t.clamp(0.0, 1.0), scale_out(t)))
-            .child(glyph(IconName::Pause, t.clamp(0.0, 1.0), scale_in(t)));
-        button
+            .child(glyph(IconName::Pause, t.clamp(0.0, 1.0), scale_in(t)))
     }
 }

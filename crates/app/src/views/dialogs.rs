@@ -297,6 +297,7 @@ pub fn add_to_playlist(
 /// Membre affiché dans le dialogue de partage : (pair, rôle, retirable).
 pub type ShareMember = (Peer, String, bool);
 
+#[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
 pub fn share_playlist(
     title: &str,
     link: &str,

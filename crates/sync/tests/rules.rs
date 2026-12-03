@@ -1,5 +1,6 @@
 //! Règles du document partagé, sans réseau : rôles, quarantaine, ordre
 //! d'arrivée, et règle Loro pour une suppression concurrente d'un déplacement.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_sync::acl::AclBody;

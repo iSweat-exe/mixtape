@@ -74,6 +74,10 @@ impl KeyStore for OsKeyStore {
 pub struct MemoryKeyStore(Mutex<HashMap<String, Vec<u8>>>);
 
 impl KeyStore for MemoryKeyStore {
+    #[allow(
+        clippy::expect_used,
+        reason = "coffre en mémoire pour tests et démos : un verrou empoisonné est un bogue"
+    )]
     fn get(
         &self,
         name: &str,
@@ -81,6 +85,10 @@ impl KeyStore for MemoryKeyStore {
         Ok(self.0.lock().expect("coffre empoisonné").get(name).cloned())
     }
 
+    #[allow(
+        clippy::expect_used,
+        reason = "coffre en mémoire pour tests et démos : un verrou empoisonné est un bogue"
+    )]
     fn set(
         &self,
         name: &str,

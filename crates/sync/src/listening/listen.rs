@@ -461,6 +461,7 @@ impl Envelope {
             .map_err(|_| Error::BadSignature)
     }
 
+    #[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("sérialisation d'un type maison")
     }

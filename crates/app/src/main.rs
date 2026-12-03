@@ -2,6 +2,10 @@
 // un fichier, voir `logging`). En développement, la console reste ouverte et
 // affiche les logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![allow(
+    clippy::too_many_lines,
+    reason = "le rendu GPUI est une suite déclarative d'éléments : la longueur d'une vue ne mesure pas sa complexité"
+)]
 
 mod data;
 mod dev;

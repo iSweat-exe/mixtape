@@ -68,6 +68,7 @@ impl ThemeRegistry {
     }
 
     /// Registre contenant les thèmes livrés avec l'application.
+    #[allow(clippy::panic, reason = "les thèmes livrés sont embarqués et vérifiés par les tests")]
     pub fn with_builtins() -> Self {
         let mut registry = Self::empty();
         for source in BUILTIN {

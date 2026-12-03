@@ -1,4 +1,5 @@
 //! Décodage d'un fichier WAV généré : durée, rééchantillonnage, déplacement, HTTP.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

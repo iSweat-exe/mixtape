@@ -65,6 +65,7 @@ pub mod sig {
 }
 
 /// Lien `schéma` + JSON en base64 URL (invitations de playlist et d'écoute).
+#[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
 pub fn to_link<T: serde::Serialize>(
     scheme: &str,
     value: &T,
@@ -86,6 +87,7 @@ pub fn from_link<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&json).map_err(|_| crate::Error::BadInvite("lien incomplet".into()))
 }
 
+#[allow(clippy::expect_used, reason = "sans source d'aléa système, rien de sûr ne peut continuer")]
 pub fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
     getrandom::fill(&mut out).expect("source d'aléa du système indisponible");
@@ -98,6 +100,7 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// Message à signer : un préfixe de domaine, puis le JSON du corps. Le préfixe
 /// empêche de rejouer une signature d'un type de message comme un autre.
+#[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
 pub fn signing_bytes<T: serde::Serialize>(
     domain: &str,
     body: &T,

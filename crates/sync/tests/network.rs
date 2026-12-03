@@ -1,5 +1,6 @@
 //! Deux appareils réels (deux nœuds iroh sur la boucle locale, sans relais ni
 //! annuaire) éditent la même playlist, hors ligne puis en ligne, et convergent.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::time::Duration;
 

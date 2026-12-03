@@ -1,6 +1,7 @@
 //! Diagnostic avec la session Google enregistrée par l'app (coffre du système).
 //! N'affiche jamais la valeur des cookies.
 //! `cargo test -p mixtape-ytmusic --test session -- --ignored --nocapture`
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_ytmusic::{Cookies, YtMusic};
 

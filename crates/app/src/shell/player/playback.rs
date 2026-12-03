@@ -278,6 +278,7 @@ impl AppShell {
     }
 
     /// Lit l'état du moteur et traite la fin de piste.
+    #[allow(clippy::cognitive_complexity, reason = "machine à états de la lecture")]
     pub(in crate::shell) fn tick(
         &mut self,
         cx: &mut Context<Self>,
