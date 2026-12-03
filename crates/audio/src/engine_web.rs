@@ -221,7 +221,26 @@ impl Inner {
     }
 }
 
+/// Une sortie audio du système. Le navigateur n'en expose pas : la liste est vide.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputDevice {
+    pub name: String,
+    pub is_default: bool,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
+/// Le navigateur choisit lui-même la sortie : rien à énumérer.
+pub fn output_devices() -> Vec<OutputDevice> {
+    Vec::new()
+}
+
 impl Player {
+    /// Comme [`Player::new`] : le navigateur n'a qu'une sortie, le nom est ignoré.
+    pub fn open(_name: Option<&str>) -> Result<Self, Error> {
+        Self::new()
+    }
+
     /// Crée le contexte audio du navigateur et lance la minuterie de décodage.
     ///
     /// Le contexte démarre « suspendu » tant que l'utilisateur n'a pas interagi

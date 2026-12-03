@@ -8,6 +8,14 @@ défilement, et 5 fois par seconde pendant la lecture.
 Déjà fait : dérive animée du fond supprimée, égaliseur et icône de chargement
 animés par le GPU, dépendances optimisées en développement (`Cargo.toml`).
 
+## Fait (branche `motion-juice`)
+
+- 1 et 2 : `Sharing::activity_of` / `versions_of` gardent le rejeu Loro jusqu'à `refresh_sharing`.
+- 3 : la position n'est redessinée que par pas de 500 ms (`needs_redraw`) ; plein écran : à chaque lecture, et les paroles mot à mot ont leur horloge lissée (`PlayClock`).
+- 5 : la recherche travaille sur des références. 6 : déjà mémorisé (`present`).
+- 8 : charge de glisser-déposer partagée (`Arc`).
+- Reste : 4 (fond vidéo), 7 (listes virtualisées), 9 à 25.
+
 ## Priorité 1 : gros gain, simple
 
 1. **Version de l'historique rejouée à chaque rendu** —

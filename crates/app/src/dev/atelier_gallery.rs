@@ -15,7 +15,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{IconName, InputState, ToHsla};
 
 use crate::atelier::Atelier;
-use crate::demo::{self, OUTPUTS};
+use crate::demo;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 use crate::fullscreen::{self, FullTab, FullView, PlayerEmit};
 
@@ -30,7 +30,6 @@ pub struct GalleryState {
     pub checked: Vec<bool>,
     pub palette_selected: usize,
     pub output: usize,
-    pub normalize: bool,
     pub for_all: bool,
     pub remember: bool,
     pub premium: bool,
@@ -67,7 +66,6 @@ impl GalleryState {
             checked: vec![true, false, false],
             palette_selected: 0,
             output: 0,
-            normalize: true,
             for_all: true,
             remember: true,
             premium: true,
@@ -224,7 +222,6 @@ impl Atelier {
                     }
                     (Which::Palette, Event::Pick(i)) => g.palette_selected = i,
                     (Which::Output, Event::Pick(i)) => g.output = i,
-                    (Which::Output, Event::Set(b)) => g.normalize = b,
                     (Which::Delete, Event::Set(b)) => g.for_all = b,
                     (Which::Replace, Event::Set(b)) => g.remember = b,
                     (Which::Connect, Event::Set(b)) => g.premium = b,
@@ -466,11 +463,13 @@ impl Atelier {
             cell(
                 t!("out-title"),
                 dialogs::audio_output(
-                    &OUTPUTS,
-                    g.output,
-                    g.normalize,
+                    &[
+                        output("Speakers (Realtek Audio)", IconName::Speaker, "System default · 48 kHz · 2 channels"),
+                        output("Headset (Bluetooth)", IconName::Headphones, "44.1 kHz · 2 channels"),
+                        output("Display (HDMI)", IconName::Monitor, "48 kHz · 2 channels"),
+                    ],
+                    Some(g.output),
                     &self.emit(Which::Output, cx),
-                    cx,
                 )
                 .into_any_element(),
             ),
@@ -1041,4 +1040,12 @@ impl Atelier {
                     .child(fullscreen::full_player(&view, self.gallery.full_tab, &emit, cx)),
             )
     }
+}
+
+fn output(
+    title: &str,
+    icon: IconName,
+    sub: &str,
+) -> dialogs::OutputChoice {
+    dialogs::OutputChoice { icon, title: title.into(), sub: sub.into() }
 }

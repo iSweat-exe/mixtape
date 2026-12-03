@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use mixtape_audio::{PlaybackState, Player, PlayerEvent, SourceSpec};
+use mixtape_audio::{PlaybackState, Player, PlayerEvent, SourceSpec, Status};
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::AudioSource;
 use mixtape_ui::components::{Banner, Button, Tone};
@@ -206,6 +206,77 @@ impl AppShell {
         cx.notify();
     }
 
+    /// Relit les sorties audio du système (à l'ouverture du dialogue).
+    pub(in crate::shell) fn refresh_outputs(&mut self) {
+        self.outputs = mixtape_audio::output_devices();
+    }
+
+    /// Rang de la sortie en service dans `outputs` : celle choisie, sinon celle par défaut.
+    pub(in crate::shell) fn selected_output(&self) -> Option<usize> {
+        let wanted = self.settings.audio.output.as_deref();
+        self.outputs
+            .iter()
+            .position(|d| Some(d.name.as_str()) == wanted)
+            .or_else(|| self.outputs.iter().position(|d| d.is_default))
+    }
+
+    /// Bascule la lecture sur la sortie `index` de `outputs` : le moteur est rouvert sur ce
+    /// périphérique (en arrière-plan, comme au lancement), puis la piste en cours reprend
+    /// à la même position, en lecture ou en pause comme avant.
+    pub(in crate::shell) fn pick_output(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(device) = self.outputs.get(index).cloned() else {
+            return;
+        };
+        if self.selected_output() == Some(index) {
+            return;
+        }
+        self.settings.audio.output = (!device.is_default).then(|| device.name.clone());
+        self.persist_settings();
+        let was_playing = self.is_playing();
+        let position_ms = self.status.as_ref().map_or(0, |s| s.position.as_millis() as u64);
+        let name = device.name;
+        let open = cx.background_executor().spawn(async move { Player::open(Some(&name)) });
+        cx.spawn(async move |this, cx| {
+            let result = open.await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.output_switched(result, was_playing, position_ms, cx)
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn output_switched(
+        &mut self,
+        result: Result<Player, mixtape_audio::Error>,
+        was_playing: bool,
+        position_ms: u64,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(player) => {
+                player.set_volume(self.volume);
+                if let Some(old) = self.player.replace(player) {
+                    old.stop();
+                }
+                self.audio_error = None;
+                if let Some(track) = self.queue.current().cloned() {
+                    self.resume_at = (position_ms > 0).then_some((track, position_ms));
+                    self.load_current(was_playing, cx);
+                }
+            }
+            Err(e) => {
+                tracing::error!("sortie audio : {e}");
+                self.audio_error = Some(e.to_string());
+            }
+        }
+        cx.notify();
+    }
+
     /// Lit l'état du moteur et traite la fin de piste.
     pub(in crate::shell) fn tick(
         &mut self,
@@ -278,11 +349,36 @@ impl AppShell {
                 _ => {}
             }
         }
-        let status = player.status();
+        self.observe_status(player.status(), cx);
+    }
+
+    /// Mémorise la lecture du moteur et redessine si quelque chose de visible change.
+    fn observe_status(
+        &mut self,
+        status: Status,
+        cx: &mut Context<Self>,
+    ) {
         if self.status.as_ref() != Some(&status) {
+            // Toujours mémorisé (la position sert à l'extrapolation et à la reprise),
+            // mais l'interface n'est redessinée que si quelque chose de visible change :
+            // sinon chaque tick (5 par seconde) reconstruirait toute la page pour rien.
+            // Lecteur plein écran ouvert : les paroles suivent chaque lecture du moteur.
+            let step = if self.full_player.is_some() { Duration::ZERO } else { POSITION_STEP };
+            let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position, step);
+            if redraw {
+                self.drawn_position = status.position;
+            }
+            let now = std::time::Instant::now();
+            self.clock.observe(
+                status.position.as_millis() as u64,
+                matches!(status.state, PlaybackState::Playing),
+                now,
+            );
             self.status = Some(status);
-            self.status_at = std::time::Instant::now();
-            cx.notify();
+            self.status_at = now;
+            if redraw {
+                cx.notify();
+            }
         }
     }
 
@@ -453,8 +549,12 @@ impl AppShell {
                 self.load_current(true, cx);
             }
         }
-        self.status = Some(player.status());
-        self.status_at = std::time::Instant::now();
+        let status = player.status();
+        let now = std::time::Instant::now();
+        // Pause, reprise ou rechargement : l'horloge repart de la position lue.
+        self.clock.observe(status.position.as_millis() as u64, false, now);
+        self.status = Some(status);
+        self.status_at = now;
         cx.notify();
     }
 
@@ -793,5 +893,90 @@ impl AppShell {
             crate::resume::save(&state);
             self.resume_saved = Some(state);
         }
+    }
+}
+
+/// Pas de rafraîchissement de la position affichée (barre de progression, temps).
+const POSITION_STEP: Duration = Duration::from_millis(500);
+
+/// Le nouvel état du moteur change-t-il quelque chose de visible ? Tout changement
+/// d'état, de durée ou de piste, un saut de position (déplacement, reprise) ou une
+/// progression d'au moins `step` depuis le dernier dessin.
+fn needs_redraw(
+    previous: Option<&Status>,
+    next: &Status,
+    drawn_position: Duration,
+    step: Duration,
+) -> bool {
+    let Some(previous) = previous else {
+        return true;
+    };
+    if previous.state != next.state || previous.duration != next.duration || previous.info != next.info
+    {
+        return true;
+    }
+    next.position < drawn_position
+        || next.position.saturating_sub(drawn_position) >= step
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use mixtape_audio::{PlaybackState, Status, TrackInfo};
+
+    // Pas de `use super::*` : il ramènerait la macro `gpui::test`, qui masque `#[test]`.
+    use super::{POSITION_STEP, needs_redraw};
+
+    fn status(
+        state: PlaybackState,
+        position_ms: u64,
+    ) -> Status {
+        Status {
+            state,
+            position: Duration::from_millis(position_ms),
+            duration: Some(Duration::from_secs(200)),
+            info: TrackInfo::default(),
+        }
+    }
+
+    #[test]
+    fn first_status_is_drawn() {
+        assert!(needs_redraw(None, &status(PlaybackState::Playing, 0), Duration::ZERO, POSITION_STEP));
+    }
+
+    #[test]
+    fn small_progress_does_not_redraw() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Playing, 1_200);
+        assert!(!needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
+    }
+
+    #[test]
+    fn progress_redraws_every_half_second() {
+        let before = status(PlaybackState::Playing, 1_400);
+        let after = status(PlaybackState::Playing, 1_600);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
+    }
+
+    #[test]
+    fn full_player_follows_every_reading() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Playing, 1_200);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), Duration::ZERO));
+    }
+
+    #[test]
+    fn state_change_redraws_at_once() {
+        let before = status(PlaybackState::Playing, 1_000);
+        let after = status(PlaybackState::Paused, 1_000);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(1_000), POSITION_STEP));
+    }
+
+    #[test]
+    fn seeking_backwards_redraws() {
+        let before = status(PlaybackState::Playing, 90_000);
+        let after = status(PlaybackState::Playing, 12_000);
+        assert!(needs_redraw(Some(&before), &after, Duration::from_millis(90_000), POSITION_STEP));
     }
 }

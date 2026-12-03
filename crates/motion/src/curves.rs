@@ -1,15 +1,9 @@
-//! Mouvement : courbes, interpolation d'une valeur dans le temps, entrée
-//! échelonnée des éléments d'un écran.
+//! Courbes, interpolation d'une valeur dans le temps et calcul d'échelonnage.
 //!
-//! Les courbes et le calcul d'échelonnage sont des fonctions pures (testées) ;
-//! `tween` et `rise` les branchent sur GPUI. Avec « Réduire les animations »
-//! (`App::reduce_motion`), toute valeur saute à sa cible et les entrées sont
-//! immédiates.
+//! Tout est pur (sans GPUI) donc testable : `tween` et `rise` (voir `widgets`)
+//! les branchent sur l'interface.
 
 use std::time::{Duration, Instant};
-
-use gpui::prelude::*;
-use gpui::{Animation, AnimationExt, AnyElement, App, ElementId, Window, div, px};
 
 /// Décélération marquée : démarrage vif, arrivée douce.
 pub fn out_cubic(t: f32) -> f32 {
@@ -26,6 +20,15 @@ pub fn out_quint(t: f32) -> f32 {
 /// Dépasse 1 puis revient : le « rebond » du badge de réussite.
 pub fn out_back(t: f32) -> f32 {
     const C1: f32 = 1.70158;
+    const C3: f32 = C1 + 1.0;
+    let t = t.clamp(0.0, 1.0) - 1.0;
+    1.0 + C3 * t.powi(3) + C1 * t.powi(2)
+}
+
+/// Rebond discret (pic autour de 1,04) : pour les petits éléments qui « se posent »,
+/// là où `out_back` (pic à 1,1) serait trop démonstratif.
+pub fn out_back_soft(t: f32) -> f32 {
+    const C1: f32 = 0.9;
     const C3: f32 = C1 + 1.0;
     let t = t.clamp(0.0, 1.0) - 1.0;
     1.0 + C3 * t.powi(3) + C1 * t.powi(2)
@@ -83,7 +86,6 @@ impl Tween {
         }
     }
 
-    #[cfg(test)]
     pub fn target(&self) -> f32 {
         self.to
     }
@@ -130,56 +132,78 @@ impl Tween {
     }
 }
 
-/// Valeur de `id` qui glisse vers `target` en `ms` millisecondes. Demande les
-/// images suivantes tant que ça bouge.
-pub fn tween(
-    id: impl Into<ElementId>,
+/// Ressort : une valeur qui rejoint sa cible en gardant sa vitesse. Interrompu en
+/// route (nouvelle cible), il repart de la position **et de la vitesse** du moment :
+/// pas de saccade, contrairement à une courbe à durée fixe qui redémarre à zéro.
+///
+/// `response` est la période naturelle (en secondes : plus elle est petite, plus
+/// c'est vif) ; `damping` vaut 1 pour arriver sans rebond, moins pour rebondir
+/// (0,6 à 0,8 : rebond léger).
+#[derive(Debug, Clone, Copy)]
+pub struct Spring {
+    value: f32,
+    velocity: f32,
     target: f32,
-    ms: u64,
-    window: &mut Window,
-    cx: &mut App,
-) -> f32 {
-    let state = window.use_keyed_state(id, cx, |_, _| Tween::new(target));
-    let now = Instant::now();
-    let duration = if cx.reduce_motion() { Duration::ZERO } else { Duration::from_millis(ms) };
-    let (value, animating) = state.update(cx, |t, _| {
-        t.retarget(target, now, duration);
-        (t.value(now), t.is_animating(now))
-    });
-    if animating {
-        window.request_animation_frame();
-    }
-    value
+    last: Instant,
 }
 
-/// Entrée d'un élément d'écran : monte de 12 px en apparaissant, à son tour
-/// (`index`) dans l'écran identifié par `key`. Change de `key` à chaque changement
-/// d'écran pour rejouer l'entrée.
-pub fn rise(
-    child: impl IntoElement,
-    index: usize,
-    key: u64,
-    sign: f32,
-    cx: &App,
-) -> AnyElement {
-    if cx.reduce_motion() {
-        return div().child(child).into_any_element();
+impl Spring {
+    pub fn new(value: f32) -> Self {
+        Self { value, velocity: 0.0, target: value, last: Instant::now() }
     }
-    const STEP_MS: f32 = 45.0;
-    const DURATION_MS: f32 = 380.0;
-    let delay = 60.0 + STEP_MS * index as f32;
-    div()
-        .relative()
-        .child(child)
-        .with_animation(
-            ElementId::Name(format!("rise-{key}-{index}").into()),
-            Animation::new(Duration::from_millis((delay + DURATION_MS) as u64)),
-            move |el, t| {
-                let p = out_quint(staggered(t, delay, DURATION_MS));
-                el.opacity(p).left(px((1.0 - p) * 18.0 * sign))
-            },
-        )
-        .into_any_element()
+
+    pub fn value(&self) -> f32 {
+        self.value
+    }
+
+    pub fn velocity(&self) -> f32 {
+        self.velocity
+    }
+
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    /// Arrivé et immobile : plus besoin de demander d'images.
+    pub fn settled(&self) -> bool {
+        (self.value - self.target).abs() < 1e-3 && self.velocity.abs() < 1e-2
+    }
+
+    pub fn set_target(
+        &mut self,
+        target: f32,
+    ) {
+        self.target = target;
+    }
+
+    /// Fait avancer le ressort jusqu'à `now`. Indépendant de la cadence : le temps
+    /// écoulé est découpé en pas fins (et plafonné, pour un retour après une pause).
+    pub fn advance(
+        &mut self,
+        now: Instant,
+        response: f32,
+        damping: f32,
+    ) {
+        let dt = now.saturating_duration_since(self.last).as_secs_f32().min(0.05);
+        self.last = now;
+        if self.settled() {
+            self.value = self.target;
+            self.velocity = 0.0;
+            return;
+        }
+        let omega = std::f32::consts::TAU / response.max(0.01);
+        let steps = ((dt * 240.0).ceil() as usize).clamp(1, 16);
+        let h = dt / steps as f32;
+        for _ in 0..steps {
+            let accel = omega * omega * (self.target - self.value) - 2.0 * damping * omega * self.velocity;
+            self.velocity += accel * h;
+            self.value += self.velocity * h;
+        }
+        if self.settled() {
+            self.value = self.target;
+            self.velocity = 0.0;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -334,5 +358,78 @@ mod tests {
         t.retarget(1.0, now, Duration::ZERO);
         assert!(close(t.value(now), 1.0));
         assert!(!t.is_animating(now));
+    }
+
+    fn run(
+        spring: &mut Spring,
+        seconds: f32,
+        fps: f32,
+        response: f32,
+        damping: f32,
+    ) -> f32 {
+        let mut now = Instant::now();
+        spring.last = now;
+        let mut peak = spring.value();
+        for _ in 0..(seconds * fps) as usize {
+            now += Duration::from_secs_f32(1.0 / fps);
+            spring.advance(now, response, damping);
+            peak = peak.max(spring.value());
+        }
+        peak
+    }
+
+    #[test]
+    fn critically_damped_spring_arrives_without_overshoot() {
+        let mut s = Spring::new(0.0);
+        s.set_target(1.0);
+        let peak = run(&mut s, 1.5, 60.0, 0.25, 1.0);
+        assert!(peak <= 1.0 + 1e-3, "pic : {peak}");
+        assert!(s.settled() && close(s.value(), 1.0));
+    }
+
+    #[test]
+    fn underdamped_spring_overshoots_a_little_then_settles() {
+        let mut s = Spring::new(0.0);
+        s.set_target(1.0);
+        let peak = run(&mut s, 2.0, 60.0, 0.3, 0.6);
+        assert!(peak > 1.02 && peak < 1.15, "pic : {peak}");
+        assert!(s.settled());
+    }
+
+    #[test]
+    fn spring_keeps_its_velocity_when_interrupted() {
+        let mut s = Spring::new(0.0);
+        s.set_target(1.0);
+        run(&mut s, 0.08, 60.0, 0.25, 1.0);
+        let (value, velocity) = (s.value(), s.velocity());
+        assert!(velocity > 0.5, "il est en route : {velocity}");
+        s.set_target(0.0);
+        assert!(close(s.value(), value) && close(s.velocity(), velocity), "ni saut ni arrêt net");
+    }
+
+    #[test]
+    fn spring_does_not_depend_on_frame_rate() {
+        let at = |fps: f32| {
+            let mut s = Spring::new(0.0);
+            s.set_target(1.0);
+            run(&mut s, 0.2, fps, 0.3, 0.8);
+            s.value()
+        };
+        assert!((at(40.0) - at(144.0)).abs() < 0.02);
+    }
+
+    #[test]
+    fn a_settled_spring_stays_put() {
+        let mut s = Spring::new(0.5);
+        run(&mut s, 0.5, 60.0, 0.25, 1.0);
+        assert!(s.settled() && close(s.value(), 0.5));
+    }
+
+    #[test]
+    fn soft_back_overshoots_less_than_back() {
+        let peak = |f: fn(f32) -> f32| (0..=100).map(|i| f(i as f32 / 100.0)).fold(0.0_f32, f32::max);
+        let soft = peak(out_back_soft);
+        assert!(soft > 1.01 && soft < peak(out_back), "pic : {soft}");
+        assert!(close(out_back_soft(0.0), 0.0) && close(out_back_soft(1.0), 1.0));
     }
 }

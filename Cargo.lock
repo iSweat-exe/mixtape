@@ -3824,8 +3824,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8badbaa4129a88e4d2fdaa1615fc61b2a59d4ebb2ac36e5de51f75598f0dd992"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -5969,6 +5967,7 @@ dependencies = [
  "image",
  "mixtape-core",
  "mixtape-i18n",
+ "mixtape-motion",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5976,6 +5975,13 @@ dependencies = [
  "winreg",
  "winresource",
  "zip",
+]
+
+[[package]]
+name = "mixtape-motion"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
 ]
 
 [[package]]
@@ -6092,6 +6098,7 @@ dependencies = [
  "image",
  "mixtape-core",
  "mixtape-i18n",
+ "mixtape-motion",
  "mixtape-theme",
 ]
 

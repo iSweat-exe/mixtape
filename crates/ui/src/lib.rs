@@ -14,6 +14,8 @@ mod render;
 
 use foundation::color;
 pub use foundation::{assets, fonts, i18n, icons, theme};
+/// Mouvement partagé (courbes, entrées, durées), réexporté pour l'app.
+pub use mixtape_motion as motion;
 pub use render::{backdrop, chrome, glow};
 
 gpui::actions!(

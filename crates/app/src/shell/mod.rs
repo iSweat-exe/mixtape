@@ -111,6 +111,8 @@ impl Layout {
 
 pub struct AppShell {
     screen: Screen,
+    /// Change à chaque changement de page : rejoue l'entrée animée.
+    nav_gen: u64,
     /// Fichiers ajoutés par l'utilisateur ; la file y renvoie par index.
     library: Vec<LocalTrack>,
     queue: Queue,
@@ -122,8 +124,12 @@ pub struct AppShell {
     /// Réglages qui n'ont pas pu être enregistrés.
     settings_error: Option<String>,
     status: Option<Status>,
-    /// Quand `status` a été lu : les paroles mot par mot interpolent la position.
+    /// Quand `status` a été lu.
     status_at: std::time::Instant,
+    /// Horloge lissée de la lecture : les paroles mot par mot interpolent la position.
+    clock: player::clock::PlayClock,
+    /// Position affichée au dernier dessin (voir `needs_redraw`).
+    drawn_position: Duration,
     /// Identifiant du dernier chargement envoyé au moteur.
     current_load: u64,
     volume: f32,
@@ -197,6 +203,7 @@ pub struct AppShell {
     main_width: f32,
     /// Dialogue ouvert.
     modal: Option<Modal>,
+    overlay: overlay::OverlayMotion,
     /// Menu contextuel ouvert.
     menu: Option<MenuState>,
     /// Piste d'un service visée par le menu `MenuTarget::Remote` (clé du catalogue).
@@ -224,8 +231,8 @@ pub struct AppShell {
     /// Playlists épinglées en haut de la bibliothèque.
     pinned: BTreeSet<usize>,
     /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
-    output: usize,
-    normalize: bool,
+    /// Sorties audio du système, relues à l'ouverture du dialogue.
+    outputs: Vec<mixtape_audio::OutputDevice>,
     lang_open: bool,
     /// La langue suit celle du système.
     lang_system: bool,
@@ -306,7 +313,8 @@ impl AppShell {
         // La sortie audio s'ouvre en arrière-plan : WASAPI fait tourner une boucle de
         // messages Windows qui rejouait un dessin de la fenêtre pendant son ouverture,
         // alors que GPUI tenait déjà l'application (« RefCell already borrowed »).
-        let audio = cx.background_executor().spawn(async { Player::new() });
+        let output = settings.audio.output.clone();
+        let audio = cx.background_executor().spawn(async move { Player::open(output.as_deref()) });
         cx.spawn(async move |this, cx| {
             let result = audio.await;
             let _ = this.update(cx, |shell, cx| shell.audio_opened(result, cx));
@@ -315,6 +323,7 @@ impl AppShell {
 
         Self {
             screen: Screen::Home,
+            nav_gen: 0,
             library: Vec::new(),
             queue: Queue::new(),
             player: None,
@@ -323,6 +332,8 @@ impl AppShell {
             settings_error: None,
             status: None,
             status_at: std::time::Instant::now(),
+            clock: player::clock::PlayClock::new(std::time::Instant::now()),
+            drawn_position: Duration::ZERO,
             current_load: 0,
             volume,
             likes: crate::likes::Likes::load(),
@@ -367,6 +378,7 @@ impl AppShell {
             resolve_generation: 0,
             main_width: 1136.0,
             modal: None,
+            overlay: overlay::OverlayMotion::default(),
             menu: None,
             menu_remote: None,
             overlay_focus: cx.focus_handle(),
@@ -383,8 +395,7 @@ impl AppShell {
             history_hidden: Default::default(),
             history_cleared: HashMap::new(),
             pinned: BTreeSet::new(),
-            output: 0,
-            normalize: true,
+            outputs: Vec::new(),
             lang_open: false,
             lang_system: true,
             visuals: visuals::Visuals::default(),
@@ -415,6 +426,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         if self.screen != screen {
+            self.nav_gen = self.nav_gen.wrapping_add(1);
             self.selected_rows.clear();
             self.banner_seed = mixtape_core::now_ms();
             // Visite terminée : « depuis votre dernière visite » part de maintenant.
@@ -551,10 +563,9 @@ impl AppShell {
         }
     }
 
-    /// Position de lecture à l'instant du dessin : la dernière lue, avancée du
-    /// temps écoulé depuis (le moteur n'est lu que cinq fois par seconde, trop peu
-    /// pour balayer un mot). Jamais au-delà de 400 ms, ni pendant une pause ou un
-    /// chargement.
+    /// Position de lecture à l'instant du dessin, donnée par l'horloge lissée (le
+    /// moteur n'est lu que cinq fois par seconde, trop peu pour balayer un mot).
+    /// Pas d'extrapolation pendant une pause ou un chargement.
     fn smooth_position(
         &self,
         n: &playback::NowPlaying,
@@ -567,8 +578,7 @@ impl AppShell {
         if !playing {
             return n.position_ms;
         }
-        let extra = self.status_at.elapsed().as_millis().min(400) as u64;
-        let position = n.position_ms + extra;
+        let position = self.clock.position_ms(std::time::Instant::now());
         if n.duration_ms > 0 { position.min(n.duration_ms) } else { position }
     }
 
@@ -713,6 +723,7 @@ impl Render for AppShell {
         {
             self.open_modal(overlay::Modal::Offer { playlist }, window, cx);
         }
+        self.track_overlays(cx);
         if std::mem::take(&mut self.social.merge_check) {
             self.check_merges(window, cx);
         }

@@ -8,12 +8,15 @@
 //! - dialogues : Création (dans « Nouvelle playlist »), Édition, Invitation
 //!   (lien à copier), Rejoindre (lien collé ou ouvert depuis le système).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use mixtape_sync::{
-    DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey, RejectReason,
-    RelayChoice, Role, Service,
+    Activity, DnsChoice, Invite, LinkKind, NetDiagnostics, PlaylistId, PlaylistView, PublicKey,
+    RejectReason, RelayChoice, Role, Service, Version,
 };
 use mixtape_ui::components::{
     Avatar, Badge, Banner, Button, ButtonSize, ButtonVariant, Cover, DialogFrame, EmptyState,
@@ -42,8 +45,17 @@ pub enum ServiceState {
     Failed(String),
 }
 
+/// Résultats coûteux du nœud (chaque appel rejoue l'historique Loro de la playlist),
+/// gardés jusqu'à la prochaine actualisation du partage.
+#[derive(Default)]
+struct Memo {
+    activity: HashMap<PlaylistId, Rc<Vec<Activity>>>,
+    versions: HashMap<PlaylistId, Rc<Vec<Version>>>,
+}
+
 pub struct Sharing {
     service: Option<Arc<Service>>,
+    memo: RefCell<Memo>,
     state: ServiceState,
     playlists: Vec<PlaylistView>,
     diag: Option<NetDiagnostics>,
@@ -104,6 +116,7 @@ impl Sharing {
         });
         Self {
             service: None,
+            memo: RefCell::default(),
             state: ServiceState::Starting,
             playlists: Vec::new(),
             diag: None,
@@ -158,6 +171,40 @@ impl Sharing {
 
     pub(in crate::shell) fn service_handle(&self) -> Option<Arc<Service>> {
         self.service.clone()
+    }
+
+    /// Fil d'activité d'une playlist, calculé une fois entre deux actualisations.
+    pub(in crate::shell) fn activity_of(
+        &self,
+        id: &PlaylistId,
+    ) -> Rc<Vec<Activity>> {
+        if let Some(hit) = self.memo.borrow().activity.get(id) {
+            return Rc::clone(hit);
+        }
+        // Pas de service (pas encore prêt) : rien à garder.
+        let Some(service) = &self.service else {
+            return Rc::default();
+        };
+        let fresh = Rc::new(service.node().activity(id));
+        self.memo.borrow_mut().activity.insert(*id, Rc::clone(&fresh));
+        fresh
+    }
+
+    /// Versions de l'historique d'une playlist, calculées une fois entre deux actualisations.
+    pub(in crate::shell) fn versions_of(
+        &self,
+        id: &PlaylistId,
+    ) -> Rc<Vec<Version>> {
+        if let Some(hit) = self.memo.borrow().versions.get(id) {
+            return Rc::clone(hit);
+        }
+        // Pas de service (pas encore prêt) : rien à garder.
+        let Some(service) = &self.service else {
+            return Rc::default();
+        };
+        let fresh = Rc::new(service.node().versions(id));
+        self.memo.borrow_mut().versions.insert(*id, Rc::clone(&fresh));
+        fresh
     }
 }
 
@@ -309,6 +356,8 @@ impl AppShell {
     }
 
     pub(in crate::shell) fn refresh_sharing(&mut self) {
+        // L'historique a pu changer : les résultats gardés ne valent plus.
+        *self.sharing.memo.get_mut() = Memo::default();
         if let Some(service) = &self.sharing.service {
             self.sharing.playlists = service.node().playlists();
             self.sharing.diag = Some(service.node().diagnostics());
@@ -724,7 +773,7 @@ impl AppShell {
                 let (mono_text, placeholder_color) = playlist_cover(view);
                 let entry = self.playlists.iter().find(|p| p.id == *id);
                 let color = entry.map_or(placeholder_color, |p| p.color);
-                let cover = entry.and_then(|p| p.cover.clone());
+                let cover = entry.and_then(|p| self.playlist_image(p));
                 // Amis de l'application : ceux en ligne d'abord, invitables en un clic.
                 let mut friends: Vec<(usize, _)> = self.social.friends.iter().enumerate().collect();
                 friends.sort_by_key(|(_, f)| !f.online());

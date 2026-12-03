@@ -6,6 +6,8 @@ use gpui::prelude::FluentBuilder;
 use gpui::*;
 
 use crate::assets::IconName;
+use mixtape_motion::{lerp_color, spring};
+
 use crate::components::{Icon, IconButton};
 use crate::{ActiveTheme, ToHsla};
 
@@ -207,36 +209,68 @@ impl Segmented {
 impl RenderOnce for Segmented {
     fn render(
         self,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
         let c = &cx.theme().colors;
         let id = self.id;
         let selected = self.selected;
+        // Segments de même largeur, pour que la pastille sache où aller sans mesure :
+        // estimée sur le plus long libellé (14 px, graisse moyenne) plus les marges.
+        let longest = self.items.iter().map(|(l, _)| l.chars().count()).max().unwrap_or(1);
+        let seg_w = longest as f32 * 7.8 + 40.0;
+        let gap = 2.0;
+        // Position (en rangs) de la pastille : elle glisse d'un segment à l'autre, avec
+        // un très léger dépassement, et garde sa vitesse si on change d'avis en route.
+        let at = spring(
+            ElementId::Name(format!("{id}-thumb").into()),
+            selected as f32,
+            300,
+            0.82,
+            window,
+            cx,
+        );
+        let (on, off) = (c.surface.hsla(), c.text_primary.alpha(0.85));
+        let hover = c.text_primary.hsla();
         div()
+            .relative()
             .flex()
-            .gap(px(2.0))
+            .gap(px(gap))
             .p(px(3.0))
             .rounded_full()
             .bg(c.surface.alpha(0.55))
             .border_1()
             .border_color(c.text_primary.alpha(0.1))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(3.0))
+                    .bottom(px(3.0))
+                    .left(px(3.0 + at * (seg_w + gap)))
+                    .w(px(seg_w))
+                    .rounded_full()
+                    .bg(c.text_primary.hsla()),
+            )
             .children(self.items.into_iter().enumerate().map(|(i, (label, on_click))| {
+                // Le texte s'assombrit à mesure que la pastille arrive dessous.
+                let near = (1.0 - (at - i as f32).abs()).clamp(0.0, 1.0);
                 let active = i == selected;
-                let fg = c.text_primary.hsla();
                 div()
                     .id((id.clone(), i))
-                    .px(px(18.0))
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_none()
+                    .w(px(seg_w))
                     .py(px(8.0))
                     .rounded_full()
                     .cursor_pointer()
                     .text_size(px(14.0))
                     .font_weight(FontWeight::MEDIUM)
+                    .text_color(lerp_color(off, on, near))
                     .on_click(on_click)
-                    .when(active, |d| d.bg(c.text_primary.hsla()).text_color(c.surface.hsla()))
-                    .when(!active, |d| {
-                        d.text_color(c.text_primary.alpha(0.85)).hover(move |s| s.text_color(fg))
-                    })
+                    .when(!active, |d| d.hover(move |s| s.text_color(hover)))
                     .child(label)
             }))
     }

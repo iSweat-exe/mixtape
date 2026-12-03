@@ -7,6 +7,7 @@ use crate::assets::IconName;
 use crate::components::Icon;
 use crate::components::focus::{focus_state, ring};
 use crate::{ActiveTheme, ToHsla};
+use mixtape_motion::{Interact, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -22,6 +23,7 @@ pub struct IconButton {
     color: Option<Hsla>,
     active: bool,
     round: bool,
+    ripple: bool,
     disabled: bool,
     on_click: Option<ClickHandler>,
 }
@@ -53,6 +55,7 @@ impl IconButton {
             color: None,
             active: false,
             round: false,
+            ripple: false,
             disabled: false,
             on_click: None,
         }
@@ -94,6 +97,12 @@ impl IconButton {
         self
     }
 
+    /// Une ondulation part du bouton à chaque clic (J'aime, lecture…).
+    pub fn ripple(mut self) -> Self {
+        self.ripple = true;
+        self
+    }
+
     pub fn round(mut self) -> Self {
         self.round = true;
         self
@@ -117,6 +126,12 @@ impl RenderOnce for IconButton {
         let theme = cx.theme();
         let c = &theme.colors;
         let (focus, focused) = focus_state(&self.id, window, cx);
+        let motion = interact(&self.id, window, cx);
+        let clicks = (self.ripple && !self.disabled).then(|| ripple_clicks(&self.id, window, cx));
+        let wave = clicks.as_ref().and_then(|c| {
+            let size = f32::from(self.size);
+            ripple_ring(&self.id, *c.read(cx), (size * 0.7, size * 1.4), theme.colors.accent.alpha(0.8), cx)
+        });
         let radius = if self.round { self.size / 2.0 } else { px(8.0) };
         let base = if self.active {
             c.accent.hsla()
@@ -128,7 +143,14 @@ impl RenderOnce for IconButton {
         let label = self.label.clone();
         let disabled = self.disabled;
         let on_click = self.on_click.filter(|_| !disabled);
+        // Survol : teinte et fond en fondu. Appui : l'icône se rétracte de 12 %.
+        let hover = if disabled { 0.0 } else { motion.hover };
+        let press = if disabled { 0.0 } else { motion.press };
+        let fg = lerp_color(base, hover_fg, hover);
+        let bg = lerp_color(gpui::transparent_black(), hover_bg, hover);
+        let icon_size = self.icon_size * (1.0 - 0.12 * press);
 
+        let icon_id = self.id.clone();
         div()
             .id(self.id)
             .relative()
@@ -138,23 +160,31 @@ impl RenderOnce for IconButton {
             .justify_center()
             .size(self.size)
             .rounded(radius)
-            .text_color(base)
+            .text_color(fg)
+            .bg(bg)
             .track_focus(&focus)
             .when(disabled, |b| b.opacity(0.35).cursor_default())
-            .when(!disabled, |b| {
-                b.cursor_pointer()
-                    .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
-                    .active(|s| s.opacity(0.8))
-            })
+            .when(!disabled, |b| Interact::attach(&motion, b.cursor_pointer()))
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
-            .when_some(on_click, |b, h| b.on_click(h))
-            .child(Icon::new(self.icon).size(self.icon_size))
+            .when_some(on_click, |b, h| {
+                b.on_click(move |ev, window, cx| {
+                    if let Some(clicks) = &clicks {
+                        ripple_click(clicks, cx);
+                    }
+                    h(ev, window, cx);
+                })
+            })
+            .child(Icon::new(self.icon).size(icon_size).active(
+                ElementId::NamedChild(std::sync::Arc::new(icon_id), "fill".into()),
+                self.active,
+            ))
+            .children(wave)
             .when(focused, |b| b.child(ring(radius, cx)))
     }
 }
 
 /// Info-bulle minimale (libellé seul).
-pub(crate) struct TooltipText(pub SharedString);
+pub(in crate::components) struct TooltipText(pub SharedString);
 
 impl Render for TooltipText {
     fn render(

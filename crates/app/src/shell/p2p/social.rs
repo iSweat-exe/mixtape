@@ -2191,7 +2191,13 @@ impl AppShell {
                         .unwrap_or_else(|| inv.host_user.fmt_short().to_string());
                     let join = inv.clone();
                     let decline = inv.clone();
-                    div()
+                    let key = {
+                        use std::hash::{Hash, Hasher};
+                        let mut h = std::collections::hash_map::DefaultHasher::new();
+                        format!("{:?}", inv.session).hash(&mut h);
+                        h.finish()
+                    };
+                    let card = div()
                         .flex()
                         .gap(px(12.0))
                         .p(px(14.0))
@@ -2260,7 +2266,20 @@ impl AppShell {
                                     cx.notify();
                                 }
                             })),
-                        )
+                        );
+                    // Glisse depuis la droite en apparaissant, une fois par invitation.
+                    mixtape_ui::motion::rise_with(
+                        mixtape_ui::motion::RiseSpec {
+                            base_ms: 0.0,
+                            step_ms: 0.0,
+                            duration_ms: 320.0,
+                            distance: 28.0,
+                        },
+                        mixtape_ui::motion::Slot { scope: "toast", key, index: 0 },
+                        card,
+                        1.0,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
         )

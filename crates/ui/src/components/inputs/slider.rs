@@ -1,8 +1,10 @@
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
+use mixtape_motion::{interact, lerp_color, spring};
 
 use crate::components::focus::{focus_state, ring};
 use crate::{ActiveTheme, ToHsla};
@@ -128,23 +130,26 @@ impl RenderOnce for Slider {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| SliderState::default());
         let (focus, focused) = focus_state(&self.id, window, cx);
         let dragging = state.read(cx).dragging;
-        let active = dragging || self.emphasized;
-        let group = SharedString::from(format!("slider-{:?}", self.id));
+        let disabled = self.disabled;
+        // Survol et glissement lissés : la piste s'épaissit, la poignée apparaît et
+        // grossit, le remplissage prend l'accent, tout en douceur.
+        let motion = interact(&self.id, window, cx);
+        let drag_key = ElementId::NamedChild(Arc::new(self.id.clone()), "drag".into());
+        let drag_t = spring(drag_key, f32::from(u8::from(dragging)), 180, 0.7, window, cx);
+        let engaged = (if disabled { drag_t } else { motion.hover.max(drag_t) }).clamp(0.0, 1.0);
         let value = self.value;
         // Maquette : remplissage accent pour la lecture, gris secondaire pour le volume.
-        let fill = if active { c.accent.hsla() } else { c.text_secondary.hsla() };
-        let show_thumb = self.thumb_always || dragging;
-        let accent = c.accent.hsla();
-        let disabled = self.disabled;
+        let rest_fill = if self.emphasized { c.accent.hsla() } else { c.text_secondary.hsla() };
+        let fill = lerp_color(rest_fill, c.accent.hsla(), engaged);
+        let thumb_vis = if self.thumb_always { 1.0 } else { engaged };
         let on_change = self.on_change.filter(|_| !disabled);
 
-        let track_h = if dragging { px(6.0) } else { px(4.0) };
-        let thumb = if dragging { px(16.0) } else { px(12.0) };
+        let track_h = px(4.0 + 2.0 * engaged);
+        let thumb = px((12.0 + 4.0 * drag_t) * (0.7 + 0.3 * thumb_vis.clamp(0.0, 1.0)));
         let pct = |v: f32| relative(v);
 
-        div()
-            .id(self.id.clone())
-            .group(group.clone())
+        motion
+            .attach(div().id(self.id.clone()))
             .relative()
             .flex()
             .items_center()
@@ -160,7 +165,6 @@ impl RenderOnce for Slider {
                     .relative()
                     .w_full()
                     .h(track_h)
-                    .group_hover(group.clone(), |s| s.h(px(6.0)))
                     .rounded_full()
                     .bg(c.border.hsla())
                     .when_some(self.buffered, |d, b| {
@@ -183,8 +187,7 @@ impl RenderOnce for Slider {
                             .h_full()
                             .w(pct(value))
                             .rounded_full()
-                            .bg(fill)
-                            .group_hover(group.clone(), move |s| s.bg(accent)),
+                            .bg(fill),
                     ),
             )
             // Poignée : 12 px, halo de 4 px à 25 % d'accent (maquette).
@@ -205,9 +208,7 @@ impl RenderOnce for Slider {
                             .rounded_full()
                             .bg(c.accent.mix(mixtape_theme::Color::WHITE, 0.92).hsla()),
                     )
-                    .when(!show_thumb, |d| {
-                        d.invisible().group_hover(group.clone(), |s| s.visible())
-                    }),
+                    .opacity(thumb_vis),
             )
             // Mesure des bornes et suivi du glissement hors de l'élément.
             .child({

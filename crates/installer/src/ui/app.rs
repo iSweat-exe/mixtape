@@ -12,7 +12,7 @@ use gpui_kit::base::input::{InputEvent, InputState};
 use mixtape_core::layout;
 use mixtape_core::version::{Channel, Version};
 
-use super::motion::approach;
+use mixtape_motion::approach;
 use mixtape_installer::engine::{
     Cancel, Event, Failure, FailureKind, INSTALL_TASK_COUNT, InstallJob, Integration, Layout,
     NoIntegration, Options, Outcome, SystemIntegration, TaskState, UNINSTALL_TASK_COUNT,

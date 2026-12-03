@@ -2,3 +2,4 @@
 
 pub(crate) mod dialogs;
 pub(crate) mod fullscreen;
+pub(crate) mod lyric_wave;

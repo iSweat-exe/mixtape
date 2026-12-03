@@ -14,6 +14,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 
 use crate::shell::collection::PlaylistKind;
+use crate::shell::home::{CardTile, card_surface};
 use crate::shell::overlay::{MenuTarget, Modal};
 use crate::shell::widgets::playlist_banner;
 use crate::shell::ytmusic::View;
@@ -121,6 +122,20 @@ impl AppShell {
         // Bannière : la pochette du dernier titre aimé, agrandie ; à défaut, le
         // dégradé violet du cœur.
         let art = self.likes.tracks().last().and_then(|t| self.row_artwork(t));
+        // Les trois derniers titres aimés dont la pochette est là (le plus récent en tête).
+        let covers: Vec<(String, mixtape_theme::Color, std::path::PathBuf)> = self
+            .likes
+            .tracks()
+            .iter()
+            .rev()
+            .filter_map(|t| {
+                let path = self.row_artwork(t)?;
+                let (mono, color) =
+                    crate::library::placeholder(t.title.as_deref().unwrap_or_default(), &t.id);
+                Some((mono, color, path))
+            })
+            .take(3)
+            .collect();
         playlist_banner(art, mixtape_theme::Color::rgb(0xB9, 0xA6, 0xE0), px(12.0))
             .id("pinned-liked")
             .flex()
@@ -128,7 +143,8 @@ impl AppShell {
             .gap(px(18.0))
             .col_span(2)
             .h_full()
-            .p(px(16.0))
+            .px(px(20.0))
+            .py(px(18.0))
             .text_color(white())
             .border_1()
             .border_color(c.text_primary.alpha(0.07))
@@ -137,47 +153,72 @@ impl AppShell {
                 this.library_tab = LibraryTab::Liked;
                 cx.notify();
             }))
+            // Un cœur plein sur du verre dépoli, en haut à gauche, à la place de l'ancien carré.
             .child(
                 div()
+                    .absolute()
+                    .top(px(14.0))
+                    .left(px(14.0))
                     .flex()
-                    .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(121.0))
-                    .rounded(px(10.0))
-                    .bg(linear_gradient(
-                        135.0,
-                        linear_color_stop(rgb(0xB9A6E0), 0.0),
-                        linear_color_stop(rgb(0xE77B6B), 1.0),
-                    ))
-                    .text_color(c.on_accent.hsla())
-                    .child(Icon::new(IconName::Heart).size(px(34.0))),
+                    .size(px(34.0))
+                    .rounded_full()
+                    .bg(white().opacity(0.16))
+                    .border_1()
+                    .border_color(white().opacity(0.24))
+                    .text_color(white())
+                    .child(Icon::new(IconName::Heart.filled().unwrap_or(IconName::Heart)).size(px(17.0))),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
-                    .pb(px(6.0))
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.0))
                     .child(
                         div()
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(white().opacity(0.75))
+                            .text_color(white().opacity(0.72))
                             .child(t!("lib-pinned").to_uppercase()),
                     )
                     .child(
                         div()
-                            .text_size(px(26.0))
+                            .truncate()
+                            .text_size(px(30.0))
+                            .line_height(relative(1.1))
                             .font_weight(FontWeight::BOLD)
                             .child(t!("ytm-library-liked")),
                     )
-                    .child(div().text_size(px(14.0)).text_color(white().opacity(0.85)).child(t!(
+                    .child(div().text_size(px(13.5)).text_color(white().opacity(0.82)).child(t!(
                         "lib-liked-meta",
                         tracks = total,
                         services = services
                     ))),
             )
+            // Les dernières pochettes aimées, qui se chevauchent à droite.
+            .when(!covers.is_empty(), |d| {
+                d.child(div().flex().flex_none().items_end().pr(px(6.0)).children(
+                    covers.into_iter().rev().enumerate().map(|(i, (mono, color, path))| {
+                        div()
+                            .flex_none()
+                            .ml(px(if i == 0 { 0.0 } else { -16.0 }))
+                            .rounded(px(10.0))
+                            .border_2()
+                            .border_color(black().opacity(0.35))
+                            .shadow(vec![BoxShadow {
+                                color: black().opacity(0.35),
+                                offset: point(px(0.0), px(6.0)),
+                                blur_radius: px(14.0),
+                                spread_radius: px(0.0),
+                                inset: false,
+                            }])
+                            .child(Cover::new(mono, color).image(Some(path)).size(px(58.0)).radius(px(8.0)))
+                    }),
+                ))
+            })
             .into_any_element()
     }
 
@@ -233,127 +274,48 @@ impl AppShell {
         let c = &theme.colors;
         let p = &self.playlists[index];
         let side = (cell - 24.0).max(40.0);
-        let hover_bg = c.surface_raised.mix(c.text_primary, 0.04).alpha(0.9);
-        let group = SharedString::from(format!("libcard-{index}"));
-        div()
-            .id(("libcard", index))
-            .group(group.clone())
+        let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
+        let text = div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
-            .p(px(12.0))
-            .rounded(px(12.0))
-            .bg(c.surface_raised.alpha(0.72))
-            .border_1()
-            .border_color(c.text_primary.alpha(0.06))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
-            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.open_menu(
-                        MenuTarget::Playlist(index),
-                        ev.position,
-                        Anchor::TopLeft,
-                        window,
-                        cx,
-                    )
-                }),
-            )
-            .child(
-                div()
-                    .relative()
-                    .flex()
-                    .items_end()
-                    .justify_between()
-                    .size(px(side))
-                    .p(px(12.0))
-                    .rounded(px(8.0))
-                    .overflow_hidden()
-                    // Couleur, bord et reflet du monogramme seulement sans image :
-                    // sous une pochette, ils dépassent en liseré coloré.
-                    .when(p.cover.is_none(), |d| {
-                        d.bg(p.color.hsla()).border_1().border_color(white().opacity(0.10)).child(
-                            div().absolute().top_0().left_0().size_full().bg(linear_gradient(
-                                180.0,
-                                linear_color_stop(white().opacity(0.14), 0.0),
-                                linear_color_stop(white().opacity(0.0), 0.55),
-                            )),
-                        )
-                    })
-                    .when_some(p.cover.clone(), |d, path| {
-                        d.child(
-                            img(path)
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .size_full()
-                                .rounded(px(8.0))
-                                .object_fit(ObjectFit::Cover),
-                        )
-                    })
-                    .when(p.cover.is_none(), |d| {
-                        d.child(
-                            div()
-                                .text_size(px(26.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(c.on_accent.hsla())
-                                .child(p.monogram.clone()),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(40.0))
-                            .rounded_full()
-                            .bg(c.surface.hsla())
-                            .text_color(c.accent.hsla())
-                            .invisible()
-                            .group_hover(group, |s| s.visible())
-                            .child(Icon::new(IconName::Play).size(px(16.0))),
-                    ),
-            )
+            .gap(px(2.0))
             .child(
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(p.title.clone()),
-                            )
-                            .when(self.pinned.contains(&index), |d| {
-                                d.child(
-                                    div()
-                                        .text_color(c.accent.hsla())
-                                        .child(Icon::new(IconName::Pin).size(px(12.0))),
-                                )
-                            }),
-                    )
+                    .items_center()
+                    .gap(px(6.0))
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.0))
-                            .text_color(c.text_secondary.hsla())
-                            .child(t!(
-                                "lib-card-meta",
-                                tracks = p.track_count,
-                                duration = hours(p.minutes)
-                            )),
-                    ),
+                            .text_size(px(14.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(p.title.clone()),
+                    )
+                    .when(self.pinned.contains(&index), |d| {
+                        d.child(
+                            div()
+                                .text_color(c.accent.hsla())
+                                .child(Icon::new(IconName::Pin).size(px(12.0))),
+                        )
+                    }),
             )
-            .child(footer.pt(px(2.0)))
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .text_color(c.text_secondary.hsla())
+                    .child(t!("lib-card-meta", tracks = p.track_count, duration = hours(p.minutes))),
+            )
+            .into_any_element();
+        let footer = footer.pt(px(2.0)).into_any_element();
+        let context_menu =
+            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                this.open_menu(MenuTarget::Playlist(index), ev.position, Anchor::TopLeft, window, cx)
+            });
+        card_surface(("libcard", index), 8.0, c)
+            .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
+            .decorate(move |d| d.on_mouse_down(MouseButton::Right, context_menu))
+            .content(move |hover| vec![tile.render(hover), text, footer])
             .into_any_element()
     }
 
@@ -426,12 +388,15 @@ impl AppShell {
         if self.library_list {
             return self.playlists_list(&visible, cx);
         }
+        // La carte épinglée couvre deux colonnes de la grille : elle doit en rester un
+        // enfant direct (une enveloppe d'animation lui ferait perdre sa largeur).
+        let pinned = (self.library_filter == LibraryFilter::All && cols >= 3)
+            .then(|| self.pinned_card(cx));
         let mut cards: Vec<AnyElement> = Vec::new();
-        if self.library_filter == LibraryFilter::All && cols >= 3 {
-            cards.push(self.pinned_card(cx));
-        }
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
+        let cards: Vec<AnyElement> =
+            pinned.into_iter().chain(self.cascade("cards", cards, cx)).collect();
         let mut body = div()
             .flex()
             .flex_col()
@@ -482,7 +447,7 @@ impl AppShell {
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
                             .size(px(44.0))
-                            .image(p.cover.clone()),
+                            .image(self.playlist_image(p)),
                     )
                     .child(
                         div()
@@ -512,7 +477,12 @@ impl AppShell {
                     .into_any_element()
             })
             .collect();
-        div().flex().flex_col().gap(px(2.0)).children(rows).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .children(self.cascade("rows", rows, cx))
+            .into_any_element()
     }
 
     fn local_files(
@@ -733,7 +703,9 @@ impl AppShell {
                         })),
                 ),
             )
-            .child(div().flex().flex_col().gap(px(2.0)).children(rows))
+            .child(
+                div().flex().flex_col().gap(px(2.0)).children(self.cascade("rows", rows, cx)),
+            )
             .into_any_element()
     }
 

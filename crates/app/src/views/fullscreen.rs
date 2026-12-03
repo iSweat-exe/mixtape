@@ -10,14 +10,16 @@ use std::time::Duration;
 use mixtape_core::ProviderId;
 use mixtape_theme::Color;
 use mixtape_ui::components::{
-    Cover, Icon, IconButton, Peer, PresenceStack, Segmented, Slider, format_duration,
+    Cover, Icon, IconButton, Peer, PlayToggle, PresenceStack, Segmented, Slider, format_duration,
 };
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
+use mixtape_ui::motion::{RiseSpec, Slot, rise_on};
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, glow, icons};
 
 use crate::lyrics::{self, Body, Credit, Line, Lyrics};
+use crate::views::lyric_wave;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FullTab {
@@ -170,13 +172,24 @@ pub fn full_player(
     let seek = emit.clone();
     let volume = emit.clone();
 
+    // Nouvelle piste : la pochette puis le titre se posent l'un après l'autre.
+    let track_key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&view.title, &view.artist).hash(&mut h);
+        h.finish()
+    };
+    let slot = |index| Slot { scope: "full-track", key: track_key, index };
+    let spec = RiseSpec { base_ms: 0.0, step_ms: 70.0, duration_ms: 460.0, distance: 22.0 };
     let left = div()
         .flex()
         .flex_col()
         .flex_none()
         .w(px(view.cover_size))
         .gap(px(14.0))
-        .child(
+        .child(rise_on(
+            spec,
+            slot(0),
             div()
                 .shadow(vec![BoxShadow {
                     color: view.color.alpha(0.35),
@@ -192,14 +205,18 @@ pub fn full_player(
                         .radius(px(18.0))
                         .image(view.image.clone()),
                 ),
-        )
+            0.0,
+            cx,
+        ))
         .child(
             div()
                 .flex()
                 .items_start()
                 .justify_between()
                 .pt(px(10.0))
-                .child(
+                .child(rise_on(
+                    spec,
+                    slot(1),
                     div()
                         .flex()
                         .flex_col()
@@ -219,10 +236,12 @@ pub fn full_player(
                                 .child(view.artist.clone()),
                         )
                         .child(service_line(view, cx)),
-                )
+                    0.0,
+                    cx,
+                ))
                 .child(
                     div().pt(px(26.0)).child(
-                        IconButton::new("full-like", IconName::Heart, t!("player-like"))
+                        IconButton::new("full-like", IconName::Heart, t!("player-like")).ripple()
                             .active(view.liked)
                             .on_click(on(emit, PlayerEvent::Like)),
                     ),
@@ -271,28 +290,14 @@ pub fn full_player(
                         .on_click(on(emit, PlayerEvent::Previous)),
                 )
                 .child(
-                    div()
-                        .id("full-play")
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(60.0))
-                        .rounded_full()
-                        .bg(c.accent.hsla())
-                        .text_color(c.on_accent.hsla())
-                        .cursor_pointer()
-                        .shadow(vec![BoxShadow {
-                            color: c.accent.alpha(0.45),
-                            offset: point(px(0.0), px(8.0)),
-                            blur_radius: px(26.0),
-                            spread_radius: px(0.0),
-                            inset: false,
-                        }])
-                        .on_click(on(emit, PlayerEvent::Toggle))
-                        .child(
-                            Icon::new(if view.playing { IconName::Pause } else { IconName::Play })
-                                .size(px(24.0)),
-                        ),
+                    PlayToggle::new(
+                        "full-play",
+                        60.0,
+                        view.playing,
+                        if view.playing { t!("player-pause") } else { t!("player-play") },
+                    )
+                    .glow(c.accent.alpha(0.45))
+                    .on_click(on(emit, PlayerEvent::Toggle)),
                 )
                 .child(
                     IconButton::new("full-next", IconName::Next, t!("player-next"))
@@ -544,8 +549,9 @@ fn lyrics_panel(
                 .text_color(if on { bright.hsla() } else { dim })
                 .when(!on, |d| d.hover(move |s| s.text_color(hover)))
                 .on_click(on_seek(emit, line.start_ms));
-            // Mot par mot : chaque mot se remplit à mesure qu'il est chanté.
-            let row = if on && !line.words.is_empty() {
+            // Mot par mot : chaque mot se remplit à mesure qu'il est chanté. La ligne qui
+            // vient de finir garde ses mots, pour que la dernière retombée s'achève.
+            let row = if (on || leaving) && !line.words.is_empty() {
                 row.child(word_flow(line, view.position_ms, view.still, bright.hsla(), dim))
             } else {
                 // Respiration instrumentale.
@@ -583,8 +589,9 @@ fn lyrics_panel(
     div().flex().flex_col().justify_center().h_full().max_w(px(560.0)).child(column)
 }
 
-/// Les mots d'une ligne, chacun rempli selon son avancement. « Réduire les
-/// animations » : un mot s'allume d'un coup quand il commence.
+/// Les mots d'une ligne : chacun se remplit d'un bord doux à mesure qu'il est
+/// chanté et se soulève un instant, d'où une vague qui court le long de la ligne.
+/// « Réduire les animations » : un mot s'allume d'un coup, sans mouvement.
 fn word_flow(
     line: &Line,
     position_ms: u64,
@@ -592,40 +599,75 @@ fn word_flow(
     bright: Hsla,
     dim: Hsla,
 ) -> Div {
-    div().flex().flex_wrap().children(line.words.iter().map(|w| {
-        let progress = w.progress(position_ms);
-        let progress = if still { f32::from(progress > 0.0) } else { progress };
-        word_el(&w.text, progress, bright, dim)
-    }))
+    div()
+        .flex()
+        .flex_wrap()
+        .children(line.words.iter().map(|w| word_el(w, position_ms, still, bright, dim)))
 }
 
-/// Un mot : terne avant, clair après, et pendant qu'il est chanté la partie
-/// gauche (proportionnelle à l'avancement) est clair, le reste terne.
+/// Soulèvement maximal d'un mot chanté, en pixels.
+const WAVE_LIFT: f32 = 4.0;
+/// Largeur du bord adouci, en corps de caractère.
+const FEATHER_EM: f32 = 0.75;
+/// Largeur moyenne d'un caractère, en corps (estimation, pour dimensionner le bord).
+const CHAR_EM: f32 = 0.58;
+
+/// Un mot : terne avant, clair après (il hérite alors la couleur de la ligne, qui
+/// s'éteint avec elle). Pendant qu'il est chanté, le texte clair le recouvre par
+/// couches rognées de plus en plus loin : un dégradé sans couture. Les espaces de
+/// bord restent hors du mot, le bord ne traîne pas dans le blanc.
 fn word_el(
-    text: &str,
-    progress: f32,
+    word: &lyrics::Word,
+    position_ms: u64,
+    still: bool,
     bright: Hsla,
     dim: Hsla,
 ) -> Div {
-    let text = SharedString::from(text.to_owned());
-    let base = div().flex_none().whitespace_nowrap();
-    if progress <= 0.0 {
+    let full = word.text.as_str();
+    let body = full.trim();
+    let lead = &full[..full.len() - full.trim_start().len()];
+    let tail = &full[full.trim_end().len()..];
+    let progress = word.progress(position_ms);
+    let (progress, rise) = if still {
+        (f32::from(progress > 0.0), 0.0)
+    } else {
+        (progress, lyric_wave::lift(word.start_ms, word.end(), position_ms))
+    };
+    let spacer = |text: &str| {
+        div().flex_none().whitespace_nowrap().when(!text.is_empty(), |d| d.child(text.to_owned()))
+    };
+    let text = SharedString::from(body.to_owned());
+    let base = div().flex_none().whitespace_nowrap().relative();
+    let body_el = if progress <= 0.0 {
         base.text_color(dim).child(text)
     } else if progress >= 1.0 {
+        base.child(text)
+    } else if still {
         base.text_color(bright).child(text)
     } else {
-        base.relative().text_color(dim).child(text.clone()).child(
+        let width = body.chars().count().max(1) as f32 * CHAR_EM * LYRIC_ACTIVE_SIZE;
+        let feather = FEATHER_EM * LYRIC_ACTIVE_SIZE / width;
+        let layers = lyric_wave::layers(progress, feather).into_iter().map(|l| {
             div()
                 .absolute()
                 .top_0()
                 .left_0()
                 .h_full()
-                .w(relative(progress))
+                .w(relative(l.edge))
                 .overflow_hidden()
-                .text_color(bright)
-                .child(div().whitespace_nowrap().child(text)),
-        )
-    }
+                .text_color(Hsla { a: l.alpha, ..bright })
+                .child(div().whitespace_nowrap().child(text.clone()))
+        });
+        base.text_color(dim).child(text.clone()).children(layers)
+    };
+    div()
+        .flex()
+        .flex_none()
+        .relative()
+        .when(rise > 0.0, |d| d.top(px(-WAVE_LIFT * rise)))
+        .child(spacer(lead))
+        .child(body_el)
+        .child(spacer(tail))
 }
 
 /// Crédit des paroles. Unison exige « Lyrics from Unison · submitted by … » avec
@@ -848,8 +890,9 @@ mod tests {
         assert_eq!(word.progress(2_000), 1.0);
         // Les trois états se construisent sans panique (terne, mi-rempli, clair).
         let (bright, dim) = (mixtape_ui::gpui::white(), mixtape_ui::gpui::black());
-        for p in [0.0, 0.5, 1.0] {
-            let _ = word_el("mot ", p, bright, dim);
+        for ms in [900, 1_500, 2_300] {
+            let _ = word_el(&word, ms, false, bright, dim);
+            let _ = word_el(&word, ms, true, bright, dim);
         }
     }
 }

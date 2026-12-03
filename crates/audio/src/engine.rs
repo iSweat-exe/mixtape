@@ -86,12 +86,67 @@ impl std::fmt::Debug for Player {
 /// Environ 0,5 s de son d'avance entre le décodage et la carte son.
 const BUFFER_SECONDS: f32 = 0.5;
 
+/// Une sortie audio du système.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputDevice {
+    /// Nom donné par le système (sert aussi d'identifiant au choix de l'utilisateur).
+    pub name: String,
+    /// C'est la sortie par défaut du système.
+    pub is_default: bool,
+    /// Fréquence d'échantillonnage de la sortie, en Hz.
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
+fn device_name(device: &cpal::Device) -> Option<String> {
+    device.description().ok().map(|d| d.name().to_owned())
+}
+
+/// Les sorties audio disponibles, la sortie par défaut du système d'abord.
+pub fn output_devices() -> Vec<OutputDevice> {
+    let host = cpal::default_host();
+    let default = host.default_output_device().and_then(|d| device_name(&d));
+    let mut out: Vec<OutputDevice> = host
+        .output_devices()
+        .map(|devices| {
+            devices
+                .filter_map(|d| {
+                    let name = device_name(&d)?;
+                    let config = d.default_output_config().ok()?;
+                    Some(OutputDevice {
+                        is_default: default.as_deref() == Some(name.as_str()),
+                        name,
+                        sample_rate: config.sample_rate(),
+                        channels: config.channels(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // Un même nom deux fois (pilotes qui doublent une sortie) : une seule ligne.
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|d| seen.insert(d.name.clone()));
+    out.sort_by_key(|d| !d.is_default);
+    out
+}
+
 impl Player {
     /// Ouvre la sortie audio par défaut et démarre les threads.
     pub fn new() -> Result<Self, Error> {
+        Self::open(None)
+    }
+
+    /// Ouvre la sortie nommée (celle de `output_devices`), ou la sortie par défaut si
+    /// `name` est `None` ou si cette sortie n'existe plus (casque débranché).
+    pub fn open(name: Option<&str>) -> Result<Self, Error> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
+        let chosen = name.and_then(|wanted| {
+            host.output_devices()
+                .ok()?
+                .find(|d| device_name(d).is_some_and(|n| n == wanted))
+        });
+        let device = chosen
+            .or_else(|| host.default_output_device())
             .ok_or_else(|| Error::Output("aucune sortie audio".into()))?;
         let config = device.default_output_config().map_err(|e| Error::Output(e.to_string()))?;
         let rate = config.sample_rate();
@@ -526,5 +581,25 @@ fn decoder_loop(
             // Tampon plein : la carte son a de l'avance, on patiente un peu.
             thread::sleep(Duration::from_millis(5));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::output_devices;
+
+    /// Sans carte son (CI), la liste est simplement vide ; sinon une seule sortie par
+    /// défaut, placée en tête, et pas de nom en double.
+    #[test]
+    fn output_list_is_consistent() {
+        let devices = output_devices();
+        assert!(devices.iter().filter(|d| d.is_default).count() <= 1);
+        if let Some(default) = devices.iter().position(|d| d.is_default) {
+            assert_eq!(default, 0);
+        }
+        let mut names: Vec<_> = devices.iter().map(|d| d.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), devices.len());
     }
 }
