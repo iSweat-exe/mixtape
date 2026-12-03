@@ -171,6 +171,8 @@ pub struct AppShell {
     artwork: ArtworkCache,
     search: SearchState,
     settings_tab: SettingsTab,
+    /// Preset list of the equalizer is open.
+    eq_menu_open: bool,
     settings_form: SettingsForm,
     /// P2P sharing: iroh node, shared playlists, diagnostics.
     sharing: sharing::Sharing,
@@ -365,6 +367,7 @@ impl AppShell {
             banner_fade: Default::default(),
             search,
             settings_tab: SettingsTab::Appearance,
+            eq_menu_open: false,
             settings_form,
             sharing,
             social: social::Social::default(),

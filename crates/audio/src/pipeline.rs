@@ -504,7 +504,8 @@ impl Pipeline {
             } else {
                 self.b.resize(n * self.channels, 0.0);
                 for i in 0..n {
-                    let (going, coming) = equal_power((fade.done + i as u64) as f32 / fade.total as f32);
+                    let (going, coming) =
+                        equal_power((fade.done + i as u64) as f32 / fade.total as f32);
                     for c in 0..self.channels {
                         let k = i * self.channels + c;
                         self.a[k] = self.a[k] * going + self.b[k] * coming;

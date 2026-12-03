@@ -195,6 +195,7 @@ impl AppShell {
             Ok(player) => {
                 player.set_volume(self.volume);
                 self.player = Some(player);
+                self.apply_audio_settings();
             }
             Err(e) => {
                 tracing::error!("audio output: {e}");
@@ -202,6 +203,19 @@ impl AppShell {
             }
         }
         cx.notify();
+    }
+
+    /// Sends the audio settings (equalizer, crossfade, loudness, speed and pitch) to the engine.
+    pub(in crate::shell) fn apply_audio_settings(&self) {
+        let Some(player) = &self.player else {
+            return;
+        };
+        let a = &self.settings.audio;
+        player.set_equalizer(a.equalizer.engine());
+        player.set_limiter(a.limiter);
+        player.set_normalization(a.normalize);
+        player.set_crossfade(a.crossfade_length());
+        player.set_tuning(a.tuning());
     }
 
     /// Re-reads the system's audio outputs (when the dialog opens).
@@ -261,6 +275,7 @@ impl AppShell {
                 if let Some(old) = self.player.replace(player) {
                     old.stop();
                 }
+                self.apply_audio_settings();
                 self.audio_error = None;
                 if let Some(track) = self.queue.current().cloned() {
                     self.resume_at = (position_ms > 0).then_some((track, position_ms));

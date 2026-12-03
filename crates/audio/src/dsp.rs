@@ -137,9 +137,9 @@ impl EqPreset {
 
     /// The preset whose curve equals `gains_db` (a small tolerance), if any.
     pub fn matching(gains_db: &[f32; EQ_BANDS]) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| {
-            p.gains_db().iter().zip(gains_db).all(|(a, b)| (a - b).abs() < 0.05)
-        })
+        Self::ALL
+            .into_iter()
+            .find(|p| p.gains_db().iter().zip(gains_db).all(|(a, b)| (a - b).abs() < 0.05))
     }
 }
 
@@ -160,7 +160,13 @@ impl Coeffs {
         b: [f64; 3],
         a: [f64; 3],
     ) -> Self {
-        Self { b0: b[0] / a[0], b1: b[1] / a[0], b2: b[2] / a[0], a1: a[1] / a[0], a2: a[2] / a[0] }
+        Self {
+            b0: b[0] / a[0],
+            b1: b[1] / a[0],
+            b2: b[2] / a[0],
+            a1: a[1] / a[0],
+            a2: a[2] / a[0],
+        }
     }
 
     /// Peaking filter (RBJ cookbook).
@@ -273,7 +279,9 @@ impl std::fmt::Debug for Equalizer {
         &self,
         f: &mut std::fmt::Formatter<'_>,
     ) -> std::fmt::Result {
-        f.debug_struct("Equalizer").field("target", &self.target).finish_non_exhaustive()
+        f.debug_struct("Equalizer")
+            .field("target", &self.target)
+            .finish_non_exhaustive()
     }
 }
 
@@ -402,7 +410,9 @@ impl std::fmt::Debug for Limiter {
         &self,
         f: &mut std::fmt::Formatter<'_>,
     ) -> std::fmt::Result {
-        f.debug_struct("Limiter").field("ceiling", &self.ceiling).finish_non_exhaustive()
+        f.debug_struct("Limiter")
+            .field("ceiling", &self.ceiling)
+            .finish_non_exhaustive()
     }
 }
 
@@ -508,7 +518,8 @@ struct KWeighting {
 impl KWeighting {
     fn new(rate: f64) -> Self {
         // Stage 1: high shelf (+4 dB around 1.7 kHz), the head's acoustic effect.
-        let (gain_db, q, fc) = (3.999_843_853_973_347_f64, 0.707_175_236_955_42_f64, 1_681.974_450_955_53_f64);
+        let (gain_db, q, fc) =
+            (3.999_843_853_973_347_f64, 0.707_175_236_955_42_f64, 1_681.974_450_955_53_f64);
         let k = (PI * fc / rate).tan();
         let vh = 10f64.powf(gain_db / 20.0);
         let vb = vh.powf(0.499_666_774_154_542);
@@ -670,8 +681,8 @@ impl Normalizer {
         if self.since_update as f64 >= self.rate * 0.5
             && let Some(loudness) = self.meter.integrated()
         {
-            self.wanted_db = (Self::TARGET_LUFS - loudness)
-                .clamp(-Self::MAX_CUT_DB, Self::MAX_BOOST_DB);
+            self.wanted_db =
+                (Self::TARGET_LUFS - loudness).clamp(-Self::MAX_CUT_DB, Self::MAX_BOOST_DB);
             self.since_update = 0;
         }
         let max_step = Self::SLEW_DB_PER_S / self.rate;
@@ -782,7 +793,9 @@ impl std::fmt::Debug for TimeStretch {
         &self,
         f: &mut std::fmt::Formatter<'_>,
     ) -> std::fmt::Result {
-        f.debug_struct("TimeStretch").field("speed", &self.speed).finish_non_exhaustive()
+        f.debug_struct("TimeStretch")
+            .field("speed", &self.speed)
+            .finish_non_exhaustive()
     }
 }
 
@@ -958,7 +971,12 @@ impl RateShifter {
         ratio: f64,
     ) -> Self {
         let channels = channels.max(1);
-        Self { channels, ratio: ratio.clamp(0.25, 4.0), buf: vec![0.0; channels], pos: 1.0 }
+        Self {
+            channels,
+            ratio: ratio.clamp(0.25, 4.0),
+            buf: vec![0.0; channels],
+            pos: 1.0,
+        }
     }
 
     pub fn process(
@@ -1023,7 +1041,10 @@ mod tests {
         buf: &[f32],
         channels: usize,
     ) -> f32 {
-        buf[buf.len() / 2..].iter().step_by(channels).fold(0.0f32, |m, s| m.max(s.abs()))
+        buf[buf.len() / 2..]
+            .iter()
+            .step_by(channels)
+            .fold(0.0f32, |m, s| m.max(s.abs()))
     }
 
     /// Frequency estimated from the zero crossings of the first channel.
@@ -1113,8 +1134,12 @@ mod tests {
 
     #[test]
     fn out_of_range_settings_are_clamped() {
-        let s = EqSettings { enabled: true, preamp_db: f32::NAN, gains_db: [99.0; EQ_BANDS] }
-            .clamped();
+        let s = EqSettings {
+            enabled: true,
+            preamp_db: f32::NAN,
+            gains_db: [99.0; EQ_BANDS],
+        }
+        .clamped();
         assert_eq!(s.preamp_db, 0.0);
         assert!(s.gains_db.iter().all(|g| *g == EQ_RANGE_DB));
     }
@@ -1308,7 +1333,10 @@ mod tests {
         let n = out.len();
         assert!(n >= input.len() - 8);
         for i in 2..n / 2 - 2 {
-            assert!((out[i * 2] - input[(i - 1) * 2 + 2]).abs() < 1e-3 || (out[i * 2] - input[i * 2]).abs() < 1e-3);
+            assert!(
+                (out[i * 2] - input[(i - 1) * 2 + 2]).abs() < 1e-3
+                    || (out[i * 2] - input[i * 2]).abs() < 1e-3
+            );
         }
     }
 }

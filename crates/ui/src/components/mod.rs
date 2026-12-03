@@ -9,7 +9,8 @@ mod media;
 use common::{focus, icon};
 use feedback::{badge, banner, empty_state, toast, tone};
 use inputs::{
-    button, controls, icon_button, menu, play_toggle, slider, surface, switch, text_field,
+    button, controls, dropdown, icon_button, menu, play_toggle, slider, surface, switch,
+    text_field, vslider,
 };
 use media::{ambient, avatar, cover, equalizer, logo, track_row};
 
@@ -22,6 +23,7 @@ pub use controls::{
     Chip, DialogFrame, OptionCard, Segmented, Tabs, checkbox, dialog_surface, radio, select_box,
 };
 pub use cover::Cover;
+pub use dropdown::Dropdown;
 pub use empty_state::EmptyState;
 pub use equalizer::Equalizer;
 pub use icon::Icon;
@@ -36,6 +38,7 @@ pub use text_field::{FieldSize, TextField};
 pub use toast::Toast;
 pub use tone::Tone;
 pub use track_row::{TrackRow, TrackState};
+pub use vslider::VSlider;
 
 /// Forced visual state, to show all states side by side (workshop). In normal use
 /// leave it at `None`: GPUI handles hover and press.

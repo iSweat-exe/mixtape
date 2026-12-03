@@ -72,7 +72,9 @@ impl Shared {
         EqSettings {
             enabled: self.eq_enabled.load(Ordering::Relaxed),
             preamp_db: f32::from_bits(self.eq_preamp.load(Ordering::Relaxed)),
-            gains_db: std::array::from_fn(|i| f32::from_bits(self.eq_gains[i].load(Ordering::Relaxed))),
+            gains_db: std::array::from_fn(|i| {
+                f32::from_bits(self.eq_gains[i].load(Ordering::Relaxed))
+            }),
         }
     }
 }
@@ -391,7 +393,8 @@ impl Player {
         let played = s.frames_played.load(Ordering::Relaxed);
         let segments = s.segments.lock().unwrap_or_else(|e| e.into_inner());
         // The segment being heard: the last one that has started.
-        let heard = segments.iter().rev().find(|seg| seg.start_frame <= played).or(segments.first());
+        let heard =
+            segments.iter().rev().find(|seg| seg.start_frame <= played).or(segments.first());
         if let Some(seg) = heard {
             let seconds = (played - seg.start_frame.min(played)) as f64 / f64::from(s.rate);
             status.position = seg.base + Duration::from_secs_f64(seconds * seg.tempo);
@@ -521,7 +524,8 @@ where
                             out[done + i] = T::from_sample(*sample * volume);
                             // One sample per frame (first channel) for the visualizer.
                             if (done + i) % channels == 0 {
-                                shared.tap[tap % TAP_LEN].store(sample.to_bits(), Ordering::Relaxed);
+                                shared.tap[tap % TAP_LEN]
+                                    .store(sample.to_bits(), Ordering::Relaxed);
                                 tap = tap.wrapping_add(1);
                             }
                         }
