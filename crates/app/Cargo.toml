@@ -31,11 +31,10 @@ icons = [
 ]
 # Liens d'invitation et d'écoute ouverts par le système.
 deep-link-protocols = [{ schemes = ["mixtape"] }]
-licenses = []
 
 [package.metadata.packager.nsis]
 installer-icon = "../../assets/app/icon.ico"
-install-mode = "currentUser"
+installer-mode = "currentUser"
 
 [package.metadata.packager.deb]
 depends = ["libasound2", "libxkbcommon0", "libwayland-client0", "libvulkan1", "libdbus-1-3"]
