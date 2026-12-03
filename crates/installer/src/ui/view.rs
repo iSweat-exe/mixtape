@@ -10,11 +10,11 @@ use gpui::{
 };
 
 use super::app::Installer;
-use mixtape_motion::{out_back, out_cubic, out_quint, tween};
 use super::palette::{self as p, c, ca, mix, veil};
 use super::screens::Screen;
 use super::widgets::{TitleButton, hover_state, logo};
 use mixtape_installer::flow::{Mode, Step, rail_len};
+use mixtape_motion::{out_back, out_cubic, out_quint, tween};
 
 /// Largeur de la zone de contenu (fenêtre 760 − barre latérale 220 − marges 2 × 32).
 pub const CONTENT_W: f32 = 476.0;

@@ -12,7 +12,6 @@ use gpui_kit::base::input::{InputEvent, InputState};
 use mixtape_core::layout;
 use mixtape_core::version::{Channel, Version};
 
-use mixtape_motion::approach;
 use mixtape_installer::engine::{
     Cancel, Event, Failure, FailureKind, INSTALL_TASK_COUNT, InstallJob, Integration, Layout,
     NoIntegration, Options, Outcome, SystemIntegration, TaskState, UNINSTALL_TASK_COUNT,
@@ -22,6 +21,7 @@ use mixtape_installer::flow::{Args, Direction, Display, Kind, Mode, Step};
 use mixtape_installer::i18n::Texts;
 use mixtape_installer::paths::{self, DirIssue, Remaining};
 use mixtape_installer::payload::{self, Payload};
+use mixtape_motion::approach;
 
 /// Durée pendant laquelle l'écran qui part reste affiché (plus long que sa sortie).
 const LEAVE_MS: u64 = 260;

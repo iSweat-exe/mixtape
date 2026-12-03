@@ -376,10 +376,11 @@ impl AppShell {
                     .active(active)
                     .decorate(move |d| d.tooltip(move |_, cx| tooltip(tip.clone(), cx)))
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
-                    .child(Icon::new(icon).size(px(20.0)).active(
-                        SharedString::from(format!("navci-{screen:?}")),
-                        active,
-                    ))
+                    .child(
+                        Icon::new(icon)
+                            .size(px(20.0))
+                            .active(SharedString::from(format!("navci-{screen:?}")), active),
+                    )
             },
         ));
 

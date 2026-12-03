@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ElementId, Entity, Hsla,
-    MouseButton, Rgba, StatefulInteractiveElement, Styled, Window, div, px,
+    Animation, AnimationExt, AnyElement, App, ElementId, Entity, Hsla, MouseButton, Rgba,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::curves::{Spring, Tween, out_cubic, out_quint, staggered};
@@ -115,12 +115,26 @@ pub struct RiseSpec {
 
 impl RiseSpec {
     /// Écrans de l'installeur : lent, expressif.
-    pub const SCREEN: Self = Self { base_ms: 60.0, step_ms: 45.0, duration_ms: 380.0, distance: 18.0 };
+    pub const SCREEN: Self = Self {
+        base_ms: 60.0,
+        step_ms: 45.0,
+        duration_ms: 380.0,
+        distance: 18.0,
+    };
     /// Blocs et lignes d'une page de l'app : court, pour ne jamais faire attendre un clic.
-    pub const PAGE: Self = Self { base_ms: 0.0, step_ms: 32.0, duration_ms: 260.0, distance: 12.0 };
+    pub const PAGE: Self = Self {
+        base_ms: 0.0,
+        step_ms: 32.0,
+        duration_ms: 260.0,
+        distance: 12.0,
+    };
     /// La page entière, sous ses propres blocs : un simple souffle (fondu, 6 px).
-    pub const PAGE_SHELL: Self =
-        Self { base_ms: 0.0, step_ms: 0.0, duration_ms: 220.0, distance: 6.0 };
+    pub const PAGE_SHELL: Self = Self {
+        base_ms: 0.0,
+        step_ms: 0.0,
+        duration_ms: 220.0,
+        distance: 6.0,
+    };
 }
 
 /// Identité d'une entrée : le groupe (`scope`), la visite de l'écran (`key`, qui
@@ -188,11 +202,9 @@ pub fn rise_on<E: IntoElement + Styled + 'static>(
     let id = ElementId::Name(format!("rise-on-{scope}-{key}-{index}").into());
     if cx.reduce_motion() {
         return element
-            .with_animation(
-                id,
-                Animation::new(Duration::from_millis(dur::SOFT)),
-                |el, t| el.opacity(t),
-            )
+            .with_animation(id, Animation::new(Duration::from_millis(dur::SOFT)), |el, t| {
+                el.opacity(t)
+            })
             .into_any_element();
     }
     let delay = spec.base_ms + spec.step_ms * index as f32;
@@ -206,7 +218,11 @@ pub fn rise_on<E: IntoElement + Styled + 'static>(
             move |el, t| {
                 let p = out_quint(staggered(t, delay, duration));
                 let el = el.opacity(p);
-                if sign == 0.0 { el.top(px((1.0 - p) * distance)) } else { el.left(px((1.0 - p) * distance * sign)) }
+                if sign == 0.0 {
+                    el.top(px((1.0 - p) * distance))
+                } else {
+                    el.left(px((1.0 - p) * distance * sign))
+                }
             },
         )
         .into_any_element()
@@ -226,11 +242,9 @@ pub fn rise_with(
     if cx.reduce_motion() {
         return div()
             .child(child)
-            .with_animation(
-                id,
-                Animation::new(Duration::from_millis(dur::SOFT)),
-                |el, t| el.opacity(t),
-            )
+            .with_animation(id, Animation::new(Duration::from_millis(dur::SOFT)), |el, t| {
+                el.opacity(t)
+            })
             .into_any_element();
     }
     let delay = spec.base_ms + spec.step_ms * index as f32;
@@ -275,7 +289,13 @@ pub fn lerp_color(
         return gpui::transparent_black();
     }
     let mix = |x: f32, y: f32| (x * a.a + (y * b.a - x * a.a) * t) / alpha;
-    Rgba { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b), a: alpha }.into()
+    Rgba {
+        r: mix(a.r, b.r),
+        g: mix(a.g, b.g),
+        b: mix(a.b, b.b),
+        a: alpha,
+    }
+    .into()
 }
 
 /// Indicateurs d'interaction d'un élément (souris dessus, bouton enfoncé).
@@ -327,17 +347,19 @@ impl Interact {
         &self,
         element: E,
     ) -> E {
-        let set = |flags: &Entity<Flags>, hover: Option<bool>, press: Option<bool>, cx: &mut App| {
-            flags.update(cx, |f, cx| {
-                let before = (f.hover, f.press);
-                f.hover = hover.unwrap_or(f.hover);
-                f.press = press.unwrap_or(f.press);
-                if before != (f.hover, f.press) {
-                    cx.notify();
-                }
-            });
-        };
-        let (a, b, c, d) = (self.flags.clone(), self.flags.clone(), self.flags.clone(), self.flags.clone());
+        let set =
+            |flags: &Entity<Flags>, hover: Option<bool>, press: Option<bool>, cx: &mut App| {
+                flags.update(cx, |f, cx| {
+                    let before = (f.hover, f.press);
+                    f.hover = hover.unwrap_or(f.hover);
+                    f.press = press.unwrap_or(f.press);
+                    if before != (f.hover, f.press) {
+                        cx.notify();
+                    }
+                });
+            };
+        let (a, b, c, d) =
+            (self.flags.clone(), self.flags.clone(), self.flags.clone(), self.flags.clone());
         element
             .on_hover(move |hovered, _, cx| {
                 // Quitter l'élément annule l'appui en cours.
@@ -355,7 +377,11 @@ pub fn ripple_clicks(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<u32> {
-    window.use_keyed_state(ElementId::NamedChild(Arc::new(id.clone()), "ripple".into()), cx, |_, _| 0)
+    window.use_keyed_state(
+        ElementId::NamedChild(Arc::new(id.clone()), "ripple".into()),
+        cx,
+        |_, _| 0,
+    )
 }
 
 /// Marque un clic : à appeler dans le gestionnaire de clic de l'élément.

@@ -8,7 +8,9 @@ mod media;
 
 use common::{focus, icon};
 use feedback::{badge, banner, empty_state, toast, tone};
-use inputs::{button, controls, icon_button, menu, play_toggle, slider, surface, switch, text_field};
+use inputs::{
+    button, controls, icon_button, menu, play_toggle, slider, surface, switch, text_field,
+};
 use media::{ambient, avatar, cover, equalizer, logo, track_row};
 
 pub use ambient::Ambient;

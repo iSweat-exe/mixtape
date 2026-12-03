@@ -6,8 +6,8 @@ use gpui::{
     Pixels, SharedString, Window, div, px, svg,
 };
 
-use mixtape_motion::{out_back, tween};
 use super::palette::{self as p, c, ca, mix, veil};
+use mixtape_motion::{out_back, tween};
 
 /// Poignée de focus de l'élément `id`, gardée d'un rendu à l'autre, et vrai si
 /// l'anneau doit s'afficher (focus venu du clavier).

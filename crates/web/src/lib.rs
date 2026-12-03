@@ -18,22 +18,18 @@ mod entry {
     pub fn start() {
         gpui::platform::web_init();
         // Une seule fenêtre, un seul thread : pas besoin de SharedArrayBuffer.
-        gpui::platform::single_threaded_web()
-            .with_assets(Assets)
-            .run(|cx| {
-                gpui::init(cx);
-                let report = mixtape_ui::init(InitOptions::default(), cx);
-                if let Some(e) = report.fonts_error.as_ref().or(report.watch_error.as_ref()) {
-                    log::warn!("{e}");
-                }
-                let opened = gpui::open_window(
-                    gpui::WindowOptions::default(),
-                    cx,
-                    |_window, cx| cx.new(crate::demo::Demo::new),
-                );
-                if let Err(e) = opened {
-                    log::error!("impossible d'ouvrir la fenêtre : {e}");
-                }
+        gpui::platform::single_threaded_web().with_assets(Assets).run(|cx| {
+            gpui::init(cx);
+            let report = mixtape_ui::init(InitOptions::default(), cx);
+            if let Some(e) = report.fonts_error.as_ref().or(report.watch_error.as_ref()) {
+                log::warn!("{e}");
+            }
+            let opened = gpui::open_window(gpui::WindowOptions::default(), cx, |_window, cx| {
+                cx.new(crate::demo::Demo::new)
             });
+            if let Err(e) = opened {
+                log::error!("impossible d'ouvrir la fenêtre : {e}");
+            }
+        });
     }
 }

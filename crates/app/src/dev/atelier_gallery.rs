@@ -464,8 +464,16 @@ impl Atelier {
                 t!("out-title"),
                 dialogs::audio_output(
                     &[
-                        output("Speakers (Realtek Audio)", IconName::Speaker, "System default · 48 kHz · 2 channels"),
-                        output("Headset (Bluetooth)", IconName::Headphones, "44.1 kHz · 2 channels"),
+                        output(
+                            "Speakers (Realtek Audio)",
+                            IconName::Speaker,
+                            "System default · 48 kHz · 2 channels",
+                        ),
+                        output(
+                            "Headset (Bluetooth)",
+                            IconName::Headphones,
+                            "44.1 kHz · 2 channels",
+                        ),
                         output("Display (HDMI)", IconName::Monitor, "48 kHz · 2 channels"),
                     ],
                     Some(g.output),

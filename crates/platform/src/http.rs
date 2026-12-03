@@ -117,7 +117,10 @@ impl Response {
         &self,
         name: &str,
     ) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 
     /// Corps lu comme du texte UTF-8 (les octets invalides sont remplacés).

@@ -16,8 +16,12 @@ use crate::shell::{AppShell, Layout, Screen};
 use mixtape_sync::Command;
 
 /// Entrée de la pochette et du titre à chaque nouvelle piste.
-const TRACK_RISE: RiseSpec =
-    RiseSpec { base_ms: 0.0, step_ms: 55.0, duration_ms: 380.0, distance: 16.0 };
+const TRACK_RISE: RiseSpec = RiseSpec {
+    base_ms: 0.0,
+    step_ms: 55.0,
+    duration_ms: 380.0,
+    distance: 16.0,
+};
 
 pub(in crate::shell) fn provider_name(p: ProviderId) -> String {
     match p {
@@ -80,88 +84,88 @@ impl AppShell {
                 };
                 let slot = |index| Slot { scope: "bar-track", key: track_key, index };
                 div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(12.0))
-                .min_w_0()
-                .flex_1()
-                .child(rise_on(
-                    TRACK_RISE,
-                    slot(0),
-                    div()
-                        .id("bar-cover")
-                        .cursor_pointer()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.open_full_player(crate::fullscreen::FullTab::Lyrics, cx)
-                        }))
-                        .child(
-                            Cover::new(now.monogram.clone(), now.color)
-                                .size(px(52.0))
-                                .image(now.image.clone()),
-                        ),
-                    1.0,
-                    cx,
-                ))
-                .child(rise_on(
-                    TRACK_RISE,
-                    slot(1),
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(3.0))
-                        .min_w_0()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.0))
-                                .min_w_0()
-                                .when(now.playing, |d| d.child(Equalizer::new("bar-eq")))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(14.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(now.title.clone()),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(12.0))
-                                .text_color(c.text_secondary.hsla())
-                                .child(now.artist.clone()),
-                        )
-                        .when(show_extras, |d| {
-                            d.child(
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(12.0))
+                    .min_w_0()
+                    .flex_1()
+                    .child(rise_on(
+                        TRACK_RISE,
+                        slot(0),
+                        div()
+                            .id("bar-cover")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_full_player(crate::fullscreen::FullTab::Lyrics, cx)
+                            }))
+                            .child(
+                                Cover::new(now.monogram.clone(), now.color)
+                                    .size(px(52.0))
+                                    .image(now.image.clone()),
+                            ),
+                        1.0,
+                        cx,
+                    ))
+                    .child(rise_on(
+                        TRACK_RISE,
+                        slot(1),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.0))
+                            .min_w_0()
+                            .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(6.0))
-                                    .text_size(px(11.0))
-                                    .text_color(c.text_secondary.hsla())
-                                    .child(icons::service_icon(now.provider))
-                                    .child(match now.fallback_from {
-                                        // Piste rejouée ailleurs : on dit d'où elle vient.
-                                        Some(origin) => t!(
-                                            "player-via-fallback",
-                                            service = provider_name(now.provider),
-                                            origin = provider_name(origin)
-                                        ),
-                                        None => provider_name(now.provider),
-                                    }),
+                                    .gap(px(8.0))
+                                    .min_w_0()
+                                    .when(now.playing, |d| d.child(Equalizer::new("bar-eq")))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(14.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(now.title.clone()),
+                                    ),
                             )
-                        }),
-                    1.0,
-                    cx,
-                ))
-                .child(
-                    IconButton::new("like", IconName::Heart, t!("player-like"))
-                        .ripple()
-                        .active(self.is_liked())
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
-                )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(12.0))
+                                    .text_color(c.text_secondary.hsla())
+                                    .child(now.artist.clone()),
+                            )
+                            .when(show_extras, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .text_size(px(11.0))
+                                        .text_color(c.text_secondary.hsla())
+                                        .child(icons::service_icon(now.provider))
+                                        .child(match now.fallback_from {
+                                            // Piste rejouée ailleurs : on dit d'où elle vient.
+                                            Some(origin) => t!(
+                                                "player-via-fallback",
+                                                service = provider_name(now.provider),
+                                                origin = provider_name(origin)
+                                            ),
+                                            None => provider_name(now.provider),
+                                        }),
+                                )
+                            }),
+                        1.0,
+                        cx,
+                    ))
+                    .child(
+                        IconButton::new("like", IconName::Heart, t!("player-like"))
+                            .ripple()
+                            .active(self.is_liked())
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
+                    )
             }
             None => div()
                 .flex()

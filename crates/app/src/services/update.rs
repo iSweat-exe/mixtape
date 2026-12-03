@@ -217,7 +217,10 @@ mod tests {
                 "windows-x86_64":{"url":"https://x/a.exe","sha256":"ab","size":10}}}"#,
         )
         .unwrap();
-        assert_eq!(release_for(&feed, "windows-x86_64", Channel::Stable).unwrap().asset.url, "https://x/a.exe");
+        assert_eq!(
+            release_for(&feed, "windows-x86_64", Channel::Stable).unwrap().asset.url,
+            "https://x/a.exe"
+        );
         assert!(release_for(&feed, "linux-x86_64", Channel::Stable).is_none());
         let old = Feed { version: "0.0.1".into(), ..feed };
         assert!(release_for(&old, "windows-x86_64", Channel::Stable).is_none());

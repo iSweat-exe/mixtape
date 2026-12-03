@@ -23,6 +23,9 @@ env:
   CARGO_TERM_COLOR: always
   # L'app vérifie ce flux (voir crates/app/src/services/update.rs).
   MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.json
+  # Identifiant de l'application Discord (Rich Presence), compilé dans l'app.
+  # Secret du dépôt MIXTAPE_DISCORD_APP_ID ; absent, le Rich Presence reste inactif.
+  MIXTAPE_DISCORD_APP_ID: ${{ secrets.MIXTAPE_DISCORD_APP_ID }}
 
 jobs:
   # Refuse une étiquette qui n'est pas du SemVer ou qui ne correspond pas à la

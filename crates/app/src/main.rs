@@ -11,7 +11,7 @@ mod views;
 
 use data::{artwork, avatars, demo, library, likes, resume, settings};
 use dev::{atelier, atelier_gallery};
-use services::{logging, lyrics, notify, providers, update};
+use services::{discord, logging, lyrics, notify, providers, update};
 use views::{dialogs, fullscreen};
 
 use std::path::PathBuf;

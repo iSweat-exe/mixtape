@@ -112,7 +112,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         drop(listener);
-        let result = futures::executor::block_on(UreqHttp.send(Request::get(format!("http://{addr}/"))));
+        let result =
+            futures::executor::block_on(UreqHttp.send(Request::get(format!("http://{addr}/"))));
         assert!(matches!(result, Err(Error::Network(_))));
     }
 }

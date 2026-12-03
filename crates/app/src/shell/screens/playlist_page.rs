@@ -195,7 +195,9 @@ impl AppShell {
         let Some(current) = self.queue.current() else {
             return false;
         };
-        self.sharing.view(id).is_some_and(|v| v.tracks.iter().any(|e| e.track.id == current.id))
+        self.sharing
+            .view(id)
+            .is_some_and(|v| v.tracks.iter().any(|e| e.track.id == current.id))
     }
 
     fn playlist_actions(
@@ -356,8 +358,8 @@ impl AppShell {
             );
         // Glisser une sélection multiple : pistes et libellé calculés une fois par rendu,
         // partagés ensuite (Arc) entre les lignes sélectionnées.
-        let selection: Option<(std::sync::Arc<[_]>, SharedString)> =
-            (self.selected_rows.len() > 1).then(|| {
+        let selection: Option<(std::sync::Arc<[_]>, SharedString)> = (self.selected_rows.len() > 1)
+            .then(|| {
                 let tracks: std::sync::Arc<[_]> = self
                     .selected_rows
                     .iter()
@@ -608,16 +610,11 @@ impl AppShell {
                     )
             })
             .collect::<Vec<_>>();
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_w_0()
-            .gap(px(4.0))
-            .child(header)
-            .children(rows.into_iter().enumerate().map(|(i, row)| {
-                mixtape_ui::motion::enter("rows", row, i, self.nav_gen, cx)
-            }))
+        div().flex().flex_col().flex_1().min_w_0().gap(px(4.0)).child(header).children(
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, row)| mixtape_ui::motion::enter("rows", row, i, self.nav_gen, cx)),
+        )
     }
 
     /// Pochette de la bannière : celle d'un titre tiré au hasard (parmi ceux dont
@@ -653,7 +650,10 @@ impl AppShell {
         if p.cover.is_some() {
             return p.cover.clone();
         }
-        p.lead.iter().find_map(|t| self.track_artwork_url(t)).and_then(|url| self.artwork.lookup(&url))
+        p.lead
+            .iter()
+            .find_map(|t| self.track_artwork_url(t))
+            .and_then(|url| self.artwork.lookup(&url))
     }
 
     fn track_artwork_url(
@@ -985,13 +985,15 @@ impl AppShell {
                                 t!("pl-history-remove"),
                             )
                             .size(px(22.0), px(12.0))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(e) = this.history.get(i) {
-                                    this.history_hidden.insert(e.activity.clone());
-                                }
-                                this.rebuild_rows();
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if let Some(e) = this.history.get(i) {
+                                        this.history_hidden.insert(e.activity.clone());
+                                    }
+                                    this.rebuild_rows();
+                                    cx.notify();
+                                },
+                            )),
                         ),
                     )
             }))

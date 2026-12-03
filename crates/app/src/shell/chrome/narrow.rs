@@ -97,10 +97,11 @@ impl AppShell {
                                 d.hover(move |s| s.text_color(fg))
                             })
                             .on_click(cx.listener(move |this, _, _, cx| this.navigate(screen, cx)))
-                            .child(Icon::new(icon).size(px(20.0)).active(
-                                SharedString::from(format!("tabi-{screen:?}")),
-                                active,
-                            ))
+                            .child(
+                                Icon::new(icon)
+                                    .size(px(20.0))
+                                    .active(SharedString::from(format!("tabi-{screen:?}")), active),
+                            )
                             .child(label)
                     })),
             )

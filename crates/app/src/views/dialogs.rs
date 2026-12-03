@@ -16,7 +16,6 @@ use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, icons};
 
-
 /// Ce que l'utilisateur a fait dans un dialogue.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -539,11 +538,8 @@ impl OutputChoice {
         let khz = f64::from(device.sample_rate) / 1000.0;
         let khz = if khz.fract() == 0.0 { format!("{khz:.0}") } else { format!("{khz:.1}") };
         let format = t!("out-format", khz = khz, channels = u32::from(device.channels));
-        let sub = if device.is_default {
-            format!("{} · {format}", t!("out-default"))
-        } else {
-            format
-        };
+        let sub =
+            if device.is_default { format!("{} · {format}", t!("out-default")) } else { format };
         Self { icon, title: device.name.clone(), sub }
     }
 }

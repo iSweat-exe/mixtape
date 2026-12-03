@@ -44,11 +44,16 @@ impl Storage for LocalStorageStorage {
             return self.cache.read(location, name);
         }
         validate_name(name)?;
-        let Some(text) = local_storage()?.get_item(&key(location, name)).map_err(|e| Error::Storage(js(e)))?
+        let Some(text) = local_storage()?
+            .get_item(&key(location, name))
+            .map_err(|e| Error::Storage(js(e)))?
         else {
             return Ok(None);
         };
-        BASE64.decode(text.as_bytes()).map(Some).map_err(|e| Error::Storage(e.to_string()))
+        BASE64
+            .decode(text.as_bytes())
+            .map(Some)
+            .map_err(|e| Error::Storage(e.to_string()))
     }
 
     fn write(
@@ -76,7 +81,9 @@ impl Storage for LocalStorageStorage {
             return self.cache.remove(location, name);
         }
         validate_name(name)?;
-        local_storage()?.remove_item(&key(location, name)).map_err(|e| Error::Storage(js(e)))
+        local_storage()?
+            .remove_item(&key(location, name))
+            .map_err(|e| Error::Storage(js(e)))
     }
 
     fn list(
@@ -132,13 +139,17 @@ impl SecretStore for LocalStorageSecrets {
         name: &str,
         secret: &str,
     ) -> Result<()> {
-        local_storage()?.set_item(&secret_key(name), secret).map_err(|e| Error::Secrets(js(e)))
+        local_storage()?
+            .set_item(&secret_key(name), secret)
+            .map_err(|e| Error::Secrets(js(e)))
     }
 
     fn delete(
         &self,
         name: &str,
     ) -> Result<()> {
-        local_storage()?.remove_item(&secret_key(name)).map_err(|e| Error::Secrets(js(e)))
+        local_storage()?
+            .remove_item(&secret_key(name))
+            .map_err(|e| Error::Secrets(js(e)))
     }
 }
