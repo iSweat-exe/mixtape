@@ -1,17 +1,16 @@
-//! Discord Rich Presence : montre sur le profil Discord ce qu'on écoute.
+//! Discord Rich Presence: shows what we are listening to on the Discord profile.
 //!
-//! Aucun SDK : on parle le protocole IPC de Discord (tube nommé ou socket locale),
-//! sans compte ni jeton. Le client Discord de l'utilisateur fait le reste.
+//! No SDK: we speak Discord's IPC protocol (named pipe or local socket), with no account
+//! or token. The user's Discord client does the rest.
 //!
-//! - [`compose`] : piste en cours + choix de l'utilisateur → [`Activity`] (pure, testée) ;
-//! - `wire` : trames et commande `SET_ACTIVITY` ;
-//! - `transport` : trouver le tube ou la socket de Discord ;
-//! - `worker` : le fil qui se connecte, se reconnecte et espace les mises à jour.
+//! - [`compose`]: current track + user choices → [`Activity`] (pure, tested);
+//! - `wire`: frames and the `SET_ACTIVITY` command;
+//! - `transport`: finds Discord's pipe or socket;
+//! - `worker`: the thread that connects, reconnects and spaces out updates.
 //!
-//! L'identifiant de l'application Discord (portail développeurs) est fixé à la
-//! compilation par la variable d'environnement `MIXTAPE_DISCORD_APP_ID`. Les images
-//! `mixtape`, `pause`, `spotify`, `ytmusic`, `soundcloud`… s'y déclarent dans
-//! « Rich Presence › Art Assets ».
+//! The Discord application ID (developer portal) is fixed at compile time by the
+//! `MIXTAPE_DISCORD_APP_ID` environment variable. The images `mixtape`, `pause`, `spotify`,
+//! `ytmusic`, `soundcloud`… are declared there under "Rich Presence › Art Assets".
 
 mod activity;
 mod compose;
@@ -28,7 +27,7 @@ use worker::{Shared, lock};
 
 const APPLICATION_ID: Option<&str> = option_env!("MIXTAPE_DISCORD_APP_ID");
 
-/// Poignée vers le fil Discord. Sans identifiant d'application, elle ne fait rien.
+/// Handle to the Discord thread. Without an application ID it does nothing.
 #[derive(Debug)]
 pub struct Presence {
     shared: Option<Arc<Shared>>,
@@ -36,9 +35,9 @@ pub struct Presence {
 
 impl Presence {
     pub fn start() -> Self {
-        // Compilation d'abord ; la variable d'environnement sert au développement.
+        // The compile-time value comes first; the environment variable is for development.
         let runtime = std::env::var("MIXTAPE_DISCORD_APP_ID").ok();
-        // Un secret absent donne une variable vide à la compilation : on l'ignore.
+        // A missing secret yields an empty variable at compile time: ignore it.
         let compiled = APPLICATION_ID.filter(|id| !id.trim().is_empty());
         Self::with_application_id(compiled.or(runtime.as_deref()))
     }
@@ -48,9 +47,7 @@ impl Presence {
             .map(str::trim)
             .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
         let Some(id) = valid else {
-            tracing::info!(
-                "Discord RPC désactivé : pas d'identifiant d'application à la compilation"
-            );
+            tracing::info!("Discord RPC disabled: no application ID at compile time");
             return Self { shared: None };
         };
         let shared = Arc::new(Shared::new());
@@ -61,19 +58,19 @@ impl Presence {
         match spawned {
             Ok(_) => Self { shared: Some(shared) },
             Err(e) => {
-                tracing::warn!("Discord RPC : fil impossible à lancer : {e}");
+                tracing::warn!("Discord RPC: cannot start thread: {e}");
                 Self { shared: None }
             }
         }
     }
 
-    /// Un identifiant d'application est-il configuré ?
+    /// Is an application ID configured?
     pub fn available(&self) -> bool {
         self.shared.is_some()
     }
 
-    /// Dépose l'activité à montrer (`None` : rien). Sans effet si elle s'affiche déjà
-    /// pareil : appelable à chaque battement.
+    /// Sets the activity to show (`None`: nothing). No effect if it is already shown the
+    /// same way, so it is safe to call on every tick.
     pub fn set(
         &self,
         activity: Option<Activity>,
@@ -86,7 +83,7 @@ impl Presence {
         }
     }
 
-    /// Efface l'activité et ferme la connexion, sans attendre plus que `timeout`.
+    /// Clears the activity and closes the connection, waiting at most `timeout`.
     pub fn shutdown(
         &self,
         timeout: Duration,
@@ -121,7 +118,7 @@ mod tests {
         for id in [None, Some(""), Some("  "), Some("abc"), Some("12 34")] {
             let presence = Presence::with_application_id(id);
             assert!(!presence.available(), "{id:?}");
-            // Aucun effet, aucune panique.
+            // No effect, no panic.
             presence.set(None);
             presence.shutdown(Duration::from_millis(10));
         }

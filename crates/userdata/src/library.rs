@@ -1,4 +1,4 @@
-//! Fichiers audio locaux ajoutés par l'utilisateur (en attendant les services).
+//! Local audio files added by the user, pending the streaming services.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -6,13 +6,13 @@ use std::time::Duration;
 use mixtape_audio::TrackInfo;
 use mixtape_theme::Color;
 
-/// Extensions lues par le moteur (symphonia). Opus n'est pas encore décodé.
+/// Extensions read by the engine (symphonia). Opus is not decoded yet.
 const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "mp4", "aac", "aif", "aiff", "caf", "mka",
     "webm",
 ];
 
-/// Couleurs des pochettes de remplacement, reprises de la maquette.
+/// Placeholder cover colors, taken from the mockup.
 const COVER_COLORS: &[u32] =
     &[0xF0A23B, 0xE77B6B, 0x8FB8A8, 0xB9A6E0, 0xE8C25A, 0x9DB7D9, 0xC9A27E];
 
@@ -52,7 +52,7 @@ impl LocalTrack {
     }
 }
 
-/// Pochette de remplacement : monogramme du titre et couleur stable tirée de `seed`.
+/// Placeholder cover: title monogram and a stable color derived from `seed`.
 pub fn placeholder(
     title: &str,
     seed: &str,
@@ -62,7 +62,7 @@ pub fn placeholder(
     (monogram(title), Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
 }
 
-/// Deux premières initiales du titre (« Lumière de verre » → « LV »).
+/// The first two initials of the title ("Glass Light" → "GL").
 pub fn monogram(title: &str) -> String {
     let letters: String = title
         .split_whitespace()
@@ -79,12 +79,11 @@ pub fn is_audio_file(path: &Path) -> bool {
         .is_some_and(|e| AUDIO_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
 }
 
-/// Fichiers audio parmi `paths`, en parcourant les dossiers (triés par nom).
-/// Profondeur maximale explorée sous un dossier déposé.
+/// Maximum depth explored under a dropped folder.
 const MAX_DEPTH: usize = 8;
 
-/// Fichiers audio des chemins donnés, dossiers parcourus (triés). Les liens
-/// symboliques des sous-dossiers ne sont pas suivis : pas de boucle possible.
+/// Audio files at the given paths, folders walked (sorted). Symbolic links in subfolders
+/// are not followed, so no loop is possible.
 pub fn collect_audio_files(paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     collect_into(paths, 0, &mut out);
@@ -119,7 +118,7 @@ mod tests {
 
     #[test]
     fn monograms() {
-        assert_eq!(monogram("Lumière de verre"), "LD");
+        assert_eq!(monogram("Glass Light"), "GL");
         assert_eq!(monogram("ressac"), "R");
         assert_eq!(monogram("  "), "♪");
         assert_eq!(monogram("(live) 04"), "L0");
@@ -158,10 +157,10 @@ mod tests {
         let t = LocalTrack::new(
             PathBuf::from("C:/Musique/Ma chanson.mp3"),
             TrackInfo::default(),
-            "Inconnu",
+            "Unknown",
         );
         assert_eq!(t.title, "Ma chanson");
-        assert_eq!(t.artist, "Inconnu");
+        assert_eq!(t.artist, "Unknown");
         assert_eq!(t.duration_ms, 0);
     }
 }

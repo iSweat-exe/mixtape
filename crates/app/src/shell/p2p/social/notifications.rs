@@ -1,5 +1,5 @@
-//! Notifications : envoi au système (avec limite par émetteur), repérage des
-//! nouveautés d'une playlist, regroupement des ajouts.
+//! Notifications: sending to the system (rate-limited per sender), detecting
+//! new items in a playlist, grouping additions.
 
 use super::*;
 
@@ -54,7 +54,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Repère les nouveautés d'une playlist (arrivées, ajouts) pour les notifier.
+    /// Detects new activity in a playlist (arrivals, additions) to notify about.
     pub(super) fn check_activity(
         &mut self,
         id: PlaylistId,
@@ -65,7 +65,7 @@ impl AppShell {
         let me = service.node().identity().user();
         let items = service.node().activity(&id);
         let current: HashSet<String> = items.iter().map(|a| a.id.clone()).collect();
-        // Premier relevé de cette playlist : tout est déjà « vu », rien à notifier.
+        // First snapshot of this playlist: everything is already "seen", nothing to notify.
         let previous = self.social.seen.insert(id, current);
         let title = self
             .sharing
@@ -116,7 +116,7 @@ impl AppShell {
         }
     }
 
-    /// Titres ajoutés : une notification par ami et par playlist toutes les 5 min.
+    /// Added tracks: one notification per friend and playlist every 5 minutes.
     pub(super) fn flush_adds(&mut self) {
         let now = now_ms();
         let due: Vec<_> = self
@@ -162,7 +162,7 @@ impl AppShell {
         let now = now_ms();
         if connected || !known || !node.is_online() {
             if connected && let Some(since) = self.social.offline_since.take() {
-                // Retour après une vraie coupure : on retient la période.
+                // Back after a real outage: keep the offline period.
                 if now.saturating_sub(since) > 30_000 {
                     self.social.last_offline = Some((since, now));
                 }
@@ -186,8 +186,8 @@ impl AppShell {
     }
 }
 
-/// Même émetteur notifié il y a moins d'une minute ? Sinon note l'envoi. Les
-/// entrées périmées sont purgées au passage : la table reste petite.
+/// Was this sender notified less than a minute ago? If not, record the send.
+/// Stale entries are purged along the way to keep the table small.
 fn throttled(
     last: &mut HashMap<String, u64>,
     key: String,
@@ -209,13 +209,13 @@ mod tests {
     #[test]
     fn notifications_are_throttled_per_sender_and_pruned() {
         let mut last = HashMap::new();
-        assert!(!throttled(&mut last, "ami".into(), 1_000));
-        assert!(throttled(&mut last, "ami".into(), 30_000));
-        // Un autre émetteur passe.
-        assert!(!throttled(&mut last, "title:Hors ligne".into(), 30_000));
-        // Une minute plus tard : de nouveau permis, et l'ancienne entrée est purgée.
-        assert!(!throttled(&mut last, "ami".into(), 1_000 + PER_FRIEND_MS));
-        assert!(!throttled(&mut last, "autre".into(), 200_000));
+        assert!(!throttled(&mut last, "friend".into(), 1_000));
+        assert!(throttled(&mut last, "friend".into(), 30_000));
+        // Another sender gets through.
+        assert!(!throttled(&mut last, "title:Offline".into(), 30_000));
+        // One minute later: allowed again, and the old entry is purged.
+        assert!(!throttled(&mut last, "friend".into(), 1_000 + PER_FRIEND_MS));
+        assert!(!throttled(&mut last, "other".into(), 200_000));
         assert_eq!(last.len(), 1);
     }
 }

@@ -1,5 +1,5 @@
-//! Carte « Bientôt disponibles » de la page Comptes : les services prévus et
-//! leurs modes de connexion (voir `crate::providers`).
+//! "Coming soon" card of the Accounts page: planned services and their
+//! connection modes (see `crate::providers`).
 
 use mixtape_ui::components::{Badge, Tone};
 use mixtape_ui::gpui::*;

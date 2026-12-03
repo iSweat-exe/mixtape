@@ -1,4 +1,4 @@
-//! Fondations : conversion de couleurs, thème courant, langue, polices, icônes embarquées.
+//! Foundations: color conversion, current theme, language, fonts, embedded icons.
 
 pub mod assets;
 pub(crate) mod color;

@@ -1,7 +1,7 @@
-//! De la configuration réseau (`mixtape_share::config`, portable) au point d'accès iroh.
+//! Network config (`mixtape_share::config`, portable) to the iroh endpoint.
 //!
-//! Les choix de relais et d'annuaire, leur saisie et leur sérialisation vivent dans
-//! `mixtape-share` ; seule leur traduction en `iroh::Endpoint` est ici.
+//! Relay and directory choices, their input and serialization live in `mixtape-share`;
+//! only their translation into `iroh::Endpoint` is here.
 
 use iroh::address_lookup::{DnsAddressLookup, PkarrPublisher, PkarrResolver};
 use iroh::endpoint::{Builder, presets};
@@ -10,7 +10,7 @@ use iroh::{Endpoint, RelayMode, RelayUrl};
 use crate::config::{NetworkConfig, RelayChoice};
 use crate::{Error, Result};
 
-/// Ce qu'on sait faire d'une [`NetworkConfig`] côté iroh.
+/// Builds an iroh endpoint builder from a [`NetworkConfig`].
 pub(crate) trait NetworkConfigExt {
     fn builder(&self) -> Result<Builder>;
 }
@@ -24,7 +24,7 @@ fn relay_mode(choice: &RelayChoice) -> Result<RelayMode> {
                 .iter()
                 .map(|u| {
                     u.parse::<RelayUrl>()
-                        .map_err(|_| Error::Config(format!("URL de relais invalide : {u}")))
+                        .map_err(|_| Error::Config(format!("invalid relay URL: {u}")))
                 })
                 .collect::<Result<Vec<_>>>()?;
             if parsed.is_empty() { RelayMode::Disabled } else { RelayMode::custom(parsed) }
@@ -38,7 +38,7 @@ impl NetworkConfigExt for NetworkConfig {
         if let Some(host) = self.dns.host() {
             let pkarr: url::Url = format!("https://{host}/pkarr")
                 .parse()
-                .map_err(|_| Error::Config(format!("nom d'hôte DNS invalide : {host}")))?;
+                .map_err(|_| Error::Config(format!("invalid DNS host name: {host}")))?;
             b = b
                 .address_lookup(PkarrPublisher::builder(pkarr.clone()))
                 .address_lookup(PkarrResolver::builder(pkarr))

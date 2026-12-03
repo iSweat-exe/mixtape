@@ -1,12 +1,12 @@
-# Licences des dépendances (inventaire pour la relecture juridique)
+# Dependency licenses (inventory for legal review)
 
-Généré à partir de `cargo metadata` le 28 novembre 2026. Cet inventaire prépare la relecture ; il ne la remplace pas.
+Generated from `cargo metadata` on 28 November 2026. This inventory prepares the review; it does not replace it.
 
-1133 crates tiers, toutes plateformes confondues.
+1133 third-party crates, all platforms combined.
 
-## Répartition
+## Breakdown
 
-| Licence | Crates |
+| License | Crates |
 | --- | --- |
 | MIT OR Apache-2.0 | 492 |
 | MIT | 277 |
@@ -56,11 +56,11 @@ Généré à partir de `cargo metadata` le 28 novembre 2026. Cet inventaire pré
 | Zlib OR MIT OR Apache-2.0 | 1 |
 | BSL-1.0 | 1 |
 
-## À regarder de près
+## To look at closely
 
-Licences à réciprocité (GPL, LGPL, MPL…) ou non déclarées :
+Reciprocal licenses (GPL, LGPL, MPL, etc.) or undeclared:
 
-| Crate | Version | Licence |
+| Crate | Version | License |
 | --- | --- | --- |
 | cbindgen | 0.28.0 | MPL-2.0 |
 | cssparser | 0.38.0 | MPL-2.0 |
@@ -92,23 +92,23 @@ Licences à réciprocité (GPL, LGPL, MPL…) ou non déclarées :
 | symphonia-format-riff | 0.6.1 | MPL-2.0 |
 | symphonia-metadata | 0.6.1 | MPL-2.0 |
 
-## Points de la relecture (milestone 11, à faire par une personne qualifiée)
+## Review points (milestone 11, to be done by a qualified person)
 
-- [ ] Licence du projet lui-même (aucune n'est déclarée dans `Cargo.toml`).
-- [ ] Compatibilité des licences ci-dessus avec la licence choisie et la distribution binaire.
-- [ ] CGU de Spotify (librespot), de YouTube (extraction des flux) et de SoundCloud (`client_id` web).
-- [ ] Risque de retrait DMCA pour librespot et l'extraction YouTube.
-- [ ] Polices Inter et JetBrains Mono (OFL) : fichiers de licence livrés avec les paquets.
-- [ ] Mentions à afficher dans l'app et dans les paquets.
+- [ ] License of the project itself (none is declared in `Cargo.toml`).
+- [ ] Compatibility of the licenses above with the chosen license and binary distribution.
+- [ ] Terms of service of Spotify (librespot), YouTube (stream extraction) and SoundCloud (web `client_id`).
+- [ ] DMCA takedown risk for librespot and YouTube extraction.
+- [ ] Inter and JetBrains Mono fonts (OFL): license files shipped with the packages.
+- [ ] Notices to display in the app and in the packages.
 
-## Données de paroles (hors crates)
+## Lyrics data (outside the crates)
 
-Ajoutées le 2 décembre 2026 (`crates/lyrics/`). Nouvelles dépendances : `roxmltree` (MIT OR Apache-2.0), `serde_yaml_ng` (MIT).
+Added on 2 December 2026 (`crates/lyrics/`). New dependencies: `roxmltree` (MIT OR Apache-2.0), `serde_yaml_ng` (MIT).
 
-| Source | Données | Conditions retenues |
+| Source | Data | Terms adopted |
 | --- | --- | --- |
-| LRCLIB (`lrclib.net`) | Paroles, LRC, Lyricsfile YAML | Service ouvert, sans clé ; aucune condition d'attribution annoncée dans sa documentation (code serveur sous MIT). Client identifié par son `User-Agent`, limites respectées (`Retry-After`). |
-| Unison (`unison.betterlyrics.org`) | Paroles communautaires, TTML mot par mot | « Unison Community License 1.0 » : usage permis aux projets libres (publics, licence OSI) dont les paroles Unison restent gratuites pour tous ; **attribution obligatoire** « Lyrics from Unison · submitted by … », les deux parties liées, avant le 7 février 2027 (affichée sous les paroles) ; ni vente ni accès payant ; retrait sur demande des ayants droit (`unison-takedown@boidu.dev`). |
+| LRCLIB (`lrclib.net`) | Lyrics, LRC, Lyricsfile YAML | Open service, no key; no attribution condition announced in its documentation (server code under MIT). Client identified by its `User-Agent`, limits respected (`Retry-After`). |
+| Unison (`unison.betterlyrics.org`) | Community lyrics, word-by-word TTML | "Unison Community License 1.0": use permitted to open-source projects (public, OSI license) whose Unison lyrics remain free for everyone; **mandatory attribution** "Lyrics from Unison · submitted by …", both parties linked, before 7 February 2027 (displayed under the lyrics); no sale or paid access; removal on request by rights holders (`unison-takedown@boidu.dev`). |
 
-- [ ] Confirmer que le projet (GPL-3.0, source publique) entre bien dans les usages permis par la licence des données d'Unison.
-- [ ] Droits sur les textes eux-mêmes : ils appartiennent aux auteurs et éditeurs ; Mixtape ne les stocke qu'en cache local (30 jours) et ne les redistribue pas.
+- [ ] Confirm that the project (GPL-3.0, public source) falls within the uses permitted by Unison's data license.
+- [ ] Rights to the texts themselves: they belong to the authors and publishers; Mixtape only stores them in a local cache (30 days) and does not redistribute them.

@@ -1,5 +1,5 @@
-//! TTML : le format XML des paroles d'Unison (`syncType: richsync`) et d'Apple
-//! Music. Chaque `<p>` est une ligne ; ses `<span begin end>` sont les mots.
+//! TTML: the XML lyrics format of Unison (`syncType: richsync`) and Apple Music.
+//! Each `<p>` is a line; its `<span begin end>` elements are the words.
 //!
 //! ```xml
 //! <tt xmlns="http://www.w3.org/ns/ttml"><body><div>
@@ -9,24 +9,24 @@
 //! </div></body></tt>
 //! ```
 //!
-//! Deux conventions existent pour les instants des mots : absolus (Apple), ou
-//! relatifs au début de la ligne (TTML strict). On les distingue par le premier
-//! mot de chaque ligne : avant le début de la ligne, c'est du relatif.
-//! Les traductions et translittérations (`x-translation`, `x-roman`) sont ignorées.
+//! Two conventions exist for word times: absolute (Apple), or relative to the
+//! start of the line (strict TTML). They are told apart by the first word of each
+//! line: if it starts before the line, times are relative.
+//! Translations and transliterations (`x-translation`, `x-roman`) are ignored.
 
 use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{Line, Word, finalize};
 
-/// Lit un document TTML. Erreur si le XML est illisible ; liste vide s'il n'a
-/// aucune ligne exploitable.
+/// Parses a TTML document. Error if the XML is unreadable; empty list if it has no
+/// usable line.
 pub fn parse(xml: &str) -> Result<Vec<Line>, String> {
     let options = ParsingOptions {
         allow_dtd: false,
         nodes_limit: 500_000,
         ..ParsingOptions::default()
     };
-    let doc = Document::parse_with_options(xml, options).map_err(|e| format!("TTML : {e}"))?;
+    let doc = Document::parse_with_options(xml, options).map_err(|e| format!("TTML: {e}"))?;
     let mut lines: Vec<Line> = doc
         .descendants()
         .filter(|n| n.is_element() && n.tag_name().name() == "p")
@@ -42,12 +42,12 @@ fn is_timed_span(node: Node) -> bool {
         && node.attribute("begin").and_then(clock).is_some()
 }
 
-/// Mot : un `<span>` minuté qui n'en contient pas d'autre.
+/// Word: a timed `<span>` that contains no other timed span.
 fn is_word_span(node: Node) -> bool {
     is_timed_span(node) && !node.descendants().skip(1).any(is_timed_span)
 }
 
-/// Traduction ou translittérations : pas des paroles à chanter.
+/// Translation or transliteration: not lyrics to sing.
 fn is_ignored(
     node: Node,
     line: Node,
@@ -86,11 +86,11 @@ fn parse_line(p: Node) -> Option<Line> {
         if node.is_element() {
             if is_word_span(node) {
                 let start = node.attribute("begin").and_then(clock)?;
-                // `Node::text` d'un élément rend déjà son premier texte : on ne lit que les nœuds texte.
+                // `Node::text` on an element already returns its first text: only read text nodes.
                 let text: String =
                     node.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
                 if text.trim().is_empty() {
-                    // Une espace minutée : elle sépare deux mots.
+                    // A timed space: it separates two words.
                     if let Some(last) = words.last_mut() {
                         last.text.push(' ');
                     }
@@ -101,7 +101,7 @@ fn parse_line(p: Node) -> Option<Line> {
         } else if node.is_text() && !in_word_span(node, p) {
             let text = node.text().unwrap_or_default();
             if text.trim().is_empty() {
-                // Espace entre deux `<span>` : elle ferme le mot précédent.
+                // Space between two `<span>`s: it closes the previous word.
                 if !text.is_empty()
                     && let Some(last) = words.last_mut()
                     && !last.text.ends_with(char::is_whitespace)
@@ -114,7 +114,7 @@ fn parse_line(p: Node) -> Option<Line> {
         }
     }
     if words.is_empty() {
-        // Synchronisation par ligne : le texte du `<p>` et son début.
+        // Line-synced: the text of the `<p>` and its start.
         let start = p_begin?;
         let text = loose.split_whitespace().collect::<Vec<_>>().join(" ");
         if text.is_empty() {
@@ -122,7 +122,7 @@ fn parse_line(p: Node) -> Option<Line> {
         }
         return Some(Line { start_ms: start, end_ms: end_of(p, start), text, words });
     }
-    // Instants relatifs à la ligne : le premier mot commence avant elle.
+    // Times relative to the line: the first word starts before it.
     if let Some(base) = p_begin
         && words[0].start_ms < base
     {
@@ -145,8 +145,8 @@ fn parse_line(p: Node) -> Option<Line> {
     })
 }
 
-/// Instant TTML en millisecondes : horloge (`hh:mm:ss.fff`, `mm:ss.fff`), mesure
-/// (`1.5s`, `1500ms`, `2m`, `1h`) ou secondes seules (`12.345`, convention Apple).
+/// TTML time in milliseconds: clock (`hh:mm:ss.fff`, `mm:ss.fff`), metric
+/// (`1.5s`, `1500ms`, `2m`, `1h`) or bare seconds (`12.345`, Apple convention).
 pub(super) fn clock(value: &str) -> Option<u64> {
     let s = value.trim();
     let number = |v: &str| -> Option<f64> {
@@ -209,12 +209,12 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "City lights shine");
         let w = &lines[0].words;
-        assert_eq!(w[0].text, "City ", "l'espace entre spans passe au mot précédent");
+        assert_eq!(w[0].text, "City ", "the space between spans goes to the previous word");
         assert_eq!((w[0].start_ms, w[0].end_ms), (10_500, Some(11_000)));
-        assert_eq!(w[2].text, "shine", "pas d'espace après le dernier mot");
+        assert_eq!(w[2].text, "shine", "no space after the last word");
         assert_eq!(lines[0].end_ms, Some(13_200));
         assert_eq!(lines[1].text, "Plus loin");
-        assert_eq!(lines[1].words[0].text, "Plus ", "espace déjà dans le span");
+        assert_eq!(lines[1].words[0].text, "Plus ", "space already inside the span");
     }
 
     #[test]
@@ -241,10 +241,10 @@ mod tests {
     #[test]
     fn line_synced_ttml_has_no_words() {
         let xml = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
-<p begin="00:05.00">Première   ligne</p><p begin="00:09.00" end="00:12.00">Deuxième</p><p>sans temps</p><p begin="1.0"></p></div></body></tt>"#;
+<p begin="00:05.00">First   line</p><p begin="00:09.00" end="00:12.00">Second</p><p>no timing</p><p begin="1.0"></p></div></body></tt>"#;
         let lines = parse(xml).unwrap();
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0].text, "Première ligne");
+        assert_eq!(lines[0].text, "First line");
         assert!(lines[0].words.is_empty());
         assert_eq!(lines[0].end_ms, Some(9_000));
         assert_eq!(lines[1].end_ms, Some(12_000));
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn broken_xml_is_an_error_not_a_panic() {
         assert!(parse("<tt><p begin='1'>").is_err());
-        assert!(parse("pas du xml").is_err());
+        assert!(parse("not xml").is_err());
         assert!(parse("<tt/>").unwrap().is_empty());
     }
 

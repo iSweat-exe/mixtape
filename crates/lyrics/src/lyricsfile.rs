@@ -1,8 +1,8 @@
-//! Lyricsfile 1.0 : le fichier YAML de LRCLIB, qui horodate chaque mot.
+//! Lyricsfile 1.0: LRCLIB's YAML format, which timestamps each word.
 //!
-//! Spécification (brouillon) : <https://github.com/tranxuanthang/lyricsfile>.
-//! Tous les instants sont des entiers en millisecondes depuis le début de la piste ;
-//! l'espace entre deux mots termine le texte du premier.
+//! Spec (draft): <https://github.com/tranxuanthang/lyricsfile>.
+//! All times are integers in milliseconds from the start of the track; the space
+//! between two words ends the text of the first one.
 //!
 //! ```yaml
 //! version: '1.0'
@@ -54,17 +54,17 @@ struct RawWord {
     end_ms: Option<i64>,
 }
 
-/// Instant valide : jamais négatif.
+/// Valid time: never negative.
 fn ms(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-/// Lit un Lyricsfile. `Ok(None)` : piste instrumentale ou fichier sans paroles.
-/// Une version autre que « 1.0 » est refusée plutôt que lue de travers.
+/// Parses a Lyricsfile. `Ok(None)`: instrumental track or file without lyrics.
+/// A version other than "1.0" is rejected rather than misread.
 pub fn parse(yaml: &str) -> Result<Option<Body>, String> {
-    let file: File = serde_yaml_ng::from_str(yaml).map_err(|e| format!("Lyricsfile : {e}"))?;
+    let file: File = serde_yaml_ng::from_str(yaml).map_err(|e| format!("Lyricsfile: {e}"))?;
     if file.version.trim() != "1.0" {
-        return Err(format!("Lyricsfile : version {} non prise en charge", file.version));
+        return Err(format!("Lyricsfile: unsupported version {}", file.version));
     }
     if file.metadata.instrumental {
         return Ok(None);
@@ -134,24 +134,24 @@ plain: |
     #[test]
     fn reads_word_timings() {
         let Some(Body::Synced(lines)) = parse(WORDS).unwrap() else {
-            panic!("paroles synchronisées attendues");
+            panic!("expected synced lyrics");
         };
         assert_eq!(lines.len(), 2);
         let first = &lines[0];
         assert_eq!(first.text, "City lights are calling me");
         assert_eq!(first.words.len(), 5);
-        assert_eq!(first.words[0].text, "City ", "l'espace reste au mot");
-        assert_eq!(first.words[1].end_ms, Some(11_700), "fin manquante : mot suivant");
+        assert_eq!(first.words[0].text, "City ", "the space stays with the word");
+        assert_eq!(first.words[1].end_ms, Some(11_700), "missing end: next word");
         assert_eq!(first.end_ms, Some(13_200));
-        assert!(lines[1].words.is_empty(), "ligne sans mots : par ligne");
+        assert!(lines[1].words.is_empty(), "line without words: line-synced");
         let joined: String = first.words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(joined, first.text);
     }
 
     #[test]
     fn plain_only_and_instrumental() {
-        let plain = "version: '1.0'\nmetadata: {title: a, artist: b}\nplain: |\n  un\n  deux\n";
-        assert_eq!(parse(plain).unwrap(), Some(Body::Plain(vec!["un".into(), "deux".into()])));
+        let plain = "version: '1.0'\nmetadata: {title: a, artist: b}\nplain: |\n  one\n  two\n";
+        assert_eq!(parse(plain).unwrap(), Some(Body::Plain(vec!["one".into(), "two".into()])));
         let instrumental =
             "version: '1.0'\nmetadata: {title: a, artist: b, instrumental: true}\nlines: []\n";
         assert_eq!(parse(instrumental).unwrap(), None);
@@ -161,8 +161,8 @@ plain: |
     #[test]
     fn unknown_versions_and_garbage_are_errors() {
         assert!(parse("version: '2.0'\nmetadata: {title: a, artist: b}\n").is_err());
-        assert!(parse("pas du yaml: [").is_err());
-        assert!(parse("lines: []").is_err(), "version obligatoire");
+        assert!(parse("not yaml: [").is_err());
+        assert!(parse("lines: []").is_err(), "version required");
     }
 
     #[test]
@@ -170,7 +170,7 @@ plain: |
         let y =
             "version: 1.0\nmetadata: {title: a, artist: b}\nlines:\n  - {text: x, start_ms: -5}\n";
         let Some(Body::Synced(lines)) = parse(y).unwrap() else {
-            panic!("lignes attendues");
+            panic!("expected lines");
         };
         assert_eq!(lines[0].start_ms, 0);
     }

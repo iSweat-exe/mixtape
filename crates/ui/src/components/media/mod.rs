@@ -1,4 +1,4 @@
-//! Éléments liés à la musique et aux personnes : pochettes, avatars, lignes de piste, fond ambiant.
+//! Music and people elements: covers, avatars, track rows, ambient background.
 
 pub(super) mod ambient;
 pub(super) mod avatar;

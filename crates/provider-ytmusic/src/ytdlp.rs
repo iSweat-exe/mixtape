@@ -1,11 +1,11 @@
-//! Installation de `yt-dlp`, le secours externe pour les titres sans flux direct.
+//! Installing `yt-dlp`, the external fallback for tracks without a direct stream.
 //!
-//! `yt-dlp` n'est jamais embarqué : quand il manque, l'application le propose à
-//! l'utilisateur, qui accepte ou non. Une fois accepté, le binaire officiel est
-//! téléchargé depuis les versions publiées par le projet, vérifié (SHA-256, avec
-//! le fichier `SHA2-256SUMS` publié à côté), puis rangé dans le dossier de données
-//! de l'application, sans droits administrateur et sans toucher au système.
-//! [`crate::stream`] cherche d'abord cette copie, puis le `PATH`.
+//! `yt-dlp` is never bundled: when it is missing, the application offers it to the user,
+//! who accepts or not. Once accepted, the official binary is downloaded from the
+//! project's published releases, verified (SHA-256, with the `SHA2-256SUMS` file published
+//! alongside), then stored in the application's data folder, without administrator rights
+//! and without touching the system. [`crate::stream`] looks for this copy first, then the
+//! `PATH`.
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -14,10 +14,10 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-/// Dernière version publiée par le projet.
+/// Latest version published by the project.
 const RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
 
-/// Avancement d'un téléchargement, lisible depuis l'interface.
+/// Progress of a download, readable from the UI.
 #[derive(Debug, Default)]
 pub struct Progress {
     pub done: AtomicU64,
@@ -25,7 +25,7 @@ pub struct Progress {
     pub cancel: AtomicBool,
 }
 
-/// Nom du binaire publié pour cette machine, s'il en existe un.
+/// Name of the binary published for this machine, if there is one.
 pub fn asset_name() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => Some("yt-dlp.exe"),
@@ -36,24 +36,24 @@ pub fn asset_name() -> Option<&'static str> {
     }
 }
 
-/// Peut-on installer `yt-dlp` automatiquement sur cette machine ?
+/// Can `yt-dlp` be installed automatically on this machine?
 pub fn can_install() -> bool {
     asset_name().is_some() && install_dir().is_some()
 }
 
-/// Dossier où l'application range ses outils externes (`…/mixtape/bin`).
+/// Folder where the application stores its external tools (`.../mixtape/bin`).
 pub fn install_dir() -> Option<PathBuf> {
     mixtape_core::layout::tools_dir()
 }
 
-/// Chemin de la copie locale, qu'elle existe ou non.
+/// Path of the local copy, whether or not it exists.
 pub fn local_path() -> Option<PathBuf> {
     let name = if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" };
     install_dir().map(|d| d.join(name))
 }
 
-/// Empreinte annoncée pour `asset` dans un fichier `SHA2-256SUMS`
-/// (lignes `empreinte  nom`, le nom pouvant être précédé de `*`).
+/// Hash announced for `asset` in a `SHA2-256SUMS` file
+/// (lines `hash  name`, the name possibly preceded by `*`).
 pub fn expected_hash(
     sums: &str,
     asset: &str,
@@ -69,36 +69,36 @@ pub fn expected_hash(
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
-        // Pas de limite globale (fichier d'une vingtaine de Mo), mais un serveur
-        // muet finit en erreur.
+        // No global limit (a file of about twenty MB), but a silent server
+        // ends in an error.
         .timeout_per_read(Some(Duration::from_secs(30)))
         .build()
         .into()
 }
 
-/// Télécharge, vérifie et range `yt-dlp`. Bloquant ; annulable par
-/// `progress.cancel`. Renvoie le chemin de la copie locale.
+/// Downloads, verifies and stores `yt-dlp`. Blocking; cancellable via
+/// `progress.cancel`. Returns the path of the local copy.
 pub fn install(progress: &Progress) -> Result<PathBuf, String> {
-    let asset = asset_name().ok_or("aucun binaire yt-dlp publié pour cette machine")?;
-    let target = local_path().ok_or("dossier de données introuvable")?;
-    let dir = target.parent().ok_or("dossier de données introuvable")?;
+    let asset = asset_name().ok_or("no yt-dlp binary published for this machine")?;
+    let target = local_path().ok_or("data folder not found")?;
+    let dir = target.parent().ok_or("data folder not found")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let agent = agent();
 
-    // Empreinte attendue, avant de télécharger quoi que ce soit.
+    // Expected hash, before downloading anything.
     let sums = agent
         .get(&format!("{RELEASES}/SHA2-256SUMS"))
         .call()
-        .map_err(|e| format!("empreintes yt-dlp : {e}"))?
+        .map_err(|e| format!("yt-dlp hashes: {e}"))?
         .body_mut()
         .read_to_string()
         .map_err(|e| e.to_string())?;
-    let expected = expected_hash(&sums, asset).ok_or("empreinte de yt-dlp introuvable")?;
+    let expected = expected_hash(&sums, asset).ok_or("yt-dlp hash not found")?;
 
     let mut response = agent
         .get(&format!("{RELEASES}/{asset}"))
         .call()
-        .map_err(|e| format!("téléchargement de yt-dlp : {e}"))?;
+        .map_err(|e| format!("yt-dlp download: {e}"))?;
     let total = response
         .headers()
         .get("content-length")
@@ -116,7 +116,7 @@ pub fn install(progress: &Progress) -> Result<PathBuf, String> {
         if progress.cancel.load(Ordering::SeqCst) {
             drop(file);
             let _ = std::fs::remove_file(&partial);
-            return Err("annulé".into());
+            return Err("cancelled".into());
         }
         let n = match reader.read(&mut buf) {
             Ok(n) => n,
@@ -144,7 +144,7 @@ pub fn install(progress: &Progress) -> Result<PathBuf, String> {
     let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if digest != expected {
         let _ = std::fs::remove_file(&partial);
-        return Err("empreinte SHA-256 différente : fichier refusé".into());
+        return Err("SHA-256 hash mismatch: file refused".into());
     }
     make_executable(&partial)?;
     std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
@@ -176,15 +176,15 @@ mod tests {
         assert_eq!(
             expected_hash(&sums, "yt-dlp.exe"),
             Some("b".repeat(64)),
-            "casse normalisée, `*` ignoré"
+            "case normalized, `*` ignored"
         );
-        assert_eq!(expected_hash(&sums, "yt-dlp_macos"), None, "empreinte trop courte");
+        assert_eq!(expected_hash(&sums, "yt-dlp_macos"), None, "hash too short");
         assert_eq!(expected_hash(&sums, "absent"), None);
     }
 
     #[test]
     fn local_copy_lives_in_the_app_data_dir() {
-        let path = local_path().expect("dossier de données");
+        let path = local_path().expect("data folder");
         assert!(path.ends_with(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }));
         assert!(path.parent().is_some_and(|p| p.ends_with("bin")));
     }

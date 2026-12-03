@@ -1,10 +1,10 @@
-//! Vérification du contraste texte/fond (WCAG 2, niveau AA).
+//! Text/background contrast check (WCAG 2, level AA).
 
 use std::fmt;
 
 use crate::Theme;
 
-/// Contraste minimal pour du texte courant au niveau WCAG AA.
+/// Minimum contrast for regular text at WCAG AA level.
 pub const WCAG_AA: f64 = 4.5;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -21,14 +21,14 @@ impl fmt::Display for ContrastWarning {
     ) -> fmt::Result {
         write!(
             f,
-            "contraste insuffisant entre {} et {} : {:.2}:1 (WCAG AA : {WCAG_AA}:1)",
+            "insufficient contrast between {} and {}: {:.2}:1 (WCAG AA: {WCAG_AA}:1)",
             self.foreground, self.background, self.ratio
         )
     }
 }
 
-/// Paires texte/fond dont le contraste est vérifié. Les couleurs translucides sont
-/// d'abord posées sur `surface`.
+/// Text/background pairs whose contrast is checked. Translucent colors are first placed
+/// over `surface`.
 pub fn check_contrast(theme: &Theme) -> Vec<ContrastWarning> {
     let c = &theme.colors;
     let pairs = [

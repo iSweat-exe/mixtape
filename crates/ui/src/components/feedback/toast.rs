@@ -3,14 +3,14 @@ use gpui::*;
 use crate::components::{Icon, Tone};
 use crate::{ActiveTheme, ToHsla};
 
-/// Toast (notification passagère). Composant visuel seul : la pile et le minuteur
-/// de 4 s viendront avec le gestionnaire de notifications.
+/// Toast (transient notification). Visual component only: the stack and the 4 s
+/// timer will come with the notification manager.
 #[derive(Debug, IntoElement)]
 pub struct Toast {
     tone: Tone,
     title: SharedString,
     body: Option<SharedString>,
-    /// Temps restant, de 1 (plein) à 0.
+    /// Time remaining, from 1 (full) to 0.
     remaining: f32,
 }
 

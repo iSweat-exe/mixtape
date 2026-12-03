@@ -1,6 +1,6 @@
-# Exemple d'un thème de quelques lignes qui hérite de "bobine-dark".
-# L'accent du document d'architecture (#7C5CFF) donnait 4,3:1 avec du texte
-# blanc, sous le seuil WCAG AA de 4,5:1 : il est un peu assombri ici.
+# Example of a few-line theme that inherits from "bobine-dark".
+# The accent from the architecture document (#7C5CFF) gave 4.3:1 with white
+# text, below the WCAG AA threshold of 4.5:1: it is slightly darkened here.
 
 [meta]
 id = "aurora"

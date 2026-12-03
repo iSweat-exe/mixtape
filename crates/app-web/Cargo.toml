@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-app-web"
-description = "Spike : le design system Mixtape (GPUI) dans le navigateur, via WebAssembly"
+description = "Spike: the Mixtape design system (GPUI) in the browser, via WebAssembly"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# Tout est propre à wasm : sur les autres cibles le crate est vide.
+# Everything here is wasm-specific: on other targets the crate is empty.
 [target.'cfg(target_family = "wasm")'.dependencies]
 mixtape-audio.workspace = true
 mixtape-core.workspace = true

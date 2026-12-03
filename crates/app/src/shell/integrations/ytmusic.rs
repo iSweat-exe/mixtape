@@ -1,6 +1,5 @@
-//! YouTube Music dans l'interface : repli entre services (avec confirmation des
-//! correspondances incertaines), pages Artiste et Album, bibliothèque du compte,
-//! connexion Google.
+//! YouTube Music in the UI: fallback between services (with confirmation of
+//! uncertain matches), Artist and Album pages, account library, Google sign-in.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -8,6 +7,7 @@ use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::matching::{self, Candidate, Match};
+use mixtape_provider_ytmusic::{AlbumPage, ArtistPage, Library, Song, YtMusic};
 use mixtape_ui::components::{
     Banner, Button, ButtonSize, ButtonVariant, Cover, Tone, format_duration,
 };
@@ -15,17 +15,16 @@ use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
-use mixtape_provider_ytmusic::{AlbumPage, ArtistPage, Library, Song, YtMusic};
 
 use crate::library::placeholder;
 use crate::shell::search::RemoteTrack;
 use crate::shell::{AppShell, Screen};
 
-/// Score à partir duquel l'équivalent SoundCloud d'un titre refusé par
-/// YouTube est joué sans demander (titre et artiste presque identiques).
+/// Score from which the SoundCloud equivalent of a track refused by YouTube is
+/// played without asking (title and artist almost identical).
 const CLOSE_MATCH: f32 = 0.8;
 
-/// Contenu chargé en arrière-plan.
+/// Content loaded in the background.
 #[derive(Debug, Clone)]
 pub enum View<T> {
     Loading,
@@ -33,25 +32,25 @@ pub enum View<T> {
     Failed(String),
 }
 
-/// Pages Artiste et Album, et bibliothèque du compte.
+/// Artist and Album pages, and the account library.
 #[derive(Debug, Default)]
 pub struct BrowseState {
     pub artist: Option<View<ArtistPage>>,
     pub album: Option<View<AlbumPage>>,
     pub library: Option<View<Library>>,
-    /// Écran d'où l'on vient, pour le bouton Retour.
+    /// Screen we came from, for the Back button.
     pub back: Vec<Screen>,
     generation: u64,
     pub signing_in: bool,
-    /// Résultat de la dernière connexion : (réussie, message).
+    /// Result of the last sign-in: (success, message).
     pub account_message: Option<(bool, String)>,
 }
 
-/// D'où vient la suite de la file (« Ensuite · Random Access Memories »).
+/// Where the rest of the queue comes from (e.g. "Up next · Random Access Memories").
 #[derive(Debug, Clone)]
 pub struct QueueContext {
     pub title: String,
-    /// Page à rouvrir depuis la file.
+    /// Page to reopen from the queue.
     pub open: Option<OpenTarget>,
 }
 
@@ -62,7 +61,7 @@ pub enum OpenTarget {
     SpotifyPlaylist(String),
 }
 
-/// Correspondance incertaine qui attend l'avis de l'utilisateur.
+/// Uncertain match waiting for the user's decision.
 #[derive(Debug, Clone)]
 pub struct PendingMatch {
     pub original: TrackRef,
@@ -114,7 +113,7 @@ impl RemoteTrack {
     }
 }
 
-/// Lance la fenêtre de connexion dans un sous-processus et lit les cookies.
+/// Runs the login window in a subprocess and reads the cookies.
 fn run_login(title: &str) -> Result<Option<mixtape_provider_ytmusic::Cookies>, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut child = Command::new(exe)
@@ -153,9 +152,7 @@ impl AppShell {
         ids
     }
 
-    // ------------------------------------------------------------ Lecture
-
-    /// Peut-on lire directement les pistes de ce service ?
+    /// Can this service's tracks be played directly?
     pub(in crate::shell) fn provider_usable(
         &self,
         provider: ProviderId,
@@ -163,14 +160,14 @@ impl AppShell {
         match provider {
             ProviderId::YtMusic | ProviderId::Local => true,
             ProviderId::SoundCloud => self.soundcloud.is_configured(),
-            // Compte Premium connecté à librespot ; sinon, repli.
+            // Premium account signed in to librespot; otherwise, fallback.
             ProviderId::Spotify => self.spotify.can_stream(),
-            // Prévus, pas encore branchés : leurs pistes passent par le repli.
+            // Planned, not wired up yet: their tracks go through the fallback.
             ProviderId::AppleMusic | ProviderId::Deezer | ProviderId::Tidal => false,
         }
     }
 
-    /// Joue une piste YouTube Music (piste elle-même, ou équivalent d'une autre).
+    /// Plays a YouTube Music track (the track itself, or an equivalent of another).
     pub(in crate::shell) fn load_ytmusic(
         &mut self,
         video_id: String,
@@ -179,8 +176,8 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let yt = self.ytmusic.clone();
-        // YouTube refuse parfois tout flux (anti-robot, trop de requêtes, flux
-        // « SABR » seulement) : même titre sur SoundCloud, s'il est configuré.
+        // YouTube sometimes refuses every stream (anti-bot, too many requests, SABR-only
+        // streams): the same track on SoundCloud, if configured.
         let soundcloud =
             self.provider_usable(ProviderId::SoundCloud).then(|| self.soundcloud.clone());
         let mut want = TrackRef::new(ProviderId::YtMusic, video_id.clone());
@@ -198,8 +195,8 @@ impl AppShell {
             let Some(sc) = soundcloud.filter(|_| want.title.is_some()) else {
                 return Err(err);
             };
-            // YouTube a déjà refusé : une correspondance très proche (titre et
-            // artiste, durée voisine) vaut mieux que rien du tout.
+            // YouTube already refused: a very close match (title and artist, similar
+            // duration) is better than nothing at all.
             let found =
                 match futures::executor::block_on(matching::find_equivalent(sc.as_ref(), &want)) {
                     Ok(Match::Certain(c)) => Some(*c),
@@ -222,7 +219,8 @@ impl AppShell {
         });
     }
 
-    /// Repli : piste injouable chez son service, on cherche son équivalent sur YouTube Music.
+    /// Fallback: the track cannot be played by its service, so look for its
+    /// equivalent on YouTube Music.
     pub(in crate::shell) fn load_via_fallback(
         &mut self,
         track: TrackRef,
@@ -239,7 +237,7 @@ impl AppShell {
         }
         self.resolving = Some(generation);
         cx.notify();
-        // Métadonnées les plus complètes connues (catalogue) pour la recherche.
+        // Most complete metadata known (catalog) for the search.
         let mut want = track.clone();
         if let Some(r) = self.catalog.get(&track.id).filter(|r| r.provider == track.provider) {
             want.title.get_or_insert_with(|| r.title.clone());
@@ -302,7 +300,7 @@ impl AppShell {
         self.load_ytmusic(c.track.id, generation, autoplay, cx);
     }
 
-    /// Réponse de l'utilisateur à une correspondance incertaine.
+    /// The user's answer to an uncertain match.
     pub(in crate::shell) fn answer_match(
         &mut self,
         accept: bool,
@@ -333,7 +331,7 @@ impl AppShell {
         }
     }
 
-    /// Bandeau de confirmation d'une correspondance incertaine.
+    /// Confirmation banner for an uncertain match.
     pub(in crate::shell) fn match_banner(
         &self,
         cx: &mut Context<Self>,
@@ -404,7 +402,7 @@ impl AppShell {
         )
     }
 
-    /// Service qui joue vraiment la piste en cours (YouTube Music après un repli).
+    /// Service that actually plays the current track (YouTube Music after a fallback).
     pub(in crate::shell) fn playing_via(
         &self,
         track: &TrackRef,
@@ -416,7 +414,7 @@ impl AppShell {
         }
     }
 
-    /// Remplace la suite de la file par `ids` (catalogue) et lit le `start`-ième.
+    /// Replaces the rest of the queue with `ids` (catalog) and plays the `start`-th.
     pub(in crate::shell) fn play_collection(
         &mut self,
         ids: &[String],
@@ -436,12 +434,10 @@ impl AppShell {
         if tracks.is_empty() {
             return;
         }
-        // Insérées juste après la piste en cours ; mélangées si l'aléatoire est actif.
+        // Inserted right after the current track; shuffled if shuffle is on.
         self.queue.play_next_collection(tracks, start);
         self.load_current(true, cx);
     }
-
-    // ------------------------------------------------------------ Navigation
 
     pub(in crate::shell) fn open_artist(
         &mut self,
@@ -482,7 +478,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Album (`MPREb_…`) ou playlist.
+    /// Album (`MPREb_…`) or playlist.
     pub(in crate::shell) fn open_album(
         &mut self,
         id: String,
@@ -525,7 +521,7 @@ impl AppShell {
         self.navigate(screen, cx);
     }
 
-    /// Charge la bibliothèque du compte (une fois, ou à nouveau avec `force`).
+    /// Loads the account library (once, or again with `force`).
     pub(in crate::shell) fn load_library(
         &mut self,
         force: bool,
@@ -563,8 +559,6 @@ impl AppShell {
         })
         .detach();
     }
-
-    // ------------------------------------------------------------ Compte
 
     pub(in crate::shell) fn sign_in_google(
         &mut self,
@@ -617,7 +611,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Carte YouTube Music des réglages (onglet Comptes).
+    /// YouTube Music card in the settings (Accounts tab).
     pub(in crate::shell) fn ytmusic_account_card(
         &self,
         cx: &mut Context<Self>,
@@ -697,9 +691,7 @@ impl AppShell {
             )
     }
 
-    // ------------------------------------------------------------ Pages
-
-    /// Carte d'album, de playlist ou d'artiste (grilles).
+    /// Album, playlist or artist card (grids).
     #[allow(clippy::too_many_arguments)]
     pub(in crate::shell) fn collection_card(
         &self,
@@ -800,7 +792,7 @@ impl AppShell {
         }
     }
 
-    /// En-tête commun des pages Artiste et Album.
+    /// Common header of the Artist and Album pages.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::shell) fn page_header(
         &self,
@@ -1002,7 +994,7 @@ impl AppShell {
                             .child(format!("{}", i + 1)),
                     )
                     .child(div().flex_1().min_w_0().child(self.result_row(i, &t, cx)))
-                    // Clic sur le numéro : lit l'album à partir de cette piste.
+                    // Clicking the number: plays the album from this track.
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.play_collection(&all, i, Some(context.clone()), cx)
                     }))

@@ -1,9 +1,9 @@
-//! Halos doux pour le fond « ambiant ».
+//! Soft glows for the "ambient" background.
 //!
-//! GPUI ne sait dessiner ni dégradé radial ni flou d'arrière-plan, et le flou de
-//! ses ombres ne suffit pas pour un halo de plusieurs centaines de pixels. On
-//! calcule donc une fois une petite image de dégradé radial, que GPUI étire avec
-//! un filtrage linéaire : le résultat est lisse et ne coûte rien à l'affichage.
+//! GPUI can draw neither a radial gradient nor a background blur, and the blur of
+//! its shadows is not enough for a glow several hundred pixels wide. So we compute
+//! a small radial gradient image once, which GPUI stretches with linear filtering:
+//! the result is smooth and costs nothing to display.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,15 +13,15 @@ use gpui::{Div, Img, ObjectFit, ParentElement, RenderImage, Styled, StyledImage,
 use image::{Frame, ImageBuffer, Rgba};
 use mixtape_theme::Color;
 
-/// Côté de l'image calculée. Étirée jusqu'à ~1000 px, elle reste sans palier visible.
+/// Side of the computed image. Stretched up to ~1000 px, it shows no visible banding.
 const SIZE: u32 = 192;
 
 thread_local! {
     static CACHE: RefCell<HashMap<(Color, u8), Arc<RenderImage>>> = RefCell::new(HashMap::new());
 }
 
-/// Image d'un halo elliptique : `color` au centre avec l'opacité `alpha`,
-/// transparent au bord. L'ellipse prend la forme de l'élément qui l'affiche.
+/// Image of an elliptical glow: `color` at the center with opacity `alpha`,
+/// transparent at the edge. The ellipse takes the shape of the element displaying it.
 pub fn radial(
     color: Color,
     alpha: f32,
@@ -37,7 +37,7 @@ pub fn radial(
     })
 }
 
-/// Élément `img` prêt à placer en position absolue (taille à fixer par l'appelant).
+/// `img` element ready to place at an absolute position (size set by the caller).
 pub fn radial_img(
     color: Color,
     alpha: f32,
@@ -45,14 +45,14 @@ pub fn radial_img(
     img(radial(color, alpha)).object_fit(ObjectFit::Fill)
 }
 
-/// Marge rognée autour d'un halo. GPUI range les images dans un atlas commun :
-/// étirée plusieurs fois, l'image échantillonne en bord de quad quelques texels
-/// de sa voisine, ce qui dessine une fine ligne colorée au bord du halo. Le halo
-/// est transparent à cet endroit : on ne perd rien en le coupant.
+/// Margin trimmed around a glow. GPUI packs images into a shared atlas: when
+/// stretched, the image samples a few texels from its neighbor at the quad edge,
+/// drawing a thin colored line along the glow. The glow is transparent there, so
+/// trimming it loses nothing.
 const BLEED: f32 = 12.0;
 
-/// Halo de `w` × `h` en position absolue, bords rognés (voir [`BLEED`]).
-/// À placer avec `.top()`, `.left()`, `.right()` ou `.bottom()`.
+/// `w` × `h` glow at an absolute position, edges trimmed (see [`BLEED`]). Place it
+/// with `.top()`, `.left()`, `.right()` or `.bottom()`.
 pub fn halo(
     color: Color,
     alpha: f32,
@@ -83,11 +83,11 @@ fn render(
         let dx = (x as f32 - center) / center;
         let dy = (y as f32 - center) / center;
         let d = (dx * dx + dy * dy).sqrt().min(1.0);
-        // Décroissance douce (smoothstep), proche d'un radial-gradient CSS « transparent 62 % ».
+        // Soft falloff (smoothstep), close to a CSS radial-gradient "transparent 62 %".
         let t = 1.0 - d;
         let falloff = t * t * (3.0 - 2.0 * t);
         let a = (f32::from(alpha) * falloff).round() as u8;
-        // GPUI attend du BGRA.
+        // GPUI expects BGRA.
         Rgba([color.b, color.g, color.r, a])
     });
     RenderImage::new(vec![Frame::new(buffer)])

@@ -1,5 +1,5 @@
-//! Diagnostic avec la session Google enregistrée par l'app (coffre du système).
-//! N'affiche jamais la valeur des cookies.
+//! Diagnostic with the Google session saved by the app (system keychain).
+//! Never prints the value of the cookies.
 //! `cargo test -p mixtape-provider-ytmusic --test session -- --ignored --nocapture`
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -22,19 +22,17 @@ fn stored() -> Option<Cookies> {
 #[test]
 #[ignore]
 fn library_with_stored_session() {
-    let Some(c) = stored() else { panic!("aucune session enregistrée") };
+    let Some(c) = stored() else { panic!("no saved session") };
     let names: Vec<&str> =
         c.0.split(';').filter_map(|kv| kv.trim().split_once('=').map(|x| x.0)).collect();
-    println!("cookies ({} car.) : {names:?}", c.0.len());
-    println!("valide : {}", c.is_valid());
+    println!("cookies ({} chars): {names:?}", c.0.len());
+    println!("valid: {}", c.is_valid());
     let yt = YtMusic::new(Some(c));
     match yt.library() {
-        Ok(l) => println!(
-            "bibliothèque : {} titres aimés, {} playlists",
-            l.liked.len(),
-            l.playlists.len()
-        ),
-        Err(e) => panic!("bibliothèque : {e:?}"),
+        Ok(l) => {
+            println!("library: {} liked tracks, {} playlists", l.liked.len(), l.playlists.len())
+        }
+        Err(e) => panic!("library: {e:?}"),
     }
     for id in ["FEmusic_liked_videos", "FEmusic_liked_playlists"] {
         match yt.debug_browse(id) {
@@ -54,7 +52,7 @@ fn library_with_stored_session() {
                 let s = v.to_string();
                 let count = |k: &str| s.matches(k).count();
                 println!(
-                    "{id}: clés {top:?} ; connecté {logged:?} ; listItems {} ; twoRow {} ; alerts {}",
+                    "{id}: keys {top:?} ; signed in {logged:?} ; listItems {} ; twoRow {} ; alerts {}",
                     count("musicResponsiveListItemRenderer"),
                     count("musicTwoRowItemRenderer"),
                     count("alertRenderer")
@@ -87,8 +85,10 @@ fn library_with_stored_session() {
                 mixtape_provider_ytmusic::parse::collect(&v, "musicTwoRowItemRenderer", &mut msgs);
                 for m in msgs {
                     println!(
-                        "  texte : {:?} / {:?}",
-                        m.get("text").or(m.get("title")).and_then(mixtape_provider_ytmusic::parse::text),
+                        "  text: {:?} / {:?}",
+                        m.get("text")
+                            .or(m.get("title"))
+                            .and_then(mixtape_provider_ytmusic::parse::text),
                         m.get("subtext").map(|x| x
                             .to_string()
                             .chars()
@@ -102,10 +102,10 @@ fn library_with_stored_session() {
                 }
                 println!("  pageTypes : {pts:?}");
                 if let Some(e) = v.get("error") {
-                    println!("  erreur : {e}");
+                    println!("  error: {e}");
                 }
             }
-            Err(e) => println!("{id}: erreur {e:?}"),
+            Err(e) => println!("{id}: error {e:?}"),
         }
     }
 }

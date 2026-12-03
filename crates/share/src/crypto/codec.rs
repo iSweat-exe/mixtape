@@ -1,10 +1,9 @@
-//! Petits outils d'encodage partagés : octets en base64 dans le JSON, octets
-//! aléatoires, condensés.
+//! Shared encoding helpers: bytes as base64 in JSON, random bytes, hex digests.
 
 use data_encoding::BASE64URL_NOPAD;
 use serde::{Deserialize, Deserializer, Serializer};
 
-/// `#[serde(with = "codec::b64")]` pour un `Vec<u8>`.
+/// `#[serde(with = "codec::b64")]` for a `Vec<u8>`.
 pub mod b64 {
     use super::*;
 
@@ -21,7 +20,7 @@ pub mod b64 {
     }
 }
 
-/// `#[serde(with = "codec::b64_opt")]` pour un `Option<Vec<u8>>`.
+/// `#[serde(with = "codec::b64_opt")]` for an `Option<Vec<u8>>`.
 pub mod b64_opt {
     use super::*;
 
@@ -42,7 +41,7 @@ pub mod b64_opt {
     }
 }
 
-/// `#[serde(with = "codec::sig")]` pour une signature ed25519.
+/// `#[serde(with = "codec::sig")]` for an ed25519 signature.
 pub mod sig {
     use super::*;
     use iroh_base::Signature;
@@ -59,22 +58,22 @@ pub mod sig {
         let bytes = BASE64URL_NOPAD.decode(s.as_bytes()).map_err(serde::de::Error::custom)?;
         let arr: [u8; Signature::LENGTH] = bytes
             .try_into()
-            .map_err(|_| serde::de::Error::custom("signature de taille incorrecte"))?;
+            .map_err(|_| serde::de::Error::custom("signature has the wrong size"))?;
         Ok(Signature::from_bytes(&arr))
     }
 }
 
-/// Lien `schéma` + JSON en base64 URL (invitations de playlist et d'écoute).
-#[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
+/// Link: `scheme` + JSON in base64 URL (playlist and listen invitations).
+#[allow(clippy::expect_used, reason = "serialization of an in-house type: infallible")]
 pub fn to_link<T: serde::Serialize>(
     scheme: &str,
     value: &T,
 ) -> String {
-    let json = serde_json::to_vec(value).expect("sérialisation d'un type maison");
+    let json = serde_json::to_vec(value).expect("serialization of an in-house type");
     format!("{scheme}{}", BASE64URL_NOPAD.encode(&json))
 }
 
-/// Lit un lien, avec ou sans le schéma, en tolérant les espaces autour.
+/// Reads a link, with or without the scheme, tolerating spaces around it.
 pub fn from_link<T: serde::de::DeserializeOwned>(
     scheme: &str,
     link: &str,
@@ -83,14 +82,17 @@ pub fn from_link<T: serde::de::DeserializeOwned>(
     let body = body.strip_prefix(scheme).unwrap_or(body);
     let json = BASE64URL_NOPAD
         .decode(body.as_bytes())
-        .map_err(|_| crate::Error::BadInvite("lien illisible".into()))?;
-    serde_json::from_slice(&json).map_err(|_| crate::Error::BadInvite("lien incomplet".into()))
+        .map_err(|_| crate::Error::BadInvite("unreadable link".into()))?;
+    serde_json::from_slice(&json).map_err(|_| crate::Error::BadInvite("incomplete link".into()))
 }
 
-#[allow(clippy::expect_used, reason = "sans source d'aléa système, rien de sûr ne peut continuer")]
+#[allow(
+    clippy::expect_used,
+    reason = "without a system randomness source, nothing safe can proceed"
+)]
 pub fn random<const N: usize>() -> [u8; N] {
     let mut out = [0u8; N];
-    getrandom::fill(&mut out).expect("source d'aléa du système indisponible");
+    getrandom::fill(&mut out).expect("system randomness source unavailable");
     out
 }
 
@@ -98,9 +100,9 @@ pub fn hex(bytes: &[u8]) -> String {
     data_encoding::HEXLOWER.encode(bytes)
 }
 
-/// Message à signer : un préfixe de domaine, puis le JSON du corps. Le préfixe
-/// empêche de rejouer une signature d'un type de message comme un autre.
-#[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
+/// Message to sign: a domain prefix, then the JSON of the body. The prefix
+/// prevents replaying a signature from one message type as another.
+#[allow(clippy::expect_used, reason = "serialization of an in-house type: infallible")]
 pub fn signing_bytes<T: serde::Serialize>(
     domain: &str,
     body: &T,
@@ -109,6 +111,6 @@ pub fn signing_bytes<T: serde::Serialize>(
     out.extend_from_slice(b"mixtape-p2p/v1/");
     out.extend_from_slice(domain.as_bytes());
     out.push(0);
-    out.extend_from_slice(&serde_json::to_vec(body).expect("sérialisation d'un type maison"));
+    out.extend_from_slice(&serde_json::to_vec(body).expect("serialization of an in-house type"));
     out
 }

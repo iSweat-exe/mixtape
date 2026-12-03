@@ -1,4 +1,4 @@
-//! Composants de l'installeur : boutons, case à cocher, logo, icônes de services.
+//! Installer components: buttons, checkbox, logo, service icons.
 
 use gpui::prelude::*;
 use gpui::{
@@ -9,8 +9,8 @@ use gpui::{
 use super::palette::{self as p, c, ca, mix, veil};
 use mixtape_motion::{out_back, tween};
 
-/// Poignée de focus de l'élément `id`, gardée d'un rendu à l'autre, et vrai si
-/// l'anneau doit s'afficher (focus venu du clavier).
+/// Focus handle of the element `id`, kept from one render to the next, and true if the ring
+/// should be shown (focus coming from the keyboard).
 fn focus_state(
     id: &ElementId,
     window: &mut Window,
@@ -24,7 +24,7 @@ fn focus_state(
     (handle, visible)
 }
 
-/// Contour de focus, à poser comme enfant d'un élément `relative()`.
+/// Focus ring, to be placed as a child of a `relative()` element.
 pub fn focus_ring(radius: f32) -> impl IntoElement {
     let offset = 3.0;
     div()
@@ -38,7 +38,7 @@ pub fn focus_ring(radius: f32) -> impl IntoElement {
         .border_color(c(p::ACCENT))
 }
 
-/// Vrai tant que la souris est au-dessus de l'élément `id`.
+/// True while the mouse is over the element `id`.
 pub fn hover_state(
     id: &ElementId,
     window: &mut Window,
@@ -53,20 +53,20 @@ type Handler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
-    /// Action principale, ambre.
+    /// Main action, amber.
     Primary,
-    /// Action principale d'un écran de réussite, verte.
+    /// Main action of a success screen, green.
     Success,
-    /// Action destructrice.
+    /// Destructive action.
     Danger,
-    /// Action secondaire, contour.
+    /// Secondary action, outlined.
     Outline,
-    /// Action discrète, sans fond.
+    /// Subtle action, no background.
     Ghost,
 }
 
 impl ButtonKind {
-    /// `(fond, fond survolé, texte, contour, marge intérieure horizontale)`.
+    /// `(background, hovered background, text, border, horizontal inner padding)`.
     fn look(self) -> (gpui::Hsla, gpui::Hsla, gpui::Hsla, Option<gpui::Hsla>, f32) {
         match self {
             Self::Primary => (c(p::ACCENT), c(p::ACCENT_HOVER), c(p::ON_ACCENT), None, 20.0),
@@ -85,7 +85,7 @@ impl ButtonKind {
     }
 }
 
-/// Bouton de 40 px de la maquette. Le fond glisse vers sa couleur de survol.
+/// 40 px button from the mockup. The background slides toward its hover color.
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
@@ -218,8 +218,8 @@ impl RenderOnce for Button {
     }
 }
 
-/// Bouton de la barre de titre (46 × 40). Windows en gère le clic par la zone de
-/// contrôle de fenêtre ; ailleurs, c'est `on_click`.
+/// Title bar button (46 × 40). On Windows, its click is handled by the window control area;
+/// elsewhere, it is `on_click`.
 #[derive(IntoElement)]
 pub struct TitleButton {
     id: ElementId,
@@ -247,7 +247,7 @@ impl TitleButton {
         Self { id: id.into(), icon, area, danger: false, on_click: None }
     }
 
-    /// Survol rouge (fermer).
+    /// Red hover (close).
     pub fn danger(mut self) -> Self {
         self.danger = true;
         self
@@ -287,7 +287,7 @@ impl RenderOnce for TitleButton {
             .w(px(46.0))
             .h(px(40.0))
             .bg(mix(ca(p::TEXT, 0.0), bg, amount))
-            // Interactif dans la zone de glissement : sans `occlude`, un clic déplacerait la fenêtre.
+            // Interactive inside the drag area: without `occlude`, a click would move the window.
             .occlude()
             .window_control_area(self.area)
             .on_hover(move |hovered, _, cx| {
@@ -308,7 +308,7 @@ impl RenderOnce for TitleButton {
     }
 }
 
-/// Case à cocher de 16 px. La coche s'inscrit en grandissant, avec un petit rebond.
+/// 16 px checkbox. The check mark grows in, with a small bounce.
 pub fn checkbox(
     id: impl Into<ElementId>,
     checked: bool,
@@ -326,7 +326,7 @@ pub fn checkbox(
     );
     let (_, ring) = focus_state(&id, window, cx);
     let radius = 4.0;
-    // Rebond de la coche : dépasse sa taille finale avant de s'y poser.
+    // Check mark bounce: overshoots its final size before settling on it.
     let mark = size * 0.72 * (0.35 + 0.65 * out_back(amount)).max(0.0);
     div()
         .relative()
@@ -350,7 +350,7 @@ pub fn checkbox(
         .into_any_element()
 }
 
-/// Logo : cassette ambre, comme dans la maquette (grille de 28 px).
+/// Logo: amber cassette, as in the mockup (28 px grid).
 pub fn logo(size: f32) -> impl IntoElement {
     let s = size / 28.0;
     let at = |v: f32| px(v * s);
@@ -381,7 +381,7 @@ pub enum Service {
     SoundCloud,
 }
 
-/// Icône colorée d'un service (même dessin que la maquette).
+/// Colored icon of a service (same drawing as the mockup).
 pub fn service_icon(service: Service) -> AnyElement {
     match service {
         Service::Spotify => div()
@@ -413,7 +413,7 @@ pub fn service_icon(service: Service) -> AnyElement {
     }
 }
 
-/// Pastille d'une icône dans un carré arrondi (écrans de réussite et d'erreur).
+/// Badge of an icon in a rounded square (success and error screens).
 pub fn badge(
     icon: &'static str,
     color: gpui::Hsla,
@@ -439,7 +439,7 @@ fn ca_of(
     color
 }
 
-/// Lien souligné de la maquette.
+/// Underlined link from the mockup.
 pub fn link(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

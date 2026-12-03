@@ -1,17 +1,16 @@
 use crate::{Error, Result};
 
-/// Où ranger un fichier. Les emplacements sont logiques : le bureau les place dans
-/// les dossiers du système (voir `mixtape_core::layout`), le navigateur dans son
-/// propre stockage.
+/// Where to store a file. Locations are logical: desktop places them in the system
+/// folders (see `mixtape_core::layout`), the browser in its own storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Location {
-    /// Réglages et préférences.
+    /// Settings and preferences.
     Config,
-    /// Données de l'utilisateur : playlists, reprise de lecture.
+    /// User data: playlists, resume position.
     Data,
-    /// Caches, effaçables sans perte.
+    /// Caches, safe to clear.
     Cache,
-    /// Données propres à cette machine.
+    /// Data specific to this machine.
     LocalData,
 }
 
@@ -26,17 +25,17 @@ impl Location {
     }
 }
 
-/// Fichiers de l'application, nommés par un chemin relatif à `/` (`playlists/a.json`)
-/// sous un [`Location`]. Les écritures sont atomiques : jamais de fichier à moitié écrit.
+/// Application files, named by a path relative to `/` (`playlists/a.json`) under a
+/// [`Location`]. Writes are atomic: never a half-written file.
 pub trait Storage: Send + Sync {
-    /// Contenu du fichier, ou `None` s'il n'existe pas.
+    /// File contents, or `None` if it does not exist.
     fn read(
         &self,
         location: Location,
         name: &str,
     ) -> Result<Option<Vec<u8>>>;
 
-    /// Crée ou remplace le fichier (et ses dossiers).
+    /// Creates or replaces the file (and its folders).
     fn write(
         &self,
         location: Location,
@@ -44,15 +43,15 @@ pub trait Storage: Send + Sync {
         data: &[u8],
     ) -> Result<()>;
 
-    /// Supprime le fichier ; s'il n'existe pas, ce n'est pas une erreur.
+    /// Removes the file; if it does not exist, that is not an error.
     fn remove(
         &self,
         location: Location,
         name: &str,
     ) -> Result<()>;
 
-    /// Noms (sans le dossier) des entrées directement sous `dir` (`""` : la racine).
-    /// Dossier absent : liste vide. Ordre non spécifié.
+    /// Names (without the folder) of the entries directly under `dir` (`""`: the
+    /// root). Missing folder: empty list. Order unspecified.
     fn list(
         &self,
         location: Location,
@@ -60,7 +59,7 @@ pub trait Storage: Send + Sync {
     ) -> Result<Vec<String>>;
 }
 
-/// Refuse tout nom qui sortirait de l'emplacement ou ne serait pas portable.
+/// Rejects any name that would escape the location or is not portable.
 pub fn validate_name(name: &str) -> Result<()> {
     let bad = name.is_empty()
         || name.starts_with('/')
@@ -70,7 +69,7 @@ pub fn validate_name(name: &str) -> Result<()> {
     if bad { Err(Error::InvalidName(name.to_owned())) } else { Ok(()) }
 }
 
-/// Même règle pour un dossier, où la racine (`""`) est permise.
+/// Same rule for a folder, where the root (`""`) is allowed.
 pub(crate) fn validate_dir(dir: &str) -> Result<()> {
     if dir.is_empty() { Ok(()) } else { validate_name(dir) }
 }

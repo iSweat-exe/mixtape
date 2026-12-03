@@ -4,7 +4,7 @@ use crate::assets::IconName;
 use crate::components::{Button, ButtonSize, Icon, Tone};
 use crate::{ActiveTheme, ToHsla};
 
-/// État vide : icône, titre, texte et action principale facultative.
+/// Empty state: icon, title, text and optional primary action.
 #[derive(IntoElement)]
 pub struct EmptyState {
     icon: IconName,

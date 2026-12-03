@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-theme"
-description = "Jetons du design system, chargement des thèmes TOML, rechargement à chaud"
+description = "Design system tokens, TOML theme loading, hot reload"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

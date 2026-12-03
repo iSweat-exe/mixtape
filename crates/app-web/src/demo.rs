@@ -1,4 +1,4 @@
-//! Vue de démonstration : quelques composants du design system, avec des données factices.
+//! Demo view: a few design system components, with fake data.
 
 use std::io::Cursor;
 use std::time::Duration;
@@ -11,16 +11,16 @@ use mixtape_ui::gpui::prelude::*;
 use mixtape_ui::gpui::{Context, Window, div, px};
 use mixtape_ui::{ActiveTheme, ToHsla};
 
-/// Ce que la démo lit et écrit à travers `mixtape-platform`, pour prouver que
-/// les réalisations web (localStorage, fetch) tiennent leur contrat.
+/// What the demo reads and writes through `mixtape-platform`, to prove that the web
+/// implementations (localStorage, fetch) honour their contract.
 pub struct Demo {
-    /// Nombre d'ouvertures de cette page, gardé dans `Storage` (localStorage).
+    /// Number of openings of this page, kept in `Storage` (localStorage).
     launches: u32,
-    /// Résultat d'un `fetch` de la page elle-même, par le trait `Http`.
+    /// Result of a `fetch` of the page itself, through the `Http` trait.
     http: String,
-    /// Moteur audio Web Audio, créé au premier clic (le navigateur l'exige).
+    /// Web Audio engine, created on the first click (the browser requires it).
     player: Option<Player>,
-    /// Dernier message d'erreur audio, s'il y en a un.
+    /// Last audio error message, if any.
     audio_error: Option<String>,
 }
 
@@ -43,14 +43,14 @@ impl Demo {
                 .storage
                 .write(Location::Data, LAUNCHES_FILE, launches.to_string().as_bytes())
         {
-            log::warn!("stockage : {e}");
+            log::warn!("storage: {e}");
         }
 
         cx.spawn(async move |this, cx| {
             let reply = platform.http.send(Request::get("index.html").query("spike", "é &")).await;
             let text = match reply {
-                Ok(r) => format!("fetch OK · HTTP {} · {} octets", r.status, r.body.len()),
-                Err(e) => format!("fetch en échec : {e}"),
+                Ok(r) => format!("fetch OK · HTTP {} · {} bytes", r.status, r.body.len()),
+                Err(e) => format!("fetch failed: {e}"),
             };
             this.update(cx, |this, cx| {
                 this.http = text;
@@ -60,7 +60,7 @@ impl Demo {
         })
         .detach();
 
-        // Rafraîchit l'état de lecture (position, niveau) dix fois par seconde.
+        // Refreshes the playback state (position, level) ten times per second.
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(100)).await;
@@ -73,13 +73,13 @@ impl Demo {
 
         Self {
             launches,
-            http: "fetch en cours…".into(),
+            http: "fetch in progress…".into(),
             player: None,
             audio_error: None,
         }
     }
 
-    /// Lecture / pause. Le premier appel crée le moteur, depuis un clic.
+    /// Play / pause. The first call creates the engine, from a click.
     fn toggle(
         &mut self,
         cx: &mut Context<Self>,
@@ -103,8 +103,8 @@ impl Demo {
             PlaybackState::Paused => player.play(),
             PlaybackState::Loading => {}
             PlaybackState::Idle | PlaybackState::Ended | PlaybackState::Error(_) => {
-                // Un son généré en mémoire, à 44,1 kHz : la sortie du navigateur est
-                // souvent à 48 kHz, ce qui exerce aussi le rééchantillonnage.
+                // A tone generated in memory, at 44.1 kHz: the browser output is often
+                // 48 kHz, which also exercises resampling.
                 let wav = tone_wav(&[440.0, 660.0], 6.0, 44_100);
                 let len = wav.len() as u64;
                 let spec = SourceSpec::Media {
@@ -120,16 +120,16 @@ impl Demo {
 
     fn audio_line(&self) -> String {
         if let Some(e) = &self.audio_error {
-            return format!("Audio : erreur · {e}");
+            return format!("Audio: error · {e}");
         }
         let Some(player) = &self.player else {
-            return "Audio : cliquez sur Lecture (le navigateur exige un geste)".into();
+            return "Audio: click Play (the browser requires a user gesture)".into();
         };
         let status = player.status();
         let level = player.spectrum(8).into_iter().fold(0.0f32, f32::max);
         let duration = status.duration.map_or(0.0, |d| d.as_secs_f32());
         format!(
-            "Audio : {:?} · {:.1} s / {:.1} s · {} Hz · niveau {:.2}",
+            "Audio: {:?} · {:.1} s / {:.1} s · {} Hz · level {:.2}",
             status.state,
             status.position.as_secs_f32(),
             duration,
@@ -185,17 +185,17 @@ impl Render for Demo {
                         div()
                             .flex()
                             .flex_col()
-                            .child(div().text_xl().child("Mixtape sur le web"))
+                            .child(div().text_xl().child("Mixtape on the web"))
                             .child(div().text_sm().text_color(colors.text_secondary.hsla()).child(
                                 format!(
-                                    "GPUI dans le navigateur · {} titres factices · {}",
+                                    "GPUI in the browser · {} fake tracks · {}",
                                     TRACKS.len(),
                                     format_duration(TRACKS.iter().map(|t| t.2).sum())
                                 ),
                             ))
                             .child(div().text_sm().text_color(colors.text_secondary.hsla()).child(
                                 format!(
-                                    "Storage : ouverture n°{} · Http : {}",
+                                    "Storage: opening no. {} · Http: {}",
                                     self.launches, self.http
                                 ),
                             ))
@@ -213,13 +213,13 @@ impl Render for Demo {
                     .gap_2()
                     .child(
                         Button::new("play")
-                            .label(if playing { "Pause" } else { "Lecture" })
+                            .label(if playing { "Pause" } else { "Play" })
                             .on_click(cx.listener(|this, _, _, cx| this.toggle(cx))),
                     )
                     .child(
-                        Button::new("shuffle").label("Aléatoire").variant(ButtonVariant::Secondary),
+                        Button::new("shuffle").label("Shuffle").variant(ButtonVariant::Secondary),
                     )
-                    .child(Button::new("more").label("Plus").variant(ButtonVariant::Ghost)),
+                    .child(Button::new("more").label("More").variant(ButtonVariant::Ghost)),
             )
             .child(div().flex().flex_col().children(rows))
     }

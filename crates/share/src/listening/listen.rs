@@ -1,15 +1,14 @@
-//! Écoute synchronisée : types, capacité d'invité et messages signés.
+//! Synchronized listening: types, guest capability and signed messages.
 //!
-//! Une session vit sur un topic iroh-gossip. L'hôte pilote : il diffuse l'état
-//! de lecture (piste, position, lecture ou pause) avec l'heure de son horloge.
-//! Chaque invité lit la piste **avec son propre compte** et rattrape la
-//! position, corrigée de l'écart d'horloge mesuré par ping.
+//! A session lives on an iroh-gossip topic. The host drives: it broadcasts the
+//! playback state (track, position, playing or paused) with the time of its clock.
+//! Each guest plays the track **with their own account** and catches up on the
+//! position, corrected by the clock offset measured by ping.
 //!
-//! Les droits des invités suivent le modèle des invitations de playlist : une
-//! capacité signée par la clé d'utilisateur de l'hôte, avec droits et
-//! expiration. Gossip ne signe rien et ne dit pas qui a écrit un message :
-//! chaque message est donc enveloppé et signé par l'appareil de son auteur,
-//! attesté par sa clé d'utilisateur. Tout participant vérifie tout.
+//! Guest rights follow the model of playlist invitations: a capability signed by
+//! the host's user key, with rights and an expiry. Gossip signs nothing and does
+//! not say who wrote a message: each message is therefore wrapped and signed by
+//! its author's device, attested by its user key. Every participant verifies everything.
 
 use std::fmt;
 use std::str::FromStr;
@@ -24,7 +23,7 @@ use crate::{Error, Result};
 
 pub const LISTEN_SCHEME: &str = "mixtape://listen/";
 
-/// Identifiant d'une session : c'est le topic gossip.
+/// Session identifier: this is the gossip topic.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SessionId(pub [u8; 32]);
 
@@ -58,8 +57,8 @@ impl FromStr for SessionId {
     fn from_str(s: &str) -> Result<Self> {
         let bytes = data_encoding::HEXLOWER
             .decode(s.as_bytes())
-            .map_err(|_| Error::BadInvite("session illisible".into()))?;
-        Ok(Self(bytes.try_into().map_err(|_| Error::BadInvite("session illisible".into()))?))
+            .map_err(|_| Error::BadInvite("unreadable session".into()))?;
+        Ok(Self(bytes.try_into().map_err(|_| Error::BadInvite("unreadable session".into()))?))
     }
 }
 
@@ -78,7 +77,7 @@ impl<'de> Deserialize<'de> for SessionId {
     }
 }
 
-/// Ce qu'un invité peut faire en plus d'écouter.
+/// What a guest can do besides listening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct GuestRights {
     pub pause: bool,
@@ -87,9 +86,9 @@ pub struct GuestRights {
 }
 
 impl GuestRights {
-    /// L'hôte seul pilote ; les invités peuvent proposer et voter.
+    /// Only the host drives; guests can propose and vote.
     pub const HOST_ONLY: Self = Self { pause: false, skip: false, add: true };
-    /// Contrôle partagé pour tous les participants.
+    /// Shared control for all participants.
     pub const ALL: Self = Self { pause: true, skip: true, add: true };
 
     pub fn allows(
@@ -97,14 +96,14 @@ impl GuestRights {
         cmd: &Command,
     ) -> bool {
         match cmd {
-            // Lecture, pause et position : le même droit de contrôle.
+            // Play, pause and seek: the same control right.
             Command::Pause | Command::Resume | Command::Seek(_) => self.pause,
             Command::Skip | Command::Previous | Command::Play(_) => self.skip,
             Command::Add(_) | Command::Vote(_) => self.add,
         }
     }
 
-    /// Le plus petit des deux : un invité n'a jamais plus que la session.
+    /// The smaller of the two: a guest never has more than the session.
     pub fn min(
         self,
         other: Self,
@@ -117,7 +116,7 @@ impl GuestRights {
     }
 }
 
-/// Piste sérialisable (la référence du cœur n'a pas de serde).
+/// Serializable track (the core reference has no serde).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track(pub TrackRef);
 
@@ -160,7 +159,7 @@ impl<'de> Deserialize<'de> for Track {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let r = TrackRepr::deserialize(d)?;
         let provider: ProviderId =
-            r.provider.parse().map_err(|_| serde::de::Error::custom("service inconnu"))?;
+            r.provider.parse().map_err(|_| serde::de::Error::custom("unknown service"))?;
         let mut t = TrackRef::new(provider, r.id);
         t.isrc = r.isrc;
         t.title = r.title;
@@ -171,18 +170,18 @@ impl<'de> Deserialize<'de> for Track {
     }
 }
 
-/// Clé courte d'une piste, pour les votes.
+/// Short key of a track, for votes.
 pub fn track_key(t: &TrackRef) -> String {
     format!("{}:{}", t.provider.as_str(), t.id)
 }
 
-/// Droit d'entrer dans une session, signé par l'hôte.
+/// Right to enter a session, signed by the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionCapability {
     pub session: SessionId,
-    /// Clé d'utilisateur de l'hôte.
+    /// Host's user key.
     pub host: PublicKey,
-    /// Invité désigné, ou `None` pour un lien que n'importe qui peut ouvrir.
+    /// Designated guest, or `None` for a link anyone can open.
     pub guest: Option<PublicKey>,
     pub rights: GuestRights,
     pub expires_at_ms: u64,
@@ -216,7 +215,7 @@ impl SignedSessionCapability {
         Self { capability, signature }
     }
 
-    /// Signature de l'hôte attendu, session, invité désigné et expiration.
+    /// Checks the expected host's signature, session, designated guest and expiry.
     pub fn verify(
         &self,
         session: &SessionId,
@@ -226,10 +225,10 @@ impl SignedSessionCapability {
     ) -> Result<()> {
         let c = &self.capability;
         if &c.session != session || &c.host != host {
-            return Err(Error::BadInvite("capacité d'une autre session".into()));
+            return Err(Error::BadInvite("capability for another session".into()));
         }
         if c.guest.is_some_and(|g| &g != user) {
-            return Err(Error::BadInvite("invitation destinée à quelqu'un d'autre".into()));
+            return Err(Error::BadInvite("invitation meant for someone else".into()));
         }
         if now_ms >= c.expires_at_ms {
             return Err(Error::InviteExpired);
@@ -240,23 +239,23 @@ impl SignedSessionCapability {
     }
 }
 
-/// Invitation à une écoute : lien `mixtape://listen/…` ou trame directe à un ami.
+/// Invitation to listen: `mixtape://listen/…` link or direct frame to a friend.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListenInvite {
     pub session: SessionId,
     pub host_user: PublicKey,
     pub host_pseudo: Option<String>,
     pub host: EndpointAddr,
-    /// Titre de la session (souvent la playlist écoutée).
+    /// Session title (often the playlist being listened to).
     pub title: String,
-    /// Playlist partagée écoutée, s'il y en a une.
+    /// Shared playlist being listened to, if any.
     #[serde(default)]
     pub playlist: Option<crate::acl::PlaylistId>,
     pub capability: SignedSessionCapability,
 }
 
 impl ListenInvite {
-    /// Lien court (format compact), ou JSON si l'invitation sort du format.
+    /// Short link (compact format), or JSON if the invitation does not fit the format.
     pub fn to_link(&self) -> String {
         match crate::link::encode_listen(self) {
             Some(body) => format!("{LISTEN_SCHEME}{body}"),
@@ -269,13 +268,13 @@ impl ListenInvite {
         let body = body.strip_prefix(LISTEN_SCHEME).unwrap_or(body);
         let invite: ListenInvite = match crate::link::decode_listen(body) {
             Some(compact) => compact?,
-            // Anciens liens : JSON en base64.
+            // Older links: JSON in base64.
             None => codec::from_link(LISTEN_SCHEME, link)?,
         };
         if invite.capability.capability.session != invite.session
             || invite.capability.capability.host != invite.host_user
         {
-            return Err(Error::BadInvite("lien incohérent".into()));
+            return Err(Error::BadInvite("inconsistent link".into()));
         }
         Ok(invite)
     }
@@ -288,19 +287,19 @@ impl ListenInvite {
     }
 }
 
-/// État de lecture diffusé par l'hôte.
+/// Playback state broadcast by the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaybackState {
     pub track: Track,
     pub playing: bool,
-    /// Position au moment `at_ms`.
+    /// Position at time `at_ms`.
     pub position_ms: u64,
-    /// Horloge de l'hôte.
+    /// Host clock.
     pub at_ms: u64,
 }
 
 impl PlaybackState {
-    /// Position attendue à l'instant `host_now_ms` (horloge de l'hôte).
+    /// Expected position at `host_now_ms` (host clock).
     pub fn position_at(
         &self,
         host_now_ms: u64,
@@ -317,37 +316,37 @@ impl PlaybackState {
     }
 }
 
-/// Demande d'un invité à l'hôte.
+/// A guest's request to the host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Command {
     Pause,
     Resume,
     Skip,
-    /// Piste précédente (ou retour au début, comme le bouton du lecteur).
+    /// Previous track (or back to the start, like the player's button).
     Previous,
-    /// Aller à cette position de la piste en cours, en ms.
+    /// Go to this position in the current track, in ms.
     Seek(u64),
-    /// Lire ce titre maintenant.
+    /// Play this track now.
     Play(Track),
-    /// Proposer un titre (ajouté à la suite par l'hôte).
+    /// Propose a track (appended next by the host).
     Add(Track),
-    /// Voter pour un des prochains titres (clé de [`track_key`]) ; revoter retire le vote.
+    /// Vote for one of the upcoming tracks (key from [`track_key`]); voting again removes the vote.
     Vote(String),
 }
 
-/// Où en est un participant.
+/// Where a participant is at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ListenStatus {
     Listening,
     Buffering,
     Paused,
-    /// Décalé au-delà du seuil, malgré les corrections.
+    /// Drifted beyond the threshold, despite corrections.
     Drifted,
 }
 
-/// Titre à venir, avec ses votes.
+/// Upcoming track with its votes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Upcoming {
     pub track: Track,
@@ -357,7 +356,7 @@ pub struct Upcoming {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Msg {
-    /// État complet de la session, par l'hôte (aussi en battement régulier).
+    /// Full state of the session, sent by the host (also as a regular heartbeat).
     State {
         seq: u64,
         title: String,
@@ -365,15 +364,15 @@ pub enum Msg {
         upcoming: Vec<Upcoming>,
         rights: GuestRights,
     },
-    /// Où en est un participant (régulier). Un invité y joint sa capacité :
-    /// tout participant, même arrivé plus tard, peut la vérifier.
+    /// Where a participant is at (regular). A guest attaches their capability:
+    /// any participant, even one who arrived later, can verify it.
     Presence {
         capability: Option<SignedSessionCapability>,
         pseudo: Option<String>,
         provider: Option<String>,
         status: ListenStatus,
         offset_ms: Option<i64>,
-        /// Lit une version équivalente chez un autre service.
+        /// Plays an equivalent version from another service.
         substitute: bool,
     },
     Command {
@@ -389,20 +388,20 @@ pub enum Msg {
         t0: u64,
         t1: u64,
     },
-    /// L'hôte demande à un invité de se recaler.
+    /// The host asks a guest to resync.
     Resync {
         user: PublicKey,
     },
     Leave,
-    /// Fin de la session, par l'hôte.
+    /// End of the session, by the host.
     End,
-    /// L'hôte passe la main à ce participant, qui devient l'hôte de la session.
+    /// The host hands over to this participant, who becomes the session's host.
     Handover {
         to: PublicKey,
     },
 }
 
-/// Message gossip signé par l'appareil de son auteur.
+/// Gossip message signed by its author's device.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Envelope {
     pub session: SessionId,
@@ -441,7 +440,7 @@ impl Envelope {
         session: &SessionId,
     ) -> Result<()> {
         if &self.session != session {
-            return Err(Error::Protocol("message d'une autre session".into()));
+            return Err(Error::Protocol("message for another session".into()));
         }
         self.cert.verify()?;
         self.cert
@@ -461,9 +460,9 @@ impl Envelope {
             .map_err(|_| Error::BadSignature)
     }
 
-    #[allow(clippy::expect_used, reason = "sérialisation d'un type maison : infaillible")]
+    #[allow(clippy::expect_used, reason = "serialization of an in-house type: infallible")]
     pub fn to_bytes(&self) -> Vec<u8> {
-        serde_json::to_vec(self).expect("sérialisation d'un type maison")
+        serde_json::to_vec(self).expect("serialization of an in-house type")
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
@@ -480,7 +479,7 @@ mod tests {
     fn new_commands_follow_the_rights() {
         let t = Track(TrackRef::new(ProviderId::YtMusic, "x"));
         let only = GuestRights::HOST_ONLY;
-        // Hôte seul : on propose et on vote, on ne pilote pas.
+        // Host only: propose and vote, no control.
         assert!(!only.allows(&Command::Seek(1000)));
         assert!(!only.allows(&Command::Play(t.clone())));
         assert!(!only.allows(&Command::Previous));
@@ -489,7 +488,7 @@ mod tests {
         for cmd in [Command::Seek(5), Command::Play(t.clone()), Command::Previous, Command::Pause] {
             assert!(all.allows(&cmd), "{cmd:?}");
         }
-        // Pause sans saut : la position suit le droit de pause, la piste celui de saut.
+        // Pause without skip: the position follows the pause right, the track the skip right.
         let pause_only = GuestRights { pause: true, skip: false, add: false };
         assert!(pause_only.allows(&Command::Seek(5)));
         assert!(!pause_only.allows(&Command::Play(t)));
@@ -498,12 +497,12 @@ mod tests {
     #[test]
     fn tracks_keep_their_artwork_on_the_wire() {
         let mut t = TrackRef::new(ProviderId::SoundCloud, "42");
-        t.title = Some("Titre".into());
+        t.title = Some("Title".into());
         t.artwork_url = Some("https://i1.sndcdn.com/a-t500x500.jpg".into());
         let json = serde_json::to_string(&Command::Play(Track(t.clone()))).unwrap();
         let back: Command = serde_json::from_str(&json).unwrap();
         assert_eq!(back, Command::Play(Track(t)));
-        // Message d'un pair plus ancien, sans pochette : toujours lisible.
+        // Message from an older peer, without artwork: still readable.
         let old: Track = serde_json::from_str(r#"{"provider":"ytmusic","id":"v"}"#).unwrap();
         assert_eq!(old.0.artwork_url, None);
     }
@@ -544,7 +543,7 @@ mod tests {
             host_user: me.user(),
             host_pseudo: Some("Sacha".into()),
             host: EndpointAddr::new(me.device()),
-            title: "Route du dimanche".into(),
+            title: "Sunday drive".into(),
             playlist: None,
             capability: SignedSessionCapability::issue(
                 me.user_secret(),
@@ -575,7 +574,7 @@ mod tests {
             host_user: me.user(),
             host_pseudo: Some("iSweat".into()),
             host,
-            title: "Coucou".into(),
+            title: "Hello".into(),
             playlist: Some(crate::acl::PlaylistId::new(me.user())),
             capability: SignedSessionCapability::issue(
                 me.user_secret(),
@@ -586,25 +585,25 @@ mod tests {
             ),
         };
         let link = invite.to_link();
-        // Cas le plus chargé (invité désigné et playlist) : encore bien court.
-        assert!(link.len() < 450, "{} caractères", link.len());
+        // Heaviest case (designated guest and playlist): still quite short.
+        assert!(link.len() < 450, "{} characters", link.len());
         let back = ListenInvite::parse(&link).unwrap();
         assert_eq!(back.capability, invite.capability);
         back.capability
             .verify(&s, &me.user(), &guest.user(), 0)
-            .expect("signature toujours valable");
+            .expect("signature still valid");
         assert_eq!(
             (back.title.as_str(), back.host_pseudo.as_deref(), back.playlist),
-            ("Coucou", Some("iSweat"), invite.playlist)
+            ("Hello", Some("iSweat"), invite.playlist)
         );
         assert_eq!(back.host.id, invite.host.id);
 
-        // Ancien lien JSON : toujours lisible.
+        // Old JSON link: still readable.
         let old = codec::to_link(LISTEN_SCHEME, &invite);
         assert!(old.len() > link.len() * 2);
         assert_eq!(ListenInvite::parse(&old).unwrap(), invite);
 
-        // Droits gonflés dans un lien court : la signature ne tient plus.
+        // Rights inflated in a short link: the signature no longer holds.
         let mut forged = invite.clone();
         forged.capability.capability.rights = GuestRights::ALL;
         let forged = ListenInvite::parse(&forged.to_link()).unwrap();

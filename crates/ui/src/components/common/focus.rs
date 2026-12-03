@@ -1,15 +1,15 @@
-//! Anneau de focus clavier, commun aux éléments interactifs.
+//! Keyboard focus ring, shared by interactive elements.
 //!
-//! Une ombre ne convient pas : sous un fond translucide elle remplit tout
-//! l'élément. On superpose donc un contour de 2 px, décalé de 3 px, visible
-//! seulement quand l'élément a le focus et que la dernière saisie venait du clavier.
+//! A shadow does not work: under a translucent background it fills the whole
+//! element. So we overlay a 2 px outline, offset by 3 px, visible only when the
+//! element has focus and the last input came from the keyboard.
 
 use gpui::*;
 
 use crate::{ActiveTheme, ToHsla};
 
-/// Poignée de focus de l'élément `id`, gardée d'un rendu à l'autre, et vrai si
-/// l'anneau doit être affiché.
+/// Focus handle of element `id`, kept across renders, and whether the ring should
+/// be shown.
 pub(crate) fn focus_state(
     id: &ElementId,
     window: &mut Window,
@@ -23,7 +23,7 @@ pub(crate) fn focus_state(
     (handle, visible)
 }
 
-/// Contour à poser comme enfant d'un élément `relative()`, de rayon `radius`.
+/// Outline to place as a child of a `relative()` element, with radius `radius`.
 pub(crate) fn ring(
     radius: Pixels,
     cx: &App,

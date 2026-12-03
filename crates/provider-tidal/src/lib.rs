@@ -1,16 +1,20 @@
-//! Provider Tidal : **squelette**.
+//! Tidal provider: **skeleton**.
 //!
-//! Ce crate fixe la place du service dans l'application : identifiant
-//! ([`ProviderId::Tidal`]), modes de connexion (OAuth PKCE (officiel), code d'appareil (non officiel)), capacités et
-//! points d'entrée du trait [`Provider`]. La communication avec le service n'est
-//! pas écrite : chaque appel répond « pas encore disponible », et les pistes
-//! Tidal reçues d'un ami passent par le repli vers un service jouable.
+//! This crate fixes the service's place in the application: identifier
+//! ([`ProviderId::Tidal`]), sign-in modes (OAuth PKCE (official), device code
+//! (unofficial)), capabilities and entry points of the [`Provider`] trait. The
+//! communication with the service is not written: each call answers "not available
+//! yet", and Tidal tracks received from a friend go through the fallback to a playable
+//! service.
 //!
-//! Officiel : l'API de la plateforme développeur de Tidal, OAuth 2 avec PKCE et l'identifiant client de l'utilisateur **(à vérifier : ce que l'API autorise pour la lecture)**. Non officiel : connexion par code d'appareil avec l'identifiant client d'un autre logiciel, comme le fait librespot pour Spotify ; fragile et risqué côté conditions d'utilisation, à n'ajouter qu'après décision juridique.
+//! Official: Tidal's developer platform API, OAuth 2 with PKCE and the user's client ID
+//! **(to verify: what the API allows for playback)**. Unofficial: device-code sign-in
+//! with another software's client ID, as librespot does for Spotify; fragile and risky
+//! regarding the terms of use, only add after a legal decision.
 //!
-//! Pour terminer l'intégration : remplir [`Tidal`] (recherche, métadonnées,
-//! flux), passer [`Provider::maturity`] à `Ready`, puis brancher la connexion dans
-//! la page Comptes. Voir `docs/providers-futurs.md`.
+//! To finish the integration: fill in [`Tidal`] (search, metadata, streams), set
+//! [`Provider::maturity`] to `Ready`, then wire the sign-in into the Accounts page. See
+//! `docs/providers-futurs.md`.
 
 use async_trait::async_trait;
 use mixtape_provider::{
@@ -20,27 +24,27 @@ use mixtape_provider::{
 
 pub const ID: ProviderId = ProviderId::Tidal;
 
-/// Adresse de l'API officielle (plateforme développeur).
+/// Official API address (developer platform).
 pub const API_BASE: &str = "https://openapi.tidal.com";
 
-/// Modes de connexion, l'officiel d'abord.
+/// Sign-in modes, the official one first.
 pub const AUTH_MODES: &[AuthMode] = &[
     AuthMode::official(AuthKind::OAuthPkce, "auth-tidal-developer"),
     AuthMode::unofficial(AuthKind::DeviceCode, "auth-tidal-device-code"),
 ];
 
-const NOT_READY: &str = "Tidal : pas encore disponible";
+const NOT_READY: &str = "Tidal: not available yet";
 
-/// Identifiants Tidal.
+/// Tidal credentials.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
-    /// Identifiant client que l'utilisateur crée chez Tidal (officiel, PKCE : pas de secret).
+    /// Client ID that the user creates at Tidal (official, PKCE: no secret).
     Developer { client_id: String, refresh_token: Option<String> },
-    /// Session obtenue par code d'appareil (non officiel).
+    /// Session obtained by device code (unofficial).
     DeviceSession { refresh_token: String },
 }
 
-// Jamais de jeton dans les journaux.
+// Never log tokens.
 impl std::fmt::Debug for Credentials {
     fn fmt(
         &self,
@@ -63,7 +67,7 @@ impl Tidal {
         Self { credentials }
     }
 
-    /// Des identifiants sont-ils enregistrés ? (Ne dit pas qu'ils sont valides.)
+    /// Are credentials stored? (Does not say whether they are valid.)
     pub fn is_configured(&self) -> bool {
         self.credentials.is_some()
     }

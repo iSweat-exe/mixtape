@@ -1,69 +1,69 @@
-# Carte des crates
+# Crate map
 
-## Principe
+## Principles
 
-- **Arborescence plate** : chaque crate vit dans `crates/<dossier>/` et s'appelle `mixtape-<dossier>` (ex. `crates/app-desktop` → `mixtape-app-desktop`).
-- **Dépendances vers le bas** : un crate ne dépend que de crates de couche inférieure. Les couches sont numérotées de L0 (le modèle) à L6 (les points d'entrée).
-- **Versions internes centralisées** : chaque crate interne est déclaré une fois dans `[workspace.dependencies]` du `Cargo.toml` racine ; les crates écrivent `mixtape-core.workspace = true`.
-- **Vérifié** par `cargo run -p xtask -- check-layers`, lancé par le job « Couches de dépendances » de la CI.
+- **Flat layout**: each crate lives in `crates/<folder>/` and is named `mixtape-<folder>` (e.g. `crates/app-desktop` → `mixtape-app-desktop`).
+- **Dependencies point down**: a crate only depends on crates from lower layers. Layers are numbered from L0 (the model) to L6 (the entry points).
+- **Internal versions centralized**: each internal crate is declared once in `[workspace.dependencies]` of the root `Cargo.toml`; crates write `mixtape-core.workspace = true`.
+- **Verified** by `cargo run -p xtask -- check-layers` (and `check-english` for the English-only rule), run by the "Dependency layers" job in CI.
 
-## Tableau des couches
+## Layer table
 
-« Compile en wasm » reprend la liste `-p` du job « Cible wasm » de `.github/workflows/ci.yml` : oui = listé là, non = absent.
+"Builds for wasm" mirrors the `-p` list of the "wasm target" job in `.github/workflows/ci.yml`: yes = listed there, no = absent.
 
-| Couche | Crate | Rôle | Compile en wasm |
+| Layer | Crate | Role | Builds for wasm |
 |---|---|---|---|
-| L0 | `mixtape-core` | Modèle de domaine : pistes, playlists, file d'attente, état du lecteur, versions, chemins | oui |
-| L0 | `mixtape-i18n` | Chargement Fluent, macro `t!`, détection de la langue | oui |
-| L0 | `mixtape-theme` | Jetons du design system, thèmes TOML, rechargement à chaud | oui |
-| L0 | `mixtape-motion` | Courbes, interpolation, entrées échelonnées (partagées par l'app et l'installeur) | oui |
-| L1 | `mixtape-platform` | Ports `Storage`, `SecretStore` et `Http`, avec les implémentations natives et web | oui |
-| L2 | `mixtape-audio` | Moteur audio : décodage, sortie (cpal sur le bureau, Web Audio dans le navigateur), file de lecture | oui |
-| L2 | `mixtape-lyrics` | Paroles : modèle, lecteurs LRC, TTML et Lyricsfile, sources Unison et LRCLIB | oui |
-| L2 | `mixtape-userdata` | Réglages, reprise de lecture, titres aimés, bibliothèque locale, avatars, pochettes | oui |
-| L2 | `mixtape-share` | Modèle portable du partage : clés, rôles, invitations, documents Loro, écoute, amis | oui |
-| L3 | `mixtape-p2p` | Transport P2P : nœud iroh, gossip, session d'écoute (réexporte `mixtape-share`) | non |
-| L3 | `mixtape-provider` | Trait `Provider` commun aux services, import et correspondance des pistes | non |
-| L3 | `mixtape-provider-spotify` | Spotify : API Web (OAuth PKCE), lecture librespot | non |
-| L3 | `mixtape-provider-ytmusic` | YouTube Music : API web interne, flux audio, `yt-dlp` en secours | non |
-| L3 | `mixtape-provider-soundcloud` | SoundCloud : API officielle ou `client_id` saisi | non |
-| L3 | `mixtape-provider-applemusic` | Squelette (pas encore de communication avec le service) | non |
-| L3 | `mixtape-provider-deezer` | Squelette (pas encore de communication avec le service) | non |
-| L3 | `mixtape-provider-tidal` | Squelette (pas encore de communication avec le service) | non |
-| L4 | `mixtape-ui` | Design system GPUI : seul crate qui dépend de GPUI | oui |
-| L5 | `mixtape-app` | Écrans, état et barre de lecture, partagés bureau et web ; sans point d'entrée | non (pas encore) |
-| L5 | `mixtape-desktop` | Discord Rich Presence, notifications système, mises à jour ; vide en wasm | oui (vide) |
-| L6 | `mixtape-app-desktop` (binaire `mixtape`) | Binaire du bureau : ligne de commande, journal, sous-processus de connexion | non |
-| L6 | `mixtape-app-web` | Prototype navigateur : démonstration du design system en WebAssembly | non (hors liste CI) |
-| L6 | `mixtape-installer` (binaires `mixtape-setup`, `mixtape-pack`) | Installeur, désinstalleur et outil de publication | non |
+| L0 | `mixtape-core` | Domain model: tracks, playlists, queue, player state, versions, paths | yes |
+| L0 | `mixtape-i18n` | Fluent loading, `t!` macro, language detection | yes |
+| L0 | `mixtape-theme` | Design system tokens, TOML themes, hot reload | yes |
+| L0 | `mixtape-motion` | Curves, interpolation, staggered entries (shared by the app and the installer) | yes |
+| L1 | `mixtape-platform` | `Storage`, `SecretStore` and `Http` ports, with native and web implementations | yes |
+| L2 | `mixtape-audio` | Audio engine: decoding, output (cpal on desktop, Web Audio in the browser), playback queue | yes |
+| L2 | `mixtape-lyrics` | Lyrics: model, LRC, TTML and Lyricsfile readers, Unison and LRCLIB sources | yes |
+| L2 | `mixtape-userdata` | Settings, resume playback, liked tracks, local library, avatars, cover art | yes |
+| L2 | `mixtape-share` | Portable sharing model: keys, roles, invitations, Loro documents, listening, friends | yes |
+| L3 | `mixtape-p2p` | P2P transport: iroh node, gossip, listening session (re-exports `mixtape-share`) | no |
+| L3 | `mixtape-provider` | `Provider` trait common to services, track import and matching | no |
+| L3 | `mixtape-provider-spotify` | Spotify: Web API (OAuth PKCE), librespot playback | no |
+| L3 | `mixtape-provider-ytmusic` | YouTube Music: internal web API, audio streams, `yt-dlp` as fallback | no |
+| L3 | `mixtape-provider-soundcloud` | SoundCloud: official API or entered `client_id` | no |
+| L3 | `mixtape-provider-applemusic` | Stub (no communication with the service yet) | no |
+| L3 | `mixtape-provider-deezer` | Stub (no communication with the service yet) | no |
+| L3 | `mixtape-provider-tidal` | Stub (no communication with the service yet) | no |
+| L4 | `mixtape-ui` | GPUI design system: the only crate that depends on GPUI | yes |
+| L5 | `mixtape-app` | Screens, state and player bar, shared by desktop and web; no entry point | no (not yet) |
+| L5 | `mixtape-desktop` | Discord Rich Presence, system notifications, updates; empty on wasm | yes (empty) |
+| L6 | `mixtape-app-desktop` (binary `mixtape`) | Desktop binary: command line, log, login subprocess | no |
+| L6 | `mixtape-app-web` | Browser prototype: design system demo in WebAssembly | no (not in the CI list) |
+| L6 | `mixtape-installer` (binaries `mixtape-setup`, `mixtape-pack`) | Installer, uninstaller and release tool | no |
 
-`mixtape-app-web` ne compile que pour wasm, mais la CI ne le compile pas : son statut n'est donc pas vérifié.
+`mixtape-app-web` only compiles for wasm, but CI does not build it, so its status is not verified.
 
-## Règles de couches
+## Layer rules
 
-- **Sens des dépendances** : une crate ne dépend que de couches inférieures. Les écarts actuels sont listés plus bas.
-- **Pas de dépendance native non conditionnée** en L0 à L2, dans `platform` et dans `ui` : pas de `tokio`, `iroh`, `ureq`, `cpal`, `keyring` ni `mio` sauf sous `[target.'cfg(not(target_family = "wasm"))'.dependencies]`.
-- **`mixtape-app` ne dépend pas directement** d'`iroh`, `ureq`, `keyring` ni `cpal` : il passe par les crates des couches inférieures.
-- **Les points d'entrée L6 sont des feuilles** : aucun crate ne dépend de `mixtape-app-desktop`, `mixtape-app-web` ni `mixtape-installer`.
+- **Direction of dependencies**: a crate only depends on lower layers. Current exceptions are listed below.
+- **No unconditional native dependency** in L0 to L2, in `platform` and in `ui`: no `tokio`, `iroh`, `ureq`, `cpal`, `keyring` or `mio` unless under `[target.'cfg(not(target_family = "wasm"))'.dependencies]`.
+- **`mixtape-app` does not depend directly** on `iroh`, `ureq`, `keyring` or `cpal`: it goes through the crates of lower layers.
+- **L6 entry points are leaves**: no crate depends on `mixtape-app-desktop`, `mixtape-app-web` or `mixtape-installer`.
 
-### Écarts actuels
+### Current exceptions
 
-- `mixtape-app` → `mixtape-desktop` (L5 → L5) : le binaire natif tire le bureau. Exception connue, à faire disparaître par injection de trait (« phase B »).
-- `mixtape-userdata` → `mixtape-audio` et `mixtape-share` : dépendances entre crates de la même couche L2.
-- `mixtape-share` → `iroh-base` (clés ed25519) sans condition cible : seul crate L2 à tirer iroh. Le transport reste dans `mixtape-p2p`. À corriger ou à acter.
+- `mixtape-app` → `mixtape-desktop` (L5 → L5): the native binary pulls in the desktop crate. Known exception, to be removed through trait injection ("phase B").
+- `mixtape-userdata` → `mixtape-audio` and `mixtape-share`: dependencies between crates of the same layer L2.
+- `mixtape-share` → `iroh-base` (ed25519 keys) without a target condition: the only L2 crate that pulls in iroh. The transport stays in `mixtape-p2p`. To fix or to accept.
 
-## Ajouter un crate
+## Adding a crate
 
-1. Choisir sa couche : la plus basse qui suffit à ses dépendances.
-2. Créer `crates/<dossier>/` avec `name = "mixtape-<dossier>"`, `version.workspace = true` et `edition.workspace = true`.
-3. Déclarer le crate dans `members` et dans `[workspace.dependencies]` du `Cargo.toml` racine.
-4. L'ajouter à la table de couches dans `xtask/src/main.rs`, puis au tableau de ce document.
-5. Lancer `cargo run -p xtask -- check-layers`.
-6. S'il doit compiler en wasm, l'ajouter à la liste `-p` du job « Cible wasm » de `.github/workflows/ci.yml`.
+1. Choose its layer: the lowest one that is enough for its dependencies.
+2. Create `crates/<folder>/` with `name = "mixtape-<folder>"`, `version.workspace = true` and `edition.workspace = true`.
+3. Declare the crate in `members` and in `[workspace.dependencies]` of the root `Cargo.toml`.
+4. Add it to the layer table in `xtask/src/main.rs`, then to the table in this document.
+5. Run `cargo run -p xtask -- check-layers`.
+6. If it must build for wasm, add it to the `-p` list of the "wasm target" job in `.github/workflows/ci.yml`.
 
 ## Web
 
-- La cible est `wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`).
-- `mixtape-share` utilise `getrandom` : en wasm, `RUSTFLAGS` doit contenir `--cfg getrandom_backend="wasm_js"`. `cargo run -p xtask -- web` le pose ; le job « Cible wasm » de la CI aussi.
-- Les copies locales de `gpui-pre-web` et `gpui-pre-platform` (`third_party/`, voir `third_party/README.md`) sont nécessaires à la cible wasm.
-- Détails du prototype et de ce qui reste à faire : `crates/app-web/README.md`.
+- The target is `wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`).
+- `mixtape-share` uses `getrandom`: on wasm, `RUSTFLAGS` must contain `--cfg getrandom_backend="wasm_js"`. `cargo run -p xtask -- web` sets it; the "wasm target" CI job does too.
+- The local copies of `gpui-pre-web` and `gpui-pre-platform` (`third_party/`, see `third_party/README.md`) are required for the wasm target.
+- Details of the prototype and what remains to be done: `crates/app-web/README.md`.

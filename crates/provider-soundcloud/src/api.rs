@@ -1,4 +1,4 @@
-//! Appels HTTP aux API SoundCloud (bloquants).
+//! Blocking HTTP calls to the SoundCloud APIs.
 
 use std::time::{Duration, Instant};
 
@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::model::{StreamChoice, Track};
 use crate::util::{base64, percent_encode};
 
-/// Adresses des API (modifiables pour les tests).
+/// API addresses (overridable for tests).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
     pub v2: String,
@@ -25,7 +25,7 @@ impl Default for Endpoints {
         }
     }
 }
-/// Client générique : aucune information sur l'utilisateur.
+/// Generic client: no information about the user.
 const USER_AGENT: &str = "mixtape/0.1";
 
 fn agent() -> ureq::Agent {
@@ -39,8 +39,8 @@ fn map_status(
     match status {
         401 | 403 => Error::NotAuthenticated,
         404 => Error::NotFound(url.to_owned()),
-        429 => Error::Network("SoundCloud limite les requêtes, réessayez dans un moment".into()),
-        s => Error::Network(format!("SoundCloud a répondu {s}")),
+        429 => Error::Network("SoundCloud is rate limiting requests, try again in a moment".into()),
+        s => Error::Network(format!("SoundCloud responded with {s}")),
     }
 }
 
@@ -58,7 +58,7 @@ fn get_json<T: for<'de> Deserialize<'de>>(
     let mut response = request.call().map_err(|e| Error::Network(e.to_string()))?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        // On masque les paramètres (client_id) dans le message d'erreur.
+        // Hide the parameters (client_id) from the error message.
         return Err(map_status(status, url.split('?').next().unwrap_or(url)));
     }
     let text = response
@@ -66,10 +66,8 @@ fn get_json<T: for<'de> Deserialize<'de>>(
         .read_to_string()
         .map_err(|e| Error::Network(e.to_string()))?;
     serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("réponse SoundCloud illisible : {e}")))
+        .map_err(|e| Error::Other(format!("unreadable SoundCloud response: {e}")))
 }
-
-// ---------------------------------------------------------------- API officielle
 
 #[derive(Debug, Clone)]
 pub struct Token {
@@ -116,14 +114,14 @@ pub fn fetch_token(
         .read_to_string()
         .map_err(|e| Error::Network(e.to_string()))?;
     let token: TokenResponse = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("jeton SoundCloud illisible : {e}")))?;
+        .map_err(|e| Error::Other(format!("unreadable SoundCloud token: {e}")))?;
     Ok(Token {
         access: token.access_token,
         expires: Instant::now() + Duration::from_secs(token.expires_in),
     })
 }
 
-/// Réponse de recherche : une liste, ou une page `{ collection }` selon l'API.
+/// Search response: a list, or a `{ collection }` page depending on the API.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Page {
@@ -169,9 +167,8 @@ struct Streams {
     hls_aac_160_url: Option<String>,
 }
 
-/// Les adresses de flux de l'API officielle demandent l'autorisation et
-/// redirigent vers le CDN : on suit la redirection nous-mêmes pour ne pas
-/// envoyer le jeton au CDN.
+/// Official API stream addresses require authorization and redirect to the CDN:
+/// we follow the redirect ourselves so the token is not sent to the CDN.
 fn follow_once(
     url: &str,
     auth: &str,
@@ -195,7 +192,7 @@ fn follow_once(
             .get("location")
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned)
-            .ok_or_else(|| Error::Network("redirection sans adresse".into())),
+            .ok_or_else(|| Error::Network("redirect without an address".into())),
         200..=299 => Ok(url.to_owned()),
         s => Err(map_status(s, url)),
     }
@@ -213,7 +210,7 @@ pub fn official_stream(
     let (u, container) = match (streams.hls_mp3_128_url, streams.hls_aac_160_url) {
         (Some(u), _) => (u, "mp3"),
         (None, Some(u)) => (u, "m4a"),
-        (None, None) => return Err(Error::Unsupported("aucun flux lisible pour ce titre")),
+        (None, None) => return Err(Error::Unsupported("no playable stream for this track")),
     };
     Ok(AudioSource::Hls {
         url: follow_once(&u, auth)?,
@@ -221,8 +218,6 @@ pub fn official_stream(
         container: Some(container.into()),
     })
 }
-
-// ---------------------------------------------------------------- API v2 (client_id)
 
 pub fn v2_search(
     ep: &Endpoints,

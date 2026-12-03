@@ -1,14 +1,14 @@
-//! Notifications du système (centre de notifications Windows, macOS, D-Bus).
+//! System notifications (Windows notification center, macOS, D-Bus).
 //!
-//! Courtes et sans action : les actions (Rejoindre, Ignorer) sont dans la
-//! fenêtre, sur la carte d'invitation. L'envoi passe par un seul fil à part,
-//! qui les traite dans l'ordre : il peut lancer un processus (Windows) ou
-//! attendre D-Bus (Linux), sans jamais bloquer l'interface ni multiplier les fils.
+//! Short and action-less: actions (Join, Ignore) are in the window, on the invitation card.
+//! Sending goes through a single separate thread that handles them in order. It may spawn a
+//! process (Windows) or wait on D-Bus (Linux), and must never block the UI or spawn more
+//! threads.
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
 
-/// Titre et texte d'une notification.
+/// Title and body of a notification.
 type Note = (String, String);
 
 fn worker() -> Option<&'static Mutex<Sender<Note>>> {

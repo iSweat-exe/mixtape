@@ -1,14 +1,12 @@
-//! Écoute synchronisée : l'hôte publie son état, l'invité suit (piste, lecture,
-//! position) et rapporte son statut.
+//! Synchronized listening: the host publishes its state, the guest follows
+//! (track, playback, position) and reports its status.
 
 use super::*;
 
-/// Délai avant de relancer la piste de l'hôte chez un invité qui s'en est écarté.
+/// Delay before restarting the host's track on a guest who drifted away from it.
 const REFOLLOW_MS: u64 = 3000;
 
 impl AppShell {
-    // ── Écoute synchronisée : hôte ────────────────────────────────────────
-
     pub(super) fn host_publish(
         &mut self,
         view: &ListenView,
@@ -17,7 +15,7 @@ impl AppShell {
         let Some(service) = self.node_service() else {
             return;
         };
-        // Votes : le titre le plus demandé passe en tête des prochains.
+        // Votes: the most requested track moves to the top of the upcoming list.
         self.apply_votes(view);
         let now = now_ms();
         let np = self.now_playing();
@@ -57,7 +55,7 @@ impl AppShell {
                     }
             }
         };
-        // Fichier local chez l'hôte : rien à partager, les invités l'apprennent.
+        // Local file on the host: nothing to share, guests learn about it from the message.
         if state.is_none()
             && self.queue.current().is_some_and(|t| !t.provider.is_shareable())
             && self.social.message.is_none()
@@ -71,7 +69,7 @@ impl AppShell {
         }
     }
 
-    /// Hôte : passe la main à un participant ; on reste dans la session.
+    /// Host: hands over to a participant; we stay in the session.
     pub(in crate::shell) fn transfer_host(
         &mut self,
         user: PublicKey,
@@ -91,8 +89,8 @@ impl AppShell {
         cx.notify();
     }
 
-    /// La main vient de passer à cet appareil : la file commune (titres à
-    /// venir, votes compris) devient la nôtre, et l'état est publié aussitôt.
+    /// Host role just moved to this device: the shared queue (upcoming tracks,
+    /// votes included) becomes ours, and the state is published right away.
     pub(super) fn become_host(
         &mut self,
         view: &ListenView,
@@ -138,7 +136,7 @@ impl AppShell {
         }
     }
 
-    /// Commande d'un invité (droits déjà vérifiés par le nœud).
+    /// Guest command (rights already checked by the node).
     pub(super) fn apply_listen_command(
         &mut self,
         cmd: Command,
@@ -169,7 +167,7 @@ impl AppShell {
             Command::Add(track) => {
                 if track.0.provider.is_shareable() {
                     self.ensure_catalog(&track.0);
-                    // File vide : le titre proposé démarre aussitôt.
+                    // Empty queue: the proposed track starts right away.
                     self.queue_tracks(vec![track.0], false, cx);
                 }
             }
@@ -177,8 +175,6 @@ impl AppShell {
         }
         cx.notify();
     }
-
-    // ── Écoute synchronisée : invité ──────────────────────────────────────
 
     pub(super) fn guest_follow(
         &mut self,
@@ -197,13 +193,13 @@ impl AppShell {
         let key = track_key(host);
         let same = self.queue.current().is_some_and(|t| t.same_track(host));
         if !same {
-            // Nouvelle piste de l'hôte, ou l'invité s'en est écarté (titre lancé
-            // ici, demande refusée…) : on y revient, sans relancer en boucle.
+            // New host track, or the guest drifted off it (track started locally,
+            // request refused...): go back to it, without looping on restarts.
             let now = now_ms();
             if self.social.following.as_deref() != Some(&key)
                 || now.saturating_sub(self.social.followed_at) > REFOLLOW_MS
             {
-                tracing::debug!(track = %key, "écoute partagée : l'invité suit la piste de l'hôte");
+                tracing::debug!(track = %key, "shared listening: guest follows the host's track");
                 self.ensure_catalog(host);
                 self.social.applying_host = true;
                 self.play_collection(std::slice::from_ref(&host.id), 0, None, cx);
@@ -229,7 +225,6 @@ impl AppShell {
             node.report_listen_status(ListenStatus::Buffering, None, provider_s, substitute);
             return;
         }
-        // Lecture ou pause comme l'hôte.
         if let Some(player) = self.player.clone() {
             let playing = matches!(
                 self.status.as_ref().map(|s| &s.state),
@@ -242,9 +237,9 @@ impl AppShell {
             }
         }
         let Some(expected) = view.expected_position_ms() else {
-            // Horloge pas encore calée (aucun ping abouti) : on ne peut pas se
-            // recaler, mais le titre est chargé. Sans ce rapport, le statut
-            // « mise en mémoire tampon » resterait affiché chez l'hôte.
+            // Clock not synced yet (no ping succeeded): we cannot re-align, but the
+            // track is loaded. Without this report, the host would keep showing
+            // the "buffering" status.
             let status = if state.playing { ListenStatus::Listening } else { ListenStatus::Paused };
             node.report_listen_status(status, None, provider_s, substitute);
             return;
@@ -268,15 +263,14 @@ impl AppShell {
         node.report_listen_status(step.status, Some(step.drift), provider_s, substitute);
     }
 
-    /// Invité qui agit lui-même (pas en suivant l'hôte) : ses actions sont des
-    /// demandes à l'hôte.
+    /// Guest acting on its own (not following the host): its actions are requests to the host.
     fn guest_acting(&self) -> bool {
         !self.social.applying_host && self.social.listen.as_ref().is_some_and(|v| !v.am_host)
     }
 
-    /// Invité : la piste choisie ici (clic sur un titre, file, précédent…) est
-    /// demandée à l'hôte au lieu d'être lue seule. Si l'hôte refuse, l'invité
-    /// revient sur sa piste au battement suivant.
+    /// Guest: a track picked here (clicked title, queue, previous...) is requested
+    /// from the host instead of playing alone. If the host refuses, the guest
+    /// returns to the host's track on the next tick.
     pub(in crate::shell) fn guest_wants_track(
         &mut self,
         cx: &mut Context<Self>,
@@ -294,7 +288,7 @@ impl AppShell {
             return false;
         }
         match self.enrich(&current) {
-            // Sans le droit de piloter, le titre est proposé (ajouté à la suite).
+            // Without the right to control playback, the track is proposed (added to the queue).
             Some(track) if view.my_rights.skip => {
                 self.listen_intercept(Command::Play(Track(track)), cx);
             }
@@ -308,12 +302,12 @@ impl AppShell {
                 cx.notify();
             }
         }
-        // Retour immédiat sur la piste de l'hôte en attendant sa réponse.
+        // Immediately return to the host's track while waiting for its answer.
         self.social.followed_at = 0;
         true
     }
 
-    /// Invité : un saut dans la piste est demandé à l'hôte.
+    /// Guest: a seek within the track is requested from the host.
     pub(in crate::shell) fn guest_seek(
         &mut self,
         position: Duration,
@@ -323,13 +317,13 @@ impl AppShell {
             return false;
         }
         self.listen_intercept(Command::Seek(position.as_millis() as u64), cx);
-        // Recalage sur l'hôte, qu'il ait accepté ou non.
+        // Re-align on the host, whether it accepted or not.
         self.social.resync = true;
         true
     }
 
-    /// Ajoute à la file (`next` : juste après la piste en cours). Invité d'une
-    /// session : chaque titre est proposé à l'hôte, qui tient la file commune.
+    /// Adds to the queue (`next`: right after the current track). In a session
+    /// as a guest, each track is proposed to the host, who owns the shared queue.
     pub(in crate::shell) fn queue_tracks(
         &mut self,
         tracks: Vec<TrackRef>,
@@ -363,8 +357,8 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Invité d'une session sans le droit de faire `cmd` : le contrôle
-    /// correspondant est grisé au lieu de répondre par une erreur.
+    /// Guest in a session without the right to run `cmd`: the matching control
+    /// is greyed out instead of answering with an error.
     pub(in crate::shell) fn guest_denied(
         &self,
         cmd: &Command,
@@ -375,17 +369,17 @@ impl AppShell {
             .is_some_and(|v| !v.am_host && !v.my_rights.allows(cmd))
     }
 
-    /// Peut-on choisir ce qui joue ? Non pour un invité d'une session sans le
-    /// droit de piloter : il peut seulement proposer des titres (« + »).
+    /// Can the user choose what plays? No for a guest in a session without the
+    /// right to control playback: they can only propose tracks ("+").
     pub(in crate::shell) fn can_pick_tracks(&self) -> bool {
-        // Un invité qui suit l'hôte applique le choix de l'hôte : ce n'est pas
-        // lui qui choisit. Sans cette exception, une session « l'hôte pilote »
-        // ne lançait jamais la piste de l'hôte chez l'invité, resté en attente.
+        // A guest following the host applies the host's choice, so it is not the
+        // guest who picks. Without this exception, a "host controls" session never
+        // started the host's track on the guest, which stayed waiting.
         self.social.applying_host || !self.guest_denied(&Command::Skip)
     }
 
-    /// Chez un invité, les boutons du lecteur deviennent des demandes à l'hôte.
-    /// Renvoie `true` si l'action est prise en charge (envoyée ou refusée).
+    /// On a guest, the player buttons become requests to the host.
+    /// Returns `true` if the action was handled (sent or refused).
     pub(in crate::shell) fn listen_intercept(
         &mut self,
         cmd: Command,
@@ -398,8 +392,8 @@ impl AppShell {
             return false;
         };
         if !view.my_rights.allows(&cmd) {
-            // Les commandes interdites sont grisées : un raccourci clavier
-            // qui passe quand même est ignoré, sans message d'erreur.
+            // Forbidden commands are greyed out: a keyboard shortcut that still
+            // gets through is ignored, without an error message.
             return true;
         }
         if let Err(e) = service.node().listen_command(cmd) {
@@ -410,20 +404,19 @@ impl AppShell {
     }
 }
 
-/// Ce que l'invité doit faire pour rester calé sur l'hôte.
+/// What the guest must do to stay in sync with the host.
 #[derive(Debug, PartialEq, Eq)]
 struct CatchUp {
-    /// Avance (+) ou retard (−) local sur la position attendue, en ms.
+    /// Local lead (+) or lag (−) against the expected position, in ms.
     drift: i64,
-    /// Position où sauter, s'il faut sauter.
     seek_to: Option<u64>,
     status: ListenStatus,
 }
 
-/// Saute quand l'écart dépasse le seuil (ou sur demande), jamais plus d'une
-/// fois par délai de grâce ; « décalé » si l'écart reste grand malgré
-/// plusieurs sauts récents. Met à jour l'heure du dernier saut et l'historique.
-#[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
+/// Seeks when the gap exceeds the threshold (or on request), never more than once
+/// per grace period; "drifted" if the gap stays large despite several recent
+/// seeks. Updates the last seek time and history.
+#[allow(clippy::too_many_arguments, reason = "internal helper function")]
 fn catch_up(
     expected: u64,
     local: u64,
@@ -438,7 +431,7 @@ fn catch_up(
     if (force || drift.abs() > DRIFT_SEEK_MS)
         && now.saturating_sub(*last_seek_ms) > SEEK_COOLDOWN_MS
     {
-        // Un peu d'avance : le temps que le moteur reprenne après le saut.
+        // Seek slightly ahead: the engine needs time to resume after the jump.
         seek_to = Some(if playing { expected + 120 } else { expected });
         *last_seek_ms = now;
         seeks.push(now);
@@ -471,10 +464,10 @@ mod tests {
         let (mut last, mut seeks) = (0, Vec::new());
         let r = catch_up(10_000, 12_000, true, false, 100_000, &mut last, &mut seeks);
         assert_eq!(r.seek_to, Some(10_120));
-        // Juste après : on attend la fin du délai de grâce.
+        // Right after: wait for the grace period to end.
         let r = catch_up(10_000, 12_000, true, false, 101_000, &mut last, &mut seeks);
         assert_eq!(r.seek_to, None);
-        // En pause : saut exact, statut « en pause ».
+        // Paused: exact seek, status "paused".
         let r = catch_up(
             10_000,
             12_000,
@@ -497,7 +490,7 @@ mod tests {
             now += SEEK_COOLDOWN_MS + 1;
         }
         assert_eq!(status, ListenStatus::Drifted);
-        // Une demande explicite saute même avec un petit écart.
+        // An explicit request seeks even with a small gap.
         let r = catch_up(10_000, 10_100, true, true, now, &mut last, &mut seeks);
         assert!(r.seek_to.is_some());
     }

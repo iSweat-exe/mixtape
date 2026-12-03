@@ -1,4 +1,4 @@
-//! Pochettes téléchargées une fois, puis gardées dans le dossier de cache.
+//! Cover art, downloaded once and then kept in the cache directory.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -8,46 +8,46 @@ use std::time::{Duration, Instant, SystemTime};
 
 use mixtape_core::ProviderId;
 
-/// Taille maximale acceptée pour une pochette.
+/// Maximum accepted size for a cover.
 #[cfg(not(target_family = "wasm"))]
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
-/// Au-delà, les pochettes les moins récemment vues sont effacées au démarrage.
+/// Beyond this, the least recently seen covers are deleted at startup.
 const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
-/// Premier délai avant de retenter une pochette en échec (puis ×4 à chaque échec).
+/// First delay before retrying a failed cover (then ×4 at each failure).
 const RETRY_BASE: Duration = Duration::from_secs(10);
-/// Délai maximal entre deux essais.
+/// Maximum delay between two attempts.
 const RETRY_MAX: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Debug)]
 pub struct ArtworkCache {
     dir: Option<PathBuf>,
-    /// Adresses en cours de téléchargement.
+    /// Addresses being downloaded.
     inflight: HashSet<String>,
-    /// Adresses en échec : nombre d'échecs et moment du dernier. Retentées
-    /// après un délai croissant, et de zéro au prochain lancement.
+    /// Failed addresses: number of failures and time of the last one. Retried after a
+    /// growing delay, and reset to zero at the next launch.
     failed: RefCell<HashMap<String, (u32, Instant)>>,
-    /// Adresses déjà présentes sur le disque : plus d'appel système à chaque rendu.
+    /// Addresses already on disk: no system call on every render.
     present: RefCell<HashSet<String>>,
-    /// Pochettes demandées par l'affichage, téléchargées au prochain battement.
+    /// Covers requested by the display, downloaded at the next tick.
     wanted: RefCell<Vec<String>>,
-    /// Adresses retrouvées auprès des services pour des pistes reçues sans
-    /// pochette (`service:id` → adresse), gardées sur disque d'un lancement à l'autre.
+    /// Addresses found at the services for tracks received without a cover
+    /// (`service:id` → address), kept on disk across launches.
     known: RefCell<HashMap<String, String>>,
     index: Option<PathBuf>,
-    /// Pistes à interroger auprès de leur service, et celles déjà interrogées.
+    /// Tracks to query at their service, and those already queried.
     meta_wanted: RefCell<Vec<(ProviderId, String)>>,
     meta_asked: RefCell<HashSet<String>>,
-    /// Photos d'artistes à chercher (une fois par lancement).
+    /// Artist photos to look up (once per launch).
     artist_wanted: RefCell<Vec<ArtistQuery>>,
 }
 
-/// Ce qu'on sait d'un artiste pour trouver sa photo.
+/// What we know about an artist to find their photo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistQuery {
     pub name: String,
-    /// Page YouTube Music de l'artiste, si connue.
+    /// Artist's YouTube Music page, if known.
     pub page: Option<String>,
-    /// Un de ses titres : chez SoundCloud, l'avatar de qui l'a publié.
+    /// One of their tracks: on SoundCloud, the avatar of whoever published it.
     pub track: Option<(ProviderId, String)>,
 }
 
@@ -58,13 +58,13 @@ fn artist_key(name: &str) -> String {
 impl ArtworkCache {
     #[allow(
         clippy::new_without_default,
-        reason = "crée le dossier du cache et lance un fil : pas une valeur « par défaut » anodine"
+        reason = "creates the cache directory and starts a thread: not a harmless 'default' value"
     )]
     pub fn new() -> Self {
         let dir = mixtape_core::layout::artwork_dir();
         if let Some(dir) = dir.clone() {
-            // Ménage hors du fil d'affichage : restes de téléchargements
-            // interrompus, fichiers illisibles, cache trop gros.
+            // Cleanup off the display thread: leftovers of interrupted downloads,
+            // unreadable files, cache too big.
             let _ = std::thread::Builder::new()
                 .name("artwork-prune".into())
                 .spawn(move || prune(&dir, MAX_CACHE_BYTES));
@@ -97,8 +97,8 @@ impl ArtworkCache {
         }
     }
 
-    /// Photo d'un artiste déjà trouvée ; sinon, la recherche est demandée
-    /// (une fois par lancement). Une recherche vaine est retenue aussi.
+    /// An artist's photo already found; otherwise the search is requested (once per launch).
+    /// A failed search is remembered too.
     pub fn artist_url(
         &self,
         query: ArtistQuery,
@@ -117,7 +117,7 @@ impl ArtworkCache {
         std::mem::take(&mut *self.artist_wanted.borrow_mut())
     }
 
-    /// Retient la photo d'un artiste (`None` : rien trouvé, inutile de rechercher).
+    /// Remembers an artist's photo (`None`: nothing found, no need to search).
     pub fn remember_artist(
         &self,
         name: &str,
@@ -126,10 +126,9 @@ impl ArtworkCache {
         self.remember_key(artist_key(name), url.unwrap_or_default());
     }
 
-    /// Adresse de la pochette d'une piste : celle qu'elle porte, sinon celle
-    /// retrouvée auparavant auprès du service, sinon celle déduite de son
-    /// identifiant. Sans rien de tout ça, la piste est notée pour que sa fiche
-    /// soit demandée au service (une fois par lancement).
+    /// A track's cover address: the one it carries, otherwise the one found earlier at the
+    /// service, otherwise the one derived from its identifier. Without any of these, the
+    /// track is noted so its details are requested from the service (once per launch).
     pub fn url_for(
         &self,
         provider: ProviderId,
@@ -155,12 +154,12 @@ impl ArtworkCache {
         None
     }
 
-    /// Pistes dont il faut demander la fiche (et donc la pochette) au service.
+    /// Tracks whose details (and so cover) must be requested from the service.
     pub fn take_meta_wanted(&self) -> Vec<(ProviderId, String)> {
         std::mem::take(&mut *self.meta_wanted.borrow_mut())
     }
 
-    /// Retient la pochette retrouvée pour une piste, sur disque.
+    /// Remembers the cover found for a track, on disk.
     pub fn remember(
         &self,
         provider: ProviderId,
@@ -192,7 +191,7 @@ impl ArtworkCache {
         }
     }
 
-    /// Faut-il attendre avant de (re)demander cette adresse ?
+    /// Must we wait before (re)requesting this address?
     fn blocked(
         &self,
         url: &str,
@@ -208,8 +207,8 @@ impl ArtworkCache {
         })
     }
 
-    /// Fin d'un téléchargement lancé après [`Self::claim`] : en cas d'échec,
-    /// l'adresse sera retentée plus tard au lieu d'être oubliée.
+    /// End of a download started after [`Self::claim`]: on failure, the address will be
+    /// retried later instead of forgotten.
     pub fn finished(
         &mut self,
         url: &str,
@@ -231,7 +230,7 @@ impl ArtworkCache {
         &self,
         url: &str,
     ) -> Option<PathBuf> {
-        // Nom stable dérivé de l'adresse (FNV-1a 64 bits).
+        // Stable name derived from the address (FNV-1a 64 bits).
         let hash = url.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
             (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
         });
@@ -239,7 +238,7 @@ impl ArtworkCache {
         self.dir.as_ref().map(|d| d.join(format!("{hash:016x}.{ext}")))
     }
 
-    /// Chemin local si la pochette est déjà en cache.
+    /// Local path if the cover is already cached.
     pub fn get(
         &self,
         url: &str,
@@ -254,8 +253,8 @@ impl ArtworkCache {
         })
     }
 
-    /// Comme [`Self::get`], et sinon note la pochette à télécharger : tout ce
-    /// qui s'affiche finit par avoir sa pochette, d'où que vienne la piste.
+    /// Like [`Self::get`], and otherwise notes the cover to download: everything displayed
+    /// ends up with its cover, wherever the track comes from.
     pub fn lookup(
         &self,
         url: &str,
@@ -270,13 +269,13 @@ impl ArtworkCache {
         found
     }
 
-    /// Pochettes demandées depuis le dernier appel.
+    /// Covers requested since the last call.
     pub fn take_wanted(&self) -> Vec<String> {
         std::mem::take(&mut *self.wanted.borrow_mut())
     }
 
-    /// Adresse à télécharger, si elle n'est ni en cache ni déjà demandée.
-    /// L'appelant lance ensuite [`download`] en arrière-plan.
+    /// Address to download, if it is neither cached nor already requested. The caller then
+    /// starts [`download`] in the background.
     pub fn claim(
         &mut self,
         url: &str,
@@ -290,15 +289,14 @@ impl ArtworkCache {
     }
 }
 
-/// Pochette d'une piste : celle qu'elle porte, sinon la miniature YouTube
-/// déduite de l'identifiant (pistes reçues d'un pair ou importées avant que
-/// les pochettes voyagent avec les pistes).
+/// A track's cover: the one it carries, otherwise the YouTube thumbnail derived from its
+/// identifier (tracks received from a peer or imported before covers travelled with tracks).
 pub fn url_of(t: &mixtape_core::TrackRef) -> Option<String> {
     t.artwork_url.clone().or_else(|| fallback_url(t.provider, &t.id))
 }
 
-/// Pochette déduite du seul identifiant, quand le service le permet
-/// (miniature YouTube d'une vidéo).
+/// Cover derived from the identifier alone, when the service allows it (YouTube video
+/// thumbnail).
 pub fn fallback_url(
     provider: mixtape_core::ProviderId,
     id: &str,
@@ -307,21 +305,21 @@ pub fn fallback_url(
         .then(|| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"))
 }
 
-/// Adresse de la même pochette en haute définition, quand le service permet de
-/// choisir la taille dans l'adresse (YouTube Music, YouTube, SoundCloud).
-/// `None` : l'adresse donnée est déjà la meilleure connue.
+/// High-definition address of the same cover, when the service allows choosing the size in
+/// the address (YouTube Music, YouTube, SoundCloud). `None`: the given address is already
+/// the best known.
 pub fn hires_url(url: &str) -> Option<String> {
-    // lh3.googleusercontent.com / yt3.ggpht.com : taille après le dernier « = ».
+    // lh3.googleusercontent.com / yt3.ggpht.com: size after the last "=".
     if url.contains("googleusercontent.com") || url.contains("ggpht.com") {
         let base = url.rsplit_once('=').map_or(url, |(b, _)| b);
         return Some(format!("{base}=w1200-h1200-l90-rj"));
     }
-    // i.ytimg.com/vi/<id>/<taille>.jpg : la plus grande image de la vidéo.
+    // i.ytimg.com/vi/<id>/<size>.jpg: the video's largest image.
     if let Some(rest) = url.split("i.ytimg.com/vi/").nth(1) {
         let id = rest.split('/').next().filter(|id| !id.is_empty())?;
         return Some(format!("https://i.ytimg.com/vi/{id}/maxresdefault.jpg"));
     }
-    // SoundCloud : -large (100 px) ou -t300x300 → -t500x500.
+    // SoundCloud: -large (100 px) or -t300x300 → -t500x500.
     if url.contains("sndcdn.com") {
         for small in ["-large.", "-t300x300.", "-t250x250.", "-crop."] {
             if url.contains(small) {
@@ -332,10 +330,10 @@ pub fn hires_url(url: &str) -> Option<String> {
     None
 }
 
-/// Pas de requête bloquante dans le navigateur : il faudra passer par le trait `Http`
-/// de `mixtape-platform` (asynchrone) quand l'interface web téléchargera des pochettes.
+/// No blocking request in the browser: the web UI will have to go through the async `Http`
+/// trait of `mixtape-platform` to download covers.
 #[cfg(target_family = "wasm")]
-const NO_BLOCKING_HTTP: &str = "téléchargement indisponible dans le navigateur";
+const NO_BLOCKING_HTTP: &str = "download unavailable in the browser";
 
 #[cfg(target_family = "wasm")]
 pub fn fetch_bytes(_url: &str) -> Result<Vec<u8>, String> {
@@ -350,11 +348,11 @@ pub fn download(
     Err(NO_BLOCKING_HTTP.into())
 }
 
-/// Octets d'une image en ligne (bloquant), taille bornée.
+/// Bytes of an online image (blocking), size bounded.
 #[cfg(not(target_family = "wasm"))]
 pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     if !url.starts_with("https://") {
-        return Err("adresse non sécurisée".into());
+        return Err("insecure address".into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
@@ -373,15 +371,15 @@ pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Télécharge une pochette vers `path` (bloquant). Écrit d'abord un fichier
-/// temporaire, pour ne jamais laisser d'image à moitié écrite.
+/// Downloads a cover to `path` (blocking). Writes a temporary file first, so that a
+/// half-written image is never left behind.
 #[cfg(not(target_family = "wasm"))]
 pub fn download(
     url: &str,
     path: &PathBuf,
 ) -> Result<(), String> {
     if !url.starts_with("https://") {
-        return Err("adresse non sécurisée".into());
+        return Err("insecure address".into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
@@ -400,13 +398,13 @@ pub fn download(
         .take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    // Jamais d'image tronquée ni de page d'erreur dans le cache : elle y
-    // resterait pour toujours à la place de la pochette.
+    // Never a truncated image or an error page in the cache: it would stay there forever
+    // in place of the cover.
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("pochette trop lourde".into());
+        return Err("cover too large".into());
     }
     if !is_image(&bytes) {
-        return Err("réponse qui n'est pas une image".into());
+        return Err("response is not an image".into());
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -416,7 +414,7 @@ pub fn download(
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-/// Les octets commencent-ils comme une image que l'affichage sait lire ?
+/// Do the bytes start like an image the display can read?
 fn is_image(bytes: &[u8]) -> bool {
     bytes.len() >= 64
         && matches!(
@@ -425,8 +423,8 @@ fn is_image(bytes: &[u8]) -> bool {
         )
 }
 
-/// Ménage du dossier de cache : supprime les `.part` et les fichiers qui ne
-/// sont pas des images, puis les plus anciens tant que le total dépasse `max`.
+/// Cache folder cleanup: deletes the `.part` files and the files that are not images, then
+/// the oldest while the total exceeds `max`.
 fn prune(
     dir: &Path,
     max: u64,
@@ -477,12 +475,12 @@ mod tests {
             ArtworkCache::with_dir(Some(std::env::temp_dir().join("mixtape-artwork-retry")));
         let url = "https://i.ytimg.com/vi/retry/hqdefault.jpg";
         assert!(cache.claim(url).is_some());
-        assert!(cache.claim(url).is_none(), "déjà en cours");
+        assert!(cache.claim(url).is_none(), "already in progress");
         cache.finished(url, false);
-        assert!(cache.claim(url).is_none(), "trop tôt");
+        assert!(cache.claim(url).is_none(), "too early");
         assert!(cache.lookup(url).is_none());
-        assert!(cache.take_wanted().is_empty(), "pas redemandée pendant l'attente");
-        // Échec ancien : le délai est écoulé, nouvel essai permis.
+        assert!(cache.take_wanted().is_empty(), "not requested again while waiting");
+        // Old failure: the delay has elapsed, a new attempt is allowed.
         cache
             .failed
             .borrow_mut()
@@ -496,13 +494,13 @@ mod tests {
         assert_eq!(cache.url_for(ProviderId::SoundCloud, "42", None), None);
         assert_eq!(cache.url_for(ProviderId::SoundCloud, "42", None), None);
         assert_eq!(cache.take_meta_wanted(), [(ProviderId::SoundCloud, "42".to_owned())]);
-        assert!(cache.take_meta_wanted().is_empty(), "une seule demande");
+        assert!(cache.take_meta_wanted().is_empty(), "only one request");
         cache.remember(ProviderId::SoundCloud, "42", "https://i1.sndcdn.com/a.jpg");
         assert_eq!(
             cache.url_for(ProviderId::SoundCloud, "42", None).as_deref(),
             Some("https://i1.sndcdn.com/a.jpg")
         );
-        // YouTube : miniature déduite, pas de demande au service.
+        // YouTube: thumbnail derived, no request to the service.
         assert!(cache.url_for(ProviderId::YtMusic, "v", None).is_some());
         assert!(cache.take_meta_wanted().is_empty());
     }
@@ -512,16 +510,16 @@ mod tests {
         let cache = ArtworkCache::with_dir(None);
         let q = |name: &str| ArtistQuery { name: name.into(), page: None, track: None };
         assert_eq!(cache.artist_url(q("Eva")), None);
-        assert_eq!(cache.artist_url(q(" eva ")), None, "même artiste");
+        assert_eq!(cache.artist_url(q(" eva ")), None, "same artist");
         assert_eq!(cache.take_artist_wanted().len(), 1);
         cache.remember_artist("Eva", Some("https://lh3.googleusercontent.com/e"));
         assert_eq!(
             cache.artist_url(q("EVA")).as_deref(),
             Some("https://lh3.googleusercontent.com/e")
         );
-        // Rien trouvé : monogramme, sans nouvelle recherche.
-        cache.remember_artist("Inconnu", None);
-        assert_eq!(cache.artist_url(q("Inconnu")), None);
+        // Nothing found: monogram, no new search.
+        cache.remember_artist("Unknown", None);
+        assert_eq!(cache.artist_url(q("Unknown")), None);
         assert!(cache.take_artist_wanted().is_empty());
     }
 
@@ -545,10 +543,10 @@ mod tests {
         std::fs::write(dir.join("a.jpg"), &jpeg).unwrap();
         std::fs::write(dir.join("b.jpg"), &jpeg).unwrap();
         std::fs::write(dir.join("c.part"), &jpeg).unwrap();
-        std::fs::write(dir.join("d.jpg"), b"<html>erreur</html>").unwrap();
+        std::fs::write(dir.join("d.jpg"), b"<html>error</html>").unwrap();
         prune(&dir, 1500);
         let left = std::fs::read_dir(&dir).unwrap().count();
-        assert_eq!(left, 1, "un seul jpeg tient sous la limite");
+        assert_eq!(left, 1, "only one jpeg fits under the limit");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -560,9 +558,9 @@ mod tests {
         let (u, p) = cache.claim(url).unwrap();
         assert_eq!(u, url);
         assert!(p.to_string_lossy().ends_with(".jpg"));
-        assert!(cache.claim(url).is_none(), "déjà demandée");
-        assert_ne!(cache.path_for(url), cache.path_for("https://autre/x.jpg"));
-        assert!(download("http://exemple/x.jpg", &p).is_err(), "HTTP simple refusé");
+        assert!(cache.claim(url).is_none(), "already requested");
+        assert_ne!(cache.path_for(url), cache.path_for("https://other/x.jpg"));
+        assert!(download("http://example/x.jpg", &p).is_err(), "plain HTTP refused");
     }
 
     #[test]

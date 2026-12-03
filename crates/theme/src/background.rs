@@ -1,23 +1,23 @@
-//! Fond de fenêtre : uni, dégradé ambiant, image, vidéo ou pochette en cours.
+//! Window background: solid, ambient gradient, image, video or the current cover art.
 //!
-//! Contrairement aux autres sections, tout y est facultatif : une valeur absente
-//! prend sa valeur par défaut au lieu d'être signalée comme manquante.
+//! Unlike the other sections, everything here is optional: a missing value takes its
+//! default instead of being reported as missing.
 
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BackgroundKind {
-    /// Fond uni `surface`.
+    /// Solid `surface` background.
     #[default]
     None,
-    /// Dégradé ambiant aux couleurs du thème.
+    /// Ambient gradient in the theme's colors.
     Gradient,
-    /// Image du dossier du thème (`file`).
+    /// Image from the theme folder (`file`).
     Image,
-    /// Vidéo en boucle du dossier du thème (`file`).
+    /// Looping video from the theme folder (`file`).
     Video,
-    /// Pochette de la piste en cours, floutée.
+    /// Blurred cover art of the current track.
     Artwork,
 }
 
@@ -26,20 +26,20 @@ pub enum BackgroundKind {
 pub enum BackgroundMotion {
     #[default]
     Full,
-    /// Fond figé, boucles coupées.
+    /// Frozen background, loops stopped.
     Reduced,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Background {
     pub kind: BackgroundKind,
-    /// Fichier relatif au dossier du thème, pour `image` et `video`.
+    /// File relative to the theme folder, for `image` and `video`.
     pub file: Option<String>,
-    /// Voile noir posé sur le fond, de 0 à 1.
+    /// Black veil over the background, from 0 to 1.
     pub dim: f32,
-    /// Rayon de flou en pixels, appliqué une fois au chargement.
+    /// Blur radius in pixels, applied once at load.
     pub blur: f32,
-    /// Opacité des surfaces posées sur le fond, de 0 à 1.
+    /// Opacity of surfaces placed over the background, from 0 to 1.
     pub glass: f32,
     pub motion: BackgroundMotion,
 }
@@ -83,8 +83,8 @@ impl BackgroundPartial {
         }
     }
 
-    /// Valeurs par défaut pour ce qui manque, bornes appliquées. Une image ou une
-    /// vidéo sans fichier ajoute `background.file` aux jetons manquants.
+    /// Default values for what is missing, bounds applied. An image or video without a
+    /// file adds `background.file` to the missing tokens.
     pub fn resolve(
         self,
         missing: &mut Vec<String>,

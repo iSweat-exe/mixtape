@@ -1,18 +1,17 @@
-//! Journal de l'application.
+//! Application log.
 //!
-//! - **Développement** (`cargo run`) : la console reste ouverte et reçoit les logs.
-//! - **Release** : l'exécutable est une application graphique, sans console
-//!   (voir `windows_subsystem` dans `main.rs`). Les logs vont dans un fichier,
-//!   `mixtape.log`, à côté des données de l'application, pour les rapports de bug.
+//! - **Development** (`cargo run`): the console stays open and receives the logs.
+//! - **Release**: the executable is a graphical app, without console (see
+//!   `windows_subsystem` in `main.rs`). Logs go to a file, `mixtape.log`, next to the app's
+//!   data, for bug reports.
 //!
-//! Le niveau se règle avec la variable d'environnement `MIXTAPE_LOG` (syntaxe
-//! `RUST_LOG`, par exemple `MIXTAPE_LOG=debug` ou `MIXTAPE_LOG=mixtape_p2p=trace`).
-//! Les `log::…!` des dépendances (GPUI…) et les `tracing::…!` (iroh…) passent
-//! par le même journal.
+//! The level is set with the `MIXTAPE_LOG` environment variable (`RUST_LOG` syntax, for
+//! example `MIXTAPE_LOG=debug` or `MIXTAPE_LOG=mixtape_p2p=trace`). The `log::…!` calls of
+//! dependencies (GPUI…) and the `tracing::…!` ones (iroh…) go through the same log.
 
 use tracing_subscriber::EnvFilter;
 
-/// Crates du projet, pour régler leur niveau d'un bloc.
+/// Project crates, to set their level in one block.
 const OWN_CRATES: [&str; 12] = [
     "mixtape",
     "mixtape_audio",
@@ -28,7 +27,7 @@ const OWN_CRATES: [&str; 12] = [
     "mixtape_provider_ytmusic",
 ];
 
-/// Au-delà, le fichier est mis de côté (`mixtape.log.old`) au lancement suivant.
+/// Beyond this size, the file is set aside (`mixtape.log.old`) at the next launch.
 #[cfg(not(debug_assertions))]
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -36,7 +35,7 @@ fn filter() -> EnvFilter {
     if let Ok(filter) = EnvFilter::try_from_env("MIXTAPE_LOG") {
         return filter;
     }
-    // Le projet est bavard en développement, sobre en release ; le reste, en alerte.
+    // The project is verbose in development, quiet in release; everything else only warns.
     let level = if cfg!(debug_assertions) { "debug" } else { "info" };
     let spec = OWN_CRATES
         .iter()
@@ -44,22 +43,22 @@ fn filter() -> EnvFilter {
     EnvFilter::new(spec)
 }
 
-/// Dossier du journal (`…/mixtape/logs`).
+/// Log folder (`…/mixtape/logs`).
 #[cfg(not(debug_assertions))]
 fn log_dir() -> Option<std::path::PathBuf> {
     mixtape_core::layout::logs_dir()
 }
 
-/// Installe le journal. À appeler une fois, au démarrage de l'application.
+/// Installs the log. Call once, at app startup.
 pub fn init() {
     install();
-    // Une panique ne doit pas disparaître : sans console, personne ne la verrait.
+    // A panic must not disappear: without a console, nobody would see it.
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        tracing::error!("panique : {info}");
+        tracing::error!("panic: {info}");
         previous(info);
     }));
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "démarrage de Mixtape");
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting Mixtape");
 }
 
 #[cfg(debug_assertions)]
@@ -79,7 +78,7 @@ fn install() {
         }
         std::fs::OpenOptions::new().create(true).append(true).open(path).ok()
     });
-    // Sans dossier d'écriture, le journal est simplement muet.
+    // Without a writable folder, the log is simply silent.
     let _ = match file {
         Some(file) => tracing_subscriber::fmt()
             .with_env_filter(filter())

@@ -1,4 +1,4 @@
-//! Comportement du localiseur : pluriels, négociation, repli, pseudo-localisation.
+//! Localizer behavior: plurals, negotiation, fallback, pseudo-localization.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_i18n::*;
@@ -19,12 +19,12 @@ fn tracks(
 #[test]
 fn plurals_follow_each_language() {
     let fr = Localizer::new(&[lang("fr-FR")], Pseudo::Off);
-    assert_eq!(tracks(&fr, 0), "0 piste", "en français, 0 est au singulier");
+    assert_eq!(tracks(&fr, 0), "0 piste", "in French, 0 takes the singular");
     assert_eq!(tracks(&fr, 1), "1 piste");
     assert_eq!(tracks(&fr, 2), "2 pistes");
 
     let en = Localizer::new(&[lang("en")], Pseudo::Off);
-    assert_eq!(tracks(&en, 0), "0 tracks", "en anglais, 0 est au pluriel");
+    assert_eq!(tracks(&en, 0), "0 tracks", "in English, 0 takes the plural");
     assert_eq!(tracks(&en, 1), "1 track");
 }
 
@@ -32,7 +32,7 @@ fn plurals_follow_each_language() {
 fn negotiation_and_fallback_chain() {
     let ids = |l: &Localizer| l.languages().iter().map(ToString::to_string).collect::<Vec<_>>();
 
-    // fr-CA n'est pas livré : on retient fr-FR, puis l'anglais.
+    // fr-CA is not bundled: fr-FR is kept, then English.
     assert_eq!(ids(&Localizer::new(&[lang("fr-CA")], Pseudo::Off)), ["fr-FR", "en"]);
     assert_eq!(ids(&Localizer::new(&[lang("fr")], Pseudo::Off)), ["fr-FR", "en"]);
     assert_eq!(ids(&Localizer::new(&[lang("de-DE")], Pseudo::Off)), ["en"]);
@@ -40,7 +40,7 @@ fn negotiation_and_fallback_chain() {
     assert_eq!(
         ids(&Localizer::new(&[lang("de"), lang("en-GB"), lang("fr")], Pseudo::Off)),
         ["en", "fr-FR"],
-        "l'ordre de préférence de l'utilisateur est respecté"
+        "the user's preference order is respected"
     );
 }
 
@@ -55,17 +55,17 @@ fn missing_key_falls_back_to_english_never_raw_key() {
     assert_eq!(l.format("only-en", None), "Only in English");
     assert!(l.has("only-en"));
     assert!(!l.has("absent"));
-    assert_eq!(l.format("absent", None), "absent", "dernier recours : la clé");
+    assert_eq!(l.format("absent", None), "absent", "last resort: the key");
 }
 
 #[test]
 fn invalid_sources_are_reported() {
-    let bad = [("en", "ceci n'est = pas { valide\n")];
+    let bad = [("en", "this is = not { valid\n")];
     assert!(matches!(
         Localizer::from_sources(&bad, &[], Pseudo::Off),
         Err(I18nError::Resource { .. })
     ));
-    let bad_lang = [("pas une langue!", "a = b\n")];
+    let bad_lang = [("not a language!", "a = b\n")];
     assert!(matches!(
         Localizer::from_sources(&bad_lang, &[], Pseudo::Off),
         Err(I18nError::InvalidLanguage(_))
@@ -89,8 +89,8 @@ fn pseudo_localization_changes_text_but_not_variables() {
     let pseudo = Localizer::new(&[lang("en")], Pseudo::Elongated);
     let text = tracks(&pseudo, 3);
     assert_ne!(text, "3 tracks");
-    assert!(text.starts_with('3'), "les variables ne sont pas transformées : {text}");
-    assert!(text.chars().count() > "3 tracks".chars().count(), "texte allongé : {text}");
+    assert!(text.starts_with('3'), "variables are not transformed: {text}");
+    assert!(text.chars().count() > "3 tracks".chars().count(), "lengthened text: {text}");
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn language_names_and_list() {
     assert_eq!(available, ["en", "fr-FR"]);
 }
 
-/// Seul test qui touche l'état global, pour éviter les interférences entre tests parallèles.
+/// The only test touching global state, to avoid interference between parallel tests.
 #[test]
 fn global_state_and_macro() {
     set_languages(&[lang("fr-FR")]);
@@ -109,7 +109,7 @@ fn global_state_and_macro() {
     assert_eq!(t!("language-name"), "Français");
 
     set_pseudo(Pseudo::Elongated);
-    assert_eq!(current().languages()[0], lang("fr-FR"), "la langue est conservée");
+    assert_eq!(current().languages()[0], lang("fr-FR"), "the language is kept");
     assert_ne!(t!("language-name"), "Français");
 
     set_pseudo(Pseudo::Off);

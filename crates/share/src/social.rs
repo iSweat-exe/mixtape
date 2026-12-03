@@ -1,10 +1,10 @@
-//! Amis : présence, playlists en commun, ajouts récents et journal local des
-//! écoutes faites ensemble.
+//! Friends: presence, shared playlists, recent additions and the local log of
+//! listens done together.
 //!
-//! Un « ami » est un membre d'au moins une playlist partagée avec nous. Rien
-//! n'est demandé à un serveur : la présence (ce qu'il écoute, ses services)
-//! passe par les connexions de synchronisation déjà ouvertes, et le reste se
-//! déduit des playlists. Le journal des écoutes reste sur cet appareil.
+//! A "friend" is a member of at least one playlist shared with us. Nothing is
+//! requested from a server: presence (what they listen to, their services)
+//! travels over sync connections already open, and the rest is derived from
+//! playlists. The listen log stays on this device.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -15,39 +15,35 @@ use serde::{Deserialize, Serialize};
 use crate::acl::PlaylistId;
 use crate::listen::Track;
 
-/// Comment on joint un pair.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
-    /// Connexion directe (hole punching réussi ou réseau local).
+    /// Direct connection (hole punching succeeded, or local network).
     Direct,
-    /// Par un relais.
     Relay,
-    /// Connexion en cours d'établissement.
     Connecting,
-    /// Pas joignable pour l'instant.
     Offline,
 }
 
-/// Présence annoncée aux pairs connectés.
+/// Presence announced to connected peers.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Presence {
     pub pseudo: Option<String>,
-    /// Piste en cours d'écoute, s'il y en a une (jamais un fichier local).
+    /// Track being listened to, if any (never a local file).
     pub listening: Option<Track>,
-    /// Services connectés (identifiants `spotify`, `ytmusic`…).
+    /// Connected services (ids such as `spotify`, `ytmusic`...).
     pub providers: Vec<String>,
-    /// Photo de profil : petite image JPEG ou PNG (voir [`AVATAR_MAX_BYTES`]).
+    /// Profile picture: small JPEG or PNG image (see [`AVATAR_MAX_BYTES`]).
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::codec::b64_opt")]
     pub avatar: Option<Vec<u8>>,
 }
 
-/// Taille maximale d'une photo de profil reçue : au-delà, elle est ignorée.
+/// Maximum size of a received profile picture: larger ones are ignored.
 pub const AVATAR_MAX_BYTES: usize = 64 * 1024;
 
-/// Écoute synchronisée terminée, gardée sur cet appareil.
+/// Synchronized listen that ended, kept on this device.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListenRecord {
-    /// Titre principal entendu (ou celui de la session).
+    /// Main title heard (or the session's title).
     pub title: String,
     pub users: Vec<PublicKey>,
     pub started_ms: u64,
@@ -60,11 +56,11 @@ pub struct ListenRecord {
 pub struct SocialLog {
     #[serde(default)]
     pub listens: Vec<ListenRecord>,
-    /// Amis retirés : on ne les montre plus.
+    /// Removed friends: no longer shown.
     #[serde(default)]
     pub removed: Vec<PublicKey>,
-    /// Membres bannis d'une playlist dont on est propriétaire : exclus, et jamais
-    /// réinvités (ni à la main, ni par l'offre automatique des playlists « Amis »).
+    /// Members banned from a playlist we own: excluded, and never re-invited
+    /// (neither by hand nor by the automatic offer of "Friends" playlists).
     #[serde(default)]
     pub banned: Vec<(PlaylistId, PublicKey)>,
 }
@@ -85,22 +81,20 @@ pub struct AddedTrack {
     pub at_ms: u64,
 }
 
-/// Fiche ami.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Friend {
     pub user: PublicKey,
     pub pseudo: Option<String>,
-    /// Lien vers l'un de ses appareils, s'il est connecté.
+    /// Link to one of their devices, if connected.
     pub link: Option<LinkKind>,
     pub listening: Option<TrackRef>,
     pub providers: Vec<String>,
-    /// Photo de profil annoncée (dernière reçue), si elle en a une.
+    /// Last profile picture received, if any.
     pub avatar: Option<Vec<u8>>,
     pub playlists: Vec<CommonPlaylist>,
-    /// Pistes qu'il a ajoutées dans nos playlists communes, de la plus récente
-    /// à la plus ancienne.
+    /// Tracks they added to our shared playlists, newest first.
     pub added: Vec<AddedTrack>,
-    /// Écoutes synchronisées faites ensemble ces 7 derniers jours.
+    /// Synchronized listens done together in the last 7 days.
     pub listens_this_week: u32,
 }
 
@@ -112,7 +106,6 @@ impl Friend {
 
 pub const WEEK_MS: u64 = 7 * 24 * 3600 * 1000;
 
-/// Construit les fiches à partir des playlists et de la présence.
 pub fn build_friends<'a>(
     me: &PublicKey,
     playlists: impl Iterator<Item = &'a crate::playlist::SharedPlaylist>,

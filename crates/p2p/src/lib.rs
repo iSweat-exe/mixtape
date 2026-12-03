@@ -1,17 +1,17 @@
-//! Partage P2P sans serveur, côté transport : le nœud iroh, la diffusion gossip, la
-//! session d'écoute et le service avec son propre runtime.
+//! Serverless P2P sharing, transport side: the iroh node, gossip broadcast, the listening
+//! session and the service with its own runtime.
 //!
-//! Le modèle (clés, rôles, invitations, documents Loro, amis, droits d'écoute) est dans
-//! `mixtape-share`, portable et sans réseau ; il est réexporté ici en bloc, de sorte
-//! qu'un client du transport n'a qu'un seul crate à connaître. Ceux qui n'ont besoin
-//! que du modèle (`mixtape-userdata`, un futur client web) dépendent de `mixtape-share`
-//! directement et ne tirent ni `iroh` ni `tokio`.
+//! The model (keys, roles, invitations, Loro documents, friends, listening rights) lives in
+//! `mixtape-share`, portable and network-free. It is re-exported here wholesale so a
+//! transport client only needs one crate. Clients that need only the model
+//! (`mixtape-userdata`, a future web client) depend on `mixtape-share` directly and pull in
+//! neither `iroh` nor `tokio`.
 //!
-//! Ici :
+//! Here:
 //!
-//! - [`node`] : le transport iroh, le rattrapage par vecteurs de version et le diagnostic ;
-//! - `session` : l'écoute synchronisée sur iroh-gossip ;
-//! - [`Service`] : le nœud avec son runtime, pour une application sans tokio.
+//! - [`node`]: the iroh transport, version-vector catch-up and diagnostics;
+//! - `session`: synchronized listening over iroh-gossip;
+//! - [`Service`]: the node with its own runtime, for an application without tokio.
 
 mod listening;
 mod network;

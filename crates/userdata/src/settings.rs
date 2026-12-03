@@ -1,16 +1,15 @@
-//! Réglages enregistrés : `settings.toml` dans le dossier de configuration.
+//! Saved settings: `settings.toml` in the config directory.
 //!
-//! Les secrets (secret de l'application SoundCloud, session Google, jetons et
-//! identifiants Spotify) n'y sont jamais écrits : ils vont dans le coffre du
-//! système (Gestionnaire d'identification Windows, Trousseau macOS, Secret
-//! Service sous Linux).
+//! Secrets (SoundCloud application secret, Google session, Spotify tokens and credentials)
+//! are never written there: they go to the system vault (Windows Credential Manager, macOS
+//! Keychain, Secret Service on Linux).
 
 use std::path::PathBuf;
 
 use mixtape_platform::SecretStore;
 use serde::{Deserialize, Serialize};
 
-/// Entrée du coffre qui garde le secret de l'application SoundCloud.
+/// Vault entry that keeps the SoundCloud application secret.
 pub const SOUNDCLOUD_SECRET: &str = "soundcloud-client-secret";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -18,9 +17,9 @@ pub const SOUNDCLOUD_SECRET: &str = "soundcloud-client-secret";
 pub enum SoundCloudMode {
     #[default]
     Off,
-    /// Application SoundCloud de l'utilisateur (identifiant + secret).
+    /// The user's own SoundCloud application (ID + secret).
     Official,
-    /// `client_id` saisi par l'utilisateur pour l'API du site (non officielle).
+    /// `client_id` entered by the user for the site's API (unofficial).
     WebClientId,
 }
 
@@ -28,18 +27,18 @@ pub enum SoundCloudMode {
 #[serde(default)]
 pub struct SoundCloudSettings {
     pub mode: SoundCloudMode,
-    /// Identifiant de l'application (mode officiel) ou client_id saisi (mode web).
+    /// Application ID (official mode) or the client_id entered (web mode).
     pub client_id: String,
 }
 
-/// Façon de se connecter à Spotify.
+/// How to connect to Spotify.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SpotifyMode {
-    /// Application Spotify de l'utilisateur (Client ID) : API Web, puis librespot.
+    /// The user's own Spotify application (Client ID): Web API, then librespot.
     #[default]
     Official,
-    /// librespot seul, sans Client ID (non officiel) : lecture, pas de bibliothèque.
+    /// librespot alone, without a Client ID (unofficial): playback only, no library.
     Unofficial,
 }
 
@@ -47,42 +46,41 @@ pub enum SpotifyMode {
 #[serde(default)]
 pub struct SpotifySettings {
     pub mode: SpotifyMode,
-    /// Client ID de l'application Spotify de l'utilisateur (OAuth PKCE : pas de
-    /// secret, cet identifiant n'en est pas un).
+    /// Client ID of the user's Spotify application (OAuth PKCE: no secret; this ID is not
+    /// one).
     pub client_id: String,
 }
 
-/// Fond choisi dans Réglages › Apparence (remplace celui du thème).
+/// Background chosen in Settings › Appearance (replaces the theme's one).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BackgroundChoice {
-    /// Pochette de la piste en cours, agrandie et floutée.
+    /// Current track's cover, enlarged and blurred.
     Artwork,
     Image,
     Video,
-    /// Visualiseur audio flouté, qui suit le son en cours de lecture.
+    /// Blurred audio visualizer, following the sound being played.
     Visualizer,
-    /// Dégradé aux couleurs du thème.
+    /// Gradient in the theme's colors.
     Gradient,
-    /// Surface seule.
     Plain,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppearanceSettings {
-    /// `None` : le fond défini par le thème.
+    /// `None`: the background defined by the theme.
     pub background: Option<BackgroundChoice>,
-    /// Voile noir posé sur le fond, de 0 à 1.
+    /// Black veil over the background, from 0 to 1.
     pub dim: f32,
-    /// Flou en pixels.
+    /// Blur in pixels.
     pub blur: f32,
-    /// L'accent suit la pochette en cours (avec un garde-fou de contraste).
+    /// The accent follows the current cover (with a contrast guard).
     pub accent_from_artwork: bool,
     pub reduce_motion: bool,
-    /// Image de fond choisie (JPG, PNG, WebP).
+    /// Chosen background image (JPG, PNG, WebP).
     pub image_path: Option<PathBuf>,
-    /// Vidéo de fond choisie (MP4, WebM), lue en boucle par `ffmpeg`.
+    /// Chosen background video (MP4, WebM), looped by `ffmpeg`.
     pub video_path: Option<PathBuf>,
 }
 
@@ -100,23 +98,27 @@ impl Default for AppearanceSettings {
     }
 }
 
-/// Réglages › Réseau : partage P2P des playlists.
+/// Settings › Network: P2P sharing of playlists.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NetworkSettings {
-    /// Relais iroh : ceux de n0 par défaut, ou auto-hébergés.
+    /// iroh relay: n0's by default, or self-hosted.
     pub relay: mixtape_share::RelayChoice,
-    /// Annuaire DNS : `dns.iroh.link` par défaut, ou auto-hébergé.
+    /// DNS directory: `dns.iroh.link` by default, or self-hosted.
     pub dns: mixtape_share::DnsChoice,
-    /// Pseudo montré aux membres des playlists partagées.
+    /// Display name shown to members of shared playlists.
     pub pseudo: String,
-    /// « Travailler hors ligne » : aucune connexion aux pairs.
+    /// "Work offline": no connection to peers.
     pub offline: bool,
 }
 
 impl NetworkSettings {
     pub fn config(&self) -> mixtape_share::NetworkConfig {
-        mixtape_share::NetworkConfig { relay: self.relay.clone(), dns: self.dns.clone(), bind: None }
+        mixtape_share::NetworkConfig {
+            relay: self.relay.clone(),
+            dns: self.dns.clone(),
+            bind: None,
+        }
     }
 
     pub fn pseudo(&self) -> Option<String> {
@@ -125,35 +127,35 @@ impl NetworkSettings {
     }
 }
 
-/// Réglages › Sortie audio.
+/// Settings › Audio output.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioSettings {
-    /// Nom de la sortie choisie ; `None` : la sortie par défaut du système.
+    /// Name of the chosen output; `None`: the system's default output.
     pub output: Option<String>,
 }
 
-/// Réglages › Discord : montrer ce qu'on écoute sur son profil (Rich Presence), et quoi.
+/// Settings › Discord: show what we listen to on the profile (Rich Presence), and what.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DiscordSettings {
-    /// Désactivé par défaut : l'écoute devient visible des autres, à l'utilisateur de le vouloir.
+    /// Off by default: listening becomes visible to others, so the user must opt in.
     pub enabled: bool,
-    /// Sinon, un texte neutre prend la place du titre.
+    /// Otherwise a neutral text takes the place of the title.
     pub show_title: bool,
     pub show_artist: bool,
     pub show_album: bool,
-    /// Pochette de la piste (à son adresse chez le service), sinon le logo.
+    /// Cover of the track (at its address at the service), otherwise the logo.
     pub show_artwork: bool,
-    /// Barre de progression et temps écoulé.
+    /// Progress bar and elapsed time.
     pub show_progress: bool,
-    /// Petite icône du service (Spotify, YouTube Music…).
+    /// Small service icon (Spotify, YouTube Music…).
     pub show_service: bool,
-    /// Bouton « Écouter sur… » vers la piste, pour ceux qui la voient.
+    /// "Listen on…" button to the track, for those who see it.
     pub show_link: bool,
-    /// Garder l'activité pendant une pause (elle s'efface seule après dix minutes).
+    /// Keep the activity during a pause (it clears itself after ten minutes).
     pub keep_when_paused: bool,
-    /// Montrer aussi les fichiers de l'ordinateur.
+    /// Also show the computer's local files.
     pub share_local_files: bool,
 }
 
@@ -187,41 +189,41 @@ pub struct Settings {
     pub app: AppSettings,
 }
 
-/// État de l'application d'un lancement à l'autre.
+/// Application state from one launch to the next.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
-    /// Accueil de première ouverture terminé (ou passé).
+    /// First-run welcome completed (or skipped).
     pub onboarded: bool,
-    /// Dernière version lancée : les Nouveautés s'ouvrent après une mise à jour.
+    /// Last version launched: What's New opens after an update.
     pub last_version: String,
-    /// Couleur de son avatar (index dans la palette de l'accueil).
+    /// Color of its avatar (index in the home palette).
     pub color: usize,
-    /// Installateur téléchargé, à lancer au prochain démarrage.
+    /// Downloaded installer, to launch at the next start.
     pub pending_installer: Option<String>,
-    /// Dernière visite de chaque playlist (identifiant → heure).
+    /// Last visit to each playlist (id → time).
     pub seen: std::collections::BTreeMap<String, u64>,
-    /// « Plus tard » sur l'accueil sans amis.
+    /// "Later" on the home screen without friends.
     pub hide_no_friends: bool,
 }
 
-/// Réglages › Notifications : quand prévenir par une notification du système.
+/// Settings › Notifications: when to notify through a system notification.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NotificationSettings {
-    /// Un ami rejoint une playlist (une fois par ami et par jour).
+    /// A friend joins a playlist (once per friend per day).
     pub friend_joined: bool,
-    /// Nouveaux titres ajoutés (regroupés toutes les 5 minutes).
+    /// New tracks added (grouped every 5 minutes).
     pub new_tracks: bool,
-    /// Invitation à une écoute synchronisée.
+    /// Invitation to a synchronized listening session.
     pub listen_invites: bool,
-    /// Conflit de synchronisation (seulement s'il demande un choix).
+    /// Sync conflict (only when it needs a choice).
     pub conflicts: bool,
-    /// Connexion perdue (après 60 secondes hors ligne).
+    /// Connection lost (after 60 seconds offline).
     pub connection_lost: bool,
-    /// Ne pas déranger pendant la lecture.
+    /// Do not disturb during playback.
     pub quiet_while_playing: bool,
-    /// Playlists dont les ajouts ne sont pas notifiés (identifiants).
+    /// Playlists whose additions do not notify (IDs).
     #[serde(default)]
     pub muted_playlists: std::collections::BTreeSet<String>,
 }
@@ -245,8 +247,8 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// Réglages enregistrés, ou valeurs par défaut. Un fichier illisible est
-    /// mis de côté (`settings.toml.bak`) plutôt qu'écrasé au prochain enregistrement.
+    /// Saved settings, or defaults. An unreadable file is set aside (`settings.toml.bak`)
+    /// rather than overwritten at the next save.
     pub fn load() -> Self {
         let Some(path) = path() else {
             return Self::default();
@@ -257,7 +259,7 @@ impl Settings {
         match toml::from_str(&text) {
             Ok(s) => s,
             Err(e) => {
-                tracing::warn!("réglages illisibles, mis de côté : {e}");
+                tracing::warn!("unreadable settings, set aside: {e}");
                 let _ = std::fs::rename(&path, path.with_extension("toml.bak"));
                 Self::default()
             }
@@ -265,7 +267,7 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let path = path().ok_or("dossier de configuration introuvable")?;
+        let path = path().ok_or("config directory not found")?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -274,7 +276,7 @@ impl Settings {
     }
 }
 
-/// Le coffre de la plateforme : trousseau de l'OS sur le bureau.
+/// The platform vault: the OS keychain on desktop.
 pub fn secrets() -> &'static dyn SecretStore {
     mixtape_platform::current().secrets.as_ref()
 }
@@ -283,7 +285,7 @@ pub fn load_secret() -> Option<String> {
     secrets().get(SOUNDCLOUD_SECRET).ok().flatten().filter(|s| !s.is_empty())
 }
 
-/// Enregistre (ou efface, si vide) le secret SoundCloud dans le coffre du système.
+/// Saves (or deletes, if empty) the SoundCloud secret in the system vault.
 pub fn store_secret(secret: &str) -> Result<(), String> {
     let result = if secret.is_empty() {
         secrets().delete(SOUNDCLOUD_SECRET)
@@ -293,19 +295,16 @@ pub fn store_secret(secret: &str) -> Result<(), String> {
     result.map_err(|e| e.to_string())
 }
 
-// ------------------------------------------------------------ Secrets longs
-
-/// Le Gestionnaire d'identification Windows limite un secret à 2 560 octets
-/// (1 280 caractères UTF-16) : les secrets longs sont répartis sur plusieurs
-/// entrées `<préfixe>-0`, `<préfixe>-1`…
+/// The Windows Credential Manager limits a secret to 2560 bytes (1280 UTF-16 characters),
+/// so long secrets are split across several entries `<prefix>-0`, `<prefix>-1`…
 const CHUNK: usize = 1000;
 const MAX_CHUNKS: usize = 8;
 
-/// Préfixe des entrées du coffre qui gardent les cookies de la session Google.
+/// Prefix of the vault entries that keep the Google session cookies.
 pub const YTMUSIC_COOKIES: &str = "ytmusic-cookies";
-/// Jeton de renouvellement de l'API Web Spotify.
+/// Refresh token of the Spotify Web API.
 pub const SPOTIFY_WEB: &str = "spotify-web-refresh";
-/// Identifiants réutilisables de librespot (lecture).
+/// Reusable librespot credentials (playback).
 pub const SPOTIFY_PLAYBACK: &str = "spotify-playback";
 
 fn chunk_name(
@@ -315,7 +314,7 @@ fn chunk_name(
     format!("{prefix}-{i}")
 }
 
-/// Lit un secret long réparti sur plusieurs entrées du coffre.
+/// Reads a long secret split across several vault entries.
 pub fn load_chunked(prefix: &str) -> Option<String> {
     let mut text = String::new();
     for i in 0..MAX_CHUNKS {
@@ -327,7 +326,7 @@ pub fn load_chunked(prefix: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// Enregistre un secret long (ou l'efface avec `None`).
+/// Saves a long secret (or clears it with `None`).
 pub fn store_chunked(
     prefix: &str,
     value: Option<&str>,
@@ -340,7 +339,7 @@ pub fn store_chunked(
     };
     let parts = split_chunks(value);
     if parts.len() > MAX_CHUNKS {
-        return Err("secret trop volumineux pour le coffre".into());
+        return Err("secret too large for the vault".into());
     }
     for (i, part) in parts.iter().enumerate() {
         secrets().set(&chunk_name(prefix, i), part).map_err(|e| e.to_string())?;
@@ -375,7 +374,7 @@ mod tests {
             network: NetworkSettings {
                 relay: mixtape_share::RelayChoice::Custom(vec!["https://relay.example.org".into()]),
                 dns: mixtape_share::DnsChoice::Custom("dns.example.org".into()),
-                pseudo: "Inès".into(),
+                pseudo: "Ines".into(),
                 offline: true,
             },
             audio: AudioSettings { output: Some("Haut-parleurs".into()) },
@@ -397,9 +396,9 @@ mod tests {
         let text = toml::to_string_pretty(&s).unwrap();
         assert!(text.contains("mode = \"official\""));
         assert!(text.contains("mode = \"unofficial\""));
-        assert!(!text.to_lowercase().contains("secret"), "aucun secret dans le fichier");
+        assert!(!text.to_lowercase().contains("secret"), "no secret in the file");
         assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);
-        // Fichier vide ou partiel : valeurs par défaut.
+        // Empty or partial file: default values.
         assert_eq!(toml::from_str::<Settings>("").unwrap(), Settings::default());
     }
 

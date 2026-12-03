@@ -1,6 +1,6 @@
-//! Playlist partagée (maquette « Playlist partagée ») : en-tête, actions,
-//! tableau des pistes (source, ajouté par, durée, repli, hors ligne) et
-//! panneaux Membres et Historique, lus du nœud de partage.
+//! Shared playlist ("Shared playlist" mockup): header, actions, track table
+//! (source, added by, duration, fallback, offline) and the Members and History
+//! panels, read from the sharing node.
 
 use mixtape_core::ProviderId;
 use mixtape_ui::components::{
@@ -24,7 +24,7 @@ const COL_ADDED: f32 = 130.0;
 const COL_DURATION: f32 = 56.0;
 
 impl AppShell {
-    /// Bouton en pilule de la rangée d'actions (Lecture, Aléatoire…).
+    /// Pill-shaped button in the action row (Play, Shuffle…).
     fn pill(
         &self,
         id: &'static str,
@@ -82,8 +82,8 @@ impl AppShell {
             (PlaylistKind::Local, _) => t!("pl-eyebrow-local"),
             (PlaylistKind::Imported, _) => t!("pl-eyebrow-imported"),
         };
-        // Bannière : une pochette tirée au hasard parmi les titres, agrandie et
-        // voilée derrière le titre ; à défaut, celle de la playlist ; sinon rien.
+        // Banner: a cover picked at random from the tracks, enlarged and veiled
+        // behind the title; otherwise the playlist's cover; otherwise nothing.
         let cover = self.playlist_image(p);
         let image = self.banner_image(cover.clone());
         let banner = image.is_some();
@@ -187,7 +187,7 @@ impl AppShell {
             )
     }
 
-    /// Le titre en cours de la file fait-il partie de cette playlist ?
+    /// Is the current queue track part of this playlist?
     pub(in crate::shell) fn playlist_has_current(
         &self,
         id: &mixtape_p2p::PlaylistId,
@@ -208,7 +208,7 @@ impl AppShell {
         let id = self.playlists[index].id;
         let owner = self.playlists[index].owner();
         let shared = self.playlists[index].kind == PlaylistKind::Shared;
-        // Un titre de cette playlist est en cours : le bouton le reflète (Pause / Reprendre).
+        // A track from this playlist is playing: the button reflects it (Pause / Resume).
         let current = self.playlist_has_current(&id);
         let playing = current && self.is_playing();
         let (icon, label) = match (current, playing) {
@@ -236,7 +236,7 @@ impl AppShell {
                 if !this.queue.shuffle() {
                     this.toggle_shuffle(cx);
                 }
-                // Premier titre tiré au hasard, les autres mélangés ensuite.
+                // First track picked at random, the rest shuffled afterwards.
                 let count = this.sharing.view(&id).map_or(0, |v| v.tracks.len());
                 this.play_shared(id, crate::shell::playback::random_index(count), cx);
             })))
@@ -314,7 +314,7 @@ impl AppShell {
             let (a, b) = (anchor.min(row), anchor.max(row));
             self.selected_rows = (a..=b).collect();
         } else {
-            // Clic simple : lecture de la playlist à partir de ce titre.
+            // Single click: play the playlist from this track.
             self.selected_rows.clear();
             if let crate::shell::Screen::Shared(id) = self.screen {
                 self.play_shared(id, row, cx);
@@ -335,7 +335,7 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let mono = theme.typography.font_mono.clone();
-        // Calculés une fois par rendu, pas une fois par ligne.
+        // Computed once per render, not once per row.
         let you = t!("you");
         let hover = c.text_primary.alpha(0.04);
         let header = div()
@@ -356,8 +356,8 @@ impl AppShell {
                     .flex()
                     .justify_end(),
             );
-        // Glisser une sélection multiple : pistes et libellé calculés une fois par rendu,
-        // partagés ensuite (Arc) entre les lignes sélectionnées.
+        // Multi-selection drag: tracks and label computed once per render, then
+        // shared (Arc) across the selected rows.
         let selection: Option<(std::sync::Arc<[_]>, SharedString)> = (self.selected_rows.len() > 1)
             .then(|| {
                 let tracks: std::sync::Arc<[_]> = self
@@ -384,7 +384,7 @@ impl AppShell {
                 let pending = r.state == RowState::PendingOffline;
                 let selected = self.selected_rows.contains(&i);
                 let added = r.added_by.clone().unwrap_or_else(|| you.clone());
-                // Titre Spotify lu ailleurs faute de Premium.
+                // Spotify track played elsewhere for lack of Premium.
                 let read_via = r.provider == ProviderId::Spotify && !premium && !unavailable;
                 let (mono_text, mono_color) = crate::library::placeholder(&r.title, &r.track.id);
                 let art = self.row_artwork(&r.track);
@@ -494,7 +494,7 @@ impl AppShell {
                                 ),
                         )
                     });
-                // Sélection multiple : la charge utile est construite une seule fois (plus haut).
+                // Multi-selection: the payload is built only once (above).
                 let dragged = match &selection {
                     Some((tracks, label)) if selected => crate::shell::dragdrop::DraggedTracks {
                         tracks: tracks.clone(),
@@ -617,10 +617,10 @@ impl AppShell {
         )
     }
 
-    /// Pochette de la bannière : celle d'un titre tiré au hasard (parmi ceux dont
-    /// la pochette est déjà là), sinon la pochette de la playlist.
-    /// Le tirage est stable tant que la graine ne change pas : le titre retenu est
-    /// celui dont l'empreinte avec la graine est la plus petite.
+    /// Banner image: that of a track picked at random (among those whose cover is
+    /// already here), otherwise the playlist cover.
+    /// The draw is stable while the seed does not change: the chosen track is the
+    /// one whose hash with the seed is the smallest.
     fn banner_image(
         &self,
         cover: Option<std::path::PathBuf>,
@@ -640,9 +640,9 @@ impl AppShell {
             .or(cover)
     }
 
-    /// Image de la playlist : sa pochette choisie, sinon celle du titre le plus haut
-    /// de la liste qui en a une. Tant qu'elle n'est pas téléchargée, le monogramme
-    /// tient la place (et on ne passe pas au titre suivant, pour ne pas changer d'image).
+    /// Playlist image: its chosen cover, otherwise that of the highest track in the
+    /// list that has one. Until it is downloaded, the monogram holds the place (and
+    /// we do not move on to the next track, so the image does not change).
     pub(in crate::shell) fn playlist_image(
         &self,
         p: &crate::shell::collection::LibPlaylist,
@@ -665,8 +665,8 @@ impl AppShell {
             .or_else(|| self.catalog.get(&track.id).and_then(|r| r.artwork_url.clone()))
     }
 
-    /// Pochette d'un titre de la playlist, si elle est déjà en cache (sinon
-    /// elle est notée pour être téléchargée, et le monogramme tient la place).
+    /// Cover of a playlist track, if already cached (otherwise it is queued for
+    /// download, and the monogram holds the place).
     pub(in crate::shell) fn row_artwork(
         &self,
         track: &mixtape_core::TrackRef,
@@ -686,7 +686,7 @@ impl AppShell {
         let owner = self.playlists[index].owner();
         let playlist_id = self.playlists[index].id;
         let hover = c.text_primary.alpha(0.05);
-        // Membres bannis (le propriétaire seulement) : on peut lever le bannissement.
+        // Banned members (owner only): the ban can be lifted.
         let banned: Vec<mixtape_p2p::PublicKey> = if owner {
             self.sharing
                 .service_handle()
@@ -745,7 +745,7 @@ impl AppShell {
                         )
                 }))
         });
-        // À plat, sans cadre : un titre de section discret et des lignes serrées.
+        // Flat, no frame: a subtle section title and tight rows.
         div()
             .flex()
             .flex_col()
@@ -763,7 +763,7 @@ impl AppShell {
                 let role = role_label(m.role);
                 let is_me = m.me;
                 let user = m.user;
-                // Le propriétaire règle les membres d'un clic sur leur rôle.
+                // The owner manages members by clicking their role.
                 let manage = owner && !is_me && m.role != mixtape_p2p::Role::Owner;
                 div()
                     .id(("member", i))
@@ -792,7 +792,7 @@ impl AppShell {
                         )
                     })
                     .child(
-                        // La présence est un petit point sur l'avatar, plus un anneau.
+                        // Presence is a small dot on the avatar.
                         div()
                             .relative()
                             .flex_none()
@@ -878,7 +878,7 @@ impl AppShell {
         let theme = cx.theme();
         let c = &theme.colors;
         let secondary = c.text_secondary.hsla();
-        // À plat, sans cadre : un fil discret. Le retrait n'apparaît qu'au survol.
+        // Flat, no frame: a quiet feed. The remove button only appears on hover.
         div()
             .flex()
             .flex_col()
@@ -928,8 +928,8 @@ impl AppShell {
             .children(self.history.iter().enumerate().map(|(i, e)| {
                 let peer = crate::shell::widgets::peer_for(&e.who, &e.who_key, None);
                 let group = SharedString::from(format!("history-{i}"));
-                // Une ligne : avatar, puis « nom · quand » et l'action en dessous, qui se
-                // replie sur la largeur restante.
+                // One row: avatar, then "name · when" and the action below, wrapping
+                // within the remaining width.
                 div()
                     .group(group.clone())
                     .flex()
@@ -1064,7 +1064,7 @@ impl AppShell {
     }
 }
 
-/// Titre de section discret : petites capitales, couleur secondaire.
+/// Subtle section title: small caps, secondary color.
 fn section_title(
     text: String,
     color: Hsla,

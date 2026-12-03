@@ -1,6 +1,6 @@
-//! Spotify dans l'interface : compte (réglages), bibliothèque (playlists et
-//! titres likés), page de playlist, et lecture via librespot avec repli vers
-//! YouTube Music quand elle n'est pas possible.
+//! Spotify in the UI: account (settings), library (playlists and liked tracks),
+//! playlist page, and playback via librespot, falling back to YouTube Music when
+//! that is not possible.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +22,7 @@ use crate::shell::search::RemoteTrack;
 use crate::shell::ytmusic::{OpenTarget, QueueContext, View};
 use crate::shell::{AppShell, Screen};
 
-/// Bibliothèque du compte : playlists, et titres likés (identifiants du catalogue).
+/// Account library: playlists and liked tracks (catalog IDs).
 #[derive(Debug, Clone)]
 pub struct SpotifyLibrary {
     pub playlists: Vec<Playlist>,
@@ -33,9 +33,9 @@ pub struct SpotifyState {
     pub client_id: Entity<InputState>,
     pub library: Option<View<SpotifyLibrary>>,
     pub playlist: Option<View<PlaylistPage>>,
-    /// Connexion en cours (drapeau d'annulation).
+    /// Sign-in in progress (cancellation flag).
     pub signing_in: Option<Arc<AtomicBool>>,
-    /// Résultat de la dernière action sur le compte : (réussie, message).
+    /// Result of the last account action: (success, message).
     pub account_message: Option<(bool, String)>,
     generation: u64,
 }
@@ -74,7 +74,7 @@ impl SpotifyState {
     }
 }
 
-/// Provider construit à partir des réglages et du coffre.
+/// Provider built from the settings and the keystore.
 pub fn provider(settings: &Settings) -> Arc<Spotify> {
     Arc::new(Spotify::new(credentials::spotify_config(settings)))
 }
@@ -127,7 +127,7 @@ impl AppShell {
         ids
     }
 
-    /// Vérifie le compte et ouvre la session de lecture, en arrière-plan.
+    /// Checks the account and opens the playback session, in the background.
     pub(in crate::shell) fn check_spotify(
         &mut self,
         cx: &mut Context<Self>,
@@ -137,7 +137,7 @@ impl AppShell {
         }
         let spotify = self.spotify.clone();
         let task = cx.background_executor().spawn(async move {
-            // Connexion non officielle : pas d'API Web, donc pas de compte à vérifier.
+            // Unofficial login: no Web API, so there is no account to check.
             let account = if spotify.is_connected() { spotify.account().map(drop) } else { Ok(()) };
             spotify.warm_up();
             account
@@ -160,10 +160,8 @@ impl AppShell {
         .detach();
     }
 
-    // ------------------------------------------------------------ Lecture
-
-    /// Joue une piste Spotify par librespot ; sinon (compte gratuit, lecture
-    /// indisponible), par repli vers YouTube Music.
+    /// Plays a Spotify track with librespot; otherwise (free account, playback
+    /// unavailable), falls back to YouTube Music.
     pub(in crate::shell) fn load_spotify(
         &mut self,
         track: TrackRef,
@@ -198,20 +196,18 @@ impl AppShell {
                 match result {
                     Ok(Ok(spec)) => shell.current_load = player.load(spec, !autoplay),
                     Ok(Err(e)) => shell.playback_error = Some(e.to_string()),
-                    // Spotify refuse la lecture (compte gratuit) ou ne trouve pas
-                    // le fichier : on rejoue la piste ailleurs.
+                    // Spotify refuses playback (free account) or cannot find the
+                    // file: replay the track elsewhere.
                     Err(Error::PremiumRequired | Error::NotFound(_)) => {
                         shell.load_via_fallback(track, generation, autoplay, cx);
                     }
-                    Err(e) => shell.playback_error = Some(format!("Spotify : {e}")),
+                    Err(e) => shell.playback_error = Some(format!("Spotify: {e}")),
                 }
                 cx.notify();
             });
         })
         .detach();
     }
-
-    // ------------------------------------------------------------ Bibliothèque
 
     pub(in crate::shell) fn load_spotify_library(
         &mut self,
@@ -285,8 +281,6 @@ impl AppShell {
         .detach();
     }
 
-    // ------------------------------------------------------------ Compte
-
     pub(in crate::shell) fn sign_in_spotify(
         &mut self,
         cx: &mut Context<Self>,
@@ -326,7 +320,8 @@ impl AppShell {
                     .take()
                     .is_some_and(|c| c.load(Ordering::Relaxed));
                 shell.spotify_state.account_message = Some(match result {
-                    Ok(outcome) => match credentials::store_spotify_secrets(Some(&outcome.secrets)) {
+                    Ok(outcome) => match credentials::store_spotify_secrets(Some(&outcome.secrets))
+                    {
                         Ok(()) => {
                             shell.spotify = provider(&shell.settings);
                             shell.spotify_state.library = None;
@@ -347,8 +342,8 @@ impl AppShell {
         .detach();
     }
 
-    /// Connexion non officielle : librespot seul, sans Client ID. Lecture
-    /// (Premium) ; pas de playlists ni de titres likés.
+    /// Unofficial login: librespot only, no Client ID. Playback (Premium) only;
+    /// no playlists or liked tracks.
     fn sign_in_spotify_unofficial(
         &mut self,
         cx: &mut Context<Self>,
@@ -399,7 +394,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Choix du mode de connexion (avant de se connecter).
+    /// Chooses the sign-in mode (before signing in).
     fn set_spotify_mode(
         &mut self,
         mode: SpotifyMode,
@@ -438,14 +433,14 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Carte Spotify des réglages (onglet Comptes).
+    /// Spotify card in the settings (Accounts tab).
     pub(in crate::shell) fn spotify_account_card(
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        // Connecté : API Web (officiel) ou lecture seule (non officiel).
+        // Connected: Web API (official) or read-only (unofficial).
         let connected = self.spotify.is_connected() || self.spotify.has_playback();
         let mode = self.settings.spotify.mode;
         let account = self.spotify.cached_account();
@@ -509,7 +504,7 @@ impl AppShell {
                         .description(t!("sp-unofficial-body")),
                 );
             }
-            // Compte gratuit : message clair, la lecture passe par YouTube Music.
+            // Free account: clear message, playback goes through YouTube Music.
             if playback == PlaybackStatus::PremiumRequired
                 || account.as_ref().is_some_and(|a| a.product == Product::Free)
             {
@@ -554,7 +549,10 @@ impl AppShell {
                     .child(note(t!("sp-account-note")))
                     .child(label(t!("sp-client-id")))
                     .child(TextField::new(&self.spotify_state.client_id))
-                    .child(note(t!("sp-redirect-note", uri = mixtape_provider_spotify::redirect_uri()))),
+                    .child(note(t!(
+                        "sp-redirect-note",
+                        uri = mixtape_provider_spotify::redirect_uri()
+                    ))),
                 SpotifyMode::Unofficial => card
                     .child(
                         Banner::new(Tone::Warning, t!("sp-unofficial-title"))
@@ -590,8 +588,6 @@ impl AppShell {
             }),
         ))
     }
-
-    // ------------------------------------------------------------ Pages
 
     pub(in crate::shell) fn spotify_playlist_page(
         &self,
@@ -664,7 +660,7 @@ impl AppShell {
                             .child(format!("{}", i + 1)),
                     )
                     .child(div().flex_1().min_w_0().child(self.result_row(i, &t, cx)))
-                    // Clic sur le numéro : lit la playlist à partir de cette piste.
+                    // Clicking the number: plays the playlist from this track.
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.play_collection(&all, i, Some(context.clone()), cx)
                     }))

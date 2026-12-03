@@ -1,15 +1,15 @@
-//! Barre de titre maison, selon la maquette « Chrome de fenêtre par plateforme ».
+//! Custom title bar, following the "per-platform window chrome" mockup.
 //!
-//! Le contenu de la barre est le même partout ; seuls la hauteur, la place des
-//! boutons de fenêtre et leur comportement changent :
+//! The bar content is the same everywhere; only the height, the place of the window
+//! buttons and their behavior change:
 //!
-//! - macOS : boutons natifs, 78 px réservés à gauche ;
-//! - Windows : trois boutons de 46 px à droite, gérés par le système via
-//!   `WindowControlArea` (glisser, double-clic, menu système, magnétisme) ;
-//! - Linux : décorations côté client, barre de 46 px, boutons dessinés par l'app.
+//! - macOS: native buttons, 78 px reserved on the left;
+//! - Windows: three 46 px buttons on the right, handled by the system via
+//!   `WindowControlArea` (drag, double-click, system menu, snap);
+//! - Linux: client-side decorations, 46 px bar, buttons drawn by the app.
 //!
-//! **Éléments interactifs dans la barre** : appeler `.occlude()` dessus, sinon le
-//! système considère qu'on clique dans la zone de glissement.
+//! **Interactive elements in the bar**: call `.occlude()` on them, otherwise the
+//! system considers the click to be in the drag area.
 
 use std::fmt;
 
@@ -36,7 +36,7 @@ impl Platform {
         }
     }
 
-    /// Hauteur de la barre : 38 px, 46 px pour les décorations GNOME.
+    /// Bar height: 38 px, 46 px for GNOME decorations.
     pub fn titlebar_height(self) -> Pixels {
         match self {
             Self::Linux => px(46.0),
@@ -45,7 +45,7 @@ impl Platform {
     }
 }
 
-/// Options de fenêtre à utiliser avec [`TitleBar`].
+/// Window options to use with [`TitleBar`].
 pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -54,7 +54,7 @@ pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
             traffic_light_position: Some(point(px(14.0), px(12.0))),
         }),
         window_decorations: Some(WindowDecorations::Client),
-        // En dessous de 720 px, l'app passe en disposition étroite (maquette « 420 px »).
+        // Below 720 px, the app switches to the narrow layout ("420 px" mockup).
         window_min_size: Some(size(px(360.0), px(480.0))),
         app_owns_titlebar_drag: true,
         ..Default::default()
@@ -64,9 +64,8 @@ pub fn window_options(title: impl Into<SharedString>) -> WindowOptions {
 #[derive(IntoElement)]
 pub struct TitleBar {
     children: Vec<AnyElement>,
-    /// Voile de la barre (même verre que la barre latérale sur un fond d'image).
+    /// Bar tint (same glass as the sidebar over an image background).
     background: Option<Hsla>,
-    /// Trait discret sous la barre.
     border: Option<Hsla>,
 }
 
@@ -84,7 +83,7 @@ impl TitleBar {
         Self { children: Vec::new(), background: None, border: None }
     }
 
-    /// Fond de la barre ; sans appel, elle reste transparente.
+    /// Bar background; without a call, the bar stays transparent.
     pub fn background(
         mut self,
         color: Hsla,
@@ -93,7 +92,6 @@ impl TitleBar {
         self
     }
 
-    /// Trait sous la barre.
     pub fn border(
         mut self,
         color: Hsla,
@@ -128,7 +126,7 @@ impl RenderOnce for TitleBar {
         let platform = Platform::current();
         let active = window.is_window_active();
         let maximized = window.is_maximized();
-        // Fenêtre inactive : contenu à 70 %, comme dans la maquette.
+        // Inactive window: content at 70 %, as in the mockup.
         let content_opacity = if active { 1.0 } else { 0.7 };
 
         let bar = div()
@@ -158,7 +156,7 @@ impl RenderOnce for TitleBar {
             );
 
         match platform {
-            // Windows gère seul glisser, double-clic et menu système dans la zone Drag.
+            // Windows handles dragging, double-click and the system menu itself in the Drag area.
             Platform::Windows => bar.child(windows_controls(maximized, &theme)),
             Platform::MacOs => bar.on_mouse_down(MouseButton::Left, |event, window, _| {
                 if event.click_count == 2 {
@@ -183,7 +181,7 @@ impl RenderOnce for TitleBar {
     }
 }
 
-/// Glyphes de la police Segoe Fluent Icons, comme les applications Windows 11.
+/// Glyphs from the Segoe Fluent Icons font, like Windows 11 apps.
 fn windows_controls(
     maximized: bool,
     theme: &mixtape_theme::Theme,

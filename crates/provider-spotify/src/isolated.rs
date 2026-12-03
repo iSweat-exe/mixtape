@@ -1,14 +1,13 @@
-//! Connexion de librespot dans un **processus à part**.
+//! librespot sign-in in a **separate process**.
 //!
-//! librespot 0.8 arrête le processus entier (`exit(1)`, « librespot does not
-//! support "free" accounts ») dès qu'il apprend que le compte n'est pas Premium.
-//! Dans la connexion officielle, l'API Web a déjà dit si le compte est Premium
-//! avant d'appeler librespot ; dans la connexion non officielle, il n'y a pas
-//! d'API Web, et un compte gratuit fermerait toute l'application.
+//! librespot 0.8 stops the whole process (`exit(1)`, "librespot does not
+//! support "free" accounts") as soon as it learns the account is not Premium.
+//! In the official sign-in, the Web API has already said whether the account is
+//! Premium before calling librespot; in the unofficial sign-in there is no Web API,
+//! and a free account would close the whole application.
 //!
-//! La connexion se fait donc dans un sous-processus (`mixtape --spotify-login`,
-//! voir [`run_child`]). S'il disparaît sans rien dire, c'est que librespot a
-//! refusé un compte gratuit.
+//! The sign-in therefore happens in a subprocess (`mixtape --spotify-login`,
+//! see [`run_child`]). If it disappears without a word, librespot refused a free account.
 
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -19,20 +18,20 @@ use mixtape_provider::{Error, Result};
 
 use crate::{PlaybackCredentials, PlaybackOutcome, PlaybackStatus, playback};
 
-/// Argument qui lance le processus enfant.
+/// Argument that launches the child process.
 pub const LOGIN_ARG: &str = "--spotify-login";
 
 const CREDENTIALS_PREFIX: &str = "MIXTAPE-SPOTIFY-CREDENTIALS ";
 const ERROR_PREFIX: &str = "MIXTAPE-SPOTIFY-ERROR ";
 const FREE_ACCOUNT: &str = "MIXTAPE-SPOTIFY-FREE";
 
-/// Ce que l'enfant a répondu sur sa sortie standard.
+/// What the child replied on its standard output.
 #[derive(Debug, PartialEq, Eq)]
 enum Reply {
     Credentials(String),
     Error(String),
     FreeAccount,
-    /// Rien : le processus s'est arrêté seul.
+    /// Nothing: the process stopped on its own.
     Silent,
 }
 
@@ -51,8 +50,8 @@ fn parse_reply(output: &str) -> Reply {
     Reply::Silent
 }
 
-/// Côté enfant : connecte librespot et écrit le résultat sur la sortie standard.
-/// À appeler quand l'application est lancée avec [`LOGIN_ARG`].
+/// Child side: signs librespot in and writes the result to standard output.
+/// To be called when the application is launched with [`LOGIN_ARG`].
 #[allow(clippy::print_stdout)]
 pub fn run_child() {
     let cancel = AtomicBool::new(false);
@@ -66,8 +65,8 @@ pub fn run_child() {
     println!("{line}");
 }
 
-/// Côté application : lance l'enfant et attend son résultat. Bloquant ;
-/// `cancel` arrête l'attente et le processus.
+/// Application side: launches the child and waits for its result. Blocking;
+/// `cancel` stops the wait and the process.
 pub(crate) fn login(cancel: &AtomicBool) -> Result<PlaybackOutcome> {
     let exe = std::env::current_exe().map_err(|e| Error::Other(e.to_string()))?;
     let mut child = Command::new(exe)
@@ -76,7 +75,7 @@ pub(crate) fn login(cancel: &AtomicBool) -> Result<PlaybackOutcome> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| Error::Other(format!("connexion Spotify impossible : {e}")))?;
+        .map_err(|e| Error::Other(format!("could not start Spotify sign-in: {e}")))?;
     let mut stdout = child.stdout.take();
     let reader = std::thread::spawn(move || {
         let mut text = String::new();
@@ -89,7 +88,7 @@ pub(crate) fn login(cancel: &AtomicBool) -> Result<PlaybackOutcome> {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(Error::Other("annulé".into()));
+            return Err(Error::Other("cancelled".into()));
         }
         match child.try_wait() {
             Ok(Some(_)) => break,
@@ -108,7 +107,7 @@ fn outcome(reply: Reply) -> Result<PlaybackOutcome> {
             playback: PlaybackStatus::Ready,
         }),
         Reply::Error(message) => Err(Error::Other(message)),
-        // Sortie sans un mot : librespot a refusé le compte et arrêté l'enfant.
+        // Output without a word: librespot refused the account and stopped the child.
         Reply::FreeAccount | Reply::Silent => {
             Ok(PlaybackOutcome { credentials: None, playback: PlaybackStatus::PremiumRequired })
         }
@@ -122,12 +121,12 @@ mod tests {
     #[test]
     fn reads_the_childs_reply() {
         assert_eq!(
-            parse_reply("bruit\nMIXTAPE-SPOTIFY-CREDENTIALS {\"a\":1}\n"),
+            parse_reply("noise\nMIXTAPE-SPOTIFY-CREDENTIALS {\"a\":1}\n"),
             Reply::Credentials("{\"a\":1}".into())
         );
         assert_eq!(
-            parse_reply("MIXTAPE-SPOTIFY-ERROR délai dépassé"),
-            Reply::Error("délai dépassé".into())
+            parse_reply("MIXTAPE-SPOTIFY-ERROR sign-in timed out"),
+            Reply::Error("sign-in timed out".into())
         );
         assert_eq!(parse_reply("MIXTAPE-SPOTIFY-FREE\n"), Reply::FreeAccount);
         assert_eq!(parse_reply(""), Reply::Silent);
@@ -135,8 +134,8 @@ mod tests {
 
     #[test]
     fn a_silent_child_means_a_free_account() {
-        // librespot arrête le processus pour un compte gratuit : aucun identifiant,
-        // seulement l'état « Premium requis ».
+        // librespot stops the process for a free account: no credentials,
+        // only the "Premium required" state.
         let out = outcome(Reply::Silent).unwrap();
         assert!(out.credentials.is_none());
         assert_eq!(out.playback, PlaybackStatus::PremiumRequired);

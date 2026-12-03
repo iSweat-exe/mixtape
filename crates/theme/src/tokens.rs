@@ -1,7 +1,7 @@
-//! Jetons sémantiques : ils décrivent un rôle (`accent`), jamais une couleur (« bleu »).
+//! Semantic tokens: they describe a role (`accent`), never a color ("blue").
 //!
-//! Chaque groupe existe en deux versions : complète (utilisée par l'interface) et
-//! partielle (lue depuis un fichier, où tout est facultatif grâce à `extends`).
+//! Each group exists in two versions: complete (used by the UI) and partial (read from a
+//! file, where everything is optional thanks to `extends`).
 
 use serde::Deserialize;
 
@@ -20,7 +20,7 @@ macro_rules! token_group {
             $( $(#[$fdoc])* pub $field: $ty, )*
         }
 
-        #[doc = concat!("Version partielle de [`", stringify!($name), "`], telle que lue dans un fichier.")]
+        #[doc = concat!("Partial version of [`", stringify!($name), "`], as read from a file.")]
         #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
         #[serde(deny_unknown_fields)]
         pub struct $partial {
@@ -28,12 +28,12 @@ macro_rules! token_group {
         }
 
         impl $partial {
-            /// Complète les jetons absents de `self` avec ceux de `parent`.
+            /// Fills the tokens missing from `self` with those of `parent`.
             pub fn or(self, parent: $partial) -> $partial {
                 $partial { $( $field: self.$field.or(parent.$field), )* }
             }
 
-            /// Version complète, ou `None` en ajoutant les jetons manquants à `missing`.
+            /// Complete version, or `None` after adding the missing tokens to `missing`.
             pub fn resolve(self, missing: &mut Vec<String>) -> Option<$name> {
                 $(
                     if self.$field.is_none() {
@@ -47,31 +47,31 @@ macro_rules! token_group {
 }
 
 token_group! {
-    /// Couleurs de l'interface.
+    /// UI colors.
     Colors / ColorsPartial, section = "colors" {
-        /// Fond principal.
+        /// Main background.
         surface: Color,
-        /// Fond des éléments en relief (cartes, menus).
+        /// Background of raised elements (cards, menus).
         surface_raised: Color,
         text_primary: Color,
         text_secondary: Color,
         accent: Color,
-        /// Texte ou icône posé sur `accent`.
+        /// Text or icon placed on `accent`.
         on_accent: Color,
         border: Color,
         focus_ring: Color,
         success: Color,
         warning: Color,
         danger: Color,
-        /// Information neutre (bandeaux, badges « Info »).
+        /// Neutral information (banners, "Info" badges).
         info: Color,
-        /// Mise en évidence de la piste en cours de lecture.
+        /// Highlight of the track currently playing.
         now_playing: Color,
     }
 }
 
 token_group! {
-    /// Couleurs des icônes de service. Jamais utilisées comme fond de bouton.
+    /// Colors of service icons. Never used as a button background.
     Providers / ProvidersPartial, section = "providers" {
         spotify: Color,
         ytmusic: Color,
@@ -80,7 +80,7 @@ token_group! {
 }
 
 token_group! {
-    /// Coloration des blocs de code TOML (éditeur de thème, réglages).
+    /// Coloring of TOML code blocks (theme editor, settings).
     Syntax / SyntaxPartial, section = "syntax" {
         section: Color,
         key: Color,
@@ -91,7 +91,7 @@ token_group! {
 }
 
 token_group! {
-    /// Rayons des coins, en pixels logiques.
+    /// Corner radii, in logical pixels.
     Shape / ShapePartial, section = "shape" {
         radius_sm: f32,
         radius_md: f32,
@@ -100,7 +100,7 @@ token_group! {
 }
 
 token_group! {
-    /// Échelle d'espacements, en pixels logiques.
+    /// Spacing scale, in logical pixels.
     Space / SpacePartial, section = "space" {
         xs: f32,
         sm: f32,
@@ -111,7 +111,7 @@ token_group! {
 }
 
 token_group! {
-    /// Polices et tailles de texte (pixels logiques).
+    /// Fonts and text sizes (logical pixels).
     Typography / TypographyPartial, section = "type" {
         font_ui: String,
         font_mono: String,
@@ -123,7 +123,7 @@ token_group! {
 }
 
 token_group! {
-    /// Durées d'animation, en millisecondes.
+    /// Animation durations, in milliseconds.
     Motion / MotionPartial, section = "motion" {
         fast_ms: u32,
         base_ms: u32,

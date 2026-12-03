@@ -1,15 +1,14 @@
-//! Import de playlists Spotify vers YouTube Music, sans abonnement Premium.
+//! Imports Spotify playlists into YouTube Music, without a Premium subscription.
 //!
-//! Sources :
-//! - l'**export officiel** des données Spotify (`Playlist1.json`,
-//!   `YourLibrary.json`…) : titre, artiste, album et URI de chaque piste ;
-//! - le **lien d'une playlist publique** (lu par le crate spotify).
+//! Sources:
+//! - the **official export** of Spotify data (`Playlist1.json`,
+//!   `YourLibrary.json`...): title, artist, album and URI of each track;
+//! - the **link to a public playlist** (read by the spotify crate).
 //!
-//! Chaque piste est cherchée chez le service cible, puis classée en trois
-//! niveaux : **automatique** (titre et artiste identiques, durée compatible ou
-//! inconnue), **à confirmer** (candidats proches, l'utilisateur choisit),
-//! **introuvable**. L'état complet est sérialisable : un import interrompu
-//! reprend là où il s'était arrêté.
+//! Each track is searched on the target service, then sorted into three levels:
+//! **automatic** (identical title and artist, compatible or unknown duration),
+//! **to confirm** (close candidates, the user chooses), **not found**. The full state
+//! is serializable: an interrupted import resumes where it stopped.
 
 use std::time::Duration;
 
@@ -18,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::matching::{self, Candidate};
 use crate::{ProviderId, TrackMeta, TrackRef};
 
-/// Piste lue dans la source.
+/// Track read from the source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceTrack {
     pub title: String,
@@ -27,13 +26,13 @@ pub struct SourceTrack {
     pub album: Option<String>,
     #[serde(default)]
     pub duration_ms: Option<u32>,
-    /// Identifiant Spotify, gardé comme référence d'origine.
+    /// Spotify ID, kept as the original reference.
     #[serde(default)]
     pub spotify_id: Option<String>,
 }
 
 impl SourceTrack {
-    /// Référence recherchée (métadonnées copiées).
+    /// Reference to search for (metadata copied).
     pub fn want(&self) -> TrackRef {
         TrackRef {
             provider: ProviderId::Spotify,
@@ -46,7 +45,7 @@ impl SourceTrack {
         }
     }
 
-    /// Référence Spotify d'origine (`spotify:ID`), si connue.
+    /// Original Spotify reference (`spotify:ID`), if known.
     pub fn origin(&self) -> Option<String> {
         self.spotify_id.as_ref().map(|id| format!("spotify:{id}"))
     }
@@ -55,14 +54,14 @@ impl SourceTrack {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourcePlaylist {
     pub name: String,
-    /// Titres aimés (`YourLibrary.json`) plutôt qu'une playlist.
+    /// Liked tracks (`YourLibrary.json`) rather than a playlist.
     #[serde(default)]
     pub liked: bool,
     pub tracks: Vec<SourceTrack>,
 }
 
-/// Lit un fichier de l'export Spotify. Les fichiers sans pistes (historique
-/// d'écoute, données du compte…) donnent une liste vide.
+/// Reads a file from the Spotify export. Files without tracks (listening history,
+/// account data...) yield an empty list.
 pub fn parse_export(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     let v: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
     let s = |x: &serde_json::Value, k: &str| x.get(k).and_then(|v| v.as_str()).map(str::to_owned);
@@ -119,7 +118,7 @@ pub fn parse_export(json: &str) -> Result<Vec<SourcePlaylist>, String> {
     Ok(out)
 }
 
-/// Candidat retenu chez le service cible (sérialisable).
+/// Candidate kept on the target service (serializable).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Found {
     pub id: String,
@@ -129,10 +128,10 @@ pub struct Found {
     pub album: Option<String>,
     #[serde(default)]
     pub duration_ms: Option<u32>,
-    /// Pochette chez le service cible.
+    /// Cover art on the target service.
     #[serde(default)]
     pub artwork_url: Option<String>,
-    /// Score de 0 à 1.
+    /// Score from 0 to 1.
     pub score: f32,
 }
 
@@ -152,7 +151,7 @@ impl Found {
         }
     }
 
-    /// Référence chez le service cible, métadonnées copiées.
+    /// Reference on the target service, metadata copied.
     pub fn track(
         &self,
         provider: ProviderId,
@@ -179,7 +178,7 @@ impl Found {
         }
     }
 
-    /// Genre de version, d'après le titre et l'album (« Live », « Clip »…).
+    /// Version kind, based on the title and album ("Live", "Clip"...).
     pub fn kind(&self) -> FoundKind {
         let t = matching::normalize(&self.title);
         if t.contains("live") {
@@ -202,31 +201,30 @@ pub enum FoundKind {
     Video,
 }
 
-/// Décision pour une piste.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Decision {
     Pending,
-    /// Correspondance sûre, prise sans demander.
+    /// Safe match, taken without asking.
     Auto {
         found: Found,
     },
-    /// Candidats proches : l'utilisateur choisit (`choice` dans `options`).
+    /// Close candidates: the user chooses (`choice` in `options`).
     Review {
         options: Vec<Found>,
         choice: usize,
     },
-    /// Choix confirmé par l'utilisateur.
+    /// Choice confirmed by the user.
     Confirmed {
         found: Found,
     },
     NotFound,
-    /// Écartée par l'utilisateur.
+    /// Dismissed by the user.
     Skipped,
 }
 
 impl Decision {
-    /// Piste retenue, s'il y en a une.
+    /// Chosen track, if any.
     pub fn chosen(&self) -> Option<&Found> {
         match self {
             Decision::Auto { found } | Decision::Confirmed { found } => Some(found),
@@ -235,15 +233,15 @@ impl Decision {
     }
 }
 
-/// Seuil sous lequel un candidat n'est pas proposé.
+/// Score below which a candidate is not proposed.
 const MIN_REVIEW: f32 = 0.45;
-/// Candidats proposés à la révision.
+/// Candidates offered in review.
 const MAX_OPTIONS: usize = 3;
 
-/// Classe les candidats d'une piste importée.
+/// Sorts the candidates of an imported track.
 ///
-/// L'export Spotify ne donne pas les durées : sans durée connue, un titre et un
-/// artiste identiques suffisent pour une correspondance automatique (score 0,9).
+/// The Spotify export has no durations: without a known duration, an identical title
+/// and artist are enough for an automatic match (score 0.9).
 pub fn decide(
     want: &SourceTrack,
     candidates: &[Candidate],
@@ -274,7 +272,7 @@ pub fn decide(
 pub struct JobItem {
     pub source: SourceTrack,
     pub decision: Decision,
-    /// Échecs réseau successifs (délai croissant).
+    /// Consecutive network failures (growing delay).
     #[serde(default)]
     pub attempts: u32,
 }
@@ -284,7 +282,7 @@ pub struct JobPlaylist {
     pub name: String,
     #[serde(default)]
     pub liked: bool,
-    /// Incluse dans l'import (case cochée à l'étape Fichiers).
+    /// Included in the import (checkbox ticked on the Files step).
     #[serde(default = "yes")]
     pub selected: bool,
     pub items: Vec<JobItem>,
@@ -294,7 +292,7 @@ fn yes() -> bool {
     true
 }
 
-/// Étape de l'import, dans l'ordre de l'écran.
+/// Import step, in screen order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
@@ -305,17 +303,17 @@ pub enum Step {
     Done,
 }
 
-/// Import complet, enregistré sur disque à chaque piste traitée.
+/// Full import, saved to disk after each processed track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ImportJob {
     pub step: Step,
     pub playlists: Vec<JobPlaylist>,
-    /// Créer aussi les playlists dans la bibliothèque YouTube Music.
+    /// Also create the playlists in the YouTube Music library.
     #[serde(default)]
     pub to_youtube: bool,
 }
 
-/// Compteurs de la barre de progression.
+/// Counters for the progress bar.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counts {
     pub total: usize,
@@ -334,7 +332,7 @@ impl ImportJob {
             if l.tracks.is_empty() {
                 continue;
             }
-            // Le même fichier glissé deux fois ne double pas la playlist.
+            // The same file dropped twice does not duplicate the playlist.
             if self
                 .playlists
                 .iter()
@@ -382,7 +380,7 @@ impl ImportJob {
         c
     }
 
-    /// Prochaine piste à chercher : (playlist, piste).
+    /// Next track to search: (playlist, track).
     pub fn next_pending(&self) -> Option<(usize, usize)> {
         self.playlists
             .iter()
@@ -396,7 +394,7 @@ impl ImportJob {
             })
     }
 
-    /// Pistes à confirmer, dans l'ordre : (playlist, piste).
+    /// Tracks to confirm, in order: (playlist, track).
     pub fn reviews(&self) -> Vec<(usize, usize)> {
         let mut out = Vec::new();
         for (pi, p) in self.playlists.iter().enumerate().filter(|(_, p)| p.selected) {
@@ -430,7 +428,7 @@ impl ImportJob {
         self.playlists.get(at.0)?.items.get(at.1)
     }
 
-    /// Résultat de la recherche d'une piste (`Err` : échec réseau, on réessaiera).
+    /// Result of a track search (`Err`: network failure, will retry).
     pub fn record(
         &mut self,
         at: (usize, usize),
@@ -444,8 +442,8 @@ impl ImportJob {
                 }
                 Err(()) => {
                     it.attempts += 1;
-                    // Après plusieurs échecs, la piste est « introuvable » pour
-                    // l'instant (elle garde sa référence d'origine).
+                    // After several failures, the track is "not found" for now
+                    // (it keeps its original reference).
                     if it.attempts >= MAX_ATTEMPTS {
                         it.decision = Decision::NotFound;
                     }
@@ -454,7 +452,7 @@ impl ImportJob {
         }
     }
 
-    /// Choix d'un candidat dans une révision.
+    /// Choice of a candidate in a review.
     pub fn choose(
         &mut self,
         at: (usize, usize),
@@ -490,9 +488,9 @@ impl ImportJob {
         }
     }
 
-    /// Pistes d'une playlist à enregistrer : la piste retenue (avec sa
-    /// référence d'origine), ou la référence Spotify elle-même quand rien n'a
-    /// été trouvé (le repli la cherchera de nouveau à la lecture).
+    /// Tracks of a playlist to save: the chosen track (with its original reference),
+    /// or the Spotify reference itself when nothing was found (the fallback will search
+    /// for it again at playback).
     pub fn result_tracks(
         &self,
         pi: usize,
@@ -514,11 +512,11 @@ impl ImportJob {
     }
 }
 
-/// Échecs réseau avant d'abandonner une piste.
+/// Network failures before giving up on a track.
 pub const MAX_ATTEMPTS: u32 = 6;
 
-/// Délai entre deux requêtes : espacé pour ne pas être bloqué, puis croissant
-/// après chaque échec (1 s, 2 s, 4 s… jusqu'à 60 s).
+/// Delay between two requests: spaced to avoid being blocked, then growing
+/// after each failure (1 s, 2 s, 4 s... up to 60 s).
 pub fn delay(attempts: u32) -> Duration {
     if attempts == 0 {
         Duration::from_millis(400)
@@ -565,13 +563,13 @@ mod tests {
 
     #[test]
     fn reads_playlists_and_library_from_the_export() {
-        let playlists = r#"{"playlists":[{"name":"Route","lastModifiedDate":"2026-01-01","items":[
+        let playlists = r#"{"playlists":[{"name":"Road","lastModifiedDate":"2026-01-01","items":[
             {"track":{"trackName":"Septembre","artistName":"Clair","albumName":"S","trackUri":"spotify:track:abc"},"episode":null},
             {"track":null,"episode":{"episodeName":"Podcast"}}]}]}"#;
         let p = parse_export(playlists).unwrap();
         assert_eq!(p.len(), 1);
-        assert_eq!(p[0].name, "Route");
-        assert_eq!(p[0].tracks.len(), 1, "les épisodes sont ignorés");
+        assert_eq!(p[0].name, "Road");
+        assert_eq!(p[0].tracks.len(), 1, "episodes are ignored");
         assert_eq!(p[0].tracks[0].spotify_id.as_deref(), Some("abc"));
 
         let library = r#"{"tracks":[{"artist":"Pomme","album":"A","track":"Les sentiments","uri":"spotify:track:x"}],"albums":[]}"#;
@@ -584,35 +582,35 @@ mod tests {
     #[test]
     fn three_levels() {
         let s = source("Les sentiments", "Pomme");
-        // Titre et artiste identiques, durée inconnue : automatique.
+        // Identical title and artist, unknown duration: automatic.
         assert!(matches!(
             decide(&s, &[cand("a", "Les sentiments", "Pomme", Some(198))]),
             Decision::Auto { .. }
         ));
-        // Proche seulement : à confirmer.
+        // Close only: to confirm.
         assert!(matches!(
             decide(&s, &[cand("b", "Les sentiments (Live)", "Pomme", Some(260))]),
             Decision::Review { .. }
         ));
-        // Rien de proche : introuvable.
-        assert_eq!(decide(&s, &[cand("c", "Autre chose", "Quelqu'un", None)]), Decision::NotFound);
+        // Nothing close: not found.
+        assert_eq!(decide(&s, &[cand("c", "Something else", "Someone", None)]), Decision::NotFound);
     }
 
     #[test]
     fn job_resumes_and_keeps_origins() {
         let mut job = ImportJob::default();
         job.add(vec![SourcePlaylist {
-            name: "Route".into(),
+            name: "Road".into(),
             liked: false,
             tracks: vec![source("A", "X"), source("B", "Y")],
         }]);
         assert_eq!(job.next_pending(), Some((0, 0)));
         job.record((0, 0), Ok(decide(&source("A", "X"), &[cand("ya", "A", "X", None)])));
-        // Échec réseau : la piste reste à chercher, avec un délai croissant.
+        // Network failure: the track stays to search, with a growing delay.
         job.record((0, 1), Err(()));
         assert_eq!(job.next_pending(), Some((0, 1)));
         assert!(delay(job.item((0, 1)).unwrap().attempts) >= Duration::from_secs(1));
-        // Sérialisé puis relu : on reprend au même endroit.
+        // Serialized then reloaded: resume at the same place.
         let saved = serde_json::to_string(&job).unwrap();
         let mut job: ImportJob = serde_json::from_str(&saved).unwrap();
         assert_eq!(job.next_pending(), Some((0, 1)));
@@ -622,7 +620,7 @@ mod tests {
         let tracks = job.result_tracks(0, ProviderId::YtMusic);
         assert_eq!(tracks[0].0.provider, ProviderId::YtMusic);
         assert_eq!(tracks[0].1.as_deref(), Some("spotify:sp1"));
-        // Introuvable : la référence Spotify reste dans la playlist.
+        // Not found: the Spotify reference stays in the playlist.
         assert_eq!(tracks[1].0.provider, ProviderId::Spotify);
     }
 }

@@ -1,4 +1,4 @@
-//! Vues partagées entre l'app et l'atelier : dialogues et lecteur plein écran.
+//! Views shared between the app and the workshop: dialogs and the fullscreen player.
 
 pub(crate) mod dialogs;
 pub(crate) mod fullscreen;

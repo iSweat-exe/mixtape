@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-provider-ytmusic"
-description = "Provider YouTube Music : API web interne de music.youtube.com, flux audio, yt-dlp en secours"
+description = "YouTube Music provider: internal web API of music.youtube.com, audio streams, yt-dlp as fallback"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,8 @@ workspace = true
 
 [features]
 default = ["login-webview"]
-# Fenêtre de connexion Google (webview du système). Optionnelle : sans elle, la
-# recherche et la lecture marchent, seule la bibliothèque demande la connexion.
+# Google sign-in window (system webview). Optional: without it, search and playback
+# work; only the library requires sign-in.
 login-webview = ["dep:wry", "dep:tao"]
 
 [dependencies]
@@ -21,7 +21,7 @@ mixtape-provider.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
-# Vérification du binaire yt-dlp téléchargé.
+# Verification of the downloaded yt-dlp binary.
 sha2 = "0.10"
 sha1_smol = "1"
 wry = { version = "0.58", optional = true }

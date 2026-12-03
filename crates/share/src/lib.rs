@@ -1,28 +1,28 @@
-//! Partage sans serveur, côté modèle : clés, rôles, capacités signées, invitations,
-//! documents Loro, écoute synchronisée et amis.
+//! Serverless sharing, model side: keys, roles, signed capabilities, invitations,
+//! Loro documents, synchronized listening and friends.
 //!
-//! Ce crate ne fait aucun réseau et n'a pas de runtime : il se compile pour le
-//! navigateur. Le transport (iroh, gossip, tokio) est dans `mixtape-p2p`, qui
-//! réexporte tout ceci pour ses utilisateurs.
+//! This crate does no networking and has no runtime, so it compiles for the
+//! browser. Transport (iroh, gossip, tokio) lives in `mixtape-p2p`, which
+//! re-exports everything here.
 //!
-//! Le crate se lit de bas en haut :
+//! Read the crate bottom-up:
 //!
-//! - [`keys`] : clé d'appareil et clé d'utilisateur, gardées dans le coffre de la plateforme ;
-//! - [`acl`] : identifiant de playlist, rôles, capacités signées et journal des membres ;
-//! - [`update`] : mise à jour Loro enveloppée dans un message signé ;
-//! - [`playlist`] : le document partagé, reconstruit à partir des seuls messages acceptés ;
-//! - [`invite`] : lien d'invitation `mixtape://join/…` ;
-//! - [`activity`] : fil d'activité reconstruit à partir des messages signés ;
-//! - [`listen`] : écoute synchronisée, droits des invités, messages ;
-//! - [`social`] : amis, présence et journal des écoutes ;
-//! - [`config`] : adresses de relais et d'annuaire DNS ;
-//! - [`store`] : copie locale complète.
+//! - [`keys`]: device and user keys, kept in the platform vault;
+//! - [`acl`]: playlist id, roles, signed capabilities and the member log;
+//! - [`update`]: Loro update wrapped in a signed message;
+//! - [`playlist`]: the shared document, rebuilt from accepted messages only;
+//! - [`invite`]: `mixtape://join/…` invitation link;
+//! - [`activity`]: activity feed rebuilt from signed messages;
+//! - [`listen`]: synchronized listening, guest rights, messages;
+//! - [`social`]: friends, presence and the listen log;
+//! - [`config`]: relay and DNS directory addresses;
+//! - [`store`]: full local copy.
 //!
-//! Loro reste confiné ici : le reste de l'app ne voit que nos propres types
+//! Loro stays confined here: the rest of the app only sees our own types
 //! ([`PlaylistView`], [`TrackEntry`], [`mixtape_core::TrackRef`]).
 //!
-//! `link` et `codec` décrivent le format sur le fil : ils sont publics pour
-//! `mixtape-p2p`, pas pour l'interface.
+//! `link` and `codec` describe the wire format: they are public for
+//! `mixtape-p2p`, not for the UI.
 
 mod access;
 mod crypto;
@@ -45,7 +45,7 @@ pub use activity::{Activity, ActivityKind, Undo, Version};
 pub use config::{DnsChoice, NetworkConfig, RelayChoice};
 pub use error::{Error, Result};
 pub use invite::Invite;
-/// Clé publique ed25519 (appareil ou utilisateur).
+/// Ed25519 public key (device or user).
 pub use iroh_base::PublicKey;
 pub use keys::{DeviceCert, Identity, KeyStore, MemoryKeyStore, OsKeyStore};
 pub use listen::{

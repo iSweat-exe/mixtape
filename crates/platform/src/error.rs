@@ -2,19 +2,19 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Nom de fichier refusé (absolu, `..`, séparateur étranger…).
-    #[error("nom invalide : {0}")]
+    /// File name rejected (absolute, `..`, foreign separator...).
+    #[error("invalid name: {0}")]
     InvalidName(String),
-    /// Ce service n'existe pas sur cette plateforme ou à cet instant.
-    #[error("indisponible : {0}")]
+    /// This service does not exist on this platform or at this moment.
+    #[error("unavailable: {0}")]
     Unavailable(String),
-    /// Erreur de stockage (disque, quota du navigateur…).
-    #[error("stockage : {0}")]
+    /// Storage error (disk, browser quota...).
+    #[error("storage: {0}")]
     Storage(String),
-    /// Erreur du coffre de secrets.
-    #[error("coffre de secrets : {0}")]
+    /// Secret store error.
+    #[error("secret store: {0}")]
     Secrets(String),
-    /// Panne réseau (pas de réponse). Un statut HTTP d'erreur n'en est pas une.
-    #[error("réseau : {0}")]
+    /// Network failure (no response). An HTTP error status is not one.
+    #[error("network: {0}")]
     Network(String),
 }

@@ -34,7 +34,7 @@ edition = "2024"
 rust-version = "1.100.1"
 
 [workspace.dependencies]
-# Crates internes
+# Internal crates
 mixtape-core = { path = "crates/core" }
 mixtape-platform = { path = "crates/platform" }
 mixtape-theme = { path = "crates/theme" }
@@ -52,12 +52,12 @@ mixtape-provider = { path = "crates/provider" }
 mixtape-provider-spotify = { path = "crates/provider-spotify" }
 mixtape-provider-ytmusic = { path = "crates/provider-ytmusic" }
 mixtape-provider-soundcloud = { path = "crates/provider-soundcloud" }
-# Services prévus (squelettes, voir docs/providers-futurs.md)
+# Planned services (stubs, see docs/providers-futurs.md)
 mixtape-provider-applemusic = { path = "crates/provider-applemusic" }
 mixtape-provider-deezer = { path = "crates/provider-deezer" }
 mixtape-provider-tidal = { path = "crates/provider-tidal" }
 
-# Externes
+# External
 async-trait = "0.1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -72,11 +72,11 @@ sys-locale = "0.3"
 tempfile = "3"
 futures = "0.3"
 dirs = "7"
-# Même version que GPUI : on lui passe des image::Frame (RenderImage).
+# Same version as GPUI: we pass it image::Frame values (RenderImage).
 image = { version = "0.25", default-features = false }
-# GPUI : on part de gpui-kit, qui fixe un jeu cohérent de crates gpui-pre-* et
-# gpui-base. Version exacte : une mise à jour est un travail planifié.
-# Sans `component` : l'app dessine ses propres composants (design system maison).
+# GPUI: we start from gpui-kit, which pins a consistent set of gpui-pre-* and
+# gpui-base crates. Exact version: an update is planned work.
+# Without `component`: the app draws its own components (in-house design system).
 # Audio
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18"
@@ -85,25 +85,25 @@ rubato = "5"
 ureq = "3"
 serde_json = "1"
 keyring = "4"
-# Journal : console en dev, fichier en release. `log` (GPUI) et `tracing` (iroh) y passent.
+# Logging: console in dev, file in release. `log` (GPUI) and `tracing` (iroh) go through it.
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter", "tracing-log"] }
 gpui-kit = { version = "=0.11.0", default-features = false, features = ["x11"] }
-# Installeur : charge utile (zip), signature, espace disque, registre Windows.
+# Installer: payload (zip), signature, disk space, Windows registry.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ed25519-dalek = "3"
 sha2 = "0.10"
 fs4 = "1"
 winreg = "0.56"
 
-# Web : `gpui-pre-web` active par défaut une feature (`wasm_thread`) qui exige Rust
-# nightly (via `gpui-pre-platform`, qui la propage). Les copies locales la désactivent.
-# `gpui-pre-platform` sert aussi au bureau : seule la feature par défaut change, et
-# `multithreaded` ne concerne que wasm.
+# Web: `gpui-pre-web` enables a feature by default (`wasm_thread`) that requires Rust
+# nightly (via `gpui-pre-platform`, which propagates it). The local copies disable it.
+# `gpui-pre-platform` is also used for desktop: only the default feature changes, and
+# `multithreaded` only concerns wasm.
 [patch.crates-io]
 gpui-pre-web = { path = "third_party/gpui-pre-web" }
 gpui-pre-platform = { path = "third_party/gpui-pre-platform" }
-# Le thread de vsync ignore les fenêtres déjà détruites (voir le commentaire « Mixtape »).
+# The vsync thread ignores windows that are already destroyed (see the "Mixtape" comment).
 gpui-pre-windows = { path = "third_party/gpui-pre-windows" }
 
 [workspace.lints.rust]
@@ -111,24 +111,24 @@ unsafe_code = "forbid"
 missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
-# Groupe général de vérifications
+# General lint group
 all = { level = "warn", priority = -1 }
 
-# Complexité et maintenabilité
+# Complexity and maintainability
 too_many_arguments = "warn"
 too_many_lines = "warn"
 cognitive_complexity = "warn"
 type_complexity = "warn"
 large_enum_variant = "warn"
 
-# Gestion des erreurs et des paniques
+# Error and panic handling
 unwrap_used = "warn"
 expect_used = "warn"
 panic = "warn"
 unimplemented = "warn"
 todo = "warn"
 
-# Qualité du code
+# Code quality
 dbg_macro = "warn"
 print_stdout = "warn"
 print_stderr = "warn"

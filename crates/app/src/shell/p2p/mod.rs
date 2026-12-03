@@ -1,4 +1,4 @@
-//! Partage entre appareils : invitations, synchronisation, amis et écoute partagée.
+//! Cross-device sharing: invitations, sync, friends and shared listening.
 
 pub(super) mod sharing;
 pub(super) mod social;

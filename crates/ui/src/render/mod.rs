@@ -1,4 +1,4 @@
-//! Rendu de fond et de fenêtre : fond flouté, halos, barre de titre par plateforme.
+//! Background and window rendering: blurred background, glows, per-platform title bar.
 
 pub mod backdrop;
 pub mod chrome;

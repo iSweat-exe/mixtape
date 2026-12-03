@@ -1,4 +1,4 @@
-//! Réalisations en mémoire : tests, et caches du navigateur qui n'ont pas à survivre.
+//! In-memory implementations: tests, and browser caches that need not survive.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard};
@@ -8,7 +8,7 @@ use crate::storage::{Location, Storage, validate_dir, validate_name};
 use crate::{Error, Result, SecretStore};
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    // Un verrou empoisonné ne porte que des données simples : on les reprend.
+    // A poisoned lock only holds plain data: take it back.
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -59,7 +59,7 @@ impl Storage for MemoryStorage {
             .keys()
             .filter(|(loc, _)| *loc == location)
             .filter_map(|(_, name)| name.strip_prefix(&prefix))
-            // Un sous-dossier compte une fois, sous son nom.
+            // A subfolder counts once, under its name.
             .map(|rest| rest.split('/').next().unwrap_or(rest).to_owned())
             .collect();
         names.dedup();
@@ -98,7 +98,7 @@ impl SecretStore for MemorySecrets {
     }
 }
 
-/// HTTP absent : toute requête échoue. Pour les tests qui ne doivent pas sortir.
+/// No HTTP: every request fails. For tests that must not go out.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct UnavailableHttp;
 
@@ -109,7 +109,7 @@ impl Http for UnavailableHttp {
         &self,
         _request: Request,
     ) -> Result<Response> {
-        Err(Error::Unavailable("pas de réseau".into()))
+        Err(Error::Unavailable("no network".into()))
     }
 }
 

@@ -6,28 +6,27 @@ use crate::assets::IconName;
 use crate::components::Icon;
 use crate::{ActiveTheme, ToHsla};
 
-/// Taille d'un champ de saisie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FieldSize {
-    /// 40 px, réglages et formulaires.
+    /// 40 px, settings and forms.
     #[default]
     Medium,
-    /// 48 px, barre de recherche.
+    /// 48 px, search bar.
     Large,
 }
 
-/// Champ de saisie d'une ligne, à l'apparence du design system.
+/// Single-line input field, styled as part of the design system.
 ///
-/// L'édition (curseur, sélection, copier-coller, saisie IME) vient de
-/// `gpui-base` ; l'état (`InputState`) appartient à la vue, qui s'abonne à ses
-/// événements (`InputEvent::Change`, `PressEnter`).
+/// Editing (cursor, selection, copy-paste, IME input) comes from `gpui-base`; the
+/// state (`InputState`) belongs to the view, which subscribes to its events
+/// (`InputEvent::Change`, `PressEnter`).
 #[derive(IntoElement)]
 pub struct TextField {
     state: Entity<InputState>,
     size: FieldSize,
     icon: Option<IconName>,
     hint: Option<SharedString>,
-    /// Bouton œil pour afficher ou masquer la valeur (champ créé masqué).
+    /// Eye button to show or hide the value (field created masked).
     reveal: Option<(SharedString, SharedString)>,
 }
 
@@ -59,7 +58,7 @@ impl TextField {
         self
     }
 
-    /// Icône à gauche (loupe pour la recherche).
+    /// Icon on the left (magnifier for search).
     pub fn icon(
         mut self,
         icon: IconName,
@@ -68,10 +67,9 @@ impl TextField {
         self
     }
 
-    /// Bouton œil à droite, pour une valeur confidentielle. L'état doit être
-    /// créé masqué (`InputState::masked(true)`) : la valeur reste cachée tant
-    /// que l'utilisateur ne demande pas à la voir. Les libellés servent à
-    /// l'info-bulle et aux lecteurs d'écran.
+    /// Eye button on the right, for a confidential value. The state must be created
+    /// masked (`InputState::masked(true)`): the value stays hidden until the user
+    /// asks to see it. The labels serve the tooltip and screen readers.
     pub fn revealable(
         mut self,
         show: impl Into<SharedString>,
@@ -81,7 +79,7 @@ impl TextField {
         self
     }
 
-    /// Indication de touche à droite (« Échap », « Ctrl K »).
+    /// Key hint on the right ("Esc", "Ctrl K").
     pub fn hint(
         mut self,
         hint: impl Into<SharedString>,
@@ -120,11 +118,11 @@ impl RenderOnce for TextField {
             .border_color(if focused { c.accent.hsla() } else { c.text_primary.alpha(0.07) })
             .text_color(c.text_secondary.hsla())
             .cursor_text()
-            // Un clic n'importe où dans le cadre donne le focus au champ.
+            // A click anywhere in the frame gives focus to the field.
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.focus(&focus_handle, cx);
             })
-            // Halo de 4 px autour du cadre quand le champ a le focus (maquette).
+            // 4 px halo around the frame when the field has focus (mockup).
             .when(focused, |d| {
                 d.child(
                     div()
@@ -165,7 +163,7 @@ impl RenderOnce for TextField {
                         let label = if masked { show.clone() } else { hide.clone() };
                         cx.new(|_| RevealTip(label)).into()
                     })
-                    // Ne pas déplacer le focus ni le curseur du champ.
+                    // Do not move the field's focus or cursor.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, window, cx| {
                         state.update(cx, |s, cx| s.toggle_masked(window, cx));
@@ -190,7 +188,6 @@ impl RenderOnce for TextField {
     }
 }
 
-/// Info-bulle du bouton œil.
 struct RevealTip(SharedString);
 
 impl Render for RevealTip {

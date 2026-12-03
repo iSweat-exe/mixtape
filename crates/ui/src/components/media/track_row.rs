@@ -13,18 +13,18 @@ use crate::{ActiveTheme, ToHsla, icons};
 pub enum TrackState {
     #[default]
     Rest,
-    /// Montré survolé (atelier) ; en usage normal le survol est géré par GPUI.
+    /// Shown as hovered (workshop); in normal use hover is handled by GPUI.
     Hover,
     Selected,
     Playing,
-    /// Introuvable sur les services de l'utilisateur.
+    /// Not found on the user's services.
     Unavailable,
 }
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Ligne d'un titre : numéro ou égaliseur, pochette, titre, artiste, amis, service, durée.
-/// Colonnes 28 · 40 · 1fr · auto · 56, hauteur 56 px.
+/// Track row: number or equalizer, cover, title, artist, friends, service, duration.
+/// Columns 28 · 40 · 1fr · auto · 56, height 56 px.
 #[derive(IntoElement)]
 pub struct TrackRow {
     id: ElementId,
@@ -100,7 +100,7 @@ impl TrackRow {
         self
     }
 
-    /// Pochette en cache, affichée à la place du monogramme.
+    /// Cached cover, shown instead of the monogram.
     pub fn image(
         mut self,
         image: Option<PathBuf>,

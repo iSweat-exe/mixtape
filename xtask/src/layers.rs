@@ -1,11 +1,10 @@
-//! `check-layers` : contrôle des couches de dépendances entre les crates du workspace.
+//! `check-layers`: checks the dependency layers between the workspace crates.
 //!
-//! Les règles sont des tableaux constants en tête de fichier. Ne pas les durcir ni les
-//! assouplir pour faire passer le contrôle : une violation réelle se corrige dans le code,
-//! ou se discute explicitement.
+//! The rules are constant tables at the top of the file. Do not tighten or loosen them to
+//! make the check pass: a real violation is fixed in the code, or explicitly discussed.
 //!
-//! Les dépendances viennent du graphe résolu (`cargo metadata`), donc les dépendances
-//! optionnelles n'apparaissent que si elles sont activées. Les dev-dependencies sont ignorées.
+//! Dependencies come from the resolved graph (`cargo metadata`), so optional dependencies
+//! only appear when enabled. Dev-dependencies are ignored.
 
 use std::collections::{HashMap, HashSet};
 use std::process::ExitCode;
@@ -14,8 +13,8 @@ use serde_json::Value;
 
 use crate::{cargo, root_command};
 
-/// Niveau de chaque crate, sans le préfixe `mixtape-`. Une dépendance interne doit aller
-/// vers un niveau inférieur ou égal. Un package `mixtape-*` absent d'ici est une violation.
+/// Level of each crate, without the `mixtape-` prefix. An internal dependency must point to
+/// a lower or equal level. A `mixtape-*` package missing from here is a violation.
 const LAYERS: &[(&str, u8)] = &[
     ("core", 0),
     ("i18n", 0),
@@ -42,24 +41,24 @@ const LAYERS: &[(&str, u8)] = &[
     ("installer", 6),
 ];
 
-/// Règle 2 : les crates de niveau <= 2 et `ui` doivent rester compilables en wasm.
+/// Rule 2: crates at level <= 2 and `ui` must stay buildable for wasm.
 const PORTABLE_MAX_LEVEL: u8 = 2;
 const PORTABLE_EXTRA: &str = "ui";
-/// Dépendances natives interdites, directes et non conditionnées (`target` absent).
+/// Forbidden native dependencies, direct and unconditional (no `target`).
 const PORTABLE_FORBIDDEN: &[&str] = &["tokio", "iroh", "ureq", "cpal", "keyring", "mio"];
 
-/// Règle 3 : points d'entrée, dont aucun crate ne doit dépendre (dépendances normales et build).
+/// Rule 3: entry points, which no crate may depend on (normal and build dependencies).
 const ENTRY_POINTS: &[&str] = &["app-desktop", "app-web", "installer"];
 
-/// Règle 4 : dépendances externes interdites, directes et non conditionnées, pour `app`.
-/// Exception connue (couture de la phase B) : `app` dépend encore de `desktop`, `p2p` et
-/// `provider-*`. Ces liens internes sont tolérés et ne sont pas contrôlés ici.
+/// Rule 4: forbidden external dependencies, direct and unconditional, for `app`.
+/// Known exception (seam of phase B): `app` still depends on `desktop`, `p2p` and
+/// `provider-*`. These internal links are tolerated and not checked here.
 const APP_FORBIDDEN: &[&str] = &["iroh", "ureq", "keyring", "cpal"];
 
-const R1: &str = "règle 1 (sens des dépendances)";
-const R2: &str = "règle 2 (crate portable wasm : pas de dépendance native non conditionnée)";
-const R3: &str = "règle 3 (aucun crate ne dépend d'un point d'entrée)";
-const R4: &str = "règle 4 (app : pas de dépendance directe à iroh, ureq, keyring, cpal)";
+const R1: &str = "rule 1 (dependency direction)";
+const R2: &str = "rule 2 (wasm-portable crate: no unconditional native dependency)";
+const R3: &str = "rule 3 (no crate depends on an entry point)";
+const R4: &str = "rule 4 (app: no direct dependency on iroh, ureq, keyring, cpal)";
 
 pub fn run() -> Result<ExitCode, String> {
     let meta = metadata()?;
@@ -67,17 +66,17 @@ pub fn run() -> Result<ExitCode, String> {
     let violations = check(&nodes);
 
     if violations.is_empty() {
-        println!("Couches : OK ({} crates analysés, règles 1 à 4 respectées).", nodes.len());
+        println!("Layers: OK ({} crates analyzed, rules 1 to 4 respected).", nodes.len());
         return Ok(ExitCode::SUCCESS);
     }
 
-    println!("Violations des couches ({}) :", violations.len());
+    println!("Layer violations ({}):", violations.len());
     for v in &violations {
         match &v.dep {
             Some(dep) => println!("- {} -> {dep}", v.krate),
             None => println!("- {}", v.krate),
         }
-        println!("    {} : {}", v.rule, v.detail);
+        println!("    {}: {}", v.rule, v.detail);
     }
     Ok(ExitCode::FAILURE)
 }
@@ -89,12 +88,12 @@ struct Violation {
     detail: String,
 }
 
-/// Une dépendance normale ou de build d'un membre du workspace.
+/// A normal or build dependency of a workspace member.
 struct Dep {
     name: String,
-    /// Vrai si la dépendance est un autre membre du workspace.
+    /// True if the dependency is another workspace member.
     internal: bool,
-    /// Vrai si une de ses déclarations normales n'est pas conditionnée par une cible.
+    /// True if one of its normal declarations is not conditioned on a target.
     unconditioned: bool,
 }
 
@@ -104,47 +103,48 @@ struct Node {
 }
 
 fn metadata() -> Result<Value, String> {
-    let sortie = root_command(cargo())
+    let output = root_command(cargo())
         .args(["metadata", "--format-version", "1"])
         .output()
-        .map_err(|e| format!("impossible de lancer cargo metadata : {e}"))?;
-    if !sortie.status.success() {
-        let erreur = String::from_utf8_lossy(&sortie.stderr);
-        return Err(format!("cargo metadata a échoué : {}", erreur.trim()));
+        .map_err(|e| format!("could not run cargo metadata: {e}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("cargo metadata failed: {}", error.trim()));
     }
-    serde_json::from_slice(&sortie.stdout).map_err(|e| format!("sortie de cargo metadata : {e}"))
+    serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("invalid cargo metadata output: {e}"))
 }
 
-/// Extrait les membres du workspace et leurs dépendances normales et de build.
+/// Extracts the workspace members and their normal and build dependencies.
 fn read_graph(meta: &Value) -> Result<Vec<Node>, String> {
-    let packages = meta["packages"].as_array().ok_or("metadata : `packages` absent")?;
-    let noms: HashMap<&str, &str> = packages
+    let packages = meta["packages"].as_array().ok_or("metadata: `packages` missing")?;
+    let names: HashMap<&str, &str> = packages
         .iter()
         .filter_map(|p| Some((p["id"].as_str()?, p["name"].as_str()?)))
         .collect();
-    let membres: HashSet<&str> = meta["workspace_members"]
+    let members: HashSet<&str> = meta["workspace_members"]
         .as_array()
-        .ok_or("metadata : `workspace_members` absent")?
+        .ok_or("metadata: `workspace_members` missing")?
         .iter()
         .filter_map(Value::as_str)
         .collect();
     let resolution = meta["resolve"]["nodes"]
         .as_array()
-        .ok_or("metadata : `resolve` absent (ne pas utiliser --no-deps)")?;
+        .ok_or("metadata: `resolve` missing (do not use --no-deps)")?;
 
     let mut nodes = Vec::new();
     for node in resolution {
-        let Some(id) = node["id"].as_str().filter(|id| membres.contains(id)) else {
+        let Some(id) = node["id"].as_str().filter(|id| members.contains(id)) else {
             continue;
         };
-        let name = noms.get(id).copied().unwrap_or(id).to_owned();
+        let name = names.get(id).copied().unwrap_or(id).to_owned();
         let mut deps = Vec::new();
         for dep in node["deps"].as_array().into_iter().flatten() {
             let Some(pkg) = dep["pkg"].as_str() else { continue };
             let mut normal = false;
             let mut unconditioned = false;
             for kind in dep["dep_kinds"].as_array().into_iter().flatten() {
-                // `kind` absent ou `build` : dépendance normale ou de build. `dev` est ignoré.
+                // `kind` absent or `build`: normal or build dependency. `dev` is ignored.
                 if kind["kind"].is_null() || kind["kind"].as_str() == Some("build") {
                     normal = true;
                     unconditioned |= kind["target"].is_null();
@@ -152,8 +152,8 @@ fn read_graph(meta: &Value) -> Result<Vec<Node>, String> {
             }
             if normal {
                 deps.push(Dep {
-                    name: noms.get(pkg).copied().unwrap_or(pkg).to_owned(),
-                    internal: membres.contains(pkg),
+                    name: names.get(pkg).copied().unwrap_or(pkg).to_owned(),
+                    internal: members.contains(pkg),
                     unconditioned,
                 });
             }
@@ -178,7 +178,7 @@ fn is_portable(short_name: &str) -> bool {
 fn check(nodes: &[Node]) -> Vec<Violation> {
     let mut out = Vec::new();
     for node in nodes {
-        // Hors périmètre : les packages qui ne sont pas `mixtape-*` (ex. xtask).
+        // Out of scope: packages that are not `mixtape-*` (e.g. xtask).
         let Some(me) = short(&node.name) else { continue };
         let my_level = level_of(me);
         if my_level.is_none() {
@@ -186,12 +186,12 @@ fn check(nodes: &[Node]) -> Vec<Violation> {
                 krate: node.name.clone(),
                 dep: None,
                 rule: R1,
-                detail: "crate non classé : l'ajouter à LAYERS dans xtask/src/layers.rs".into(),
+                detail: "crate not classified: add it to LAYERS in xtask/src/layers.rs".into(),
             });
         }
 
         for dep in &node.deps {
-            // Règle 1 : une dépendance interne ne monte jamais de couche.
+            // Rule 1: an internal dependency never climbs a layer.
             if dep.internal
                 && let Some(other) = short(&dep.name)
             {
@@ -200,19 +200,19 @@ fn check(nodes: &[Node]) -> Vec<Violation> {
                         krate: node.name.clone(),
                         dep: Some(dep.name.clone()),
                         rule: R1,
-                        detail: format!("dépendance vers une couche supérieure (L{a} -> L{b})"),
+                        detail: format!("dependency on a higher layer (L{a} -> L{b})"),
                     }),
                     (_, None) => out.push(Violation {
                         krate: node.name.clone(),
                         dep: Some(dep.name.clone()),
                         rule: R1,
-                        detail: "dépendance vers un crate non classé".into(),
+                        detail: "dependency on an unclassified crate".into(),
                     }),
                     _ => {}
                 }
             }
 
-            // Règle 2 : crates portables wasm, sans dépendance native non conditionnée.
+            // Rule 2: wasm-portable crates, with no unconditional native dependency.
             if is_portable(me)
                 && dep.unconditioned
                 && PORTABLE_FORBIDDEN.contains(&dep.name.as_str())
@@ -221,27 +221,27 @@ fn check(nodes: &[Node]) -> Vec<Violation> {
                     krate: node.name.clone(),
                     dep: Some(dep.name.clone()),
                     rule: R2,
-                    detail: "dépendance native interdite dans un crate portable wasm".into(),
+                    detail: "native dependency forbidden in a wasm-portable crate".into(),
                 });
             }
 
-            // Règle 3 : personne ne dépend d'un point d'entrée.
+            // Rule 3: nobody depends on an entry point.
             if dep.internal && short(&dep.name).is_some_and(|s| ENTRY_POINTS.contains(&s)) {
                 out.push(Violation {
                     krate: node.name.clone(),
                     dep: Some(dep.name.clone()),
                     rule: R3,
-                    detail: "dépend d'un point d'entrée".into(),
+                    detail: "depends on an entry point".into(),
                 });
             }
 
-            // Règle 4 : `app` ne tire pas directement les dépendances natives du transport.
+            // Rule 4: `app` does not directly pull in the transport's native dependencies.
             if me == "app" && dep.unconditioned && APP_FORBIDDEN.contains(&dep.name.as_str()) {
                 out.push(Violation {
                     krate: node.name.clone(),
                     dep: Some(dep.name.clone()),
                     rule: R4,
-                    detail: "dépendance directe interdite dans `app`".into(),
+                    detail: "direct dependency forbidden in `app`".into(),
                 });
             }
         }
@@ -262,42 +262,42 @@ mod tests {
     }
 
     #[test]
-    fn detecte_chaque_regle() {
+    fn detects_each_rule() {
         let nodes = vec![
-            // Règle 1 : L2 dépend de L4.
+            // Rule 1: L2 depends on L4.
             Node {
                 name: "mixtape-audio".into(),
                 deps: vec![dep("mixtape-ui", true, true)],
             },
-            // Règle 2 : crate portable avec une dépendance native non conditionnée.
+            // Rule 2: wasm-portable crate with an unconditional native dependency.
             Node {
                 name: "mixtape-ui".into(),
                 deps: vec![dep("tokio", false, true)],
             },
-            // Règle 3 : dépendance vers un point d'entrée.
+            // Rule 3: dependency on an entry point.
             Node {
                 name: "mixtape-core".into(),
                 deps: vec![dep("mixtape-installer", true, false)],
             },
-            // Règle 4 : `app` tire directement iroh.
+            // Rule 4: `app` directly pulls in iroh.
             Node {
                 name: "mixtape-app".into(),
                 deps: vec![dep("iroh", false, true)],
             },
-            // Non classé.
-            Node { name: "mixtape-nouveau".into(), deps: vec![] },
+            // Unclassified.
+            Node { name: "mixtape-new".into(), deps: vec![] },
         ];
         let violations = check(&nodes);
-        let regles: Vec<&str> = violations.iter().map(|v| v.rule).collect();
-        assert!(regles.contains(&R1));
-        assert!(regles.contains(&R2));
-        assert!(regles.contains(&R3));
-        assert!(regles.contains(&R4));
-        assert_eq!(violations.len(), 6, "1 dépendance montante, 1 non classé, 4 règles");
+        let rules: Vec<&str> = violations.iter().map(|v| v.rule).collect();
+        assert!(rules.contains(&R1));
+        assert!(rules.contains(&R2));
+        assert!(rules.contains(&R3));
+        assert!(rules.contains(&R4));
+        assert_eq!(violations.len(), 6, "1 upward dependency, 1 unclassified, 4 rules");
     }
 
     #[test]
-    fn ignore_les_dependances_conditionnees_et_les_vrais_liens() {
+    fn ignores_conditional_dependencies_and_real_links() {
         let nodes = vec![
             Node {
                 name: "mixtape-ui".into(),

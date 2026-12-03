@@ -1,4 +1,4 @@
-//! Icône de l'exécutable Windows (barre des tâches, explorateur).
+//! Windows executable icon (taskbar, explorer).
 
 fn main() {
     #[cfg(windows)]
@@ -9,7 +9,7 @@ fn main() {
         res.set("ProductName", "Mixtape");
         res.set("FileDescription", "Mixtape");
         if let Err(e) = res.compile() {
-            println!("cargo:warning=icône Windows non intégrée : {e}");
+            println!("cargo:warning=Windows icon not embedded: {e}");
         }
     }
     println!("cargo:rerun-if-env-changed=MIXTAPE_UPDATE_FEED");

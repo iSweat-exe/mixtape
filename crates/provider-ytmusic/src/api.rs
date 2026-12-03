@@ -1,16 +1,16 @@
-//! Appels HTTP à l'API web interne (« InnerTube ») de YouTube Music (bloquants).
+//! HTTP calls to YouTube Music's internal web API ("InnerTube") (blocking).
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mixtape_provider::{Error, Result};
 use serde_json::{Value, json};
 
-/// Adresses (modifiables pour les tests).
+/// API addresses (overridable for tests).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
-    /// `https://music.youtube.com` : recherche, pages, bibliothèque.
+    /// `https://music.youtube.com`: search, pages, library.
     pub music: String,
-    /// `https://www.youtube.com` : description des flux (`player`).
+    /// `https://www.youtube.com`: stream description (`player`).
     pub player: String,
 }
 
@@ -23,17 +23,17 @@ impl Default for Endpoints {
     }
 }
 
-/// Client « web » de YouTube Music, celui du site.
+/// YouTube Music "web" client, the website's one.
 const WEB_REMIX_VERSION: &str = "1.20250219.01.00";
 const WEB_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const ORIGIN: &str = "https://music.youtube.com";
 
-/// Filtres de recherche (paramètre `params` du site).
+/// Search filters (the website's `params` parameter).
 pub const FILTER_SONGS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
-/// Filtre « Artistes » de la recherche.
+/// "Artists" search filter.
 pub const FILTER_ARTISTS: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 
-/// Session Google : cookies du navigateur de connexion.
+/// Google session: cookies from the sign-in browser.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Cookies(pub String);
 
@@ -57,7 +57,7 @@ impl Cookies {
         })
     }
 
-    /// Vrai si les cookies permettent d'appeler l'API au nom du compte.
+    /// True if the cookies allow calling the API on behalf of the account.
     pub fn is_valid(&self) -> bool {
         self.sapisid().is_some()
     }
@@ -66,7 +66,7 @@ impl Cookies {
         self.get("__Secure-3PAPISID").or_else(|| self.get("SAPISID"))
     }
 
-    /// En-tête `Authorization` attendu par le site : `SAPISIDHASH ts_sha1(ts sapisid origin)`.
+    /// `Authorization` header expected by the website: `SAPISIDHASH ts_sha1(ts sapisid origin)`.
     pub fn authorization(
         &self,
         now_secs: u64,
@@ -87,8 +87,8 @@ fn map_status(status: u16) -> Error {
     match status {
         401 | 403 => Error::NotAuthenticated,
         404 => Error::NotFound("YouTube Music".into()),
-        429 => Error::Network("YouTube limite les requêtes, réessayez dans un moment".into()),
-        s => Error::Network(format!("YouTube Music a répondu {s}")),
+        429 => Error::Network("YouTube is rate limiting requests, try again in a moment".into()),
+        s => Error::Network(format!("YouTube Music responded with {s}")),
     }
 }
 
@@ -116,10 +116,10 @@ pub fn post_json(
         .read_to_string()
         .map_err(|e| Error::Network(e.to_string()))?;
     serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("réponse YouTube Music illisible : {e}")))
+        .map_err(|e| Error::Other(format!("unreadable YouTube Music response: {e}")))
 }
 
-/// Appel au client web de music.youtube.com.
+/// Call to music.youtube.com's web client.
 pub fn music_call(
     endpoints: &Endpoints,
     cookies: Option<&Cookies>,
@@ -163,7 +163,7 @@ pub fn music_call(
     post_json(&url, &headers, &body)
 }
 
-/// `visitorData` renvoyé par le service, à réutiliser dans les appels suivants.
+/// `visitorData` returned by the service, to reuse in following calls.
 pub fn visitor_data(response: &Value) -> Option<String> {
     response
         .pointer("/responseContext/visitorData")
@@ -171,8 +171,8 @@ pub fn visitor_data(response: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Le service dit-il que la requête vient d'un compte connecté ?
-/// (`responseContext.serviceTrackingParams[].params[]` : `logged_in` = `"1"` ou `"0"`).
+/// Does the service say the request comes from a signed-in account?
+/// (`responseContext.serviceTrackingParams[].params[]`: `logged_in` = `"1"` or `"0"`).
 pub fn logged_in(response: &Value) -> Option<bool> {
     response
         .pointer("/responseContext/serviceTrackingParams")?

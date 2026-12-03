@@ -1,4 +1,4 @@
-//! Recherche : état, requêtes au provider en arrière-plan, et écran de la maquette.
+//! Search: state, background provider queries, and the mockup screen.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +17,9 @@ use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla, icons};
 use crate::shell::settings_page::SettingsTab;
 use crate::shell::{AppShell, Screen};
 
-/// Attente après la dernière frappe avant d'interroger le service.
+/// Delay after the last keystroke before querying the service.
 const DEBOUNCE: Duration = Duration::from_millis(350);
-/// Piste d'un service, telle qu'affichée.
+/// A track from a service, as displayed.
 #[derive(Debug, Clone)]
 pub struct RemoteTrack {
     pub provider: ProviderId,
@@ -32,7 +32,7 @@ pub struct RemoteTrack {
     pub monogram: String,
     pub color: Color,
     pub playable: bool,
-    /// Page de l'artiste et de l'album chez le service (YouTube Music).
+    /// Artist and album page on the service (YouTube Music).
     pub artist_id: Option<String>,
     pub album_id: Option<String>,
     pub isrc: Option<String>,
@@ -51,7 +51,7 @@ impl RemoteTrack {
             artwork_url: t.artwork(),
             monogram,
             color,
-            // L'API officielle ne décrit pas les flux dans la piste : on suppose lisible.
+            // The official API does not describe streams in the track: assume playable.
             playable: !matches!(t.policy.as_deref(), Some("BLOCK" | "SNIP")),
             artist_id: None,
             album_id: None,
@@ -84,13 +84,13 @@ pub enum SearchStatus {
 pub struct SearchState {
     pub input: Entity<InputState>,
     query: String,
-    /// Identifiants des résultats (dans `AppShell::catalog`), dans l'ordre.
+    /// Result ids (in `AppShell::catalog`), in order.
     results: Vec<String>,
     status: SearchStatus,
-    /// Albums et artistes YouTube Music de la dernière recherche.
+    /// YouTube Music albums and artists from the last search.
     yt_albums: Vec<mixtape_provider_ytmusic::AlbumSummary>,
     yt_artists: Vec<mixtape_provider_ytmusic::ArtistSummary>,
-    /// Service choisi dans les pastilles (`None` : tous).
+    /// Service selected in the chips (`None`: all).
     filter: Option<ProviderId>,
     generation: u64,
     debounce: Option<Task<()>>,
@@ -138,7 +138,7 @@ impl SearchState {
 }
 
 impl AppShell {
-    /// Ouvre l'écran Recherche et donne le focus au champ.
+    /// Opens the Search screen and focuses the input.
     pub(in crate::shell) fn open_search(
         &mut self,
         window: &mut Window,
@@ -164,11 +164,11 @@ impl AppShell {
         self.search.status = SearchStatus::Loading;
         cx.notify();
 
-        // Lien de piste Spotify collé : métadonnées publiques, lecture par repli.
+        // Pasted Spotify track link: public metadata, playback via fallback.
         if let Some(id) = mixtape_provider_spotify::public::track_id(&query) {
-            let task = cx
-                .background_executor()
-                .spawn(async move { mixtape_provider_spotify::public::track(&id).map(|m| (id, m)) });
+            let task = cx.background_executor().spawn(async move {
+                mixtape_provider_spotify::public::track(&id).map(|m| (id, m))
+            });
             cx.spawn(async move |this, cx| {
                 let result = task.await;
                 let _ = this.update(cx, |shell, cx| {
@@ -197,11 +197,11 @@ impl AppShell {
             return;
         }
 
-        // YouTube Music (sans compte) et SoundCloud (s'il est configuré), en parallèle.
+        // YouTube Music (no account needed) and SoundCloud (if configured), in parallel.
         let yt = self.ytmusic.clone();
         let q = query.clone();
         let yt_task = cx.background_executor().spawn(async move { yt.search_all(&q) });
-        // Spotify, si un compte est connecté (API Web).
+        // Spotify, if an account is connected (Web API).
         let spotify = self.spotify.clone();
         let q = query.clone();
         let sp_task = cx
@@ -216,7 +216,7 @@ impl AppShell {
             let sc_result = sc_task.await;
             let sp_result = sp_task.await;
             let _ = this.update(cx, |shell, cx| {
-                // Une recherche plus récente est partie entre-temps : on l'ignore.
+                // A newer search was started in the meantime: ignore this one.
                 if shell.search.generation != generation {
                     return;
                 }
@@ -224,7 +224,7 @@ impl AppShell {
                 let mut errors = Vec::new();
                 match sp_result {
                     Some(Ok(tracks)) => results.extend(shell.catalog_spotify(&tracks, cx)),
-                    Some(Err(e)) => errors.push(format!("Spotify : {e}")),
+                    Some(Err(e)) => errors.push(format!("Spotify: {e}")),
                     None => {}
                 }
                 match yt_result {
@@ -244,7 +244,7 @@ impl AppShell {
                     Err(e) => {
                         shell.search.yt_albums.clear();
                         shell.search.yt_artists.clear();
-                        errors.push(format!("YouTube Music : {e}"));
+                        errors.push(format!("YouTube Music: {e}"));
                     }
                 }
                 match sc_result {
@@ -258,11 +258,11 @@ impl AppShell {
                             shell.ensure_artwork(&url, cx);
                         }
                     }
-                    Some(Err(e)) => errors.push(format!("SoundCloud : {e}")),
+                    Some(Err(e)) => errors.push(format!("SoundCloud: {e}")),
                     None => {}
                 }
                 shell.search.status = if results.is_empty() && !errors.is_empty() {
-                    SearchStatus::Error(errors.join(" ; "))
+                    SearchStatus::Error(errors.join("; "))
                 } else {
                     SearchStatus::Done
                 };
@@ -273,7 +273,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Télécharge une pochette si elle n'est pas en cache, puis redessine.
+    /// Downloads a cover if it is not cached, then redraws.
     pub(in crate::shell) fn ensure_artwork(
         &mut self,
         url: &str,
@@ -307,8 +307,8 @@ impl AppShell {
             .and_then(|u| self.artwork.lookup(&u))
     }
 
-    /// Photo d'un artiste, cherchée en arrière-plan : avatar SoundCloud de qui a
-    /// publié son titre, sinon sa page ou une recherche sur YouTube Music.
+    /// Artist photo, looked up in the background: the SoundCloud avatar of whoever
+    /// uploaded the track, otherwise their page or a YouTube Music search.
     pub(in crate::shell) fn resolve_artist_photo(
         &mut self,
         query: crate::artwork::ArtistQuery,
@@ -329,7 +329,7 @@ impl AppShell {
                 .map(|url| url.map(|u| crate::artwork::hires_url(&u).unwrap_or(u)))
         });
         cx.spawn(async move |this, cx| {
-            // Erreur réseau : rien de retenu, nouvel essai au prochain lancement.
+            // Network error: nothing stored, retry on the next launch.
             let Ok(found) = task.await else { return };
             let _ = this.update(cx, |shell, cx| {
                 shell.artwork.remember_artist(&name, found.as_deref());
@@ -342,8 +342,8 @@ impl AppShell {
         .detach();
     }
 
-    /// Piste reçue sans pochette (d'un ami, d'une playlist partagée) : sa
-    /// fiche est demandée au service, et l'adresse trouvée est retenue.
+    /// Track received without a cover (from a friend, a shared playlist): its
+    /// record is requested from the service, and the address found is kept.
     pub(in crate::shell) fn resolve_artwork(
         &mut self,
         provider: ProviderId,
@@ -379,7 +379,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Lit une piste de la recherche : ajoutée juste après la piste en cours.
+    /// Plays a search track: inserted right after the current track.
     pub(in crate::shell) fn play_remote(
         &mut self,
         id: &str,
@@ -425,7 +425,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Pastille de service : fond clair si active, compte en chasse fixe.
+    /// Service chip: light background when active, monospaced count.
     fn search_chip(
         &self,
         id: &'static str,
@@ -472,8 +472,8 @@ impl AppShell {
             )
     }
 
-    /// Ligne de titre : colonnes 40 · 1fr · 150 · 56 · 36 · 36, écart 14 ; les
-    /// boutons Lire et Ajouter apparaissent au survol.
+    /// Track row: columns 40 · 1fr · 150 · 56 · 36 · 36, gap 14; the Play and Add
+    /// buttons appear on hover.
     pub(in crate::shell) fn result_row(
         &self,
         index: usize,
@@ -492,10 +492,10 @@ impl AppShell {
         let (id_row, id_play, id_add) = (track.id.clone(), track.id.clone(), track.id.clone());
         let id_menu = track.id.clone();
         let playable = track.playable;
-        // Invité sans droit de piloter : rien à lancer, seulement « + » pour proposer.
+        // Guest without control rights: nothing to start, only "+" to propose.
         let pickable = playable && self.can_pick_tracks();
         let underline = c.text_primary.hsla();
-        // Artiste et album ouvrent leur page quand le service la donne.
+        // Artist and album open their page when the service provides one.
         let artist_link = track.artist_id.clone();
         let album_link = track.album_id.clone();
         let artist = div()
@@ -541,7 +541,7 @@ impl AppShell {
                 d.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| this.play_remote(&id_row, cx)))
             })
-            // Clic droit : lire, file d'attente, ajouter à une playlist…
+            // Right click: play, queue, add to a playlist…
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
@@ -636,7 +636,7 @@ impl AppShell {
         let id = track.id.clone();
         let id_menu = track.id.clone();
         let playable = track.playable;
-        // Invité sans droit de piloter : rien à lancer, seulement « + » pour proposer.
+        // Guest without control rights: nothing to start, only "+" to propose.
         let pickable = playable && self.can_pick_tracks();
         let accent_hover = c.accent.mix(Color::WHITE, 0.14).hsla();
         div()
@@ -740,7 +740,7 @@ impl AppShell {
             )
     }
 
-    /// Artistes des résultats, dans l'ordre d'apparition, avec leur nombre de titres.
+    /// Artists in the results, in order of appearance, with their track count.
     fn result_artists(tracks: &[&RemoteTrack]) -> Vec<(String, usize, Color)> {
         let mut artists: Vec<(String, usize, Color)> = Vec::new();
         for t in tracks {
@@ -755,7 +755,7 @@ impl AppShell {
         artists
     }
 
-    #[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
+    #[allow(clippy::too_many_arguments, reason = "internal render function")]
     fn artist_card(
         &self,
         index: usize,
@@ -880,7 +880,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let width = self.main_width;
-        // Des références : le catalogue n'est plus copié à chaque rendu.
+        // References: the catalog is no longer copied on each render.
         let all: Vec<&RemoteTrack> =
             self.search.results.iter().filter_map(|id| self.catalog.get(id)).collect();
         let count_for = |p: ProviderId| all.iter().filter(|t| t.provider == p).count();
@@ -929,7 +929,7 @@ impl AppShell {
                 cx,
             ));
 
-        // Filtre SoundCloud sans compte configuré : on explique comment le configurer.
+        // SoundCloud filter without a configured account: explain how to configure it.
         let sc_missing =
             self.search.filter == Some(ProviderId::SoundCloud) && !self.soundcloud.is_configured();
         let status =
@@ -973,7 +973,7 @@ impl AppShell {
                 .description(e.clone())
                 .into_any_element(),
             SearchStatus::Done => {
-                // Meilleur résultat (flex 1 1 300, 380 au plus) et titres (flex 999 1 520).
+                // Best result (flex 1 1 300, 380 max) and tracks (flex 999 1 520).
                 let side_by_side = width >= 300.0 + 28.0 + 520.0;
                 let best_w = if side_by_side { 380.0f32.min(width - 520.0 - 28.0) } else { width };
                 let best =
@@ -987,7 +987,7 @@ impl AppShell {
                 let artists = Self::result_artists(&tracks);
                 let (a_cols, a_cell) = crate::shell::home::auto_fill(width, 150.0, 16.0);
                 let (b_cols, b_cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
-                // YouTube Music renvoie de vrais artistes et albums, qui ouvrent leur page.
+                // YouTube Music returns real artists and albums, which open their page.
                 let show_yt = self.search.filter.is_none_or(|f| f == ProviderId::YtMusic);
                 let yt_artist_cards: Vec<AnyElement> = if show_yt {
                     self.search

@@ -1,7 +1,7 @@
-//! Sources audio : fichier local, flux HTTP(S) ou flux HLS (liste de segments).
+//! Audio sources: local file, HTTP(S) stream or HLS stream (list of segments).
 //!
-//! Les flux sont téléchargés en mémoire par un thread d'arrière-plan pendant la
-//! lecture. Rien n'est écrit sur disque : on ne garde pas de copie durable de l'audio.
+//! Streams are downloaded into memory by a background thread during playback.
+//! Nothing is written to disk: no durable copy of the audio is kept.
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use symphonia::core::io::MediaSource;
 
 use crate::Error;
 
-/// D'où vient l'audio d'une piste.
+/// Where a track's audio comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceSpec {
     File(PathBuf),
@@ -25,29 +25,28 @@ pub enum SourceSpec {
         url: String,
         headers: Vec<(String, String)>,
     },
-    /// Liste de lecture HLS (`.m3u8`) : les segments sont mis bout à bout.
-    /// Les flux chiffrés (`#EXT-X-KEY`) ne sont pas pris en charge.
+    /// HLS playlist (`.m3u8`): segments are concatenated.
+    /// Encrypted streams (`#EXT-X-KEY`) are not supported.
     Hls {
         url: String,
         headers: Vec<(String, String)>,
-        /// Extension du contenu des segments (`mp3`, `m4a`…), pour la détection.
+        /// Segment container extension (`mp3`, `m4a`…), for format detection.
         container: Option<String>,
     },
-    /// Flux repositionnable déjà ouvert par un service (fichier déchiffré à la
-    /// volée). Il ne s'ouvre qu'une fois.
+    /// Seekable stream already opened by a service (file decrypted on the fly).
+    /// It can only be opened once.
     Media {
         media: MediaHandle,
-        /// Extension du format (`ogg`, `mp3`…), pour la détection.
+        /// Container extension (`ogg`, `mp3`…), for format detection.
         container: Option<String>,
     },
 }
 
-/// Lecture avec déplacement.
 pub trait ReadSeek: Read + Seek + Send {}
 impl<T: Read + Seek + Send> ReadSeek for T {}
 
-/// Flux ouvert à confier au moteur. Deux poignées sont égales si elles désignent
-/// le même flux.
+/// Stream handed to the engine. Two handles are equal if they refer to the same
+/// stream.
 #[derive(Clone)]
 pub struct MediaHandle {
     reader: Arc<Mutex<Option<Box<dyn ReadSeek>>>>,
@@ -87,7 +86,7 @@ impl std::fmt::Debug for MediaHandle {
     }
 }
 
-/// [`MediaSource`] demande `Sync` : le flux est gardé derrière un verrou.
+/// [`MediaSource`] requires `Sync`: the stream is kept behind a lock.
 struct MediaReader {
     inner: Mutex<Box<dyn ReadSeek>>,
     len: u64,
@@ -122,7 +121,7 @@ impl MediaSource for MediaReader {
 }
 
 impl SourceSpec {
-    /// Extension probable, pour aider la détection du format.
+    /// Likely extension, to help format detection.
     pub(crate) fn extension_hint(&self) -> Option<String> {
         let path = match self {
             SourceSpec::File(p) => p.to_string_lossy().into_owned(),
@@ -146,23 +145,24 @@ impl SourceSpec {
             SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
             #[cfg(not(target_family = "wasm"))]
             SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
-            // Le navigateur ne sait ni bloquer ni ouvrir de socket : le flux doit être
-            // récupéré avant (fetch), puis confié sous forme de `Media`.
+            // The browser can neither block nor open a socket: the stream must be
+            // fetched beforehand (fetch), then handed over as `Media`.
             #[cfg(target_family = "wasm")]
             SourceSpec::Http { .. } | SourceSpec::Hls { .. } => Err(Error::Open(
-                "flux réseau indisponible dans le navigateur : fournir un SourceSpec::Media".into(),
+                "network stream unavailable in the browser: provide a SourceSpec::Media".into(),
             )),
             SourceSpec::Media { media, .. } => {
-                let reader = media.take().ok_or_else(|| Error::Open("flux déjà lu".into()))?;
+                let reader =
+                    media.take().ok_or_else(|| Error::Open("stream already read".into()))?;
                 Ok(Box::new(MediaReader { inner: Mutex::new(reader), len: media.len }))
             }
         }
     }
 }
 
-/// Client HTTP des flux : délais sur la connexion, la réponse et chaque lecture
-/// (un serveur muet en plein téléchargement finit en erreur au lieu de figer
-/// la lecture), sans limite sur la durée totale d'un long morceau.
+/// HTTP client for streams: timeouts on connection, response and each read (a
+/// server going silent mid-download fails with an error instead of freezing
+/// playback), with no limit on the total duration of a long track.
 #[cfg(not(target_family = "wasm"))]
 fn agent() -> &'static ureq::Agent {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
@@ -176,7 +176,7 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
-/// Au-delà, le téléchargement s'arrête en erreur plutôt que d'épuiser la mémoire.
+/// Beyond this, the download stops with an error rather than exhausting memory.
 #[cfg(not(target_family = "wasm"))]
 const MAX_BUFFER: usize = 1 << 30;
 
@@ -203,19 +203,18 @@ fn get_text(
         .map_err(|e| Error::Open(format!("{url}: {e}")))
 }
 
-/// Contenu d'une liste de lecture HLS.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HlsPlaylist {
-    /// Variantes (liste maîtresse) : adresses des listes de segments.
+    /// Variants (master playlist): URLs of the segment playlists.
     pub variants: Vec<String>,
-    /// Segment d'initialisation (`#EXT-X-MAP`), pour le MP4 fragmenté.
+    /// Init segment (`#EXT-X-MAP`), for fragmented MP4.
     pub init: Option<String>,
     pub segments: Vec<String>,
     pub encrypted: bool,
 }
 
 impl HlsPlaylist {
-    /// Lit une liste HLS. Les adresses relatives sont résolues par rapport à `base`.
+    /// Parses an HLS playlist. Relative URLs are resolved against `base`.
     pub fn parse(
         text: &str,
         base: &str,
@@ -245,7 +244,7 @@ impl HlsPlaylist {
     }
 }
 
-/// Valeur d'un attribut `NOM=valeur` ou `NOM="valeur"` d'une ligne HLS.
+/// Value of a `NAME=value` or `NAME="value"` attribute of an HLS line.
 fn attribute(
     attrs: &str,
     name: &str,
@@ -270,7 +269,7 @@ fn attribute(
     None
 }
 
-/// Résout une adresse relative par rapport à l'adresse de la liste.
+/// Resolves a relative URL against the playlist URL.
 pub(crate) fn resolve(
     base: &str,
     url: &str,
@@ -280,7 +279,7 @@ pub(crate) fn resolve(
     }
     let base = base.split(['?', '#']).next().unwrap_or(base);
     if let Some(path) = url.strip_prefix('/') {
-        // Même origine (schéma + hôte).
+        // Same origin (scheme + host).
         let origin_end =
             base.find("://").map(|i| i + 3).and_then(|s| base[s..].find('/').map(|p| s + p));
         let origin = origin_end.map_or(base, |e| &base[..e]);
@@ -298,9 +297,9 @@ struct Download {
     error: Option<String>,
 }
 
-/// Marque le téléchargement terminé. Abandonné sans `done` (panique du fil),
-/// il le termine en erreur : le lecteur n'attend jamais indéfiniment. Garde
-/// une référence faible, pour que l'abandon du lecteur reste détectable.
+/// Marks the download finished. If dropped without `done` (thread panic), it
+/// finishes with an error so the reader never waits forever. Holds a weak
+/// reference so the reader being dropped stays detectable.
 #[cfg(not(target_family = "wasm"))]
 struct Finish(std::sync::Weak<(Mutex<Download>, Condvar)>);
 
@@ -327,12 +326,12 @@ impl Finish {
 #[cfg(not(target_family = "wasm"))]
 impl Drop for Finish {
     fn drop(&mut self) {
-        self.done(Some("téléchargement interrompu".into()));
+        self.done(Some("download interrupted".into()));
     }
 }
 
-/// Flux réseau lisible et repositionnable dans la partie déjà reçue. Une lecture
-/// au-delà attend que le téléchargement l'atteigne.
+/// Network stream, readable and seekable within the part already received. A
+/// read beyond it waits until the download reaches it.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) struct StreamSource {
     shared: Arc<(Mutex<Download>, Condvar)>,
@@ -356,22 +355,22 @@ impl StreamSource {
         headers: &[(String, String)],
     ) -> Result<Self, Error> {
         let mut playlist = HlsPlaylist::parse(&get_text(url, headers)?, url);
-        // Liste maîtresse : on prend la première variante.
+        // Master playlist: use the first variant.
         if let Some(variant) = playlist.variants.first().cloned() {
             playlist = HlsPlaylist::parse(&get_text(&variant, headers)?, &variant);
         }
         if playlist.encrypted {
-            return Err(Error::Unsupported("flux HLS chiffré".into()));
+            return Err(Error::Unsupported("encrypted HLS stream".into()));
         }
         if playlist.segments.is_empty() {
-            return Err(Error::Open("liste HLS sans segment".into()));
+            return Err(Error::Open("HLS playlist without segments".into()));
         }
         let urls: Vec<String> = playlist.init.into_iter().chain(playlist.segments).collect();
         Ok(Self::spawn(None, None, urls, headers.to_vec()))
     }
 
-    /// Télécharge `first` (réponse déjà ouverte) puis chaque adresse de `urls`,
-    /// à la suite, dans un même tampon.
+    /// Downloads `first` (response already open), then each URL in `urls`, in
+    /// sequence, into one buffer.
     fn spawn(
         len: Option<u64>,
         first: Option<ureq::http::Response<ureq::Body>>,
@@ -381,7 +380,7 @@ impl StreamSource {
         let shared = Arc::new((Mutex::new(Download::default()), Condvar::new()));
         let writer = Arc::clone(&shared);
         let spawned = thread::Builder::new().name("mixtape-download".into()).spawn(move || {
-            // Quoi qu'il arrive (fin, erreur, panique), le lecteur est réveillé.
+            // Whatever happens (end, error, panic), the reader is woken up.
             let guard = Finish(Arc::downgrade(&writer));
             let finish = |error: Option<String>| guard.done(error);
             let responses = first.into_iter().map(Ok).chain(urls.iter().map(|u| get(u, &headers)));
@@ -393,7 +392,7 @@ impl StreamSource {
                 let mut reader = response.into_body().into_with_config().limit(u64::MAX).reader();
                 let mut chunk = vec![0u8; 64 * 1024];
                 loop {
-                    // Plus personne ne lit : on arrête le téléchargement.
+                    // Nobody is reading anymore: stop the download.
                     if Arc::strong_count(&writer) == 1 {
                         return;
                     }
@@ -404,7 +403,7 @@ impl StreamSource {
                             let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
                             if dl.data.len() + n > MAX_BUFFER {
                                 drop(dl);
-                                return finish(Some("flux trop volumineux".into()));
+                                return finish(Some("stream too large".into()));
                             }
                             dl.data.extend_from_slice(&chunk[..n]);
                             drop(dl);
@@ -417,7 +416,7 @@ impl StreamSource {
             finish(None);
         });
         if let Err(e) = spawned {
-            Finish(Arc::downgrade(&shared)).done(Some(format!("téléchargement impossible : {e}")));
+            Finish(Arc::downgrade(&shared)).done(Some(format!("cannot start download: {e}")));
         }
         Self { shared, len, pos: 0 }
     }
@@ -461,7 +460,7 @@ impl Seek for StreamSource {
                 let len = match self.len {
                     Some(len) => len,
                     None => {
-                        // Longueur inconnue : on attend la fin du téléchargement.
+                        // Unknown length: wait for the download to finish.
                         let (lock, cvar) = &*self.shared;
                         let mut dl = lock.lock().unwrap_or_else(|e| e.into_inner());
                         while !dl.done {
@@ -474,7 +473,7 @@ impl Seek for StreamSource {
             }
         };
         if target < 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "position négative"));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "negative position"));
         }
         self.pos = target as u64;
         Ok(self.pos)
@@ -483,11 +482,11 @@ impl Seek for StreamSource {
 
 #[cfg(not(target_family = "wasm"))]
 impl MediaSource for StreamSource {
-    /// Longueur connue, ou téléchargement terminé : tout est alors en mémoire et
-    /// le flux se repositionne (un flux HLS, sans longueur annoncée, devient
-    /// repositionnable en arrière une fois reçu). Tant que la longueur est
-    /// inconnue et le téléchargement en cours, seul l'avant est possible, et la
-    /// détection du format ne tente pas de lire la fin du fichier.
+    /// Known length, or download finished: everything is then in memory and the
+    /// stream can seek (an HLS stream, with no announced length, becomes seekable
+    /// backwards once received). While the length is unknown and the download is
+    /// in progress, only forward seeking is possible, and format detection does
+    /// not try to read the end of the file.
     fn is_seekable(&self) -> bool {
         self.len.is_some() || self.download_done()
     }
@@ -515,7 +514,7 @@ mod tests {
     fn a_stream_without_length_seeks_once_downloaded() {
         use std::io::Write;
         use std::net::TcpListener;
-        // Réponse sans `Content-Length`, close-delimited : comme un flux HLS.
+        // Response without `Content-Length`, close-delimited: like an HLS stream.
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -528,13 +527,13 @@ mod tests {
             socket.write_all(&[7u8; 4096]).unwrap();
         });
         let mut source =
-            StreamSource::http(&format!("http://{addr}/stream"), &[]).expect("connexion locale");
+            StreamSource::http(&format!("http://{addr}/stream"), &[]).expect("local connection");
         server.join().unwrap();
-        // Attend la fin du téléchargement.
+        // Wait for the download to finish.
         let mut all = Vec::new();
         source.read_to_end(&mut all).unwrap();
         assert_eq!(all.len(), 4096);
-        assert!(source.is_seekable(), "tout est reçu : retour en arrière permis");
+        assert!(source.is_seekable(), "everything received: seeking backwards allowed");
         assert_eq!(source.byte_len(), Some(4096));
         assert_eq!(source.seek(SeekFrom::Start(10)).unwrap(), 10);
     }
@@ -549,7 +548,7 @@ mod tests {
 
     #[test]
     fn a_failed_download_wakes_the_reader() {
-        // Port fermé : la connexion échoue, la lecture rend une erreur au lieu d'attendre.
+        // Closed port: the connection fails and the read returns an error instead of waiting.
         let mut s =
             StreamSource::spawn(None, None, vec!["http://127.0.0.1:9/x".into()], Vec::new());
         let mut buf = [0u8; 8];
@@ -569,7 +568,7 @@ mod tests {
         let mut b = [0u8];
         source.read_exact(&mut b).unwrap();
         assert_eq!(b[0], 3);
-        assert!(spec.open().is_err(), "un flux ne s'ouvre qu'une fois");
+        assert!(spec.open().is_err(), "a stream can only be opened once");
         assert_ne!(media, MediaHandle::new(Box::new(io::Cursor::new(Vec::new())), 0));
     }
 

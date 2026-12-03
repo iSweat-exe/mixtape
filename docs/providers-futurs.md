@@ -1,113 +1,113 @@
-# Providers à ajouter : pistes, et connexion officielle ou non
+# Providers to add: candidates, and official or unofficial connection
 
-État au 2026-12-02. Aujourd'hui : Spotify (librespot + API Web), YouTube Music
-(API web interne, `yt-dlp` en secours), SoundCloud (API officielle *ou* `client_id`
-web, signalé « non officiel » dans les réglages). Voir la section 2 de
+Status as of 2026-12-02. Today: Spotify (librespot + Web API), YouTube Music
+(internal web API, `yt-dlp` as fallback), SoundCloud (official API *or* `client_id`
+from the web, flagged "unofficial" in the settings). See section 2 of
 `docs/architecture.md`.
 
-> Les points marqués **(à vérifier)** viennent de ma connaissance des services, pas
-> d'un essai : conditions d'API, quotas et CGU changent. À contrôler avant de coder.
+> Points marked **(to verify)** come from my knowledge of the services, not from
+> testing: API terms, quotas and terms of service change. To check before coding.
 
-## État du code : Apple Music, Deezer, Tidal sont prévus
+## Code status: Apple Music, Deezer, Tidal are planned
 
-Squelettes en place (2026-12-02), **sans communication avec les services** :
+Stubs in place (2026-12-02), **with no communication with the services**:
 
-| Service | Crate | Connexion officielle | Connexion non officielle |
+| Service | Crate | Official connection | Unofficial connection |
 | --- | --- | --- | --- |
-| Apple Music | `crates/provider-applemusic` | Jeton de développeur signé avec sa propre clé MusicKit (`DeveloperToken`) | aucune prévue |
-| Deezer | `crates/provider-deezer` | Application créée par l'utilisateur, OAuth 2 (`OAuthCode`) | Cookie `arl` d'une session web (`WebviewCookies`) |
-| Tidal | `crates/provider-tidal` | Identifiant client, OAuth PKCE (`OAuthPkce`) | Code d'appareil (`DeviceCode`) |
+| Apple Music | `crates/provider-applemusic` | Developer token signed with its own MusicKit key (`DeveloperToken`) | none planned |
+| Deezer | `crates/provider-deezer` | App created by the user, OAuth 2 (`OAuthCode`) | `arl` cookie from a web session (`WebviewCookies`) |
+| Tidal | `crates/provider-tidal` | Client ID, OAuth PKCE (`OAuthPkce`) | Device code (`DeviceCode`) |
 
-Ce qui existe déjà :
+What already exists:
 
-- `ProviderId::{AppleMusic, Deezer, Tidal}` (`crates/core`), avec `PLANNED` et
-  `is_planned()` : le code les connaît, leurs pistes peuvent voyager dans une
-  playlist partagée et passent par le **repli** vers un service jouable.
-- `AuthKind`, `AuthMode` et `Maturity` dans `mixtape-provider`, et
+- `ProviderId::{AppleMusic, Deezer, Tidal}` (`crates/core`), with `PLANNED` and
+  `is_planned()`: the code knows them, their tracks can travel in a shared
+  playlist and go through the **fallback** to a playable service.
+- `AuthKind`, `AuthMode` and `Maturity` in `mixtape-provider`, and
   `Provider::auth_modes()` / `Provider::maturity()`.
-- Un crate par service (types d'identifiants sans secret dans les journaux,
-  capacités, points d'entrée du trait qui répondent « pas encore disponible »),
-  derrière une feature du crate `app` (`applemusic`, `deezer`, `tidal`).
-- `crates/app/src/providers.rs` (`planned()`), et la carte « Bientôt disponibles »
-  de Réglages › Comptes, qui affiche les modes de connexion, le non officiel signalé.
-- Icônes et noms d'affichage.
+- One crate per service (credential types without secrets in logs,
+  capabilities, trait entry points that answer "not available yet"),
+  behind a feature of the `app` crate (`applemusic`, `deezer`, `tidal`).
+- `crates/app/src/providers.rs` (`planned()`), and the "Coming soon" card of
+  Settings › Accounts, which shows the login modes, with the unofficial flag.
+- Icons and display names.
 
-Pour terminer un service : écrire recherche, métadonnées et flux dans son crate,
-passer `maturity()` à `Ready`, ajouter son cas dans `provider_usable`
-(`shell/integrations/ytmusic.rs`) et dans `load_current` (`shell/player/playback.rs`), remplacer la
-ligne de la carte « Bientôt » par une vraie carte de connexion, et stocker les
-secrets dans le coffre du système (`keyring`).
+To finish a service: write search, metadata and streams in its crate, set
+`maturity()` to `Ready`, add its case to `provider_usable`
+(`shell/integrations/ytmusic.rs`) and to `load_current` (`shell/player/playback.rs`), replace its
+line in the "Coming soon" card with a real login card, and store secrets in the
+system vault (`keyring`).
 
-**Apple Music : point dur.** Le flux est protégé (DRM) et lu seulement par les
-kits d'Apple. Sans voie légale de lecture pour un lecteur Rust, ce provider
-resterait limité à la recherche, aux métadonnées et aux playlists.
+**Apple Music: hard point.** The stream is protected (DRM) and only read by
+Apple's kits. Without a legal way to play for a Rust player, this provider
+would stay limited to search, metadata and playlists.
 
-## Spotify : deux voies, déjà en place
+## Spotify: two paths, already in place
 
-Réglages › Comptes › Spotify propose le choix, comme SoundCloud :
+Settings › Accounts › Spotify offers the choice, like SoundCloud:
 
-- **Officiel** : application Spotify de l'utilisateur (Client ID, PKCE) pour l'API Web (playlists, titres likés), puis librespot pour la lecture.
-- **Non officiel** : librespot seul, **sans Client ID**. Lecture avec un compte Premium, métadonnées publiques de la piste ; pas de playlists ni de titres likés. Il repose sur l'identifiant client d'un autre logiciel et peut cesser de marcher.
+- **Official**: the user's Spotify application (Client ID, PKCE) for the Web API (playlists, liked tracks), then librespot for playback.
+- **Unofficial**: librespot alone, **without a Client ID**. Playback with a Premium account, public track metadata; no playlists or liked tracks. It relies on the client ID of another software and may stop working.
 
-Piste non retenue pour l'instant : une session web (cookie `sp_dc`) donnerait la bibliothèque à un compte gratuit sans Client ID, mais exige des secrets que Spotify fait tourner ; à étudier si la demande existe.
+Option not retained for now: a web session (`sp_dc` cookie) would give the library to a free account without a Client ID, but requires secrets that Spotify rotates; to study if there is demand.
 
-## Principe : deux voies de connexion par provider
+## Principle: two connection paths per provider
 
-Comme SoundCloud, chaque provider peut proposer :
+Like SoundCloud, each provider can offer:
 
-| Voie | Quand | Ce qu'on affiche |
+| Path | When | What is shown |
 | --- | --- | --- |
-| **Officielle** | API publique documentée : clé fournie par l'utilisateur, OAuth (PKCE ou code d'appareil), serveur auto-hébergé | Rien de spécial |
-| **Non officielle** | Interface web ou mobile du service : cookies d'une webview (comme YouTube Music), `client_id` du site, lecture de la page publique | Bandeau « non officiel : peut cesser de marcher, CGU du service » dans Réglages › Comptes |
+| **Official** | Documented public API: key provided by the user, OAuth (PKCE or device code), self-hosted server | Nothing special |
+| **Unofficial** | The service's web or mobile interface: webview cookies (like YouTube Music), the site's `client_id`, reading the public page | Banner "unofficial: may stop working, service terms" in Settings › Accounts |
 
-Règle : **l'officielle est toujours l'option par défaut quand elle existe**, la non
-officielle est un choix explicite de l'utilisateur. Aucun secret embarqué dans le
-binaire (une app open source ne peut pas en cacher un).
+Rule: **the official path is always the default option when it exists**; the
+unofficial one is an explicit choice by the user. No secret embedded in the
+binary (an open source app cannot hide one).
 
-### Ajouter un service
+### Adding a service
 
-`AuthKind` / `AuthMode` existent déjà dans `mixtape-provider` (voir plus haut). Par nouveau
-service : une variante de `ProviderId` (`crates/core/src/track.rs`, y compris `ALL` et
-`SERVICES`), un crate `crates/provider-<nom>` derrière une feature du crate `app`, une
-icône dans `assets/icons/` et dans `crates/ui/src/foundation/icons.rs`, le nom dans
-`shell/chrome/player_bar.rs`, les chaînes i18n, et une carte dans la page Comptes. Les secrets
-vont dans le coffre du système (`keyring`), jamais dans `settings.toml`.
+`AuthKind` / `AuthMode` already exist in `mixtape-provider` (see above). For each new
+service: a variant of `ProviderId` (`crates/core/src/track.rs`, including `ALL` and
+`SERVICES`), a crate `crates/provider-<name>` behind a feature of the `app` crate, an
+icon in `assets/icons/` and in `crates/ui/src/foundation/icons.rs`, the name in
+`shell/chrome/player_bar.rs`, the i18n strings, and a card on the Accounts page. Secrets
+go in the system vault (`keyring`), never in `settings.toml`.
 
-## Candidats, par ordre d'intérêt
+## Candidates, by order of interest
 
-| # | Service | Pourquoi | Voie officielle | Voie non officielle | Risque | Effort |
+| # | Service | Why | Official path | Unofficial path | Risk | Effort |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **Subsonic / Navidrome / Jellyfin** (serveur perso) | Sa propre bibliothèque, à distance, sans abonnement. Public technique de l'app. | API Subsonic ouverte (jeton + sel) ; API Jellyfin (clé API ou connexion) | — | Nul | Faible |
-| 2 | **Audius** | Catalogue ouvert et gratuit, flux complet, sans compte pour écouter | API publique d'Audius **(à vérifier : clé/nom d'app)** | — | Faible | Faible |
-| 3 | **Jamendo** | Musique sous licence libre, flux MP3 complets, légal | API v3 avec `client_id` gratuit **(à vérifier : usage non commercial)** | — | Faible | Faible |
-| 4 | **Bandcamp** | Beaucoup d'indépendants ; écoute libre, achats retrouvables | Aucune API publique de lecture **(à vérifier)** | Lecture de la page publique (JSON embarqué dans la page), cookie `identity` pour la collection achetée | Moyen (page qui change) | Moyen |
-| 5 | **Deezer** | Gros catalogue, autre langue que Spotify | API publique : métadonnées et extraits de 30 s seulement **(à vérifier : inscription de nouvelles apps)** | Session web (cookie) pour le flux complet : zone grise, flux chiffrés | **Élevé** pour le flux complet | Élevé |
-| 6 | **Tidal** | Qualité sans perte, public audiophile | API développeur de Tidal pour le catalogue et les playlists **(à vérifier : lecture)** | Connexion par code d'appareil avec l'identifiant d'un autre logiciel (comme librespot) | Élevé (CGU) | Élevé |
-| 7 | **Radio Browser** (webradios) | Gratuit, ouvert, des milliers de flux directs ; pas de « durée » : cas à part | API communautaire ouverte | — | Nul | Faible |
-| 8 | **Podcast Index / RSS** | Les flux sont des MP3 directs ; même moteur | API Podcast Index (clé gratuite) | — | Nul | Moyen (modèle « épisode » ≠ « piste ») |
-| 9 | **Qobuz** | Sans perte, achat de fichiers | Aucune API publique de lecture **(à vérifier)** | Identifiants extraits du lecteur web, utilisés par des outils tiers | **Élevé** | Élevé |
-| 10 | **Apple Music** | Très gros catalogue | MusicKit (compte développeur payant, lecture DRM dans leurs kits) | — | Élevé, et lecture hors de portée pour un lecteur Rust | Très élevé |
+| 1 | **Subsonic / Navidrome / Jellyfin** (personal server) | Your own library, remotely, without a subscription. The app's technical audience. | Open Subsonic API (token + salt); Jellyfin API (API key or login) | — | None | Low |
+| 2 | **Audius** | Open and free catalog, full streams, no account needed to listen | Audius public API **(to verify: key/app name)** | — | Low | Low |
+| 3 | **Jamendo** | Free-licensed music, full MP3 streams, legal | API v3 with a free `client_id` **(to verify: non-commercial use)** | — | Low | Low |
+| 4 | **Bandcamp** | Many independent artists; free listening, purchases retrievable | No public playback API **(to verify)** | Reading the public page (JSON embedded in the page), `identity` cookie for the purchased collection | Medium (page changes) | Medium |
+| 5 | **Deezer** | Large catalog, different from Spotify | Public API: metadata and 30 s previews only **(to verify: registration of new apps)** | Web session (cookie) for full streams: grey area, encrypted streams | **High** for full streams | High |
+| 6 | **Tidal** | Lossless quality, audiophile audience | Tidal developer API for catalog and playlists **(to verify: playback)** | Connection by device code with another software's ID (like librespot) | High (terms) | High |
+| 7 | **Radio Browser** (web radios) | Free, open, thousands of live streams; no "duration": special case | Open community API | — | None | Low |
+| 8 | **Podcast Index / RSS** | Streams are direct MP3s; same engine | Podcast Index API (free key) | — | None | Medium ("episode" model ≠ "track") |
+| 9 | **Qobuz** | Lossless, file purchases | No public playback API **(to verify)** | Credentials extracted from the web player, used by third-party tools | **High** | High |
+| 10 | **Apple Music** | Very large catalog | MusicKit (paid developer account, DRM playback in their kits) | — | High, and playback out of reach for a Rust player | Very high |
 
-### Mon ordre de travail
+### My work order
 
-1. **Subsonic/Navidrome/Jellyfin** : zéro risque juridique, forte valeur, et ça
-   force à écrire proprement `AuthKind::ServerLogin` (adresse du serveur + compte).
-2. **Audius** et **Jamendo** : deux sources légales et gratuites, utiles pour que
-   l'app soit utilisable *sans aucun abonnement*. Ils valident `AuthKind::None` /
+1. **Subsonic/Navidrome/Jellyfin**: zero legal risk, high value, and it forces
+   a clean implementation of `AuthKind::ServerLogin` (server address + account).
+2. **Audius** and **Jamendo**: two legal and free sources, useful so that the
+   app can be used *without any subscription*. They validate `AuthKind::None` /
    `ApiKey`.
-3. **Bandcamp** : premier vrai cas « non officiel » pour exercer le bandeau et le
-   choix de voie, avec peu de risque.
-4. **Deezer**, **Tidal**, **Qobuz** : seulement si la demande est là, et en
-   voie officielle d'abord ; la voie non officielle y touche à des flux protégés.
-   Décision juridique à prendre (même logique que `docs/legal/licences-tierces.md`).
+3. **Bandcamp**: first real "unofficial" case to exercise the banner and the
+   path choice, with little risk.
+4. **Deezer**, **Tidal**, **Qobuz**: only if there is demand, and official path
+   first; the unofficial path there touches protected streams.
+   Legal decision to make (same logic as `docs/legal/licences-tierces.md`).
 
-### Points d'attention communs
+### Common points of attention
 
-- **Repli entre services** (`crates/provider/src/matching.rs`) : un nouveau service
-  sans ISRC cherchable (`isrc_search: false`) tombe sur la correspondance par
-  titre, artiste et durée. Prévoir des jeux de tests par service.
-- **Écoute partagée** : un invité doit pouvoir lire la piste de l'hôte avec *son*
-  compte. Un service sans équivalent chez l'invité passe par le repli ; plus il y
-  a de services, plus ce repli compte.
-- **Import** (`crates/provider/src/import.rs`) : chaque service qui expose des
-  playlists devrait pouvoir servir de source d'import, pas seulement Spotify.
+- **Fallback between services** (`crates/provider/src/matching.rs`): a new service
+  without searchable ISRC (`isrc_search: false`) falls back to matching by
+  title, artist and duration. Plan test sets for each service.
+- **Shared listening**: a guest must be able to play the host's track with *their*
+  account. A service with no equivalent for the guest goes through the fallback; the
+  more services there are, the more this fallback matters.
+- **Import** (`crates/provider/src/import.rs`): each service that exposes playlists
+  should be able to serve as an import source, not only Spotify.

@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-share"
-description = "Partage, modèle portable : clés, rôles et capacités, invitations, playlists Loro, écoute, amis"
+description = "Sharing, portable model: keys, roles and capabilities, invitations, Loro playlists, listening, friends"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,12 +9,12 @@ publish = false
 [lints]
 workspace = true
 
-# Aucun réseau, aucun runtime : tout ce qui est ici doit pouvoir tourner dans un
-# navigateur. Le transport iroh est dans `mixtape-p2p`.
+# No network, no runtime: everything here must be able to run in a browser.
+# The iroh transport lives in `mixtape-p2p`.
 [dependencies]
 mixtape-core.workspace = true
 mixtape-platform.workspace = true
-# Clés ed25519 et adresses de pairs (les mêmes types qu'`iroh` réexporte).
+# ed25519 keys and peer addresses (the same types `iroh` re-exports).
 iroh-base = { version = "1.5", features = ["key"] }
 loro = "1.19"
 serde.workspace = true
@@ -24,10 +24,10 @@ data-encoding = "2"
 blake3 = "1"
 getrandom = "0.3"
 
-# Navigateur : `getrandom` n'a pas de source d'aléa par défaut en wasm. Trois versions
-# sont dans le graphe (0.2 via `rand` 0.8, 0.3 ici, 0.4 via `iroh-base`) ; chacune
-# active son backend `crypto.getRandomValues`. Les versions 0.3 et 0.4 exigent en plus
-# `--cfg getrandom_backend="wasm_js"` dans RUSTFLAGS (voir crates/app-web/README.md).
+# Browser: `getrandom` has no default randomness source on wasm. Three versions
+# are in the graph (0.2 via `rand` 0.8, 0.3 here, 0.4 via `iroh-base`); each
+# enables its `crypto.getRandomValues` backend. Versions 0.3 and 0.4 also need
+# `--cfg getrandom_backend="wasm_js"` in RUSTFLAGS (see crates/app-web/README.md).
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }

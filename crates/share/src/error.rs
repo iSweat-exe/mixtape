@@ -1,34 +1,34 @@
 use thiserror::Error;
 
-/// Erreurs du partage. Les messages restent techniques : l'interface affiche
-/// ses propres textes traduits selon la variante.
+/// Sharing errors. Messages stay technical: the UI shows its own translated
+/// texts depending on the variant.
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error("coffre de l'OS : {0}")]
+    #[error("OS keyring: {0}")]
     KeyStore(String),
-    #[error("signature invalide")]
+    #[error("invalid signature")]
     BadSignature,
-    #[error("invitation invalide : {0}")]
+    #[error("invalid invitation: {0}")]
     BadInvite(String),
-    #[error("invitation expirée")]
+    #[error("invitation expired")]
     InviteExpired,
-    #[error("droits insuffisants : {0}")]
+    #[error("insufficient rights: {0}")]
     Forbidden(&'static str),
-    #[error("playlist inconnue")]
+    #[error("unknown playlist")]
     UnknownPlaylist,
-    #[error("position hors de la liste")]
+    #[error("position out of the list")]
     OutOfRange,
-    #[error("document Loro : {0}")]
+    #[error("Loro document: {0}")]
     Loro(String),
-    #[error("réseau : {0}")]
+    #[error("network: {0}")]
     Network(String),
-    #[error("configuration réseau : {0}")]
+    #[error("network configuration: {0}")]
     Config(String),
-    #[error("protocole : {0}")]
+    #[error("protocol: {0}")]
     Protocol(String),
-    #[error("stockage : {0}")]
+    #[error("storage: {0}")]
     Io(#[from] std::io::Error),
-    #[error("encodage : {0}")]
+    #[error("encoding: {0}")]
     Json(#[from] serde_json::Error),
 }
 

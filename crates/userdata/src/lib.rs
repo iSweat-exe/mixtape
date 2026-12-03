@@ -1,17 +1,17 @@
-//! Données de l'utilisateur sur l'appareil : réglages, reprise de lecture, titres
-//! aimés, bibliothèque locale, avatars, pochettes.
+//! User data kept on the device: settings, resume position, liked tracks, local library,
+//! avatars and artwork.
 //!
-//! Ce crate ne dessine rien et ne connaît aucun service musical : les identifiants
-//! des providers sont assemblés côté interface (`mixtape-app`, `credentials`).
+//! This crate draws nothing and knows no music service: provider identifiers are
+//! assembled on the UI side (`mixtape-app`, `credentials`).
 //!
-//! # Où en est la portabilité web
+//! # Web portability status
 //!
-//! Seul [`resume`] passe déjà par `mixtape-platform` (`Storage`), donc par
-//! `localStorage` dans le navigateur. Les autres modules lisent encore le disque
-//! (`std::fs`) et, pour [`artwork`], le réseau (`ureq`) : c'est la liste exacte de ce
-//! qu'il reste à migrer vers `Storage` et `Http` (voir `crates/app-web/README.md`).
-//! Il dépend de `mixtape-share` (types `Track`, `PublicKey`, réglages réseau), le
-//! modèle portable du partage, et non du transport `iroh` de `mixtape-p2p`.
+//! Only [`resume`] already goes through `mixtape-platform` (`Storage`), hence
+//! `localStorage` in the browser. The other modules still read the disk (`std::fs`) and,
+//! for [`artwork`], the network (`ureq`). That is the exact list left to migrate to
+//! `Storage` and `Http` (see `crates/app-web/README.md`). The crate depends on
+//! `mixtape-share` (types `Track`, `PublicKey`, network settings), the portable sharing
+//! model, not on the `iroh` transport of `mixtape-p2p`.
 
 pub mod artwork;
 pub mod avatars;

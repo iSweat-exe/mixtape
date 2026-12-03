@@ -1,8 +1,8 @@
-//! Internationalisation : fichiers Fluent, macro [`t!`], détection et changement de langue.
+//! Internationalization: Fluent files, the [`t!`] macro, language detection and switching.
 //!
-//! Ce crate isole la bibliothèque Fluent : le reste de l'application ne voit que
-//! [`t!`], [`Localizer`] et les fonctions de changement de langue. Il ne dépend pas
-//! de GPUI ; le crate `ui` redessine l'interface quand la langue change.
+//! This crate isolates the Fluent library: the rest of the app only sees [`t!`],
+//! [`Localizer`] and the language switching functions. It does not depend on GPUI; the
+//! `ui` crate redraws the interface when the language changes.
 //!
 //! ```
 //! mixtape_i18n::set_languages(&["fr-FR".parse().unwrap()]);
@@ -21,38 +21,38 @@ use unic_langid::langid;
 pub use fluent_bundle::{FluentArgs, FluentValue};
 pub use unic_langid::LanguageIdentifier;
 
-/// Langue de référence : elle définit toutes les clés et sert de dernier repli.
+/// Reference language: it defines all keys and serves as the last fallback.
 pub const DEFAULT_LANGUAGE: LanguageIdentifier = langid!("en");
 
-/// Langues livrées avec l'application.
+/// Languages bundled with the app.
 ///
-/// Pour ajouter une langue : copier `locales/en`, traduire, puis ajouter une ligne ici.
+/// To add a language: copy `locales/en`, translate it, then add a line here.
 const EMBEDDED: &[(&str, &str)] = &[
     ("en", include_str!("../../../locales/en/main.ftl")),
     ("fr-FR", include_str!("../../../locales/fr-FR/main.ftl")),
 ];
 
-/// Sources Fluent livrées, sous la forme `(langue, contenu)`. Sert aux tests de qualité.
+/// Bundled Fluent sources, as `(language, content)`. Used by the quality tests.
 pub fn embedded_sources() -> &'static [(&'static str, &'static str)] {
     EMBEDDED
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum I18nError {
-    #[error("identifiant de langue invalide : {0:?}")]
+    #[error("invalid language identifier: {0:?}")]
     InvalidLanguage(String),
-    #[error("fichier Fluent invalide pour {lang} : {details}")]
+    #[error("invalid Fluent file for {lang}: {details}")]
     Resource { lang: String, details: String },
 }
 
-/// Mode de pseudo-localisation, pour repérer les débordements et les textes en dur.
+/// Pseudo-localization mode, to spot overflows and hard-coded texts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Pseudo {
     #[default]
     Off,
-    /// Textes accentués et allongés d'environ 30 %.
+    /// Accented texts, about 30% longer.
     Elongated,
-    /// Textes retournés, pour simuler une langue de droite à gauche.
+    /// Flipped texts, to simulate a right-to-left language.
     Flipped,
 }
 
@@ -72,7 +72,7 @@ impl Pseudo {
     }
 }
 
-/// Traductions chargées pour une liste de langues, de la préférée au repli.
+/// Translations loaded for a list of languages, from the preferred one to the fallback.
 pub struct Localizer {
     languages: Vec<LanguageIdentifier>,
     bundles: Vec<FluentBundle<FluentResource>>,
@@ -92,26 +92,23 @@ impl fmt::Debug for Localizer {
 }
 
 impl Localizer {
-    /// Localiseur sur les langues livrées, négociées avec `requested`.
-    #[allow(
-        clippy::panic,
-        reason = "les traductions livrées sont embarquées et vérifiées par les tests"
-    )]
+    /// Localizer on the bundled languages, negotiated with `requested`.
+    #[allow(clippy::panic, reason = "bundled translations are embedded and checked by the tests")]
     pub fn new(
         requested: &[LanguageIdentifier],
         pseudo: Pseudo,
     ) -> Self {
         match Self::from_sources(EMBEDDED, requested, pseudo) {
             Ok(localizer) => localizer,
-            // Couvert par les tests : n'arrive que si un fichier livré est cassé.
-            Err(e) => panic!("traductions livrées invalides : {e}"),
+            // Covered by the tests: only happens if a bundled file is broken.
+            Err(e) => panic!("bundled translations are invalid: {e}"),
         }
     }
 
-    /// Localiseur sur des sources quelconques `(langue, contenu Fluent)`.
+    /// Localizer on arbitrary sources `(language, Fluent content)`.
     ///
-    /// La négociation garde, dans l'ordre, les langues disponibles qui correspondent
-    /// aux langues demandées (`fr-CA` retient `fr-FR`), puis ajoute l'anglais en repli.
+    /// Negotiation keeps, in order, the available languages that match the requested ones
+    /// (`fr-CA` keeps `fr-FR`), then adds English as a fallback.
     pub fn from_sources(
         sources: &[(&str, &str)],
         requested: &[LanguageIdentifier],
@@ -133,15 +130,15 @@ impl Localizer {
         let mut bundles = Vec::new();
         for lang in negotiated {
             let Some(index) = available.iter().position(|a| a == lang) else {
-                continue; // repli par défaut absent des sources
+                continue; // default fallback is missing from the sources
             };
             let resource_error =
                 |details: String| I18nError::Resource { lang: lang.to_string(), details };
             let resource = FluentResource::try_new(sources[index].1.to_owned())
                 .map_err(|(_, errors)| resource_error(format!("{errors:?}")))?;
             let mut bundle = FluentBundle::new_concurrent(vec![lang.clone()]);
-            // Les marques d'isolation Unicode ne servent qu'aux langues de droite à
-            // gauche ; à réactiver le jour où on en ajoute une.
+            // Unicode isolation marks only matter for right-to-left languages; re-enable
+            // them the day one is added.
             bundle.set_use_isolating(false);
             bundle.set_transform(pseudo.transform());
             bundle
@@ -153,7 +150,7 @@ impl Localizer {
         Ok(Self { languages, bundles, pseudo })
     }
 
-    /// Langues effectivement utilisées, de la préférée au dernier repli.
+    /// Languages actually used, from the most preferred to the last fallback.
     pub fn languages(&self) -> &[LanguageIdentifier] {
         &self.languages
     }
@@ -162,7 +159,7 @@ impl Localizer {
         self.pseudo
     }
 
-    /// Vrai si une des langues chargées définit ce message.
+    /// True if one of the loaded languages defines this message.
     pub fn has(
         &self,
         key: &str,
@@ -170,8 +167,8 @@ impl Localizer {
         self.bundles.iter().any(|b| b.has_message(key))
     }
 
-    /// Traduit `key`. Une clé absente de la langue préférée est prise dans la
-    /// suivante ; absente partout, la clé elle-même est renvoyée.
+    /// Translates `key`. A key missing from the preferred language is taken from the next
+    /// one; missing everywhere, the key itself is returned.
     pub fn format(
         &self,
         key: &str,
@@ -189,17 +186,16 @@ impl Localizer {
     }
 }
 
-/// Langues livrées avec l'application.
 pub fn available_languages() -> Vec<LanguageIdentifier> {
     EMBEDDED.iter().filter_map(|(id, _)| id.parse().ok()).collect()
 }
 
-/// Nom d'une langue dans cette langue même (« Français », « English »), pour les réglages.
+/// Name of a language in that language itself ("Français", "English"), for the settings.
 pub fn language_name(lang: &LanguageIdentifier) -> String {
     Localizer::new(std::slice::from_ref(lang), Pseudo::Off).format("language-name", None)
 }
 
-/// Langues préférées du système, de la plus à la moins préférée.
+/// System preferred languages, from most to least preferred.
 pub fn system_languages() -> Vec<LanguageIdentifier> {
     sys_locale::get_locales().filter_map(|l| l.parse().ok()).collect()
 }
@@ -207,34 +203,34 @@ pub fn system_languages() -> Vec<LanguageIdentifier> {
 static CURRENT: LazyLock<RwLock<Arc<Localizer>>> =
     LazyLock::new(|| RwLock::new(Arc::new(Localizer::new(&system_languages(), Pseudo::Off))));
 
-/// Localiseur courant (par défaut : langues du système).
+/// Current localizer (default: system languages).
 pub fn current() -> Arc<Localizer> {
     Arc::clone(&CURRENT.read().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Remplace le localiseur courant. L'interface doit ensuite se redessiner.
+/// Replaces the current localizer. The UI must then redraw.
 pub fn set_current(localizer: Localizer) {
     *CURRENT.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(localizer);
 }
 
-/// Change les langues préférées en gardant le mode de pseudo-localisation.
-/// `&[]` revient à l'anglais ; [`system_languages`] suit le système.
+/// Changes the preferred languages while keeping the pseudo-localization mode. `&[]` means
+/// English; [`system_languages`] follows the system.
 pub fn set_languages(requested: &[LanguageIdentifier]) {
     set_current(Localizer::new(requested, current().pseudo()));
 }
 
-/// Active ou désactive la pseudo-localisation en gardant les langues courantes.
+/// Enables or disables pseudo-localization while keeping the current languages.
 pub fn set_pseudo(pseudo: Pseudo) {
     let languages = current().languages().to_vec();
     set_current(Localizer::new(&languages, pseudo));
 }
 
-/// Traduit une clé avec le localiseur courant.
+/// Translates a key with the current localizer.
 ///
 /// ```
 /// # use mixtape_i18n::t;
-/// let titre = t!("share-invite", friend = "Alex", playlist = "Été");
-/// let pistes = t!("playlist-tracks", count = 3);
+/// let title = t!("share-invite", friend = "Alex", playlist = "Été");
+/// let tracks = t!("playlist-tracks", count = 3);
 /// ```
 #[macro_export]
 macro_rules! t {

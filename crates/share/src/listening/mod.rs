@@ -1,4 +1,4 @@
-//! Écoute synchronisée : droits des invités, commandes, et vue d'une session.
+//! Synchronized listening: guest rights, commands and the session view.
 
 pub mod listen;
 pub mod view;

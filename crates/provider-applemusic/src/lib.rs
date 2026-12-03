@@ -1,16 +1,21 @@
-//! Provider Apple Music : **squelette**.
+//! Apple Music provider: **skeleton**.
 //!
-//! Ce crate fixe la place du service dans l'application : identifiant
-//! ([`ProviderId::AppleMusic`]), modes de connexion (jeton de développeur signé par l'utilisateur), capacités et
-//! points d'entrée du trait [`Provider`]. La communication avec le service n'est
-//! pas écrite : chaque appel répond « pas encore disponible », et les pistes
-//! Apple Music reçues d'un ami passent par le repli vers un service jouable.
+//! This crate fixes the service's place in the application: identifier
+//! ([`ProviderId::AppleMusic`]), sign-in modes (developer token signed by the user),
+//! capabilities and entry points of the [`Provider`] trait. The communication with the
+//! service is not written: each call answers "not available yet", and Apple Music
+//! tracks received from a friend go through the fallback to a playable service.
 //!
-//! Officiel : l'API Apple Music demande un jeton de développeur (JWT ES256) que l'utilisateur signe avec sa propre clé MusicKit (compte développeur Apple), puis un jeton d'utilisateur. Pas de mode non officiel prévu. **Point dur** : le flux audio est protégé (DRM) et n'est lu que par les kits d'Apple ; tant qu'aucune voie légale de lecture n'existe pour un lecteur Rust, ce provider restera limité à la recherche, aux métadonnées et aux playlists, et la lecture passera par le repli.
+//! Official: the Apple Music API requires a developer token (ES256 JWT) that the user
+//! signs with their own MusicKit key (Apple developer account), then a user token. No
+//! unofficial mode is planned. **Hard point**: the audio stream is protected (DRM) and
+//! can only be played by Apple's kits; until a legal playback path exists for a Rust
+//! player, this provider stays limited to search, metadata and playlists, and playback
+//! goes through the fallback.
 //!
-//! Pour terminer l'intégration : remplir [`AppleMusic`] (recherche, métadonnées,
-//! flux), passer [`Provider::maturity`] à `Ready`, puis brancher la connexion dans
-//! la page Comptes. Voir `docs/providers-futurs.md`.
+//! To finish the integration: fill in [`AppleMusic`] (search, metadata, streams), set
+//! [`Provider::maturity`] to `Ready`, then wire the sign-in into the Accounts page. See
+//! `docs/providers-futurs.md`.
 
 use async_trait::async_trait;
 use mixtape_provider::{
@@ -20,30 +25,30 @@ use mixtape_provider::{
 
 pub const ID: ProviderId = ProviderId::AppleMusic;
 
-/// Adresse de l'API officielle (MusicKit).
+/// Official API address (MusicKit).
 pub const API_BASE: &str = "https://api.music.apple.com/v1";
 
-/// Modes de connexion, l'officiel d'abord.
+/// Sign-in modes, the official one first.
 pub const AUTH_MODES: &[AuthMode] =
     &[AuthMode::official(AuthKind::DeveloperToken, "auth-applemusic-musickit")];
 
-const NOT_READY: &str = "Apple Music : pas encore disponible";
+const NOT_READY: &str = "Apple Music: not available yet";
 
-/// Identifiants Apple Music, fournis par l'utilisateur.
+/// Apple Music credentials, provided by the user.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
-    /// Clé MusicKit de l'utilisateur : le jeton de développeur est signé ici.
+    /// The user's MusicKit key: the developer token is signed here.
     DeveloperToken {
         team_id: String,
         key_id: String,
-        /// Clé privée `.p8` (PEM).
+        /// Private `.p8` key (PEM).
         private_key: String,
-        /// Jeton d'utilisateur (bibliothèque, playlists), une fois autorisé.
+        /// User token (library, playlists), once authorized.
         user_token: Option<String>,
     },
 }
 
-// Jamais de clé ni de jeton dans les journaux.
+// Never log keys or tokens.
 impl std::fmt::Debug for Credentials {
     fn fmt(
         &self,
@@ -63,7 +68,7 @@ impl AppleMusic {
         Self { credentials }
     }
 
-    /// Des identifiants sont-ils enregistrés ? (Ne dit pas qu'ils sont valides.)
+    /// Are credentials stored? (Does not say whether they are valid.)
     pub fn is_configured(&self) -> bool {
         self.credentials.is_some()
     }
@@ -113,7 +118,7 @@ impl Provider for AppleMusic {
         _track: &TrackRef,
     ) -> Result<AudioSource> {
         Err(Error::Unsupported(
-            "Apple Music : flux protégé (DRM), lecture impossible hors des kits d'Apple",
+            "Apple Music: protected stream (DRM), playback only possible with Apple's own kits",
         ))
     }
 

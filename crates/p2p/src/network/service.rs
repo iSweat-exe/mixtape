@@ -1,6 +1,6 @@
-//! Le nœud avec son propre runtime tokio, pour une application qui n'en a pas
-//! (GPUI a son exécuteur à lui). Les appels asynchrones passent par
-//! [`Service::block_on`], à faire depuis un fil d'arrière-plan.
+//! The node with its own tokio runtime, for an application that has none (GPUI has its own
+//! executor). Async calls go through [`Service::block_on`], to be made from a background
+//! thread.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,27 +17,26 @@ pub struct Service {
     runtime: Option<tokio::runtime::Runtime>,
     node: Node,
     dirty: Arc<AtomicBool>,
-    /// Événements porteurs d'une donnée (invitation, commande d'un invité…),
-    /// relevés par l'interface à son rythme.
+    /// Events carrying data (invitation, guest command…), read by the UI at its own pace.
     events: Arc<Mutex<Vec<Event>>>,
 }
 
-/// Au-delà, les plus anciens événements non relevés sont oubliés.
+/// Beyond this, the oldest unread events are dropped.
 const MAX_PENDING_EVENTS: usize = 256;
 
 impl Service {
-    /// Démarre avec les clés du coffre de l'OS et la copie locale par défaut.
+    /// Starts with the keys from the OS keychain and the default local copy.
     pub fn start(
         config: NetworkConfig,
         pseudo: Option<String>,
     ) -> Result<Self> {
         let identity = Identity::load_or_create(&OsKeyStore as &dyn KeyStore)?;
-        let dir = Store::default_dir()
-            .ok_or_else(|| Error::Config("dossier de données introuvable".into()))?;
+        let dir =
+            Store::default_dir().ok_or_else(|| Error::Config("data directory not found".into()))?;
         Self::start_with(identity, config, pseudo, Some(Store::open(dir)?))
     }
 
-    #[allow(clippy::expect_used, reason = "un verrou empoisonné est un bogue")]
+    #[allow(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn start_with(
         identity: Identity,
         config: NetworkConfig,
@@ -60,13 +59,13 @@ impl Service {
             loop {
                 match rx.recv().await {
                     Ok(e) => {
-                        let mut q = queue.lock().expect("file d'événements empoisonnée");
+                        let mut q = queue.lock().expect("event queue poisoned");
                         if q.len() >= MAX_PENDING_EVENTS {
                             q.remove(0);
                         }
                         q.push(e);
                     }
-                    // Un retard (messages perdus) compte aussi comme un changement.
+                    // A lag (lost messages) also counts as a change.
                     Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => break,
                 }
@@ -80,26 +79,29 @@ impl Service {
         &self.node
     }
 
-    /// Exécute une opération asynchrone du nœud et attend son résultat.
-    /// À appeler hors du fil de l'interface.
-    #[allow(clippy::expect_used, reason = "le runtime n'est arrêté qu'à la destruction du service")]
+    /// Runs an async node operation and waits for its result.
+    /// Call from outside the UI thread.
+    #[allow(
+        clippy::expect_used,
+        reason = "the runtime is only stopped when the service is dropped"
+    )]
     pub fn block_on<F: Future>(
         &self,
         f: F,
     ) -> F::Output {
-        self.runtime.as_ref().expect("runtime arrêté").block_on(f)
+        self.runtime.as_ref().expect("runtime stopped").block_on(f)
     }
 
-    /// Vrai si quelque chose a changé depuis le dernier appel (playlists,
-    /// pairs, connexion) : l'interface relit alors son instantané.
+    /// True if something changed since the last call (playlists, peers, connection): the UI
+    /// then re-reads its snapshot.
     pub fn take_dirty(&self) -> bool {
         self.dirty.swap(false, Ordering::SeqCst)
     }
 
-    /// Événements arrivés depuis le dernier appel, dans l'ordre.
-    #[allow(clippy::expect_used, reason = "un verrou empoisonné est un bogue")]
+    /// Events received since the last call, in order.
+    #[allow(clippy::expect_used, reason = "a poisoned lock is a bug")]
     pub fn take_events(&self) -> Vec<Event> {
-        std::mem::take(&mut *self.events.lock().expect("file d'événements empoisonnée"))
+        std::mem::take(&mut *self.events.lock().expect("event queue poisoned"))
     }
 }
 

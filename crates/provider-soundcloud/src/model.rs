@@ -1,4 +1,4 @@
-//! Pistes SoundCloud telles que renvoyées par les deux API (champs communs).
+//! SoundCloud tracks as returned by both APIs (shared fields).
 
 use mixtape_provider::{ProviderId, TrackMeta, TrackRef};
 use serde::Deserialize;
@@ -7,7 +7,7 @@ use serde::Deserialize;
 pub struct User {
     #[serde(default)]
     pub username: String,
-    /// Avatar du compte : SoundCloud le montre à la place d'une pochette absente.
+    /// Account avatar: SoundCloud shows it in place of a missing cover.
     #[serde(default)]
     pub avatar_url: Option<String>,
 }
@@ -18,13 +18,13 @@ pub struct Format {
     pub mime_type: String,
 }
 
-/// Une version encodée d'une piste (API v2).
+/// An encoded version of a track (API v2).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Transcoding {
     pub url: String,
     #[serde(default)]
     pub preset: String,
-    /// Extrait de 30 s seulement.
+    /// 30 s preview only.
     #[serde(default)]
     pub snipped: bool,
     pub format: Format,
@@ -47,7 +47,7 @@ pub struct PublisherMetadata {
 pub struct Track {
     pub id: u64,
     pub title: String,
-    /// Durée en millisecondes.
+    /// Duration in milliseconds.
     #[serde(default)]
     pub duration: u64,
     pub artwork_url: Option<String>,
@@ -56,20 +56,20 @@ pub struct Track {
     #[serde(default)]
     pub media: Media,
     pub publisher_metadata: Option<PublisherMetadata>,
-    /// Jeton à joindre aux demandes de flux (API v2).
+    /// Token to attach to stream requests (API v2).
     pub track_authorization: Option<String>,
-    /// `ALLOW`, `MONETIZE`, `SNIP` (extrait seulement) ou `BLOCK`.
+    /// `ALLOW`, `MONETIZE`, `SNIP` (preview only) or `BLOCK`.
     pub policy: Option<String>,
 }
 
-/// Flux choisi parmi les versions encodées d'une piste.
+/// Stream chosen among a track's encoded versions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StreamChoice {
     pub url: String,
     pub hls: bool,
-    /// Extension du contenu (`mp3` ou `m4a`).
+    /// Content extension (`mp3` or `m4a`).
     pub container: &'static str,
-    /// Description courte (préréglage et protocole), pour les messages d'erreur.
+    /// Short description (preset and protocol), for error messages.
     pub label: String,
 }
 
@@ -83,7 +83,7 @@ impl Track {
             .unwrap_or_default()
     }
 
-    /// Album déclaré par l'éditeur, s'il y en a un.
+    /// Album declared by the publisher, if any.
     pub fn album(&self) -> Option<String> {
         self.publisher_metadata
             .as_ref()
@@ -91,8 +91,8 @@ impl Track {
             .filter(|a| !a.trim().is_empty())
     }
 
-    /// Pochette en 500×500 (SoundCloud renvoie la taille `large`, 100×100).
-    /// Sans pochette propre, l'avatar du compte, comme sur SoundCloud.
+    /// 500×500 cover art (SoundCloud returns the `large` size, 100×100).
+    /// Without its own cover, the account avatar, as on SoundCloud.
     pub fn artwork(&self) -> Option<String> {
         self.artwork_url
             .as_ref()
@@ -124,10 +124,10 @@ impl Track {
         }
     }
 
-    /// Flux lisibles, du préféré au moins bon : MP3 progressif, puis HLS MP3,
-    /// puis HLS AAC. Les extraits de 30 s, l'Opus (non décodé) et les flux
-    /// chiffrés sont écartés. SoundCloud retire des versions sans prévenir :
-    /// l'appelant essaie donc chaque candidat à tour de rôle.
+    /// Playable streams, most preferred first: progressive MP3, then HLS MP3,
+    /// then HLS AAC. The 30 s previews, Opus (not decoded) and encrypted streams are
+    /// discarded. SoundCloud removes versions without notice: the caller therefore tries
+    /// each candidate in turn.
     pub fn stream_candidates(&self) -> Vec<StreamChoice> {
         let rank = |t: &Transcoding| -> Option<(u8, bool, &'static str)> {
             let mime = t.format.mime_type.as_str();
@@ -163,12 +163,12 @@ impl Track {
         ranked.into_iter().map(|(_, c)| c).collect()
     }
 
-    /// Flux préféré (premier candidat).
+    /// Preferred stream (first candidate).
     pub fn best_stream(&self) -> Option<StreamChoice> {
         self.stream_candidates().into_iter().next()
     }
 
-    /// Lisible en entier (pas seulement un extrait).
+    /// Playable in full (not just a preview).
     pub fn is_playable(&self) -> bool {
         !matches!(self.policy.as_deref(), Some("BLOCK" | "SNIP")) && self.best_stream().is_some()
     }
@@ -200,14 +200,14 @@ mod tests {
     #[test]
     fn parses_track_and_prefers_full_mp3() {
         let t: Track = serde_json::from_str(TRACK).unwrap();
-        assert_eq!(t.artist(), "Odile Ferrant", "artiste éditeur avant le pseudo");
+        assert_eq!(t.artist(), "Odile Ferrant", "publisher artist before the username");
         assert_eq!(t.artwork().as_deref(), Some("https://i1.sndcdn.com/artworks-abc-t500x500.jpg"));
         let s = t.best_stream().unwrap();
-        assert_eq!(s.url, "https://api-v2.example/hls-mp3", "l'extrait progressif est écarté");
+        assert_eq!(s.url, "https://api-v2.example/hls-mp3", "the progressive preview is discarded");
         assert!(s.hls);
         assert_eq!(s.container, "mp3");
         assert!(t.is_playable());
-        assert_eq!(t.stream_candidates().len(), 1, "opus et extrait écartés");
+        assert_eq!(t.stream_candidates().len(), 1, "opus and preview discarded");
         assert_eq!(s.label, "mp3_1_0 hls");
 
         let r = t.track_ref();
@@ -230,23 +230,23 @@ mod tests {
 
     #[test]
     fn minimal_track_from_official_api() {
-        let json = r#"{ "id": 9, "title": "Ressac", "duration": 201000, "artwork_url": null,
+        let json = r#"{ "id": 9, "title": "Backwash", "duration": 201000, "artwork_url": null,
                         "user": { "username": "neon.calme" } }"#;
         let t: Track = serde_json::from_str(json).unwrap();
         assert_eq!(t.artist(), "neon.calme");
         assert!(t.artwork().is_none());
-        assert!(t.best_stream().is_none(), "l'API officielle donne les flux à part");
+        assert!(t.best_stream().is_none(), "the official API provides streams separately");
     }
 
     #[test]
     fn artwork_falls_back_to_the_uploader_avatar() {
-        let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
+        let json = r#"{ "id": 9, "title": "Backwash", "artwork_url": null,
                         "user": { "username": "x", "avatar_url": "https://i1.sndcdn.com/avatars-1-large.jpg" } }"#;
         let t: Track = serde_json::from_str(json).unwrap();
         assert_eq!(t.artwork().as_deref(), Some("https://i1.sndcdn.com/avatars-1-t500x500.jpg"));
-        let json = r#"{ "id": 9, "title": "Ressac", "artwork_url": null,
+        let json = r#"{ "id": 9, "title": "Backwash", "artwork_url": null,
                         "user": { "username": "x", "avatar_url": "https://a1.sndcdn.com/images/default_avatar_large.png" } }"#;
         let t: Track = serde_json::from_str(json).unwrap();
-        assert!(t.artwork().is_none(), "avatar par défaut : monogramme");
+        assert!(t.artwork().is_none(), "default avatar: monogram");
     }
 }

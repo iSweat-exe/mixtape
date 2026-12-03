@@ -1,5 +1,5 @@
-//! API Web de Spotify (`api.spotify.com/v1`) avec le Client ID de l'utilisateur :
-//! compte, playlists, titres likés, recherche et métadonnées.
+//! Spotify Web API (`api.spotify.com/v1`) with the user's Client ID:
+//! account, playlists, liked tracks, search and metadata.
 
 use std::sync::{Arc, Mutex};
 
@@ -10,25 +10,25 @@ use crate::ID;
 use crate::oauth::{self, Token};
 
 const API: &str = "https://api.spotify.com/v1";
-/// Plafond de pistes lues pour une playlist ou les titres likés.
+/// Cap on tracks read for a playlist or liked tracks.
 const MAX_TRACKS: usize = 2000;
 
-/// Droits demandés à l'utilisateur pour l'API Web.
+/// Scopes requested from the user for the Web API.
 pub const SCOPES: &[&str] = &[
     "user-read-private",
     "playlist-read-private",
     "playlist-read-collaborative",
     "user-library-read",
 ];
-/// Adresse de retour à déclarer dans l'application Spotify de l'utilisateur.
+/// Redirect address to register in the user's Spotify application.
 pub const REDIRECT_PORT: u16 = 8899;
 pub const REDIRECT_PATH: &str = "/callback";
 
-/// Abonnement du compte.
+/// Account subscription.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Product {
     Premium,
-    /// Compte gratuit (ou « open ») : pas de lecture par librespot.
+    /// Free account (or "open"): no playback by librespot.
     Free,
 }
 
@@ -39,7 +39,7 @@ pub struct Account {
     pub product: Product,
 }
 
-/// Piste telle que décrite par l'API Web.
+/// Track as described by the Web API.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Track {
     pub id: String,
@@ -49,7 +49,7 @@ pub struct Track {
     pub duration_ms: u32,
     pub isrc: Option<String>,
     pub artwork_url: Option<String>,
-    /// Lisible dans le pays du compte (`is_playable`, absent = on suppose oui).
+    /// Playable in the account's country (`is_playable`, absent = assumed yes).
     pub playable: bool,
 }
 
@@ -94,7 +94,7 @@ pub struct PlaylistPage {
     pub tracks: Vec<Track>,
 }
 
-/// Appelé quand Spotify remplace le jeton de renouvellement, pour l'enregistrer.
+/// Called when Spotify replaces the refresh token, to save it.
 pub type OnRefreshToken = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct WebApi {
@@ -131,8 +131,8 @@ impl WebApi {
         }
     }
 
-    /// À partir d'un jeton de renouvellement enregistré (le jeton d'accès sera
-    /// demandé au premier appel).
+    /// From a saved refresh token (the access token will be requested on the first
+    /// call).
     pub fn from_refresh_token(
         client_id: String,
         refresh: String,
@@ -154,10 +154,9 @@ impl WebApi {
         self.token.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Jeton d'accès valide (renouvelé au besoin). Le verrou est gardé pendant
-    /// le renouvellement, exprès : Spotify peut remplacer le jeton de
-    /// renouvellement, et deux renouvellements simultanés avec l'ancien
-    /// invalideraient la session.
+    /// Valid access token (renewed when needed). The lock is held during renewal,
+    /// on purpose: Spotify may replace the refresh token, and two simultaneous renewals
+    /// with the old one would invalidate the session.
     fn access(
         &self,
         force: bool,
@@ -208,11 +207,11 @@ impl WebApi {
                 .read_to_string()
                 .map_err(|e| Error::Network(e.to_string()))?;
             return serde_json::from_str(&text)
-                .map_err(|e| Error::Other(format!("réponse Spotify illisible : {e}")));
+                .map_err(|e| Error::Other(format!("unreadable Spotify response: {e}")));
         }
     }
 
-    /// Parcourt une liste paginée (`items` + `next`), jusqu'à `max` éléments.
+    /// Walks a paginated list (`items` + `next`), up to `max` items.
     fn paged(
         &self,
         first: &str,
@@ -224,13 +223,13 @@ impl WebApi {
         while let Some(url) = next.take() {
             let before = seen;
             let page = self.get(&url)?;
-            // Réponse d'une recherche : la page est sous `tracks`.
+            // Search response: the page is under `tracks`.
             let page = page.get("tracks").filter(|t| t.get("items").is_some()).unwrap_or(&page);
             for item in page.get("items").and_then(Value::as_array).into_iter().flatten() {
                 each(item);
                 seen += 1;
             }
-            // Page vide ou lien qui reboucle : on s'arrête plutôt que tourner sans fin.
+            // Empty page or a link that loops: stop rather than spin forever.
             if seen < max && seen > before {
                 next = page
                     .get("next")
@@ -242,13 +241,13 @@ impl WebApi {
         Ok(())
     }
 
-    /// Compte connecté (mis en cache).
+    /// Connected account (cached).
     pub fn account(&self) -> Result<Account> {
         if let Some(a) = self.account.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             return Ok(a);
         }
         let account = parse_account(&self.get("/me")?)
-            .ok_or_else(|| Error::Other("profil Spotify illisible".into()))?;
+            .ok_or_else(|| Error::Other("unreadable Spotify profile".into()))?;
         *self.account.lock().unwrap_or_else(|e| e.into_inner()) = Some(account.clone());
         Ok(account)
     }
@@ -263,7 +262,7 @@ impl WebApi {
         Ok(out)
     }
 
-    /// Playlist et ses pistes (les épisodes et fichiers locaux sont ignorés).
+    /// Playlist and its tracks (episodes and local files are ignored).
     pub fn playlist(
         &self,
         id: &str,
@@ -273,7 +272,7 @@ impl WebApi {
             "/playlists/{id}?fields=id,name,description,owner(display_name,id),images,tracks(total)"
         ))?;
         let playlist = parse_playlist(&head)
-            .ok_or_else(|| Error::Other("playlist Spotify illisible".into()))?;
+            .ok_or_else(|| Error::Other("unreadable Spotify playlist".into()))?;
         let mut tracks = Vec::new();
         self.paged(
             &format!("/playlists/{id}/tracks?limit=100&additional_types=track"),
@@ -291,7 +290,7 @@ impl WebApi {
         })
     }
 
-    /// Titres likés.
+    /// Liked tracks.
     pub fn liked(&self) -> Result<Vec<Track>> {
         let mut tracks = Vec::new();
         self.paged("/me/tracks?limit=50", MAX_TRACKS, |item| tracks.extend(item_track(item)))?;
@@ -338,18 +337,18 @@ fn map_status(
     match status {
         401 => Error::NotAuthenticated,
         403 => Error::Other(format!(
-            "Spotify refuse l'accès à {path} : l'application du Client ID doit autoriser ce compte (onglet « User Management » du tableau de bord Spotify)"
+            "Spotify refuses access to {path}: the Client ID's application must allow this account (the \"User Management\" tab of the Spotify dashboard)"
         )),
         404 => Error::NotFound(path.to_owned()),
         429 => Error::Network(format!(
-            "trop de requêtes vers Spotify, réessayez dans {} s",
-            retry_after.unwrap_or("quelques")
+            "too many requests to Spotify, retry in {} seconds",
+            retry_after.unwrap_or("a few")
         )),
-        s => Error::Network(format!("Spotify a répondu {s} ({path})")),
+        s => Error::Network(format!("Spotify responded with {s} ({path})")),
     }
 }
 
-/// Identifiant base62 de 22 caractères.
+/// Base62 identifier of 22 characters.
 pub(crate) fn check_id(id: &str) -> Result<&str> {
     if id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
         Ok(id)
@@ -358,7 +357,7 @@ pub(crate) fn check_id(id: &str) -> Result<&str> {
     }
 }
 
-/// Les descriptions de playlist contiennent des entités HTML et des liens.
+/// Playlist descriptions contain HTML entities and links.
 fn clean_description(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
@@ -387,7 +386,7 @@ fn str_of<'a>(
     v.get(key).and_then(Value::as_str)
 }
 
-/// Plus grande image d'une liste `images`.
+/// Largest image of an `images` list.
 fn best_image(v: &Value) -> Option<String> {
     v.get("images")
         .and_then(Value::as_array)?
@@ -408,7 +407,7 @@ pub(crate) fn parse_account(v: &Value) -> Option<Account> {
 }
 
 pub(crate) fn parse_track(v: &Value) -> Option<Track> {
-    // Épisodes et fichiers locaux : pas d'identifiant de piste lisible.
+    // Episodes and local files: no readable track ID.
     if str_of(v, "type").is_some_and(|t| t != "track")
         || v.get("is_local") == Some(&Value::Bool(true))
     {
@@ -439,7 +438,7 @@ pub(crate) fn parse_track(v: &Value) -> Option<Track> {
     })
 }
 
-/// Élément d'une playlist ou des titres likés : `{ "track": {…} }` (ou `item`).
+/// Item of a playlist or of liked tracks: `{ "track": { ... } }` (or `item`).
 fn item_track(item: &Value) -> Option<Track> {
     item.get("track")
         .or_else(|| item.get("item"))
@@ -491,7 +490,7 @@ mod tests {
         assert_eq!(r.provider, ID);
         assert_eq!(r.artist.as_deref(), Some("Rick Astley"));
 
-        // Épisode, fichier local, piste supprimée : ignorés.
+        // Episode, local file, removed track: ignored.
         assert!(parse_track(&json!({"type": "episode", "id": "x", "name": "e"})).is_none());
         assert!(item_track(&json!({"track": null})).is_none());
         assert!(
@@ -522,8 +521,8 @@ mod tests {
     #[test]
     fn cleans_description() {
         assert_eq!(
-            clean_description("Le meilleur &amp; le reste. <a href=\"x\">Lien</a>"),
-            "Le meilleur & le reste. Lien"
+            clean_description("The best &amp; the rest. <a href=\"x\">Link</a>"),
+            "The best & the rest. Link"
         );
     }
 

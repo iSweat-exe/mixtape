@@ -1,29 +1,27 @@
-//! `yt-dlp` : quand un titre YouTube n'a pas de flux direct et que l'outil manque,
-//! une boîte de dialogue propose de le télécharger et de l'installer.
+//! `yt-dlp`: when a YouTube track has no direct stream and the tool is missing,
+//! a dialog offers to download and install it.
 //!
-//! Rien n'est téléchargé sans l'accord de l'utilisateur. Une fois accepté, tout
-//! est automatique : téléchargement depuis les versions officielles du projet,
-//! vérification SHA-256, rangement dans le dossier de données de l'application
-//! (voir `mixtape_provider_ytmusic::ytdlp`), puis la piste qui attendait est relancée.
+//! Nothing is downloaded without the user's consent. Once accepted, the rest is
+//! automatic: download from the project's official releases, SHA-256 check,
+//! install into the app data directory (see `mixtape_provider_ytmusic::ytdlp`),
+//! then the waiting track is retried.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use mixtape_core::TrackRef;
+use mixtape_provider_ytmusic::ytdlp::{self, Progress};
 use mixtape_ui::components::{Button, ButtonVariant, DialogFrame};
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, ToHsla};
-use mixtape_provider_ytmusic::ytdlp::{self, Progress};
 
 use crate::dialogs::{Emit, Event, on};
 use crate::shell::AppShell;
 use crate::shell::overlay::Modal;
 
-/// Où en est l'installation.
 #[derive(Debug, Default)]
 enum Phase {
-    /// La question est posée.
     #[default]
     Asking,
     Downloading(Arc<Progress>),
@@ -33,19 +31,20 @@ enum Phase {
 #[derive(Debug, Default)]
 pub struct YtDlpInstall {
     phase: Phase,
-    /// Piste à relancer une fois l'outil installé.
+    /// Track to retry once the tool is installed.
     retry: Option<TrackRef>,
-    /// L'utilisateur a refusé : on ne redemande pas avant le prochain lancement
-    /// (le bouton des réglages reste là).
+    /// The user declined: do not ask again before the next launch
+    /// (the settings button stays available).
     declined: bool,
 }
 
-/// Message de l'annulation, renvoyé par `ytdlp::install`.
-const CANCELLED: &str = "annulé";
+/// Message `ytdlp::install` returns on cancellation. It is compared as text, so it must
+/// match the producer exactly.
+const CANCELLED: &str = "cancelled";
 
 impl AppShell {
-    /// Passe une erreur de lecture au crible : si `yt-dlp` manque, ouvre la boîte
-    /// de dialogue et renvoie `None` ; sinon renvoie le message à afficher.
+    /// Checks a playback error: if `yt-dlp` is missing, opens the dialog and
+    /// returns `None`; otherwise returns the message to display.
     pub(in crate::shell) fn playback_failure(
         &mut self,
         error: String,
@@ -56,7 +55,7 @@ impl AppShell {
         }
         let retry = self.queue.current().cloned();
         if matches!(self.ytdlp_install.phase, Phase::Downloading(..)) {
-            // Déjà en route : la dernière piste demandée sera celle relancée.
+            // Already running: the last requested track will be the one retried.
             self.ytdlp_install.retry = retry;
             return None;
         }
@@ -72,7 +71,7 @@ impl AppShell {
         None
     }
 
-    /// Bouton des réglages : propose l'installation sans piste en attente.
+    /// Settings button: offers the install with no track waiting.
     pub(in crate::shell) fn offer_ytdlp_install(
         &mut self,
         window: &mut Window,
@@ -86,8 +85,8 @@ impl AppShell {
         self.open_modal(Modal::YtDlp, window, cx);
     }
 
-    /// Le dialogue se ferme (« Pas maintenant », Échap, clic à côté) : sur la
-    /// question, c'est un refus ; pendant le téléchargement, il continue.
+    /// The dialog closes ("Not now", Escape, click outside): on the question this
+    /// is a refusal; during the download it keeps going.
     pub(in crate::shell) fn ytdlp_dialog_closed(&mut self) {
         if matches!(self.ytdlp_install.phase, Phase::Asking) {
             self.ytdlp_install.declined = true;
@@ -97,7 +96,7 @@ impl AppShell {
         }
     }
 
-    /// Battement : redessine la barre de progression.
+    /// Tick: redraws the progress bar.
     pub(in crate::shell) fn ytdlp_tick(
         &mut self,
         cx: &mut Context<Self>,
@@ -131,14 +130,14 @@ impl AppShell {
     ) {
         match result {
             Ok(path) => {
-                tracing::info!(path = %path.display(), "yt-dlp installé");
+                tracing::info!(path = %path.display(), "yt-dlp installed");
                 self.yt_dlp = true;
                 let retry = self.ytdlp_install.retry.take();
                 self.ytdlp_install = YtDlpInstall::default();
                 if matches!(self.modal, Some(Modal::YtDlp)) {
                     self.modal = None;
                 }
-                // La piste qui attendait repart d'elle-même.
+                // The waiting track restarts on its own.
                 if let Some(track) = retry
                     && self.queue.current().is_some_and(|c| c.same_track(&track))
                 {
@@ -146,10 +145,10 @@ impl AppShell {
                     self.load_current(true, cx);
                 }
             }
-            // Annulé par l'utilisateur : l'état a déjà été remis en place.
+            // Cancelled by the user: the state has already been reset.
             Err(e) if e == CANCELLED => {}
             Err(e) => {
-                tracing::warn!("installation de yt-dlp : {e}");
+                tracing::warn!("yt-dlp installation: {e}");
                 self.ytdlp_install.phase = Phase::Failed(e);
             }
         }

@@ -1,32 +1,30 @@
-//! Identifiant de playlist, rôles, capacités signées et journal des membres.
+//! Playlist id, roles, signed capabilities and the member log.
 //!
-//! Personne n'impose les rôles sans serveur : chaque pair les vérifie. Pour que
-//! tous les pairs honnêtes obtiennent le même résultat, l'état des membres est
-//! une **fonction pure de l'ensemble des entrées signées connues**, sans
-//! dépendre ni de l'ordre d'arrivée, ni de l'horloge locale :
+//! Nobody enforces roles without a server: every peer checks them. So that all
+//! honest peers reach the same result, the member state is a **pure function of
+//! the set of known signed entries**, independent of arrival order and of the
+//! local clock:
 //!
-//! 1. Le propriétaire est fixé par l'identifiant de la playlist (sa clé
-//!    d'utilisateur en fait partie) et ne peut pas changer.
-//! 2. Un `Join` vaut affectation de base (numéro 0) au rôle de la capacité,
-//!    s'il est signé par l'arrivant et que la capacité est signée par le
-//!    propriétaire. L'expiration est vérifiée par l'appareil qui accueille
-//!    l'arrivant, au moment de l'accueil ; ensuite l'entrée vaut pour tous.
-//! 3. Capacité à usage unique utilisée deux fois en parallèle : seule compte
-//!    l'entrée de l'arrivant dont la clé est la plus petite (octet par octet).
-//! 4. Un `SetRole` du propriétaire porte un numéro croissant et une **coupure** :
-//!    pour chaque appareil du membre, le dernier compteur Loro que le
-//!    propriétaire avait vu. Une mise à jour d'un appareil `p` qui commence au
-//!    compteur `s` est jugée sur l'affectation de plus grand numéro dont la
-//!    coupure pour `p` est `<= s`. Les éditions faites avant une révocation (ou
-//!    une rétrogradation) restent donc acquises chez tout le monde ; celles faites
-//!    après sont refusées partout, quel que soit l'ordre d'arrivée des messages.
-//! 5. À numéros égaux, l'entrée dont l'identifiant (condensé) est le plus grand l'emporte.
-//! 6. La propriété se transfère par une entrée `Transfer` signée par le
-//!    propriétaire du moment (chaîne ordonnée par numéro). L'ancien propriétaire
-//!    reste éditeur ; les liens qu'il avait émis avant le transfert restent valables.
-//! 7. `RevokeLinks` du propriétaire invalide les liens émis avant une date :
-//!    une arrivée par un tel lien ne compte plus, sauf pour les membres déjà là
-//!    (liste `keep`).
+//! 1. The owner is fixed by the playlist id (their user key is part of it) and cannot change.
+//! 2. A `Join` grants the capability's role at base (number 0), if it is signed by
+//!    the arrival and the capability is signed by the owner. Expiry is checked by
+//!    the device that welcomes the arrival, at that moment; afterwards the entry
+//!    holds for everyone.
+//! 3. A single-use capability used twice in parallel: only the entry of the arrival
+//!    with the smallest key (byte by byte) counts.
+//! 4. An owner's `SetRole` carries an increasing number and a **cutoff**: for each
+//!    device of the member, the last Loro counter the owner had seen. An update from
+//!    device `p` starting at counter `s` is judged on the assignment with the
+//!    highest number whose cutoff for `p` is `<= s`. Edits made before a revocation
+//!    (or a demotion) thus stay valid for everyone; those made after are rejected
+//!    everywhere, whatever the arrival order of messages.
+//! 5. With equal numbers, the entry whose (hashed) id is greatest wins.
+//! 6. Ownership is transferred by a `Transfer` entry signed by the current owner
+//!    (a chain ordered by number). The former owner stays an editor; links they
+//!    issued before the transfer remain valid.
+//! 7. The owner's `RevokeLinks` invalidates links issued before a date: an arrival
+//!    through such a link no longer counts, except for members already there (the
+//!    `keep` list).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -39,9 +37,8 @@ use crate::codec;
 use crate::keys::DeviceCert;
 use crate::{Error, Result};
 
-/// Identifiant d'une playlist partagée : la clé d'utilisateur du propriétaire
-/// et un aléa. Il est auto-certifiant : n'importe quel pair sait qui en est
-/// propriétaire sans demander à personne.
+/// Identifier of a shared playlist: the owner's user key and a random nonce. It is
+/// self-certifying: any peer knows who owns it without asking anyone.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlaylistId {
     pub owner: PublicKey,
@@ -53,7 +50,6 @@ impl PlaylistId {
         Self { owner, nonce: codec::random() }
     }
 
-    /// Nom de fichier sûr.
     pub fn file_stem(&self) -> String {
         format!("{}-{}", self.owner.to_z32(), codec::hex(&self.nonce))
     }
@@ -81,7 +77,7 @@ impl FromStr for PlaylistId {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self> {
-        let bad = || Error::BadInvite(format!("identifiant de playlist illisible : {s}"));
+        let bad = || Error::BadInvite(format!("unreadable playlist id: {s}"));
         let (owner, nonce) = s.split_once('.').ok_or_else(bad)?;
         let owner = PublicKey::from_z32(owner).map_err(|_| bad())?;
         let nonce = data_encoding::HEXLOWER.decode(nonce.as_bytes()).map_err(|_| bad())?;
@@ -104,15 +100,15 @@ impl<'de> Deserialize<'de> for PlaylistId {
     }
 }
 
-/// Rôle d'un membre. L'ordre compte : `Reader < Editor < Owner`.
+/// Role of a member. Order matters: `Reader < Editor < Owner`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
-    /// Voir et écouter, sans modifier.
+    /// View and listen, without modifying.
     Reader,
-    /// Ajouter, retirer, réordonner les pistes ; changer le titre.
+    /// Add, remove and reorder tracks; change the title.
     Editor,
-    /// Tout : inviter, changer les rôles, supprimer la playlist.
+    /// Everything: invite, change roles, delete the playlist.
     Owner,
 }
 
@@ -122,19 +118,18 @@ impl Role {
     }
 }
 
-/// Droit d'entrer dans une playlist, accordé par le propriétaire.
+/// Right to enter a playlist, granted by the owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
     pub playlist: PlaylistId,
     pub role: Role,
-    /// Fin de validité, en millisecondes Unix.
+    /// End of validity, in Unix milliseconds.
     pub expires_at_ms: u64,
     pub single_use: bool,
-    /// Distingue deux capacités identiques par ailleurs (et sert de clé à
-    /// l'usage unique).
+    /// Distinguishes two otherwise identical capabilities (and is the key for single use).
     pub nonce: String,
     pub issuer: PublicKey,
-    /// Date d'émission (révocation des liens émis avant une date).
+    /// Issue date (revocation of links issued before a date).
     #[serde(default)]
     pub issued_at_ms: u64,
 }
@@ -147,8 +142,8 @@ pub struct SignedCapability {
 }
 
 impl SignedCapability {
-    /// Émet une capacité. C'est le journal des membres qui décide si l'émetteur
-    /// était bien propriétaire (voir [`Acl::compute`]).
+    /// Issues a capability. The member log decides whether the issuer really was
+    /// the owner (see [`Acl::compute`]).
     pub fn issue(
         owner: &SecretKey,
         playlist: PlaylistId,
@@ -157,7 +152,7 @@ impl SignedCapability {
         single_use: bool,
     ) -> Result<Self> {
         if role == Role::Owner {
-            return Err(Error::Forbidden("le rôle propriétaire ne se délègue pas"));
+            return Err(Error::Forbidden("the owner role cannot be delegated"));
         }
         let capability = Capability {
             playlist,
@@ -172,18 +167,18 @@ impl SignedCapability {
         Ok(Self { capability, signature })
     }
 
-    /// Signature, sans l'expiration (qui dépend de l'horloge) ni le droit de
-    /// l'émetteur (qui dépend du journal : voir [`Acl::compute`]).
+    /// Signature only: not the expiry (which depends on the clock) nor the issuer's
+    /// right (which depends on the log: see [`Acl::compute`]).
     pub fn verify(
         &self,
         playlist: &PlaylistId,
     ) -> Result<()> {
         let c = &self.capability;
         if &c.playlist != playlist {
-            return Err(Error::BadInvite("capacité d'une autre playlist".into()));
+            return Err(Error::BadInvite("capability for another playlist".into()));
         }
         if c.role == Role::Owner {
-            return Err(Error::BadInvite("le rôle propriétaire ne se délègue pas".into()));
+            return Err(Error::BadInvite("the owner role cannot be delegated".into()));
         }
         c.issuer
             .verify(&codec::signing_bytes("capability", c), &self.signature)
@@ -198,46 +193,45 @@ impl SignedCapability {
     }
 }
 
-/// Corps d'une entrée du journal des membres.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AclBody {
-    /// Création de la playlist, signée par le propriétaire (porte son pseudo).
+    /// Playlist creation, signed by the owner (carries their pseudo).
     Genesis {
         playlist: PlaylistId,
         pseudo: Option<String>,
         created_at_ms: u64,
-        /// Appareil qui a créé la playlist : premier pair à joindre.
+        /// Device that created the playlist: first peer to reach.
         device: DeviceCert,
     },
-    /// Arrivée d'un membre grâce à une capacité, signée par l'arrivant.
+    /// A member's arrival through a capability, signed by the arrival.
     Join {
         playlist: PlaylistId,
         user: PublicKey,
         pseudo: Option<String>,
         capability: SignedCapability,
-        /// Appareil de l'arrivant, pour que les autres pairs puissent le joindre.
+        /// The arrival's device, so other peers can reach it.
         device: DeviceCert,
-        /// Heure d'arrivée déclarée par l'arrivant (affichage seulement).
+        /// Arrival time declared by the arrival (display only).
         #[serde(default)]
         at_ms: u64,
     },
-    /// Changement de rôle ou révocation (`role: None`), signé par le propriétaire.
+    /// Role change or revocation (`role: None`), signed by the owner.
     SetRole {
         playlist: PlaylistId,
         user: PublicKey,
         role: Option<Role>,
         seq: u64,
-        /// Appareil (PeerID Loro, en texte) → premier compteur soumis au nouveau rôle.
+        /// Device (Loro PeerID, as text) → first counter subject to the new role.
         cutoff: BTreeMap<String, i32>,
-        /// Heure du changement (affichage seulement).
+        /// Time of the change (display only).
         #[serde(default)]
         at_ms: u64,
     },
-    /// Transfert de la propriété, signé par le propriétaire du moment.
+    /// Ownership transfer, signed by the current owner.
     Transfer { playlist: PlaylistId, to: PublicKey, seq: u64, at_ms: u64 },
-    /// Révocation des liens émis avant `before_ms` ; les membres de `keep` restent.
+    /// Revocation of links issued before `before_ms`; members in `keep` remain.
     RevokeLinks { playlist: PlaylistId, before_ms: u64, keep: Vec<PublicKey>, seq: u64, at_ms: u64 },
 }
 
@@ -270,7 +264,7 @@ impl AclEntry {
         Self { body, signer: key.public(), signature }
     }
 
-    /// Condensé stable de l'entrée : sert à dédoublonner et à départager.
+    /// Stable digest of the entry: used to deduplicate and break ties.
     pub fn id(&self) -> String {
         let mut h = blake3::Hasher::new();
         h.update(&codec::signing_bytes("acl", &self.body));
@@ -278,7 +272,7 @@ impl AclEntry {
         codec::hex(&h.finalize().as_bytes()[..16])
     }
 
-    /// Appareil annoncé par l'entrée, s'il y en a un.
+    /// Device announced by the entry, if any.
     pub fn device(&self) -> Option<&DeviceCert> {
         match &self.body {
             AclBody::Genesis { device, .. } | AclBody::Join { device, .. } => Some(device),
@@ -286,13 +280,13 @@ impl AclEntry {
         }
     }
 
-    /// Validité intrinsèque : signature, et signataire autorisé pour ce type d'entrée.
+    /// Intrinsic validity: signature, and a signer allowed for this entry type.
     pub fn verify(
         &self,
         playlist: &PlaylistId,
     ) -> Result<()> {
         if self.body.playlist() != playlist {
-            return Err(Error::Protocol("entrée d'une autre playlist".into()));
+            return Err(Error::Protocol("entry for another playlist".into()));
         }
         self.signer
             .verify(&codec::signing_bytes("acl", &self.body), &self.signature)
@@ -300,14 +294,14 @@ impl AclEntry {
         if let Some(cert) = self.device() {
             cert.verify()?;
             if cert.user != self.signer {
-                return Err(Error::Protocol("appareil d'un autre utilisateur".into()));
+                return Err(Error::Protocol("device of another user".into()));
             }
         }
         match &self.body {
-            // Le créateur est fixé par l'identifiant ; les autres entrées du
-            // propriétaire sont jugées par `Acl::compute` (chaîne des transferts).
+            // The creator is fixed by the id; the owner's other entries are judged
+            // by `Acl::compute` (the transfer chain).
             AclBody::Genesis { .. } if self.signer != playlist.owner => {
-                Err(Error::Forbidden("entrée réservée au propriétaire"))
+                Err(Error::Forbidden("entry reserved for the owner"))
             }
             AclBody::Join { user, capability, .. } => {
                 if &self.signer != user {
@@ -320,7 +314,7 @@ impl AclEntry {
     }
 }
 
-/// Une affectation de rôle, après résolution des règles ci-dessus.
+/// A role assignment, after resolving the rules above.
 #[derive(Debug, Clone)]
 struct Assignment {
     role: Option<Role>,
@@ -329,7 +323,6 @@ struct Assignment {
     cutoff: BTreeMap<String, i32>,
 }
 
-/// Un membre, tel que l'interface le montre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub user: PublicKey,
@@ -337,9 +330,8 @@ pub struct Member {
     pub pseudo: Option<String>,
 }
 
-/// État des membres, calculé à partir d'un ensemble d'entrées.
-/// Un propriétaire de la chaîne : à partir de quel numéro, et jusqu'à quand
-/// (heure du transfert suivant) ses liens restent émis à bon droit.
+/// An owner in the chain: from which number, and until when (time of the next
+/// transfer) their links remain validly issued.
 #[derive(Debug, Clone)]
 struct OwnerSpan {
     key: PublicKey,
@@ -347,6 +339,7 @@ struct OwnerSpan {
     until_ms: u64,
 }
 
+/// Member state, computed from a set of entries.
 #[derive(Debug, Clone)]
 pub struct Acl {
     playlist: PlaylistId,
@@ -359,11 +352,11 @@ pub struct Acl {
 }
 
 impl Acl {
-    /// `entries` doit ne contenir que des entrées déjà vérifiées.
+    /// `entries` must only contain entries already verified.
     #[allow(
         clippy::too_many_lines,
         clippy::expect_used,
-        reason = "calcul unique de l'historique des droits; la liste des propriétaires contient toujours le créateur"
+        reason = "single computation of the rights history; the owner list always contains the creator"
     )]
     pub fn compute<'a>(
         playlist: PlaylistId,
@@ -372,15 +365,15 @@ impl Acl {
         let mut assignments: HashMap<PublicKey, Vec<Assignment>> = HashMap::new();
         let mut pseudos = HashMap::new();
         let mut created_at_ms = 0;
-        // Usage unique : nonce → (clé gagnante, affectation).
+        // Single use: nonce -> (winning key, assignment).
         let mut single_use: HashMap<String, (PublicKey, Assignment)> = HashMap::new();
 
         let mut sorted: Vec<&AclEntry> = entries.into_iter().collect();
         sorted.sort_by_key(|e| e.id());
         sorted.dedup_by_key(|e| e.id());
 
-        // Chaîne des propriétaires : transferts par numéro croissant, chacun
-        // valable s'il est signé par le propriétaire du moment.
+        // Owner chain: transfers by increasing number, each valid only if signed
+        // by the current owner.
         let mut transfers: Vec<(&AclEntry, PublicKey, u64, u64)> = sorted
             .iter()
             .filter_map(|e| match &e.body {
@@ -392,15 +385,15 @@ impl Acl {
         let mut owners = vec![OwnerSpan { key: playlist.owner, from_seq: 0, until_ms: u64::MAX }];
         let mut max_seq = 0;
         for (e, to, seq, at) in transfers {
-            let current = owners.last().expect("au moins le créateur");
+            let current = owners.last().expect("at least the creator");
             if e.signer != current.key || to == current.key || seq <= current.from_seq {
                 continue;
             }
             let former = current.key;
-            owners.last_mut().expect("au moins le créateur").until_ms = at;
+            owners.last_mut().expect("at least the creator").until_ms = at;
             owners.push(OwnerSpan { key: to, from_seq: seq, until_ms: u64::MAX });
             max_seq = max_seq.max(seq);
-            // L'ancien propriétaire reste éditeur.
+            // The former owner stays an editor.
             assignments.entry(former).or_default().push(Assignment {
                 role: Some(Role::Editor),
                 seq,
@@ -417,13 +410,13 @@ impl Acl {
                 .unwrap_or(playlist.owner)
         };
         let current_owner = owners.last().map(|o| o.key).unwrap_or(playlist.owner);
-        // Une capacité vaut si son émetteur était propriétaire quand il l'a émise.
+        // A capability is valid if its issuer was the owner when issuing it.
         let issuer_ok = |c: &Capability| {
             owners.iter().any(|o| {
                 o.key == c.issuer && (o.key == current_owner || c.issued_at_ms < o.until_ms)
             })
         };
-        // Révocation des liens : la plus récente date, membres gardés réunis.
+        // Link revocation: the most recent date, kept members gathered.
         let mut revoked_before_ms = 0;
         let mut keep: Vec<PublicKey> = Vec::new();
         for e in &sorted {
@@ -499,7 +492,7 @@ impl Acl {
         for list in assignments.values_mut() {
             list.sort_by(|a, b| (a.seq, &a.tiebreak).cmp(&(b.seq, &b.tiebreak)));
         }
-        // Le propriétaire du moment n'a pas d'affectation : il est propriétaire.
+        // The current owner has no assignment: they are the owner.
         assignments.remove(&current_owner);
         Self {
             playlist,
@@ -512,12 +505,12 @@ impl Acl {
         }
     }
 
-    /// Propriétaire actuel (le créateur, sauf transfert).
+    /// Current owner (the creator, unless transferred).
     pub fn owner(&self) -> PublicKey {
         self.owners.last().map(|o| o.key).unwrap_or(self.playlist.owner)
     }
 
-    /// Date avant laquelle les liens émis ne valent plus (0 : aucune révocation).
+    /// Date before which issued links are no longer valid (0: no revocation).
     pub fn revoked_before_ms(&self) -> u64 {
         self.revoked_before_ms
     }
@@ -526,7 +519,7 @@ impl Acl {
         self.created_at_ms
     }
 
-    /// Rôle courant d'un utilisateur (dernière affectation), sans tenir compte des coupures.
+    /// Current role of a user (latest assignment), ignoring cutoffs.
     pub fn role(
         &self,
         user: &PublicKey,
@@ -537,7 +530,7 @@ impl Acl {
         self.assignments.get(user)?.last()?.role
     }
 
-    /// Rôle qui s'applique à des opérations de l'appareil `peer` commençant au compteur `start`.
+    /// Role applying to operations from device `peer` starting at counter `start`.
     pub fn role_for_ops(
         &self,
         user: &PublicKey,
@@ -558,7 +551,7 @@ impl Acl {
             .role
     }
 
-    /// Prochain numéro d'affectation pour le propriétaire.
+    /// Next assignment number for the owner.
     pub fn next_seq(&self) -> u64 {
         self.assignments
             .values()
@@ -633,7 +626,7 @@ mod tests {
         let id = PlaylistId::new(owner.public());
         let cap = SignedCapability::issue(&owner, id, Role::Editor, u64::MAX, false).unwrap();
         cap.verify(&id).unwrap();
-        // Un tiers peut signer une capacité, mais l'arrivée qu'elle permet ne compte pas.
+        // A third party can sign a capability, but the arrival it allows does not count.
         let rogue =
             SignedCapability::issue(&SecretKey::generate(), id, Role::Editor, u64::MAX, false)
                 .unwrap();
@@ -669,12 +662,12 @@ mod tests {
         revoke.verify(&id).unwrap();
         let acl = Acl::compute(id, [&revoke, &j]);
         assert_eq!(acl.role(&bob.public()), None);
-        // Avant la coupure : encore éditeur. Après : plus rien.
+        // Before the cutoff: still an editor. After: nothing.
         assert_eq!(acl.role_for_ops(&bob.public(), 7, 4), Some(Role::Editor));
         assert_eq!(acl.role_for_ops(&bob.public(), 7, 10), None);
-        // Un autre appareil de Bob, jamais vu par le propriétaire : révoqué dès le début.
+        // Another device of Bob's, never seen by the owner: revoked from the start.
         assert_eq!(acl.role_for_ops(&bob.public(), 8, 0), None);
-        // Même résultat quel que soit l'ordre.
+        // Same result whatever the order.
         let acl2 = Acl::compute(id, [&j, &revoke]);
         assert_eq!(acl2.role_for_ops(&bob.public(), 7, 4), Some(Role::Editor));
     }
@@ -695,9 +688,9 @@ mod tests {
         assert_eq!(
             acl.role(&owner.public()),
             Some(Role::Editor),
-            "l'ancien propriétaire reste éditeur"
+            "the former owner stays an editor"
         );
-        // Le nouveau propriétaire change les rôles ; l'ancien ne le peut plus.
+        // The new owner changes roles; the former one no longer can.
         let bob = SecretKey::generate();
         let jb = join(&bob, &cap);
         let by_old = AclEntry::sign(
@@ -728,8 +721,8 @@ mod tests {
         );
         assert_eq!(Acl::compute(id, [&j, &t, &jb, &by_new]).role(&bob.public()), None);
 
-        // Révocation des liens : les arrivées par un vieux lien ne comptent plus,
-        // sauf pour les membres gardés.
+        // Link revocation: arrivals through an old link no longer count, except for
+        // kept members.
         let carol = SecretKey::generate();
         let jc = join(&carol, &cap);
         let revoke = AclEntry::sign(
@@ -763,9 +756,9 @@ mod tests {
         let (ta, tb) = (to(&a), to(&b));
         let one = Acl::compute(id, [&ja, &jb, &ta, &tb]).owner();
         let other = Acl::compute(id, [&tb, &tb, &jb, &ja, &ta]).owner();
-        assert_eq!(one, other, "même résultat quel que soit l'ordre");
+        assert_eq!(one, other, "same result whatever the order");
         assert!(one == a.public() || one == b.public());
-        // Un transfert signé par un non-propriétaire est ignoré.
+        // A transfer signed by a non-owner is ignored.
         let rogue = AclEntry::sign(
             AclBody::Transfer { playlist: id, to: b.public(), seq: 1, at_ms: 5 },
             &a,
@@ -789,7 +782,7 @@ mod tests {
             },
             &mallory,
         );
-        // Signature valable, mais le journal l'ignore : Mallory n'est pas propriétaire.
+        // Valid signature, but the log ignores it: Mallory is not the owner.
         e.verify(&id).unwrap();
         assert_eq!(Acl::compute(id, [&e]).role(&mallory.public()), None);
     }

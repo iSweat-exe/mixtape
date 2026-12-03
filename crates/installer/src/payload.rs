@@ -1,16 +1,16 @@
-//! Charge utile de l'installeur : un zip accolé à la fin de l'exécutable.
+//! Installer payload: a zip appended to the end of the executable.
 //!
 //! ```text
-//! [ installeur ][ zip ][ signature : 64 octets ][ taille du zip : u64 ][ signé : u8 ][ MXTPAYLD ]
+//! [ installer ][ zip ][ signature: 64 bytes ][ zip size: u64 ][ signed: u8 ][ MXTPAYLD ]
 //! ```
 //!
-//! - Le zip contient l'application (`mixtape.exe`, `locales/…`, `themes/…`).
-//! - La signature est un ed25519 du SHA-256 du zip : on hache en flux, sans
-//!   charger les 40 Mo en mémoire.
-//! - La partie « installeur » seule (sans zip) sert de désinstalleur : l'installeur
-//!   s'en copie dans le dossier d'installation, voir [`Payload::lean_len`].
+//! - The zip contains the application (`mixtape.exe`, `locales/…`, `themes/…`).
+//! - The signature is an ed25519 signature of the zip's SHA-256: we hash as a stream,
+//!   without loading the 40 MB into memory.
+//! - The installer part alone (without the zip) serves as the uninstaller: the installer
+//!   copies itself into the installation folder, see [`Payload::lean_len`].
 //!
-//! Sans charge utile, l'installeur tourne en mode démonstration (rien n'est écrit).
+//! Without a payload, the installer runs in demo mode (nothing is written).
 
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
@@ -21,16 +21,16 @@ use sha2::{Digest, Sha256};
 use zip::ZipArchive;
 
 const MAGIC: &[u8; 8] = b"MXTPAYLD";
-/// Signature (64) + taille du zip (8) + indicateur « signé » (1) + marque (8).
+/// Signature (64) + zip size (8) + "signed" flag (1) + marker (8).
 const TRAILER_LEN: u64 = 64 + 8 + 1 + 8;
 
-/// Clé publique de vérification, fixée à la compilation (`MIXTAPE_SIGNING_PUBKEY`,
-/// 32 octets en hexadécimal). Absente : version de développement, non signée.
+/// Public verification key, fixed at compile time (`MIXTAPE_SIGNING_PUBKEY`, 32 bytes in
+/// hex). Absent: development build, unsigned.
 pub fn embedded_public_key() -> Option<[u8; 32]> {
     option_env!("MIXTAPE_SIGNING_PUBKEY").and_then(parse_hex_32)
 }
 
-/// 32 octets en hexadécimal (64 caractères), espaces autour tolérés.
+/// 32 bytes in hex (64 characters), surrounding spaces tolerated.
 pub fn parse_hex_32(hex: &str) -> Option<[u8; 32]> {
     let hex = hex.trim();
     if hex.len() != 64 || !hex.is_ascii() {
@@ -46,7 +46,7 @@ pub fn parse_hex_32(hex: &str) -> Option<[u8; 32]> {
 #[derive(Debug)]
 pub enum PayloadError {
     Io(io::Error),
-    /// La fin du fichier annonce une charge utile, mais elle est incohérente.
+    /// The end of the file announces a payload, but it is inconsistent.
     Corrupt(&'static str),
     Zip(zip::result::ZipError),
 }
@@ -58,8 +58,8 @@ impl std::fmt::Display for PayloadError {
     ) -> std::fmt::Result {
         match self {
             Self::Io(e) => write!(f, "{e}"),
-            Self::Corrupt(why) => write!(f, "charge utile corrompue : {why}"),
-            Self::Zip(e) => write!(f, "archive illisible : {e}"),
+            Self::Corrupt(why) => write!(f, "corrupt payload: {why}"),
+            Self::Zip(e) => write!(f, "unreadable archive: {e}"),
         }
     }
 }
@@ -78,32 +78,32 @@ impl From<zip::result::ZipError> for PayloadError {
     }
 }
 
-/// Résultat de la vérification de signature.
+/// Result of the signature check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verification {
-    /// Signature valide pour la clé publique embarquée.
+    /// Valid signature for the embedded public key.
     Verified,
-    /// Aucune clé configurée : version de développement, rien à vérifier.
+    /// No key configured: development build, nothing to verify.
     NoKey,
-    /// Une clé est configurée mais la charge utile n'est pas signée.
+    /// A key is configured but the payload is not signed.
     Unsigned,
-    /// La signature ne correspond pas : fichier modifié ou corrompu.
+    /// The signature does not match: file modified or corrupted.
     Invalid,
 }
 
-/// Fichier de la charge utile.
+/// File of the payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
-    /// Position dans l'archive.
+    /// Position in the archive.
     pub index: usize,
-    /// Chemin relatif, séparateurs du système.
+    /// Relative path, with the system's separators.
     pub path: PathBuf,
-    /// Taille décompressée.
+    /// Uncompressed size.
     pub size: u64,
     pub is_dir: bool,
 }
 
-/// Charge utile trouvée à la fin d'un exécutable.
+/// Payload found at the end of an executable.
 #[derive(Debug, Clone)]
 pub struct Payload {
     file: PathBuf,
@@ -114,12 +114,12 @@ pub struct Payload {
 }
 
 impl Payload {
-    /// Charge utile de l'exécutable en cours, s'il en porte une.
+    /// Payload of the running executable, if it carries one.
     pub fn from_current_exe() -> Result<Option<Self>, PayloadError> {
         Self::from_file(&std::env::current_exe()?)
     }
 
-    /// Charge utile d'un fichier ; `None` s'il n'en porte pas.
+    /// Payload of a file; `None` if it carries none.
     pub fn from_file(path: &Path) -> Result<Option<Self>, PayloadError> {
         let mut file = File::open(path)?;
         let total = file.metadata()?.len();
@@ -140,7 +140,7 @@ impl Payload {
         let signed = trailer[72] == 1;
         let zip_start = (total - TRAILER_LEN)
             .checked_sub(zip_len)
-            .ok_or(PayloadError::Corrupt("taille annoncée supérieure au fichier"))?;
+            .ok_or(PayloadError::Corrupt("announced size larger than the file"))?;
         let mut payload = Self {
             file: path.to_path_buf(),
             zip_start,
@@ -157,16 +157,16 @@ impl Payload {
         let mut entries = Vec::with_capacity(archive.len());
         for index in 0..archive.len() {
             let file = archive.by_index_raw(index)?;
-            // `enclosed_name` rejette les chemins absolus et les `..` (zip-slip).
+            // `enclosed_name` rejects absolute paths and `..` (zip-slip).
             let path = file
                 .enclosed_name()
-                .ok_or(PayloadError::Corrupt("chemin dangereux dans l'archive"))?;
+                .ok_or(PayloadError::Corrupt("unsafe path in the archive"))?;
             entries.push(Entry { index, path, size: file.size(), is_dir: file.is_dir() });
         }
         Ok(entries)
     }
 
-    /// Ouvre l'archive sans rien charger en mémoire.
+    /// Opens the archive without loading anything into memory.
     pub fn archive(&self) -> Result<ZipArchive<Section>, PayloadError> {
         let section = Section::open(&self.file, self.zip_start, self.zip_len)?;
         Ok(ZipArchive::new(section)?)
@@ -176,17 +176,17 @@ impl Payload {
         &self.entries
     }
 
-    /// Taille totale des fichiers une fois extraits.
+    /// Total size of the files once extracted.
     pub fn unpacked_size(&self) -> u64 {
         self.entries.iter().map(|e| e.size).sum()
     }
 
-    /// Octets de l'installeur seul (sans la charge utile) au début du fichier.
+    /// Bytes of the installer alone (without the payload), at the start of the file.
     pub fn lean_len(&self) -> u64 {
         self.zip_start
     }
 
-    /// Fichier qui porte la charge utile.
+    /// File carrying the payload.
     pub fn file(&self) -> &Path {
         &self.file
     }
@@ -195,7 +195,7 @@ impl Payload {
         self.signature.is_some()
     }
 
-    /// SHA-256 du zip, calculé en flux.
+    /// SHA-256 of the zip, computed as a stream.
     pub fn digest(&self) -> io::Result<[u8; 32]> {
         let mut section = Section::open(&self.file, self.zip_start, self.zip_len)?;
         let mut hasher = Sha256::new();
@@ -210,7 +210,7 @@ impl Payload {
         Ok(hasher.finalize().into())
     }
 
-    /// Vérifie la signature avec la clé donnée (`None` : pas de clé configurée).
+    /// Checks the signature with the given key (`None`: no key configured).
     pub fn verify(
         &self,
         key: Option<&[u8; 32]>,
@@ -234,7 +234,7 @@ impl Payload {
     }
 }
 
-/// Fenêtre de lecture sur une portion d'un fichier (le zip accolé).
+/// Read window over a portion of a file (the appended zip).
 #[derive(Debug)]
 pub struct Section {
     inner: BufReader<File>,
@@ -287,7 +287,7 @@ impl Seek for Section {
             SeekFrom::Current(n) => i128::from(self.pos) + i128::from(n),
         };
         let target = u64::try_from(target)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "position négative"))?;
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "negative position"))?;
         if target != self.pos {
             self.inner.seek(SeekFrom::Start(self.start + target))?;
             self.pos = target;
@@ -296,8 +296,8 @@ impl Seek for Section {
     }
 }
 
-/// Accole `zip` à `lean` (l'installeur seul) dans `out`, signé si `key` est donnée.
-/// La signature porte sur le SHA-256 du zip.
+/// Appends `zip` to `lean` (the installer alone) in `out`, signed if `key` is given. The
+/// signature covers the zip's SHA-256.
 pub fn write_payload(
     lean: &Path,
     zip: &Path,
@@ -330,10 +330,9 @@ pub fn write_payload(
     output.flush()
 }
 
-/// Fabrique le zip de la charge utile. Chaque entrée associe un nom dans
-/// l'archive à un fichier ou à un dossier (parcouru récursivement). Les noms
-/// absolus ou contenant `..` sont refusés. L'ordre est stable, pour qu'un même
-/// contenu donne un même zip. Renvoie le nombre de fichiers ajoutés.
+/// Builds the payload zip. Each entry maps a name in the archive to a file or a folder
+/// (walked recursively). Absolute names or names containing `..` are refused. The order is
+/// stable, so the same content gives the same zip. Returns the number of files added.
 pub fn build_zip(
     entries: &[(String, PathBuf)],
     out: &Path,
@@ -367,7 +366,7 @@ pub fn build_zip(
         if unsafe_name {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("nom d'archive refusé : {name}"),
+                format!("archive name refused: {name}"),
             ));
         }
         walk(&name, path, &mut files)?;
@@ -442,7 +441,7 @@ mod tests {
         let other = SigningKey::from_bytes(&[3u8; 32]).verifying_key().to_bytes();
         assert_eq!(payload.verify(Some(&other)).unwrap(), Verification::Invalid);
 
-        // Un octet du zip modifié : la signature ne correspond plus.
+        // One byte of the zip modified: the signature no longer matches.
         let mut bytes = std::fs::read(&out).unwrap();
         bytes[1100] ^= 0xFF;
         std::fs::write(&out, bytes).unwrap();
@@ -486,7 +485,7 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
         for bad in ["../evil.exe", "/abs.exe", "C:\\evil.exe", "a/../b", "", "a//b"] {
             let result = build_zip(&[(bad.to_owned(), file.clone())], &dir.path().join("z.zip"));
-            assert!(result.is_err(), "« {bad} » aurait dû être refusé");
+            assert!(result.is_err(), "\"{bad}\" should have been refused");
         }
     }
 
@@ -511,7 +510,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let out = packed(dir.path(), None);
         let mut bytes = std::fs::read(&out).unwrap();
-        // Taille annoncée plus grande que le fichier lui-même.
+        // Announced size larger than the file itself.
         let at = bytes.len() - 17;
         bytes[at..at + 8].copy_from_slice(&u64::MAX.to_le_bytes());
         std::fs::write(&out, bytes).unwrap();

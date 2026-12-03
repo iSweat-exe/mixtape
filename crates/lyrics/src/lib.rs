@@ -1,24 +1,24 @@
-//! Paroles des pistes : synchronisées **mot par mot** quand une source les a,
-//! sinon ligne par ligne, sinon le texte seul.
+//! Track lyrics: synced **word by word** when a source has it, otherwise line by
+//! line, otherwise plain text.
 //!
-//! Sources, de la plus fine à la plus simple :
+//! Sources, finest first:
 //!
-//! - **Unison** (`unison.rs`) : paroles communautaires, TTML mot par mot
-//!   (`richsync`), LRC ou texte. Elle exige une attribution (« Lyrics from Unison ·
-//!   submitted by … »), portée par [`Credit::Unison`].
-//! - **LRCLIB** (`lrclib.rs`) : fichier Lyricsfile YAML (mots horodatés) quand il
-//!   existe, sinon LRC ligne par ligne, sinon texte.
+//! - **Unison** (`unison.rs`): community lyrics, TTML word by word
+//!   (`richsync`), LRC or text. It requires attribution (`Lyrics from Unison ·
+//!   submitted by ...`), carried by [`Credit::Unison`].
+//! - **LRCLIB** (`lrclib.rs`): Lyricsfile YAML (timestamped words) when it exists,
+//!   otherwise LRC line by line, otherwise text.
 //!
-//! Les formats se lisent dans `lyricsfile.rs` (YAML), `ttml.rs` (XML) et `lrc.rs`
-//! (LRC, y compris le LRC « enrichi » `<mm:ss.xx>` mot par mot).
+//! Formats are read in `lyricsfile.rs` (YAML), `ttml.rs` (XML) and `lrc.rs`
+//! (LRC, including enhanced `<mm:ss.xx>` word-level LRC).
 //!
-//! # Portable et bureau
+//! # Portable and desktop
 //!
-//! Le modèle ([`Lyrics`], [`Line`], [`Word`]…) et les lecteurs de formats ne
-//! touchent ni le réseau ni le disque : ils compilent pour le navigateur. Le module
-//! `net` (requêtes bloquantes `ureq`, cache sur disque) n'existe que sur le bureau
-//! pour l'instant ; [`fetch`] avec lui. Pour le web, il faudra le réécrire sur le
-//! trait `Http` et `Storage` de `mixtape-platform`, en réutilisant [`pick`] et
+//! The model ([`Lyrics`], [`Line`], [`Word`]...) and the format readers touch
+//! neither the network nor the disk: they compile for the browser. The `net`
+//! module (blocking `ureq` requests, on-disk cache) only exists on desktop for
+//! now; [`fetch`] lives there. For the web it will need rewriting on the `Http`
+//! and `Storage` traits of `mixtape-platform`, reusing [`pick`] and
 //! [`Query::cleaned`].
 
 pub mod lrc;
@@ -32,13 +32,13 @@ pub use net::fetch;
 
 use serde::{Deserialize, Serialize};
 
-/// Un mot, avec ses instants en millisecondes depuis le début de la piste.
+/// A word, with its times in milliseconds from the start of the track.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Word {
-    /// Texte du mot, espace finale comprise (de quoi reconstituer la ligne).
+    /// Word text, including its trailing space (to rebuild the line).
     pub text: String,
     pub start_ms: u64,
-    /// Fin du mot. Toujours renseignée après [`finalize`].
+    /// End of the word. Always set after [`finalize`].
     pub end_ms: Option<u64>,
 }
 
@@ -47,7 +47,7 @@ impl Word {
         self.end_ms.unwrap_or(self.start_ms).max(self.start_ms)
     }
 
-    /// Avancement du mot à `position_ms`, de 0 (pas commencé) à 1 (fini).
+    /// Progress of the word at `position_ms`, from 0 (not started) to 1 (finished).
     pub fn progress(
         &self,
         position_ms: u64,
@@ -63,7 +63,7 @@ impl Word {
     }
 }
 
-/// Une ligne synchronisée. `words` vide : synchronisation par ligne seulement.
+/// A synced line. Empty `words`: line-level sync only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
     pub start_ms: u64,
@@ -73,26 +73,25 @@ pub struct Line {
     pub words: Vec<Word>,
 }
 
-/// Contenu des paroles.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Body {
-    /// Lignes triées par début. Mot par mot si les lignes ont des `words`.
+    /// Lines sorted by start. Word by word if the lines have `words`.
     Synced(Vec<Line>),
-    /// Texte non synchronisé.
+    /// Unsynchronized text.
     Plain(Vec<String>),
 }
 
-/// Celui qui a proposé les paroles chez Unison.
+/// Who submitted the lyrics to Unison.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Submitter {
     pub name: String,
     pub key_id: String,
 }
 
-/// D'où viennent les paroles, et qui citer.
+/// Where the lyrics come from, and whom to credit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Credit {
-    /// Rien à citer (paroles locales ou de démonstration).
+    /// Nothing to credit (local or demo lyrics).
     None,
     Lrclib,
     Unison {
@@ -101,7 +100,7 @@ pub enum Credit {
     },
 }
 
-/// Paroles d'une piste, avec leur source.
+/// A track's lyrics, with their source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
     pub body: Body,
@@ -116,7 +115,7 @@ impl Lyrics {
         Self { body: Body::Synced(lines), credit }
     }
 
-    /// Les mots sont-ils horodatés ?
+    /// Are the words timestamped?
     pub fn word_synced(&self) -> bool {
         match &self.body {
             Body::Synced(lines) => lines.iter().any(|l| !l.words.is_empty()),
@@ -124,7 +123,7 @@ impl Lyrics {
         }
     }
 
-    /// Finesse de la synchronisation : mot par mot > ligne > texte seul.
+    /// Sync granularity: word > line > plain text.
     pub(crate) fn rank(&self) -> u8 {
         match &self.body {
             Body::Synced(_) if self.word_synced() => 3,
@@ -134,20 +133,20 @@ impl Lyrics {
     }
 }
 
-/// Ce qu'on sait de la piste pour trouver ses paroles.
+/// What we know about the track to find its lyrics.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
     pub title: String,
     pub artist: String,
     pub album: Option<String>,
     pub duration_ms: u64,
-    /// Identifiant YouTube de la piste (recherche la plus sûre chez Unison).
+    /// YouTube ID of the track (the safest lookup on Unison).
     pub video_id: Option<String>,
     pub isrc: Option<String>,
 }
 
 impl Query {
-    /// Titre et artiste débarrassés de ce que YouTube y ajoute.
+    /// Title and artist stripped of what YouTube adds to them.
     pub fn cleaned(&self) -> Self {
         Self {
             title: clean_title(&self.title),
@@ -165,8 +164,8 @@ impl Query {
     }
 }
 
-/// La meilleure des deux réponses ; à égalité, LRCLIB (durée vérifiée côté serveur).
-/// Une source en panne ne compte que si l'autre n'a rien.
+/// The better of the two answers; on a tie, LRCLIB (duration checked server-side).
+/// A failed source only counts if the other one has nothing.
 pub fn pick(
     unison: Result<Option<Lyrics>, String>,
     lrclib: Result<Option<Lyrics>, String>,
@@ -179,8 +178,8 @@ pub fn pick(
     }
 }
 
-/// Termine des lignes lues : tri par début, fins manquantes déduites (le début
-/// du mot ou de la ligne suivante), lignes vides finales retirées.
+/// Finishes parsed lines: sort by start, infer missing ends (the start of the next
+/// word or line), drop trailing empty lines.
 pub(crate) fn finalize(lines: &mut Vec<Line>) {
     lines.sort_by_key(|l| l.start_ms);
     let starts: Vec<u64> = lines.iter().map(|l| l.start_ms).collect();
@@ -208,13 +207,13 @@ pub(crate) fn finalize(lines: &mut Vec<Line>) {
     }
 }
 
-/// Texte seul : lignes nettoyées, `None` s'il n'y a rien à lire.
+/// Plain text: cleaned lines, `None` if there is nothing to read.
 pub(crate) fn plain_lines(text: &str) -> Option<Vec<String>> {
     let lines: Vec<String> = text.lines().map(str::trim).map(str::to_owned).collect();
     (!lines.iter().all(String::is_empty)).then_some(lines)
 }
 
-/// Retire ce que YouTube ajoute aux titres (« (Official Video) », « [Lyrics] »…).
+/// Removes what YouTube adds to titles (`(Official Video)`, `[Lyrics]`...).
 pub fn clean_title(title: &str) -> String {
     const NOISE: [&str; 10] = [
         "official",
@@ -257,18 +256,18 @@ pub fn clean_title(title: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// « Daft Punk - Topic » → « Daft Punk » ; premier artiste d'une liste.
+/// `Daft Punk - Topic` → `Daft Punk`; first artist of a list.
 pub fn clean_artist(artist: &str) -> String {
     let a = artist.trim().trim_end_matches(" - Topic");
     a.split([',', '&']).next().unwrap_or(a).trim().to_owned()
 }
 
-/// Lien vers la page Unison d'une piste (attribution).
+/// Link to a track's Unison page (attribution).
 pub fn unison_song_url(video_id: &str) -> String {
     format!("https://unison.betterlyrics.org/song/{}", mixtape_platform::percent_encode(video_id))
 }
 
-/// Lien vers la page Unison de celui qui a proposé les paroles (attribution).
+/// Link to the Unison page of whoever submitted the lyrics (attribution).
 pub fn unison_curator_url(key_id: &str) -> String {
     format!("https://unison.betterlyrics.org/curator/{}", mixtape_platform::percent_encode(key_id))
 }
@@ -313,13 +312,13 @@ mod tests {
             line(9_000, ""),
         ];
         finalize(&mut lines);
-        // Trié, ligne vide finale retirée.
+        // Sorted, trailing empty line removed.
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "a");
         assert_eq!(lines[0].end_ms, Some(5_000));
         let words = &lines[1].words;
-        assert_eq!(words[0].end_ms, Some(5_500), "fin = début du mot suivant");
-        // La ligne vide qui suit marque la fin du chant : le dernier mot s'y arrête.
+        assert_eq!(words[0].end_ms, Some(5_500), "end = start of the next word");
+        // The empty line after marks the end of the song: the last word stops there.
         assert_eq!(words[1].end_ms, Some(9_000));
     }
 
@@ -343,7 +342,7 @@ mod tests {
         assert_eq!(w.progress(1_500), 0.5);
         assert_eq!(w.progress(2_500), 1.0);
         let instant = Word { text: "b".into(), start_ms: 1_000, end_ms: Some(1_000) };
-        assert_eq!(instant.progress(1_001), 1.0, "mot de durée nulle : pas de division par zéro");
+        assert_eq!(instant.progress(1_001), 1.0, "zero-duration word: no division by zero");
     }
 
     #[test]
@@ -359,7 +358,7 @@ mod tests {
         let plain = Lyrics { body: Body::Plain(vec!["a".into()]), credit: Credit::Lrclib };
         assert!(words.word_synced() && !lines.word_synced());
         assert_eq!(pick(Ok(Some(words.clone())), Ok(Some(lines.clone()))).unwrap(), Some(words));
-        // À égalité, LRCLIB.
+        // On a tie, LRCLIB.
         let u_lines =
             Lyrics::synced(vec![line(0, "a")], Credit::Unison { video_id: None, submitter: None });
         assert_eq!(pick(Ok(Some(u_lines)), Ok(Some(lines.clone()))).unwrap(), Some(lines.clone()));

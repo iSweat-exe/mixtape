@@ -1,20 +1,20 @@
-//! Textes de l'installeur : français, anglais, portugais, espagnol, russe.
+//! Installer texts: French, English, Portuguese, Spanish, Russian.
 //!
-//! Les fichiers Fluent sont dans `locales/installer/` ; ils s'appuient sur
-//! `mixtape-i18n` (négociation de langue, formatage) comme l'application. Pour
-//! ajouter une langue : copier `en.ftl`, traduire, ajouter une ligne à [`LANGUAGES`].
-//! Les tests refusent une clé manquante ou une variable oubliée.
+//! The Fluent files are in `locales/installer/`; they rely on `mixtape-i18n` (language
+//! negotiation, formatting) like the application does. To add a language: copy `en.ftl`,
+//! translate it, and add a line to [`LANGUAGES`]. Tests reject a missing key or a
+//! forgotten variable.
 
 use mixtape_i18n::{FluentArgs, LanguageIdentifier, Localizer, Pseudo};
 
-/// Une langue livrée : identifiant et contenu Fluent.
+/// A shipped language: identifier and Fluent content.
 #[derive(Debug, Clone, Copy)]
 pub struct Language {
     pub id: &'static str,
     pub source: &'static str,
 }
 
-/// Langues de l'installeur. La première est la langue de référence et le repli.
+/// Installer languages. The first one is the reference language and the fallback.
 pub const LANGUAGES: [Language; 5] = [
     Language {
         id: "en",
@@ -42,7 +42,7 @@ fn sources() -> Vec<(&'static str, &'static str)> {
     LANGUAGES.iter().map(|l| (l.id, l.source)).collect()
 }
 
-/// Textes dans une langue donnée.
+/// Texts in a given language.
 #[derive(Debug)]
 pub struct Texts {
     localizer: Localizer,
@@ -51,13 +51,13 @@ pub struct Texts {
 
 impl Texts {
     #[allow(clippy::panic)]
-    /// Langue la plus proche des préférences `requested` (`pt-BR` donne `pt`,
-    /// `fr-CA` donne `fr-FR`) ; l'anglais si aucune ne correspond.
+    /// Closest language to the `requested` preferences (`pt-BR` gives `pt`, `fr-CA` gives
+    /// `fr-FR`); English if none matches.
     pub fn new(requested: &[LanguageIdentifier]) -> Self {
         let localizer = match Localizer::from_sources(&sources(), requested, Pseudo::Off) {
             Ok(localizer) => localizer,
-            // Couvert par les tests : n'arrive que si un fichier livré est cassé.
-            Err(e) => panic!("traductions de l'installeur invalides : {e}"),
+            // Covered by the tests: only happens if a shipped file is broken.
+            Err(e) => panic!("invalid installer translations: {e}"),
         };
         let first = localizer.languages().first().map(ToString::to_string);
         let id = LANGUAGES
@@ -67,23 +67,22 @@ impl Texts {
         Self { localizer, id }
     }
 
-    /// Langue du système.
+    /// System language.
     pub fn system() -> Self {
         Self::new(&mixtape_i18n::system_languages())
     }
 
-    /// Langue identifiée par `id` (un des [`LANGUAGES`]).
+    /// Language identified by `id` (one of the [`LANGUAGES`]).
     pub fn for_id(id: &str) -> Self {
         let requested: Vec<LanguageIdentifier> = id.parse().into_iter().collect();
         Self::new(&requested)
     }
 
-    /// Identifiant de la langue utilisée.
     pub fn id(&self) -> &'static str {
         self.id
     }
 
-    /// Nom de cette langue dans cette langue (« Français »).
+    /// Name of this language, in that language (e.g. "Français").
     pub fn language_name(&self) -> String {
         self.t("language-name")
     }
@@ -95,7 +94,7 @@ impl Texts {
         self.localizer.format(key, None)
     }
 
-    /// Taille en octets, avec les unités et le séparateur décimal de la langue.
+    /// Size in bytes, with the language's units and decimal separator.
     pub fn size(
         &self,
         bytes: u64,
@@ -108,7 +107,7 @@ impl Texts {
         )
     }
 
-    /// Traduit avec des variables (`{ $name }`), toutes données en texte.
+    /// Translates with variables (`{ $name }`), all passed as text.
     pub fn tr(
         &self,
         key: &str,
@@ -122,7 +121,7 @@ impl Texts {
     }
 }
 
-/// Noms des langues dans leur propre langue, pour le sélecteur : `(id, nom)`.
+/// Language names in their own language, for the selector: `(id, name)`.
 pub fn language_names() -> Vec<(&'static str, String)> {
     LANGUAGES.iter().map(|l| (l.id, Texts::for_id(l.id).language_name())).collect()
 }
@@ -136,7 +135,7 @@ mod tests {
     use crate::paths::DirIssue;
     use mixtape_core::version::Channel;
 
-    /// `clé → variables` d'un fichier Fluent.
+    /// `key → variables` of a Fluent file.
     fn messages(source: &str) -> BTreeMap<String, BTreeSet<String>> {
         let mut out = BTreeMap::new();
         for line in source.lines() {
@@ -154,7 +153,7 @@ mod tests {
                 rest = &rest[i + 1 + name.len()..];
                 vars.insert(name);
             }
-            assert!(out.insert(key.to_owned(), vars).is_none(), "clé en double : {key}");
+            assert!(out.insert(key.to_owned(), vars).is_none(), "duplicate key: {key}");
         }
         out
     }
@@ -167,20 +166,20 @@ mod tests {
     fn every_language_parses() {
         for language in LANGUAGES {
             Localizer::from_sources(&[(language.id, language.source)], &[], Pseudo::Off)
-                .unwrap_or_else(|e| panic!("{} : {e}", language.id));
+                .unwrap_or_else(|e| panic!("{}: {e}", language.id));
         }
     }
 
     #[test]
     fn every_language_defines_exactly_the_same_keys() {
         let reference = english();
-        assert!(reference.len() > 100, "le fichier de référence semble vide");
+        assert!(reference.len() > 100, "the reference file seems empty");
         for language in &LANGUAGES[1..] {
             let other = messages(language.source);
             let missing: Vec<_> = reference.keys().filter(|k| !other.contains_key(*k)).collect();
             let extra: Vec<_> = other.keys().filter(|k| !reference.contains_key(*k)).collect();
-            assert!(missing.is_empty(), "{} : clés manquantes {missing:?}", language.id);
-            assert!(extra.is_empty(), "{} : clés en trop {extra:?}", language.id);
+            assert!(missing.is_empty(), "{}: missing keys {missing:?}", language.id);
+            assert!(extra.is_empty(), "{}: unexpected keys {extra:?}", language.id);
         }
     }
 
@@ -192,7 +191,7 @@ mod tests {
                 assert_eq!(
                     Some(&vars),
                     reference.get(&key),
-                    "{} : variables différentes pour « {key} »",
+                    "{}: different variables for \"{key}\"",
                     language.id
                 );
             }
@@ -206,13 +205,13 @@ mod tests {
             assert_eq!(texts.id(), language.id);
             for key in english().keys() {
                 let value = texts.t(key);
-                assert!(!value.trim().is_empty(), "{} : « {key} » est vide", language.id);
-                assert_ne!(&value, key, "{} : « {key} » est introuvable", language.id);
+                assert!(!value.trim().is_empty(), "{}: \"{key}\" is empty", language.id);
+                assert_ne!(&value, key, "{}: \"{key}\" not found", language.id);
             }
-            // Un texte long identique à l'anglais est une traduction oubliée.
+            // A long text identical to the English one is a forgotten translation.
             let en = Texts::for_id("en");
             for key in ["welcome-body", "done-body", "keep-warning", "error-message-other"] {
-                assert_ne!(texts.t(key), en.t(key), "{} : « {key} » non traduit", language.id);
+                assert_ne!(texts.t(key), en.t(key), "{}: \"{key}\" not translated", language.id);
             }
         }
     }
@@ -248,7 +247,7 @@ mod tests {
             needed.push(format!("folder-issue-{}", issue.key()));
         }
         for key in needed {
-            assert!(keys.contains_key(&key), "clé « {key} » absente des textes");
+            assert!(keys.contains_key(&key), "key \"{key}\" missing from the texts");
         }
     }
 
@@ -280,6 +279,7 @@ mod tests {
 
     #[test]
     fn variables_are_substituted() {
+        // Expected values are French/Portuguese/Russian output from the shipped locales.
         let fr = Texts::for_id("fr-FR");
         assert_eq!(fr.tr("time-seconds", &[("n", "15")]), "environ 15 s");
         let ru = Texts::for_id("ru");
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(find("ru"), Some("Русский"));
     }
 
-    /// Même règle que `locales/fr-FR/main.ftl` : espace insécable avant `: ; ! ?`.
+    /// Same rule as `locales/fr-FR/main.ftl`: non-breaking space before `: ; ! ?`.
     #[test]
     fn french_uses_non_breaking_spaces() {
         for (n, line) in LANGUAGES[1].source.lines().enumerate() {
@@ -328,7 +328,7 @@ mod tests {
             for bad in [" :", " ;", " !", " ?", "« ", " »"] {
                 assert!(
                     !line.contains(bad),
-                    "fr-FR.ftl ligne {} : espace ordinaire dans « {line} »",
+                    "fr-FR.ftl line {}: regular space in \"{line}\"",
                     n + 1
                 );
             }

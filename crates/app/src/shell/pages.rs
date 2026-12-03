@@ -1,4 +1,4 @@
-//! Contenu de la zone centrale : accueil, file d'attente, et écrans à venir.
+//! Central area content: home, queue, and the remaining screens.
 
 use mixtape_ui::components::{Button, ButtonSize, ButtonVariant};
 use mixtape_ui::gpui::*;
@@ -8,7 +8,7 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 
 use super::{AppShell, Screen};
 
-/// Piste de la file en cours de glissement.
+/// Queue track currently being dragged.
 #[derive(Debug, Clone)]
 pub(super) struct DraggedRow {
     pub index: usize,
@@ -16,8 +16,7 @@ pub(super) struct DraggedRow {
 }
 
 impl AppShell {
-    /// La page courante, avec son entrée animée (fondu et montée), rejouée à chaque
-    /// changement de page.
+    /// The current page with its animated entrance (fade and rise), replayed on each page change.
     pub(super) fn page(
         &self,
         cx: &mut Context<Self>,
@@ -50,8 +49,8 @@ impl AppShell {
         }
     }
 
-    /// Entrée en cascade des premiers éléments d'un groupe (lignes, cartes) ; les
-    /// suivants apparaissent tout de suite. `scope` distingue les groupes d'une page.
+    /// Staggered entrance for the first items of a group (rows, cards); the rest appear at once.
+    /// `scope` tells the groups of a page apart.
     pub(in crate::shell) fn cascade(
         &self,
         scope: &'static str,
@@ -80,7 +79,7 @@ impl AppShell {
     }
 }
 
-/// Aperçu affiché sous le curseur pendant un glissement.
+/// Preview shown under the cursor while dragging.
 pub(super) struct DragGhost(pub SharedString);
 
 impl Render for DragGhost {
@@ -105,7 +104,7 @@ impl Render for DragGhost {
     }
 }
 
-/// Info-bulle de texte simple, partagée par la structure.
+/// Plain-text tooltip, shared by the shell.
 pub(super) struct Tip(pub SharedString);
 
 impl Render for Tip {

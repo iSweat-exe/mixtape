@@ -1,5 +1,5 @@
-//! Coque de la fenêtre : barre de titre, barre latérale avec le rail des étapes,
-//! zone centrale où les écrans glissent l'un vers l'autre.
+//! Window shell: title bar, sidebar with the step rail, central area where the screens slide
+//! over each other.
 
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use super::widgets::{TitleButton, hover_state, logo};
 use mixtape_installer::flow::{Mode, Step, rail_len};
 use mixtape_motion::{out_back, out_cubic, out_quint, tween};
 
-/// Largeur de la zone de contenu (fenêtre 760 − barre latérale 220 − marges 2 × 32).
+/// Width of the content area (window 760 − sidebar 220 − margins 2 × 32).
 pub const CONTENT_W: f32 = 476.0;
 
 fn eid(name: String) -> ElementId {
@@ -41,7 +41,7 @@ impl gpui::Render for Installer {
             .on_action(|_: &super::FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &super::FocusPrevious, window, cx| window.focus_prev(cx))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                // Un bouton ou le champ du dossier a le focus : ils gèrent leurs touches.
+                // A button or the folder field has focus: they handle their own keys.
                 let free = match window.focused(cx) {
                     None => true,
                     Some(handle) => handle == this.focus,
@@ -73,8 +73,6 @@ impl gpui::Render for Installer {
 }
 
 impl Installer {
-    // ----- barre de titre ---------------------------------------------------
-
     fn titlebar(
         &self,
         window: &mut Window,
@@ -115,7 +113,7 @@ impl Installer {
                     .child(
                         TitleButton::new("win-close", "window-close.svg", WindowControlArea::Close)
                             .danger()
-                            // La croix système suit le même chemin (annuler d'abord).
+                            // The system close button follows the same path (cancel first).
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_window(window, cx)),
                             ),
@@ -198,7 +196,7 @@ impl Installer {
             .top_0()
             .left_0()
             .size_full()
-            // Un clic ailleurs referme le menu.
+            // A click elsewhere closes the menu.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -231,8 +229,6 @@ impl Installer {
             )
             .into_any_element()
     }
-
-    // ----- barre latérale ---------------------------------------------------
 
     fn sidebar(
         &self,
@@ -384,7 +380,7 @@ impl Installer {
             .flex()
             .flex_col()
             .gap(px(GAP))
-            // Le surlignage glisse d'une étape à l'autre.
+            // The highlight slides from one step to the other.
             .child(
                 div()
                     .absolute()
@@ -407,8 +403,6 @@ impl Installer {
             .into_any_element()
     }
 
-    // ----- zone centrale ----------------------------------------------------
-
     fn main_area(
         &mut self,
         window: &mut Window,
@@ -427,8 +421,8 @@ impl Installer {
             .into_any_element()
     }
 
-    /// Un écran. Entrant : ses blocs apparaissent l'un après l'autre. Sortant : il
-    /// s'efface en glissant du côté opposé.
+    /// One screen. Entering: its blocks appear one after the other. Leaving: it fades out,
+    /// sliding to the opposite side.
     fn pane(
         &mut self,
         step: Step,
@@ -483,7 +477,7 @@ impl Installer {
             if cx.reduce_motion() {
                 inner.into_any_element()
             } else {
-                // Le pied de page et ses boutons n'attendent pas la fin de l'échelonnement.
+                // The footer and its buttons do not wait for the end of the stagger.
                 inner
                     .with_animation(
                         eid(format!("enter-{nav}")),
@@ -510,7 +504,7 @@ impl Installer {
             .top_0()
             .left_0()
             .size_full()
-            // Rien ne doit atteindre l'écran qui part, ni celui du dessous.
+            // Nothing must reach the leaving screen, nor the one below.
             .occlude()
             .child(inner)
             .into_any_element()

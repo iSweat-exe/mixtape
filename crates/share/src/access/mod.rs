@@ -1,4 +1,4 @@
-//! Contrôle d'accès : rôles, capacités signées, invitations et leur encodage en lien.
+//! Access control: roles, signed capabilities, invitations and their link encoding.
 
 pub mod acl;
 pub mod invite;

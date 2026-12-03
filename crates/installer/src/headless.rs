@@ -1,8 +1,8 @@
-//! Exécution sans fenêtre (`/S`, `--silent`) et choix des options partagés avec
-//! la mise à jour automatique (`/P`).
+//! Windowless execution (`/S`, `--silent`) and option choice shared with automatic updates
+//! (`/P`).
 //!
-//! Tout ce qui touche à la machine passe par [`Env`] : les tests y mettent un
-//! faux système et des dossiers temporaires.
+//! Everything that touches the machine goes through [`Env`]: tests plug in a fake system
+//! and temporary folders.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -14,16 +14,16 @@ use crate::engine::{
 use crate::flow::{Args, Display, Mode};
 use crate::payload::{self, Payload};
 
-/// Tout ce dont une exécution a besoin du monde extérieur.
+/// Everything a run needs from the outside world.
 pub struct Env {
     pub system: Arc<dyn Integration>,
     pub payload: Option<Payload>,
     pub key: Option<[u8; 32]>,
-    /// Exécutable en cours (le désinstalleur lui-même).
+    /// Running executable (the uninstaller itself).
     pub running_exe: Option<PathBuf>,
     pub user_data: Vec<PathBuf>,
     pub version: String,
-    /// Reçoit les lignes de journal et le résultat.
+    /// Receives the log lines and the result.
     pub log: Box<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -36,10 +36,9 @@ impl std::fmt::Debug for Env {
     }
 }
 
-/// Options d'une installation : dossier imposé, sinon celui de l'installation
-/// existante, sinon le dossier par défaut. Une mise à jour sans question
-/// (`/P`, `/S`) garde les services déjà choisis et ne recrée pas des raccourcis
-/// que l'utilisateur a pu supprimer.
+/// Options of an installation: forced folder, otherwise that of the existing installation,
+/// otherwise the default folder. An update without questions (`/P`, `/S`) keeps the services
+/// already chosen and does not recreate shortcuts the user may have removed.
 pub fn options_for(
     installed: Option<&Layout>,
     args: &Args,
@@ -59,11 +58,11 @@ pub fn options_for(
     options
 }
 
-/// Code de sortie : 0 réussi, 1 échec ou annulation.
+/// Exit code: 0 success, 1 failure or cancellation.
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_FAILED: i32 = 1;
 
-/// Joue l'installation ou la désinstallation sans interface.
+/// Runs the installation or uninstallation without UI.
 pub fn run(
     args: &Args,
     env: Env,
@@ -91,7 +90,7 @@ fn report(
     }
 }
 
-/// Exécute `work` en notant la fin ; le moteur finit toujours par `Finished`.
+/// Runs `work` and records the end; the engine always ends with `Finished`.
 fn drive(
     env: &Env,
     work: impl FnOnce(&dyn Fn(Event)),
@@ -107,7 +106,7 @@ fn drive(
         Event::Task(..) | Event::Progress(_) => {}
     });
     let finished = outcome.lock().ok().and_then(|mut slot| slot.take());
-    // Un moteur qui rend la main sans conclure est un défaut : on ne le prend pas pour un succès.
+    // An engine that returns without concluding is a bug: never take it for a success.
     finished.unwrap_or_else(|| {
         Outcome::Failed(Failure::new(FailureKind::Other, "", "engine ended without a result"))
     })
@@ -141,7 +140,7 @@ fn run_uninstall(
     };
     let job = UninstallJob {
         layout,
-        // Sans question, on garde les données sauf demande explicite (`--purge`).
+        // Without questions, data is kept unless explicitly requested (`--purge`).
         keep_data: !args.purge,
         system: env.system.clone(),
         user_data: env.user_data.clone(),
@@ -151,10 +150,10 @@ fn run_uninstall(
     report(&env, &outcome)
 }
 
-/// Environnement réel de cette machine.
+/// Real environment of this machine.
 pub fn real_env(args: &Args) -> Env {
     let payload = Payload::from_current_exe().ok().flatten();
-    // Sans charge utile (version de développement), l'installation est une simulation.
+    // Without a payload (development build), the installation is a simulation.
     let simulate = args.mode == Mode::Install && payload.is_none();
     let system: Arc<dyn Integration> =
         if simulate { Arc::new(NoIntegration) } else { Arc::new(SystemIntegration) };
@@ -169,10 +168,10 @@ pub fn real_env(args: &Args) -> Env {
     }
 }
 
-/// Journal d'un programme en ligne de commande.
+/// Log of a command-line program.
 #[allow(clippy::print_stderr)]
 fn log_line(line: &str) {
-    eprintln!("mixtape-setup : {line}");
+    eprintln!("mixtape-setup: {line}");
 }
 
 #[cfg(test)]
@@ -183,7 +182,7 @@ mod tests {
     use super::*;
     use crate::engine::{MANIFEST, Services, UNINSTALLER};
 
-    /// Système factice qui retient ce qu'on lui demande.
+    /// Fake system that records what it is asked to do.
     #[derive(Debug, Default)]
     struct Spy {
         installed: Mutex<Option<PathBuf>>,
@@ -290,16 +289,16 @@ mod tests {
     fn silent_install_into_an_unwritable_place_fails_with_a_code() {
         let tmp = tempfile::tempdir().unwrap();
         let payload = make_payload(tmp.path());
-        // Un fichier à la place du dossier parent : impossible d'y créer quoi que ce soit.
-        let blocker = tmp.path().join("fichier");
+        // A file in place of the parent folder: nothing can be created inside it.
+        let blocker = tmp.path().join("file");
         std::fs::write(&blocker, b"x").unwrap();
         let target = blocker.join("mixtape");
         let (env, lines) = env(Arc::new(NoIntegration), Some(payload), None);
         let a = args(&["--silent", "--dir", target.to_str().unwrap()]);
         assert_eq!(run(&a, env), EXIT_FAILED);
         let log = lines.lock().unwrap().join("\n");
-        assert!(log.contains("INS-"), "le code d'erreur est journalisé : {log}");
-        assert!(!target.exists(), "rien n'a été créé");
+        assert!(log.contains("INS-"), "the error code is logged: {log}");
+        assert!(!target.exists(), "nothing was created");
     }
 
     #[test]
@@ -307,11 +306,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let target = tmp.path().join("kept").join("mixtape");
         let spy = Arc::new(Spy::default());
-        // Première installation.
+        // First installation.
         let first = make_payload(tmp.path());
         let (e, _) = env(spy.clone(), Some(first), None);
         assert_eq!(run(&args(&["--silent", "--dir", target.to_str().unwrap()]), e), EXIT_OK);
-        // Mise à jour sans `--dir` : elle retombe sur le même dossier.
+        // Update without `--dir`: it falls back to the same folder.
         let second_dir = tmp.path().join("second");
         std::fs::create_dir_all(&second_dir).unwrap();
         let second = make_payload(&second_dir);
@@ -332,11 +331,11 @@ mod tests {
         let passive = options_for(Some(&layout), &args(&["/P"]));
         assert!(!passive.desktop_shortcut && !passive.start_menu_shortcut);
         assert_eq!(passive.dir, layout.dir);
-        assert_eq!(passive.services, layout.services, "les services déjà choisis sont gardés");
-        // En mode complet, l'utilisateur voit et choisit : valeurs par défaut.
+        assert_eq!(passive.services, layout.services, "services already chosen are kept");
+        // In full mode, the user sees and chooses: default values.
         let full = options_for(Some(&layout), &args(&[]));
         assert!(full.desktop_shortcut && full.start_menu_shortcut);
-        // Une première installation crée les raccourcis même sans question.
+        // A first installation creates the shortcuts even without questions.
         let fresh = options_for(None, &args(&["/S"]));
         assert!(fresh.desktop_shortcut && fresh.start_menu_shortcut);
     }
@@ -361,15 +360,15 @@ mod tests {
         let payload = make_payload(tmp.path());
         let (e, _) = env(spy.clone(), Some(payload), None);
         assert_eq!(run(&args(&["--silent", "--dir", target.to_str().unwrap()]), e), EXIT_OK);
-        // Un fichier de l'utilisateur dans le dossier : il doit survivre.
-        std::fs::write(target.join("notes.txt"), b"a moi").unwrap();
+        // A user file in the folder: it must survive.
+        std::fs::write(target.join("notes.txt"), b"mine").unwrap();
 
         let running = target.join(UNINSTALLER);
         let (e, _) = env(spy.clone(), None, Some(running));
         assert_eq!(run(&args(&["--uninstall", "--silent"]), e), EXIT_OK);
         assert!(!target.join("mixtape.exe").exists());
         assert!(!target.join(MANIFEST).exists());
-        assert!(target.join("notes.txt").is_file(), "fichier étranger conservé");
+        assert!(target.join("notes.txt").is_file(), "foreign file kept");
         assert!(spy.calls.lock().unwrap().iter().any(|c| c == "unregister"));
     }
 
@@ -406,11 +405,11 @@ mod tests {
 
         install_again(&spy);
         uninstall_with(&[], &spy);
-        assert!(data.join("playlist.json").is_file(), "données gardées par défaut");
+        assert!(data.join("playlist.json").is_file(), "data kept by default");
 
         install_again(&spy);
         uninstall_with(&["--purge"], &spy);
-        assert!(!data.exists(), "--purge les retire");
+        assert!(!data.exists(), "--purge removes them");
     }
 
     #[test]

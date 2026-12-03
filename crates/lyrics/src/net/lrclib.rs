@@ -1,8 +1,9 @@
-//! LRCLIB : base ouverte de paroles, <https://lrclib.net>. Sans compte ni clé.
+//! LRCLIB: open lyrics database, <https://lrclib.net>. No account or key.
 //!
-//! Chaque fiche porte `syncedLyrics` (LRC par ligne), `plainLyrics` et, toujours,
-//! `lyricsfile` : le Lyricsfile YAML, qui horodate chaque mot quand `hasWordSync`
-//! est vrai. On prend le mot par mot s'il existe, sinon le LRC, sinon le texte.
+//! Each record carries `syncedLyrics` (LRC per line), `plainLyrics` and, always,
+//! `lyricsfile`: the Lyricsfile YAML, which timestamps each word when
+//! `hasWordSync` is true. We take word by word if it exists, otherwise the LRC,
+//! otherwise the text.
 
 use serde::Deserialize;
 
@@ -11,8 +12,8 @@ use crate::{Body, Credit, Lyrics, Query, lrc, lyricsfile, plain_lines};
 
 pub const BASE: &str = "https://lrclib.net/api";
 
-/// Écart de durée toléré entre la piste et une fiche trouvée par recherche : au-delà,
-/// c'est une autre version, et la synchronisation serait fausse.
+/// Duration gap tolerated between the track and a record found by search: beyond
+/// it, it is another version and the sync would be wrong.
 const DURATION_SLACK_S: f64 = 3.0;
 
 #[derive(Debug, Deserialize)]
@@ -29,12 +30,12 @@ struct Record {
     lyricsfile: Option<String>,
 }
 
-/// Cherche les paroles chez LRCLIB. `Ok(None)` : aucune parole connue.
+/// Looks up lyrics on LRCLIB. `Ok(None)`: no known lyrics.
 pub fn fetch(
     base: &str,
     q: &Query,
 ) -> Result<Option<Lyrics>, String> {
-    // Correspondance exacte : titre, artiste, album, durée (à 2 s près côté serveur).
+    // Exact match: title, artist, album, duration (within 2 s, server-side).
     let mut params = vec![("track_name", q.title.clone()), ("artist_name", q.artist.clone())];
     if let Some(album) = &q.album {
         params.push(("album_name", album.clone()));
@@ -47,32 +48,32 @@ pub fn fetch(
     match reply.status {
         200 => {
             let record: Record = serde_json::from_str(&reply.body)
-                .map_err(|e| format!("LRCLIB : réponse illisible ({e})"))?;
+                .map_err(|e| format!("LRCLIB: unreadable response ({e})"))?;
             if let Some(found) = to_lyrics(&record) {
                 return Ok(Some(found));
             }
         }
         404 => {}
-        429 | 503 => return Err("LRCLIB : service occupé, réessayez plus tard".into()),
-        status => return Err(format!("LRCLIB : HTTP {status}")),
+        429 | 503 => return Err("LRCLIB: service busy, try again later".into()),
+        status => return Err(format!("LRCLIB: HTTP {status}")),
     }
-    // Recherche plus large : la meilleure fiche, de la bonne durée.
+    // Broader search: the best record, with the right duration.
     let reply = http::get(
         &format!("{base}/search"),
         &[("track_name", q.title.clone()), ("artist_name", q.artist.clone())],
     )?;
     match reply.status {
         200 => {}
-        429 | 503 => return Err("LRCLIB : service occupé, réessayez plus tard".into()),
-        status => return Err(format!("LRCLIB : HTTP {status}")),
+        429 | 503 => return Err("LRCLIB: service busy, try again later".into()),
+        status => return Err(format!("LRCLIB: HTTP {status}")),
     }
     let records: Vec<Record> = serde_json::from_str(&reply.body)
-        .map_err(|e| format!("LRCLIB : réponse illisible ({e})"))?;
+        .map_err(|e| format!("LRCLIB: unreadable response ({e})"))?;
     Ok(best(records, q))
 }
 
-/// La fiche la plus fine (mot par mot, puis ligne, puis texte), et à finesse
-/// égale la plus proche de la durée de la piste.
+/// The finest record (word by word, then line, then text), and among equally fine
+/// ones the closest to the track's duration.
 fn best(
     records: Vec<Record>,
     q: &Query,
@@ -101,7 +102,7 @@ fn to_lyrics(r: &Record) -> Option<Lyrics> {
         return None;
     }
     let credit = Credit::Lrclib;
-    // Fichier Lyricsfile : seulement s'il apporte les mots (sinon le LRC suffit).
+    // Lyricsfile: only if it brings word timings (otherwise the LRC is enough).
     if r.has_word_sync
         && let Some(yaml) = r.lyricsfile.as_deref()
         && let Ok(Some(body @ Body::Synced(_))) = lyricsfile::parse(yaml)
@@ -117,7 +118,7 @@ fn to_lyrics(r: &Record) -> Option<Lyrics> {
             return Some(Lyrics::synced(lines, credit));
         }
     }
-    // Pas de LRC : les lignes du Lyricsfile, puis le texte.
+    // No LRC: the Lyricsfile lines, then the text.
     if let Some(yaml) = r.lyricsfile.as_deref()
         && let Ok(Some(body)) = lyricsfile::parse(yaml)
     {
@@ -148,7 +149,7 @@ mod tests {
         let mut base = serde_json::json!({
             "id": 1, "trackName": "Song", "artistName": "Band", "duration": 200,
             "instrumental": false, "hasWordSync": false,
-            "plainLyrics": "un\ndeux", "syncedLyrics": "[00:01.00]un\n[00:02.00]deux",
+            "plainLyrics": "one\ntwo", "syncedLyrics": "[00:01.00]one\n[00:02.00]two",
             "lyricsfile": "version: '1.0'\nmetadata: {title: a, artist: b}\n",
         });
         if let (Some(b), Some(e)) = (base.as_object_mut(), extra.as_object()) {
@@ -189,8 +190,8 @@ mod tests {
     fn plain_text_and_instrumental() {
         let r: Record =
             serde_json::from_value(record(serde_json::json!({"syncedLyrics": null}))).unwrap();
-        // Le Lyricsfile du jeu d'essai est vide : retombe sur le texte seul.
-        assert_eq!(to_lyrics(&r).unwrap().body, Body::Plain(vec!["un".into(), "deux".into()]));
+        // The fixture's Lyricsfile is empty: falls back to plain text.
+        assert_eq!(to_lyrics(&r).unwrap().body, Body::Plain(vec!["one".into(), "two".into()]));
         let i: Record =
             serde_json::from_value(record(serde_json::json!({"instrumental": true}))).unwrap();
         assert!(to_lyrics(&i).is_none());
@@ -204,7 +205,7 @@ mod tests {
             record(serde_json::json!({"duration": 200, "syncedLyrics": null})),
         ]))
         .unwrap();
-        // La version mot par mot dure 60 s de plus : une autre édition, écartée.
+        // The word-by-word version is 60 s longer: another edition, discarded.
         let l = best(records, &query()).unwrap();
         assert!(!l.word_synced());
         assert!(matches!(l.body, Body::Synced(_)));

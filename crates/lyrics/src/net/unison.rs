@@ -1,14 +1,14 @@
-//! Unison : paroles communautaires de Better Lyrics, <https://unison.betterlyrics.org>.
+//! Unison: community lyrics from Better Lyrics, <https://unison.betterlyrics.org>.
 //!
-//! Lecture seule, sans clé : `GET /lyrics` par identifiant YouTube (`v`), ISRC ou
-//! titre et artiste. La réponse enveloppe `{ success, data }` ; `data.format` vaut
-//! `ttml` (mot par mot quand `syncType` est `richsync`), `lrc` ou `plain`.
+//! Read-only, no key: `GET /lyrics` by YouTube ID (`v`), ISRC, or title and
+//! artist. The reply wraps `{ success, data }`; `data.format` is `ttml` (word by
+//! word when `syncType` is `richsync`), `lrc` or `plain`.
 //!
-//! **Attribution obligatoire** : « Lyrics from Unison · submitted by … », les deux
-//! parties liées ([`crate::unison_song_url`], [`crate::unison_curator_url`]). Elle
-//! est portée par [`Credit::Unison`] et affichée sous les paroles. Les données sont
-//! sous licence « Unison Community License 1.0 » : usage permis aux projets libres
-//! (Mixtape est sous GPL-3.0) qui ne font pas payer ces paroles.
+//! **Attribution required**: "Lyrics from Unison · submitted by ...", linking both
+//! parties ([`crate::unison_song_url`], [`crate::unison_curator_url`]). It is carried
+//! by [`Credit::Unison`] and shown under the lyrics. The data is under the "Unison
+//! Community License 1.0": use is allowed for free projects (Mixtape is GPL-3.0)
+//! that do not charge for these lyrics.
 
 use serde::Deserialize;
 
@@ -43,8 +43,8 @@ struct Who {
     display_name: Option<String>,
 }
 
-/// Cherche les paroles chez Unison : d'abord par identifiant YouTube, puis par
-/// ISRC (ou titre et artiste). `Ok(None)` : Unison n'en a pas.
+/// Looks up lyrics on Unison: first by YouTube ID, then by ISRC (or title and
+/// artist). `Ok(None)`: Unison has none.
 pub fn fetch(
     base: &str,
     q: &Query,
@@ -57,14 +57,14 @@ pub fn fetch(
     Ok(None)
 }
 
-/// Les requêtes à essayer, de la plus sûre à la plus large.
+/// Queries to try, from the safest to the widest.
 fn attempts(q: &Query) -> Vec<Vec<(&'static str, String)>> {
     let mut out = Vec::new();
     if let Some(v) = &q.video_id {
         out.push(vec![("v", v.clone())]);
     }
     let mut by_name = Vec::new();
-    // L'ISRC prime ; titre et artiste lui servent de secours côté serveur.
+    // ISRC comes first; title and artist are server-side fallbacks.
     if let Some(isrc) = &q.isrc {
         by_name.push(("isrc", isrc.clone()));
     }
@@ -87,18 +87,18 @@ fn request(
     let reply = http::get(&format!("{base}/lyrics"), params)?;
     match reply.status {
         200 => parse_reply(&reply.body),
-        // Rien pour cette piste, ou identifiant que le serveur ne comprend pas.
+        // Nothing for this track, or an ID the server does not understand.
         400 | 404 => Ok(None),
-        429 => Err("Unison : trop de requêtes, réessayez plus tard".into()),
-        503 => Err("Unison : service occupé, réessayez plus tard".into()),
-        status => Err(format!("Unison : HTTP {status}")),
+        429 => Err("Unison: too many requests, try again later".into()),
+        503 => Err("Unison: service busy, try again later".into()),
+        status => Err(format!("Unison: HTTP {status}")),
     }
 }
 
-/// Lit la réponse de `GET /lyrics`.
+/// Parses the `GET /lyrics` reply.
 fn parse_reply(body: &str) -> Result<Option<Lyrics>, String> {
     let envelope: Envelope =
-        serde_json::from_str(body).map_err(|e| format!("Unison : réponse illisible ({e})"))?;
+        serde_json::from_str(body).map_err(|e| format!("Unison: unreadable response ({e})"))?;
     let Some(data) = envelope.data.filter(|_| envelope.success) else {
         return Ok(None);
     };
@@ -121,7 +121,7 @@ fn body_of(data: &Data) -> Option<Body> {
     let text = data.lyrics.as_str();
     let format = match data.format.as_str() {
         "ttml" | "lrc" | "plain" => data.format.as_str(),
-        // Format inconnu : on devine d'après le contenu.
+        // Unknown format: guess from the content.
         _ if text.trim_start().starts_with('<') => "ttml",
         _ if text.contains('[') => "lrc",
         _ => "plain",
@@ -192,7 +192,7 @@ mod tests {
         let lyrics = parse_reply(&reply("ttml", TTML)).unwrap().unwrap();
         assert!(lyrics.word_synced());
         let Body::Synced(lines) = &lyrics.body else {
-            panic!("synchronisé attendu");
+            panic!("expected synced lyrics");
         };
         assert_eq!(lines[0].text, "Hello world");
         assert_eq!(
@@ -209,8 +209,8 @@ mod tests {
         let lrc = parse_reply(&reply("lrc", "[00:01.00]a\n[00:02.00]b")).unwrap().unwrap();
         assert!(!lrc.word_synced());
         assert!(matches!(lrc.body, Body::Synced(ref l) if l.len() == 2));
-        let plain = parse_reply(&reply("plain", "un\ndeux")).unwrap().unwrap();
-        assert_eq!(plain.body, Body::Plain(vec!["un".into(), "deux".into()]));
+        let plain = parse_reply(&reply("plain", "one\ntwo")).unwrap().unwrap();
+        assert_eq!(plain.body, Body::Plain(vec!["one".into(), "two".into()]));
         let guessed = parse_reply(&reply("???", TTML)).unwrap().unwrap();
         assert!(guessed.word_synced());
     }
@@ -229,8 +229,8 @@ mod tests {
             parse_reply(r#"{"success":false,"error":"Not found","code":"NOT_FOUND"}"#).unwrap(),
             None
         );
-        assert_eq!(parse_reply(&reply("ttml", "<tt/>")).unwrap(), None, "TTML sans ligne");
-        assert!(parse_reply("pas du json").is_err());
+        assert_eq!(parse_reply(&reply("ttml", "<tt/>")).unwrap(), None, "TTML without lines");
+        assert!(parse_reply("not json").is_err());
     }
 
     #[test]

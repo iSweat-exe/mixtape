@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-app-desktop"
-description = "Lecteur de bureau YouTube Music, SoundCloud et Spotify, avec playlists partagées en P2P (binaire : point d'entrée et services du poste)"
+description = "Desktop player for YouTube Music, SoundCloud and Spotify, with P2P shared playlists (binary: entry point and desktop services)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,12 +13,12 @@ workspace = true
 name = "mixtape"
 path = "src/main.rs"
 
-# Paquets Windows (NSIS), macOS (DMG) et Linux (AppImage, deb) : `cargo packager --release`.
+# Windows (NSIS), macOS (DMG) and Linux (AppImage, deb) packages: `cargo packager --release`.
 [package.metadata.packager]
 product-name = "Mixtape"
 identifier = "app.mixtape.desktop"
 category = "Music"
-description = "Playlists partagées entre amis, chacun avec son propre compte de streaming"
+description = "Playlists shared between friends, each with their own streaming account"
 before-packaging-command = "cargo build --release -p mixtape-app-desktop"
 out-dir = "../../target/packages"
 binaries = [{ path = "mixtape", main = true }]
@@ -29,7 +29,7 @@ icons = [
   "../../assets/app/icon-512.png",
   "../../assets/app/icon.ico",
 ]
-# Liens d'invitation et d'écoute ouverts par le système.
+# Invitation and listening links opened by the system.
 deep-link-protocols = [{ schemes = ["mixtape"] }]
 
 [package.metadata.packager.nsis]
@@ -41,17 +41,17 @@ depends = ["libasound2", "libxkbcommon0", "libwayland-client0", "libvulkan1", "l
 
 [features]
 default = ["applemusic", "deezer", "tidal"]
-# Services prévus : déclarés (connexion, capacités), pas encore jouables.
+# Planned services: declared (login, capabilities), not playable yet.
 applemusic = ["mixtape-app/applemusic"]
 deezer = ["mixtape-app/deezer"]
 tidal = ["mixtape-app/tidal"]
 
 [target.'cfg(windows)'.build-dependencies]
-# Icône et version dans les ressources de l'exécutable Windows.
+# Icon and version in the Windows executable resources.
 winresource = "0.1"
 
-# Le binaire n'ajoute à `mixtape-app` que ce qui n'a de sens que sur un poste :
-# arguments, journal sur disque, sous-processus de connexion.
+# The binary only adds to `mixtape-app` what only makes sense on a desktop:
+# arguments, on-disk log, login subprocess.
 [dependencies]
 mixtape-app.workspace = true
 mixtape-core.workspace = true

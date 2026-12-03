@@ -6,16 +6,16 @@ use mixtape_core::layout;
 use crate::storage::{Location, Storage, validate_dir, validate_name};
 use crate::{Error, Result};
 
-/// Fichiers dans les dossiers du système. Les emplacements viennent de
-/// `mixtape_core::layout`, l'unique source de vérité des chemins ; un test peut
-/// les remplacer par un dossier temporaire avec [`FsStorage::rooted_at`].
+/// Files in the system folders. Locations come from `mixtape_core::layout`, the
+/// single source of truth for paths; a test can replace them with a temporary
+/// folder via [`FsStorage::rooted_at`].
 #[derive(Debug, Default, Clone)]
 pub struct FsStorage {
     root: Option<PathBuf>,
 }
 
 impl FsStorage {
-    /// Tous les emplacements sous un seul dossier (`<racine>/config`, `<racine>/data`…).
+    /// All locations under a single folder (`<root>/config`, `<root>/data`...).
     pub fn rooted_at(root: impl Into<PathBuf>) -> Self {
         Self { root: Some(root.into()) }
     }
@@ -33,7 +33,7 @@ impl FsStorage {
             Location::Cache => layout::cache_dir(),
             Location::LocalData => layout::local_data_dir(),
         }
-        .ok_or_else(|| Error::Unavailable(format!("dossier {} introuvable", location.as_str())))
+        .ok_or_else(|| Error::Unavailable(format!("folder {} not found", location.as_str())))
     }
 
     fn path(
@@ -63,7 +63,7 @@ impl Storage for FsStorage {
         }
     }
 
-    /// Écrit d'abord un fichier temporaire voisin, puis le renomme.
+    /// Writes a temporary neighbouring file first, then renames it.
     fn write(
         &self,
         location: Location,

@@ -6,11 +6,10 @@ use web_sys::{Headers, RequestInit};
 use crate::http::{Http, Request, Response};
 use crate::{Error, Result};
 
-/// HTTP du navigateur, avec `fetch`.
+/// Browser HTTP, with `fetch`.
 ///
-/// Limites propres au navigateur : le serveur doit autoriser l'origine (CORS), les
-/// en-têtes réservés (`User-Agent`, `Cookie`…) sont ignorés, et le délai de la requête
-/// n'est pas appliqué.
+/// Browser limits: the server must allow the origin (CORS), reserved headers
+/// (`User-Agent`, `Cookie`...) are ignored, and the request timeout is not applied.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct FetchHttp;
 
@@ -41,7 +40,7 @@ impl Http for FetchHttp {
                 .await
                 .map_err(net)?
                 .dyn_into()
-                .map_err(|_| Error::Network("réponse inattendue".into()))?;
+                .map_err(|_| Error::Network("unexpected response".into()))?;
 
         let mut out_headers = Vec::new();
         if let Some(iter) = js_sys::try_iter(&response.headers().entries()).map_err(net)? {

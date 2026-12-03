@@ -1,6 +1,6 @@
-//! Lecteur plein écran (maquette « Lecteur · paroles ») : grande pochette,
-//! commandes, et à droite paroles synchronisées, file d'attente ou crédits.
-//! Partagé par l'application et l'atelier, comme les dialogues.
+//! Fullscreen player (the "Player · lyrics" mockup): large cover, controls, and on
+//! the right synced lyrics, queue or credits. Shared by the app and the workshop,
+//! like the dialogs.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -39,17 +39,17 @@ pub enum PlayerEvent {
     Shuffle,
     Repeat,
     Like,
-    /// Lire la piste numérotée de la file.
+    /// Play the numbered track of the queue.
     PlayQueue(usize),
-    /// Aller à cette position (clic sur une ligne de paroles), en ms.
+    /// Seek to this position (click on a lyric line), in ms.
     SeekMs(u64),
-    /// Volume, de 0 à 1.
+    /// Volume, from 0 to 1.
     Volume(f32),
 }
 
 pub type PlayerEmit = Rc<dyn Fn(PlayerEvent, &mut Window, &mut App)>;
 
-/// Ce qu'affiche le lecteur plein écran.
+/// What the fullscreen player displays.
 #[derive(Debug, Clone)]
 pub struct FullView {
     pub title: String,
@@ -63,38 +63,38 @@ pub struct FullView {
     pub position_ms: u64,
     pub duration_ms: u64,
     pub playing: bool,
-    /// Volume du lecteur, de 0 à 1.
+    /// Player volume, from 0 to 1.
     pub volume: f32,
     pub liked: bool,
     pub shuffle: bool,
     pub repeat: bool,
-    /// Paroles, avec leur source à citer.
+    /// Lyrics, with their source to credit.
     pub lyrics: LyricsView,
-    /// Pistes à venir : (index dans la file, titre, artiste, durée).
+    /// Upcoming tracks: (index in the queue, title, artist, duration).
     pub upcoming: Vec<(usize, String, String, u64)>,
     pub session: Vec<Peer>,
-    /// « Réduire les animations » : paroles sans défilement animé.
+    /// "Reduce motion": lyrics without animated scrolling.
     pub still: bool,
-    /// Pochette floutée en fond (absente : halos de couleur).
+    /// Blurred cover as background (absent: color halos).
     pub backdrop: Option<Backdrop>,
-    /// Côté de la pochette, selon la hauteur de la fenêtre.
+    /// Side of the cover, depending on the window height.
     pub cover_size: f32,
-    /// Hauteur réservée en haut (barre de titre posée par-dessus le lecteur).
+    /// Height reserved at the top (title bar drawn over the player).
     pub top_inset: f32,
 }
 
-/// Pochette floutée en fond du lecteur, et la précédente pendant le fondu.
+/// Blurred cover as the player background, and the previous one during the fade.
 #[derive(Debug, Clone)]
 pub struct Backdrop {
     pub current: std::sync::Arc<RenderImage>,
     pub previous: Option<std::sync::Arc<RenderImage>>,
     pub generation: u64,
-    /// Image animée en continu (visualiseur audio) : ni fondu ni image précédente.
+    /// Continuously animated image (audio visualizer): no fade or previous image.
     pub live: bool,
 }
 
-/// Côté de la pochette pour une fenêtre de cette hauteur : elle prend la place
-/// laissée par le titre, les commandes et le volume, entre 300 et 620 px.
+/// Side of the cover for a window of this height: it takes the room left by the
+/// title, controls and volume, between 300 and 620 px.
 pub fn cover_size_for(window_height: f32) -> f32 {
     (window_height - 510.0).clamp(300.0, 620.0)
 }
@@ -107,24 +107,24 @@ fn on(
     move |_, window, cx| emit(ev, window, cx)
 }
 
-/// Paroles à afficher.
+/// Lyrics to display.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LyricsView {
     Loading,
-    /// Partagées : le lecteur se redessine plusieurs fois par seconde.
+    /// Shared: the player redraws several times per second.
     Ready(Arc<Lyrics>),
     Missing,
     Failed(String),
 }
 
 impl LyricsView {
-    /// Paroles dont les mots sont horodatés : le lecteur se redessine en continu.
+    /// Lyrics whose words are timestamped: the player redraws continuously.
     pub fn is_word_synced(&self) -> bool {
         matches!(self, Self::Ready(l) if l.word_synced())
     }
 }
 
-/// Ligne en cours : la dernière dont le début est passé.
+/// Current line: the last one whose start has passed.
 pub fn active_line(
     lyrics: &[Line],
     position_ms: u64,
@@ -172,7 +172,7 @@ pub fn full_player(
     let seek = emit.clone();
     let volume = emit.clone();
 
-    // Nouvelle piste : la pochette puis le titre se posent l'un après l'autre.
+    // New track: the cover then the title rise in turn.
     let track_key = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -396,11 +396,11 @@ pub fn full_player(
         .flex()
         .flex_col()
         .overflow_hidden()
-        // Le fond couvre aussi la zone de la barre de titre, posée par-dessus.
+        // The background also covers the title bar area, drawn on top.
         .pt(px(view.top_inset))
         .bg(c.surface.mix(Color::BLACK, 0.25).hsla())
         .map(|d| match &view.backdrop {
-            // La pochette elle-même, floutée et voilée, couvre tout l'écran.
+            // The cover itself, blurred and veiled, covers the whole screen.
             Some(b) => {
                 let fill = |image: std::sync::Arc<RenderImage>| {
                     img(image).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)
@@ -439,7 +439,7 @@ pub fn full_player(
                 .flex_1()
                 .min_h_0()
                 .items_center()
-                // Pochette et paroles forment un bloc centré dans l'écran.
+                // Cover and lyrics form a block centred on the screen.
                 .justify_center()
                 .gap(px(80.0))
                 .px(px(48.0))
@@ -460,10 +460,10 @@ pub fn full_player(
         })
 }
 
-/// Largeur de la colonne des paroles, de la file ou des crédits.
+/// Width of the lyrics, queue or credits column.
 const RIGHT_WIDTH: f32 = 600.0;
 
-/// Écart vertical entre deux lignes de paroles (une ligne de 33 px + l'espace).
+/// Vertical gap between two lyric lines (a 33 px line + the space).
 const LYRIC_STEP: f32 = 61.0;
 const LYRIC_SIZE: f32 = 33.0;
 const LYRIC_ACTIVE_SIZE: f32 = 40.0;
@@ -530,7 +530,7 @@ fn lyrics_panel(
     };
     let active = active_line(lines, view.position_ms);
     let first = active.map_or(0, |a| a.saturating_sub(2));
-    // La fenêtre a glissé d'une ligne : on part d'une ligne plus bas et on remonte.
+    // The window has shifted by one line: start one line lower and move back up.
     let shifted = active.is_some_and(|a| a >= 2);
     let animate = !view.still;
     let duration = Duration::from_millis(520);
@@ -544,7 +544,7 @@ fn lyrics_panel(
         .take(6)
         .map(|(i, line)| {
             let on = Some(i) == active;
-            // Ligne qui vient de finir : elle redescend à la taille normale.
+            // Line that just ended: it drops back to normal size.
             let leaving = active.is_some_and(|a| a > 0 && i == a - 1);
             let row = div()
                 .id(("lyric", i))
@@ -555,12 +555,12 @@ fn lyrics_panel(
                 .text_color(if on { bright.hsla() } else { dim })
                 .when(!on, |d| d.hover(move |s| s.text_color(hover)))
                 .on_click(on_seek(emit, line.start_ms));
-            // Mot par mot : chaque mot se remplit à mesure qu'il est chanté. La ligne qui
-            // vient de finir garde ses mots, pour que la dernière retombée s'achève.
+            // Word by word: each word fills as it is sung. The line that just ended
+            // keeps its words, so the last fall completes.
             let row = if (on || leaving) && !line.words.is_empty() {
                 row.child(word_flow(line, view.position_ms, view.still, bright.hsla(), dim))
             } else {
-                // Respiration instrumentale.
+                // Instrumental breather.
                 row.child(if line.text.is_empty() { "♪".to_owned() } else { line.text.clone() })
             };
             if animate && (on || leaving) {
@@ -595,9 +595,9 @@ fn lyrics_panel(
     div().flex().flex_col().justify_center().h_full().max_w(px(560.0)).child(column)
 }
 
-/// Les mots d'une ligne : chacun se remplit d'un bord doux à mesure qu'il est
-/// chanté et se soulève un instant, d'où une vague qui court le long de la ligne.
-/// « Réduire les animations » : un mot s'allume d'un coup, sans mouvement.
+/// A line's words: each fills from a soft edge as it is sung and lifts for a moment,
+/// so a wave runs along the line.
+/// "Reduce motion": a word lights up at once, without movement.
 fn word_flow(
     line: &Line,
     position_ms: u64,
@@ -611,17 +611,17 @@ fn word_flow(
         .children(line.words.iter().map(|w| word_el(w, position_ms, still, bright, dim)))
 }
 
-/// Soulèvement maximal d'un mot chanté, en pixels.
+/// Maximum lift of a sung word, in pixels.
 const WAVE_LIFT: f32 = 4.0;
-/// Largeur du bord adouci, en corps de caractère.
+/// Width of the soft edge, in em of the body size.
 const FEATHER_EM: f32 = 0.75;
-/// Largeur moyenne d'un caractère, en corps (estimation, pour dimensionner le bord).
+/// Average character width, in em (estimate, to size the edge).
 const CHAR_EM: f32 = 0.58;
 
-/// Un mot : terne avant, clair après (il hérite alors la couleur de la ligne, qui
-/// s'éteint avec elle). Pendant qu'il est chanté, le texte clair le recouvre par
-/// couches rognées de plus en plus loin : un dégradé sans couture. Les espaces de
-/// bord restent hors du mot, le bord ne traîne pas dans le blanc.
+/// A word: dim before, bright after (it then inherits the line's color, which fades
+/// with it). While it is sung, the bright text covers it with layers clipped further
+/// and further along: a seamless gradient. Edge spaces stay outside the word, so the
+/// edge does not drag into the white.
 fn word_el(
     word: &lyrics::Word,
     position_ms: u64,
@@ -679,8 +679,8 @@ fn word_el(
         .child(spacer(tail))
 }
 
-/// Crédit des paroles. Unison exige « Lyrics from Unison · submitted by … » avec
-/// les deux parties liées ; LRCLIB est simplement citée.
+/// Lyrics credit. Unison requires "Lyrics from Unison · submitted by …" with both
+/// parts linked; LRCLIB is simply cited.
 fn lyrics_footer(
     view: &FullView,
     cx: &App,
@@ -753,7 +753,7 @@ fn on_seek(
     on(emit, PlayerEvent::SeekMs(ms))
 }
 
-/// Enveloppe un élément dans un `div` (branches de `lyrics_panel`).
+/// Wraps an element in a `div` (branches of `lyrics_panel`).
 trait IntoDiv {
     fn into_div(self) -> Div;
 }
@@ -892,12 +892,12 @@ mod tests {
 
     #[test]
     fn words_fill_as_they_are_sung() {
-        let word = Word { text: "mot ".into(), start_ms: 1_000, end_ms: Some(2_000) };
-        // Avant, pendant, après : l'avancement se lit directement sur le mot.
+        let word = Word { text: "word ".into(), start_ms: 1_000, end_ms: Some(2_000) };
+        // Before, during, after: the progress reads directly on the word.
         assert_eq!(word.progress(999), 0.0);
         assert!((word.progress(1_250) - 0.25).abs() < 1e-6);
         assert_eq!(word.progress(2_000), 1.0);
-        // Les trois états se construisent sans panique (terne, mi-rempli, clair).
+        // The three states build without panicking (dim, half-filled, bright).
         let (bright, dim) = (mixtape_ui::gpui::white(), mixtape_ui::gpui::black());
         for ms in [900, 1_500, 2_300] {
             let _ = word_el(&word, ms, false, bright, dim);

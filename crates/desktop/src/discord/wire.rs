@@ -1,5 +1,5 @@
-//! Protocole IPC de Discord : trames (opcode, taille, JSON), poignée de main,
-//! commande `SET_ACTIVITY`. Générique sur le flux, pour être testé sans Discord.
+//! Discord IPC protocol: frames (opcode, size, JSON), handshake, `SET_ACTIVITY` command.
+//! Generic over the stream, so it can be tested without Discord.
 
 use std::fmt;
 use std::io::{self, Read, Write};
@@ -13,16 +13,16 @@ const OP_FRAME: u32 = 1;
 const OP_CLOSE: u32 = 2;
 const OP_PING: u32 = 3;
 const OP_PONG: u32 = 4;
-/// Une trame de Discord est petite : au-delà, le flux est corrompu.
+/// A Discord frame is small: beyond this, the stream is corrupt.
 const MAX_FRAME: usize = 64 * 1024;
 
 #[derive(Debug)]
 pub enum Error {
-    /// Flux coupé ou illisible : la connexion est à refaire.
+    /// Stream cut or unreadable: the connection must be redone.
     Io(io::Error),
-    /// Discord a fermé la connexion (identifiant d'application refusé, par exemple).
+    /// Discord closed the connection (application ID refused, for example).
     Closed(String),
-    /// Discord a refusé cette commande ; la connexion reste bonne.
+    /// Discord refused this command; the connection stays good.
     Refused(String),
 }
 
@@ -33,8 +33,8 @@ impl fmt::Display for Error {
     ) -> fmt::Result {
         match self {
             Self::Io(e) => write!(f, "{e}"),
-            Self::Closed(m) => write!(f, "connexion fermée par Discord : {m}"),
-            Self::Refused(m) => write!(f, "commande refusée par Discord : {m}"),
+            Self::Closed(m) => write!(f, "connection closed by Discord: {m}"),
+            Self::Refused(m) => write!(f, "command refused by Discord: {m}"),
         }
     }
 }
@@ -52,7 +52,7 @@ fn write_frame(
 ) -> io::Result<()> {
     let body = serde_json::to_vec(payload).map_err(io::Error::other)?;
     let len = u32::try_from(body.len()).map_err(io::Error::other)?;
-    // Un seul `write` : la trame part d'un bloc.
+    // A single `write`: the frame leaves in one block.
     let mut frame = Vec::with_capacity(8 + body.len());
     frame.extend_from_slice(&op.to_le_bytes());
     frame.extend_from_slice(&len.to_le_bytes());
@@ -67,20 +67,20 @@ fn read_frame(stream: &mut impl Read) -> io::Result<(u32, Value)> {
     let op = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
     let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
     if len > MAX_FRAME {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "trame Discord trop grande"));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Discord frame too large"));
     }
     let mut body = vec![0u8; len];
     stream.read_exact(&mut body)?;
-    // Un corps qui n'est pas du JSON n'est pas fatal : on le traite comme vide.
+    // A body that is not JSON is not fatal: treat it as empty.
     Ok((op, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
-/// Message d'erreur d'une trame de Discord (`data.message`).
+/// Error message of a Discord frame (`data.message`).
 fn message_of(value: &Value) -> String {
     value["data"]["message"]
         .as_str()
         .or_else(|| value["message"].as_str())
-        .unwrap_or("sans détail")
+        .unwrap_or("no detail")
         .to_owned()
 }
 
@@ -92,7 +92,7 @@ pub struct Client<S> {
 }
 
 impl<S: Read + Write> Client<S> {
-    /// Poignée de main : Discord répond `READY` s'il connaît l'application.
+    /// Handshake: Discord answers `READY` if it knows the application.
     pub fn handshake(
         mut stream: S,
         application_id: &str,
@@ -103,7 +103,7 @@ impl<S: Read + Write> Client<S> {
         Ok(client)
     }
 
-    /// Affiche l'activité, ou l'efface avec `None`.
+    /// Shows the activity, or clears it with `None`.
     pub fn set_activity(
         &mut self,
         activity: Option<&Activity>,
@@ -122,8 +122,8 @@ impl<S: Read + Write> Client<S> {
         self.await_reply(|v| v["nonce"] == nonce.as_str())
     }
 
-    /// Lit jusqu'à la réponse attendue. Répond aux `PING`, signale `CLOSE`
-    /// et une erreur de Discord.
+    /// Reads up to the expected reply. Answers `PING`s, and reports `CLOSE` and Discord
+    /// errors.
     fn await_reply(
         &mut self,
         is_reply: impl Fn(&Value) -> bool,
@@ -150,7 +150,7 @@ mod tests {
 
     use super::*;
 
-    /// Flux simulé : ce que Discord enverra, et ce que l'application a écrit.
+    /// Simulated stream: what Discord will send, and what the application wrote.
     #[derive(Debug, Default)]
     struct Fake {
         incoming: VecDeque<u8>,
@@ -256,7 +256,7 @@ mod tests {
         let fake = Fake::default().reply(OP_CLOSE, &close);
         match Client::handshake(fake, "1") {
             Err(Error::Closed(m)) => assert_eq!(m, "Invalid Client ID"),
-            other => panic!("attendu Closed, obtenu {other:?}"),
+            other => panic!("expected Closed, got {other:?}"),
         }
     }
 
@@ -295,7 +295,7 @@ mod tests {
         let mut client = Client::handshake(fake, "1").unwrap();
         match client.set_activity(Some(&activity())) {
             Err(Error::Refused(m)) => assert_eq!(m, "bad"),
-            other => panic!("attendu Refused, obtenu {other:?}"),
+            other => panic!("expected Refused, got {other:?}"),
         }
     }
 

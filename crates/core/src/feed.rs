@@ -1,20 +1,20 @@
-//! Flux de mises à jour : le JSON que la CI génère à chaque publication et que
-//! l'application lit. Défini ici pour que le lecteur (app), le générateur
-//! (`mixtape-pack feed`) et les tests parlent du même format.
+//! Update feed: the JSON that CI generates on every release and the app reads. Defined
+//! here so the reader (app), the generator (`mixtape-pack feed`) and the tests speak the
+//! same format.
 //!
 //! ```json
 //! { "schema": 2,
-//!   "version": "0.5.0", "notes": "…", "platforms": { … },   // dernier stable (anciens clients)
+//!   "version": "0.5.0", "notes": "…", "platforms": { … },   // latest stable (older clients)
 //!   "channels": {
 //!     "stable": { "version": "0.5.0",        "notes": "…", "platforms": { … } },
 //!     "rc":     { "version": "0.6.0-rc.1",   "notes": "…", "platforms": { … } },
 //!     "beta":   { "version": "0.6.0-beta.3", "notes": "…", "platforms": { … } } } }
 //! ```
 //!
-//! Chaque canal désigne la plus récente publication **de ce canal**. Un abonné à
-//! un canal prend, parmi les entrées des canaux qu'il reçoit ([`Channel::accepts`]),
-//! la plus récente qui dépasse sa version. Les champs de tête reprennent le
-//! dernier stable : un client d'avant les canaux continue de fonctionner.
+//! Each channel points to the most recent release **of that channel**. A subscriber to a
+//! channel takes, among the entries of the channels it receives ([`Channel::accepts`]),
+//! the most recent one newer than its version. The top-level fields repeat the latest
+//! stable: a client from before channels keeps working.
 
 use std::collections::BTreeMap;
 
@@ -22,10 +22,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::version::{Channel, Version};
 
-/// Version du format du flux.
+/// Version of the feed format.
 pub const SCHEMA: u32 = 2;
 
-/// Fichier téléchargeable pour une plateforme.
+/// Downloadable file for a platform.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asset {
     pub url: String,
@@ -34,7 +34,7 @@ pub struct Asset {
     pub size: u64,
 }
 
-/// Une publication, avec ses fichiers par plateforme (`windows-x86_64`…).
+/// One release, with its files per platform (`windows-x86_64`…).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub version: String,
@@ -47,7 +47,7 @@ pub struct Entry {
 pub struct Feed {
     #[serde(default)]
     pub schema: u32,
-    /// Dernier stable, pour les clients d'avant les canaux.
+    /// Latest stable, for clients from before channels.
     pub version: String,
     #[serde(default)]
     pub notes: String,
@@ -57,7 +57,6 @@ pub struct Feed {
     pub channels: BTreeMap<String, Entry>,
 }
 
-/// Mise à jour proposée.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
@@ -66,7 +65,7 @@ pub struct Release {
 }
 
 impl Feed {
-    /// Toutes les entrées du flux : les canaux, puis les champs de tête (flux ancien).
+    /// All the feed's entries: the channels, then the top-level fields (old feed).
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         let head = Entry {
             version: self.version.clone(),
@@ -76,8 +75,8 @@ impl Feed {
         self.channels.values().cloned().chain(std::iter::once(head))
     }
 
-    /// La mise à jour à proposer à une installation en `current`, abonnée à
-    /// `channel`, sur `platform`. `None` : rien de plus récent pour elle.
+    /// The update to offer an install at `current`, subscribed to `channel`, on
+    /// `platform`. `None`: nothing newer for it.
     pub fn update_for(
         &self,
         current: &str,
@@ -158,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_prerelease_user_moves_to_the_final_version() {
-        // Le flux ne connaît que le 0.5.0 final : la 0.5.0-rc.2 y passe.
+        // The feed only knows the final 0.5.0: 0.5.0-rc.2 gets it.
         let stable = entry("0.5.0");
         let only_stable = Feed {
             schema: SCHEMA,
@@ -169,7 +168,7 @@ mod tests {
         };
         let found = only_stable.update_for("0.5.0-rc.2", Channel::Rc, "windows-x86_64");
         assert_eq!(found.map(|r| r.version).as_deref(), Some("0.5.0"));
-        // Avec un rc plus récent au flux, on y va (le plus récent des canaux reçus).
+        // With a newer rc in the feed, we go there (the most recent of the channels received).
         assert_eq!(pick("0.5.0-rc.2", Channel::Rc).as_deref(), Some("0.6.0-rc.1"));
         assert_eq!(pick("0.6.0-beta.1", Channel::Beta).as_deref(), Some("0.6.0-rc.1"));
     }
@@ -182,7 +181,7 @@ mod tests {
     #[test]
     fn reads_the_legacy_feed_without_channels() {
         let feed: Feed = serde_json::from_str(
-            r#"{"version":"99.0.0","notes":"Écouter ensemble","platforms":{
+            r#"{"version":"99.0.0","notes":"Listen together","platforms":{
                 "windows-x86_64":{"url":"https://x/a.exe","sha256":"ab","size":10}}}"#,
         )
         .unwrap();

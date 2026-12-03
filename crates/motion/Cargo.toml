@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-motion"
-description = "Mouvement partagé par l'app et l'installeur : courbes, interpolation, entrées échelonnées"
+description = "Motion shared by the app and the installer: curves, interpolation, staggered entries"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,5 +10,5 @@ publish = false
 workspace = true
 
 [dependencies]
-# Pour `tween` et `rise` (les courbes pures n'en ont pas besoin).
+# For `tween` and `rise` (pure curves don't need it).
 gpui-kit.workspace = true

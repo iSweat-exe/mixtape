@@ -1,25 +1,24 @@
-//! Import Spotify vers YouTube Music (milestone 8, maquette « Import »).
+//! Spotify to YouTube Music import (milestone 8, "Import" mock-up).
 //!
-//! 1. **Fichiers** : fichiers JSON de l'export Spotify glissés sur la fenêtre
-//!    ou choisis, ou lien d'une playlist publique ; choix des playlists.
-//! 2. **Correspondance** : chaque piste est cherchée sur YouTube Music en
-//!    arrière-plan, requêtes espacées, délai croissant après une erreur ;
-//!    l'état est enregistré à chaque piste et l'import reprend au lancement.
-//! 3. **Révision** : candidats des pistes incertaines, extrait, choix au
-//!    clavier (1 à 3, Entrée, S), recherche manuelle.
-//! 4. **Terminé** : playlists Mixtape (locales, partageables) avec la
-//!    référence Spotify d'origine de chaque piste ; en option, copie dans la
-//!    bibliothèque YouTube Music.
+//! 1. **Files**: Spotify export JSON files dropped on the window or picked, or the
+//!    link of a public playlist; playlist selection.
+//! 2. **Matching**: each track is searched on YouTube Music in the background, with
+//!    spaced requests and a growing delay after an error. The state is saved after
+//!    each track, and the import resumes at launch.
+//! 3. **Review**: candidates for uncertain tracks, preview, choice by keyboard (1 to
+//!    3, Enter, S), manual search.
+//! 4. **Done**: Mixtape playlists (local, shareable) carrying each track's original
+//!    Spotify reference; optionally copied to the YouTube Music library.
 
 use std::path::PathBuf;
 
 use mixtape_core::ProviderId;
+use mixtape_p2p::PlaylistId;
 use mixtape_provider::import::{
     Decision, Found, FoundKind, ImportJob, Step, decide, delay, parse_export,
 };
 use mixtape_provider::matching::{Candidate, query_for};
 use mixtape_provider::{Item, Kind, Provider};
-use mixtape_p2p::PlaylistId;
 use mixtape_ui::components::{
     Badge, Banner, Button, ButtonSize, ButtonVariant, DialogFrame, Icon, TextField, Tone,
     format_duration,
@@ -34,21 +33,21 @@ use crate::shell::overlay::Modal;
 use crate::shell::widgets::{card, note};
 use crate::shell::{AppShell, Screen};
 
-/// Origine notée sur les playlists créées par cet import.
+/// Origin recorded on the playlists created by this import.
 const ORIGIN: &str = "spotify-import";
 
 pub struct ImportState {
     pub job: ImportJob,
-    /// Une recherche est en cours (une seule à la fois).
+    /// A search is running (only one at a time).
     busy: bool,
-    /// La correspondance tourne (étape 2, ou reprise).
+    /// Matching is running (step 2, or resumed).
     running: bool,
-    /// Extrait en lecture : identifiant YouTube Music.
+    /// Preview playing: YouTube Music ID.
     preview: Option<String>,
-    /// Recherche manuelle ouverte pour cette piste.
+    /// Manual search open for this track.
     searching: Option<(usize, usize)>,
     message: Option<(bool, String)>,
-    /// Playlists créées à la fin, pour les ouvrir.
+    /// Playlists created at the end, to open them.
     created: Vec<(PlaylistId, String)>,
     pub link: Entity<InputState>,
     pub query: Entity<InputState>,
@@ -73,7 +72,7 @@ impl ImportState {
         let query =
             cx.new(|cx| InputState::new(window, cx).placeholder(t!("import-search-placeholder")));
         Self {
-            // Interrompu pendant la correspondance : on reprendra.
+            // Interrupted during matching: will resume.
             running: job.step == Step::Matching,
             job,
             busy: false,
@@ -110,11 +109,11 @@ fn kind_label(k: FoundKind) -> String {
     }
 }
 
-fn dur(ms: Option<u32>) -> String {
+fn duration_label(ms: Option<u32>) -> String {
     ms.map(|d| format_duration(u64::from(d))).unwrap_or_else(|| "–".into())
 }
 
-/// Candidats YouTube Music d'une recherche.
+/// YouTube Music candidates for a search.
 fn candidates(items: Vec<Item>) -> Vec<Candidate> {
     items
         .into_iter()
@@ -126,9 +125,7 @@ fn candidates(items: Vec<Item>) -> Vec<Candidate> {
 }
 
 impl AppShell {
-    // ── Sources ───────────────────────────────────────────────────────────
-
-    /// Fichiers JSON de l'export Spotify (glissés ou choisis).
+    /// JSON files from the Spotify export (dropped or picked).
     pub(in crate::shell) fn import_files(
         &mut self,
         paths: Vec<PathBuf>,
@@ -179,7 +176,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Lien d'une playlist publique.
+    /// Link to a public playlist.
     fn import_link(
         &mut self,
         cx: &mut Context<Self>,
@@ -227,8 +224,6 @@ impl AppShell {
         .detach();
     }
 
-    // ── Correspondance en arrière-plan ────────────────────────────────────
-
     fn start_matching(
         &mut self,
         cx: &mut Context<Self>,
@@ -240,7 +235,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Cherche la prochaine piste ; se relance après un délai.
+    /// Looks up the next track; reschedules itself after a delay.
     pub(in crate::shell) fn import_step(
         &mut self,
         cx: &mut Context<Self>,
@@ -291,7 +286,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Recherche manuelle (« Chercher autrement… ») pour une piste.
+    /// Manual search ("Search differently…") for a track.
     fn import_search(
         &mut self,
         at: (usize, usize),
@@ -308,7 +303,7 @@ impl AppShell {
         let source = item.source.clone();
         let task = cx.background_executor().spawn(async move {
             yt.search(&query, Kind::Track).await.map(|items| {
-                // Proposer les trois premiers, même loin : c'est l'utilisateur qui cherche.
+                // Offer the first three even if they are far off: the user is the one searching.
                 let cands = candidates(items);
                 let mut options: Vec<Found> = Vec::new();
                 for c in cands.iter().take(3) {
@@ -363,7 +358,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Clavier de la révision : 1 à 3 choisir, Entrée confirmer, S ignorer.
+    /// Review keyboard: 1 to 3 choose, Enter confirms, S skips.
     pub(in crate::shell) fn import_key(
         &mut self,
         key: &str,
@@ -390,9 +385,7 @@ impl AppShell {
         true
     }
 
-    // ── Fin ───────────────────────────────────────────────────────────────
-
-    /// Introuvables restants : le dialogue les montre avant de terminer.
+    /// Remaining not-found tracks: the dialog lists them before finishing.
     fn ask_finish(
         &mut self,
         window: &mut Window,
@@ -414,7 +407,7 @@ impl AppShell {
             cx.notify();
             return;
         };
-        // Les révisions non tranchées prennent leur premier candidat.
+        // Unresolved reviews take their first candidate.
         for at in self.import.job.reviews() {
             self.import.job.confirm(at);
         }
@@ -480,7 +473,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Réessaie les pistes introuvables (nouvelle recherche en arrière-plan).
+    /// Retries the not-found tracks (new search in the background).
     fn retry_missing(
         &mut self,
         cx: &mut Context<Self>,
@@ -531,7 +524,7 @@ impl AppShell {
             .collect();
         match ev {
             Event::Pick(i) => {
-                // Chercher : retour à la révision, recherche manuelle ouverte.
+                // Search: back to the review, manual search opened.
                 if let Some(at) = missing.get(i).copied() {
                     self.close_overlays(window, cx);
                     self.open_import_search(at, window, cx);
@@ -640,8 +633,6 @@ impl AppShell {
             )
             .into_any_element()
     }
-
-    // ── Écran ─────────────────────────────────────────────────────────────
 
     pub(in crate::shell) fn import_page(
         &self,
@@ -1109,7 +1100,7 @@ impl AppShell {
                                 div()
                                     .flex_none()
                                     .text_color(c.text_secondary.hsla())
-                                    .child(dur(s.duration_ms)),
+                                    .child(duration_label(s.duration_ms)),
                             )
                     }))
                     .child(note(t!("import-missing-note"), cx)),
@@ -1263,7 +1254,7 @@ impl AppShell {
                         .font_family(cx.theme().typography.font_mono.clone())
                         .text_size(px(12.0))
                         .text_color(if dur_ok { c.success.hsla() } else { c.text_secondary.hsla() })
-                        .child(dur(f.duration_ms)),
+                        .child(duration_label(f.duration_ms)),
                 )
                 .child(
                     div()
@@ -1311,7 +1302,7 @@ impl AppShell {
                         div()
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
-                            .child(dur(s.duration_ms)),
+                            .child(duration_label(s.duration_ms)),
                     ),
             )
             .child(div().flex().flex_col().gap(px(4.0)).p(px(8.0)).children(rows))

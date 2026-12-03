@@ -1,10 +1,9 @@
-//! Copie locale complète de chaque playlist partagée.
+//! Full local copy of each shared playlist.
 //!
-//! Un fichier JSON par playlist, qui contient les messages signés tels qu'ils
-//! ont été reçus (journal des membres et mises à jour) : c'est ce qu'il faut
-//! pour reconstruire le document et pour servir le rattrapage aux autres pairs.
-//! L'écriture passe par un fichier temporaire renommé, pour ne jamais laisser
-//! un fichier à moitié écrit.
+//! One JSON file per playlist, holding the signed messages as they were received
+//! (member log and updates). That is what is needed to rebuild the document and
+//! to serve catch-up to other peers. Writes go through a temporary file that is
+//! then renamed, so a half-written file is never left behind.
 
 use std::fs;
 use std::path::PathBuf;
@@ -18,7 +17,7 @@ use crate::keys::Identity;
 use crate::playlist::SharedPlaylist;
 use crate::update::SignedUpdate;
 
-/// Fichier du journal social, à côté des playlists (ignoré par `load_all`).
+/// Social log file, next to the playlists (ignored by `load_all`).
 const SOCIAL: &str = "social.json";
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -27,12 +26,11 @@ struct StoredPlaylist {
     id: PlaylistId,
     acl: Vec<AclEntry>,
     updates: Vec<SignedUpdate>,
-    /// Dernières adresses connues des pairs (lien d'invitation, connexions passées).
+    /// Latest known peer addresses (invitation link, past connections).
     #[serde(default)]
     hints: Vec<EndpointAddr>,
 }
 
-/// Écrit par un fichier temporaire renommé : jamais de fichier à moitié écrit.
 use mixtape_core::atomic_write;
 
 #[derive(Debug, Clone)]
@@ -47,7 +45,7 @@ impl Store {
         Ok(Self { dir })
     }
 
-    /// Dossier par défaut : `<données de l'app>/mixtape/playlists`.
+    /// Default directory: `<app data>/mixtape/playlists`.
     pub fn default_dir() -> Option<PathBuf> {
         mixtape_core::layout::playlists_dir()
     }
@@ -74,9 +72,9 @@ impl Store {
         Ok(atomic_write(&self.path(pl.id()), &serde_json::to_vec(&stored)?)?)
     }
 
-    /// Charge toutes les playlists. Un fichier illisible est renommé en
-    /// `.corrupt` (gardé pour ne rien perdre, et jamais écrasé ensuite) ;
-    /// son nom est renvoyé pour le journal.
+    /// Loads all playlists. An unreadable file is renamed to `.corrupt` (kept so
+    /// nothing is lost, and never overwritten afterwards); its name is returned
+    /// for the log.
     pub fn load_all(
         &self,
         me: &Identity,
@@ -109,8 +107,8 @@ impl Store {
         (out, bad)
     }
 
-    /// Journal social local (écoutes faites ensemble, amis retirés). Illisible :
-    /// mis de côté en `.corrupt`, pour que la prochaine écriture ne l'écrase pas.
+    /// Local social log (listens done together, removed friends). If unreadable,
+    /// it is set aside as `.corrupt` so the next write does not overwrite it.
     pub fn load_social(&self) -> crate::social::SocialLog {
         let path = self.dir.join(SOCIAL);
         let Ok(bytes) = fs::read(&path) else {
@@ -148,13 +146,13 @@ mod tests {
     fn corrupt_files_are_set_aside() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
-        fs::write(dir.path().join("abc.json"), b"{pas du json").unwrap();
+        fs::write(dir.path().join("abc.json"), b"{not json").unwrap();
         fs::write(dir.path().join(SOCIAL), b"[1, 2").unwrap();
         let (loaded, bad) = store.load_all(&Identity::generate());
         assert!(loaded.is_empty());
         assert_eq!(bad, ["abc.json"]);
         assert!(dir.path().join("abc.json.corrupt").exists());
-        // Journal social illisible : mis de côté, l'écriture suivante ne l'écrase pas.
+        // Unreadable social log: set aside, the next write does not overwrite it.
         assert!(store.load_social().listens.is_empty());
         assert!(dir.path().join("social.json.corrupt").exists());
         store.save_social(&Default::default()).unwrap();

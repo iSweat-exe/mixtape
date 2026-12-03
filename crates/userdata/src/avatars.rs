@@ -1,9 +1,8 @@
-//! Photos de profil : la mienne (choisie dans les réglages, envoyée aux amis
-//! avec la présence) et celles des amis (reçues, gardées en cache pour les
-//! afficher même hors ligne).
+//! Profile pictures: mine (picked in the settings, sent to friends with the presence) and
+//! those of friends (received, cached so they can be shown even offline).
 //!
-//! Chaque photo est écrite dans un fichier nommé par son condensé : GPUI garde
-//! les images en mémoire par chemin, une nouvelle photo doit donc changer de chemin.
+//! Each picture is written to a file named after its digest: GPUI keeps images in memory
+//! by path, so a new picture must change path.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,12 +10,12 @@ use std::sync::Mutex;
 
 use mixtape_share::{AVATAR_MAX_BYTES, PublicKey};
 
-/// Côté de la photo envoyée.
+/// Side length of the sent picture, in pixels.
 const SIDE: u32 = 256;
 
-/// Photo connue de chaque utilisateur (moi compris), par clé.
+/// Known picture of each user (me included), by key.
 static REGISTRY: Mutex<Option<HashMap<[u8; 32], PathBuf>>> = Mutex::new(None);
-/// Ma photo, avant même que le nœud de partage (et donc ma clé) soit prêt.
+/// My picture, before the sharing node (and so my key) is ready.
 static MINE: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 fn mine_source() -> Option<PathBuf> {
@@ -38,7 +37,7 @@ fn registry<T>(f: impl FnOnce(&mut HashMap<[u8; 32], PathBuf>) -> T) -> T {
     f(guard.get_or_insert_with(load_cached))
 }
 
-/// Photos d'amis déjà reçues lors d'un lancement précédent.
+/// Friends' pictures already received during a previous launch.
 fn load_cached() -> HashMap<[u8; 32], PathBuf> {
     let mut out = HashMap::new();
     let Some(entries) = cache_dir().and_then(|d| std::fs::read_dir(d).ok()) else {
@@ -58,17 +57,17 @@ fn load_cached() -> HashMap<[u8; 32], PathBuf> {
     out
 }
 
-/// Photo d'un utilisateur, si on en connaît une.
+/// A user's picture, if one is known.
 pub fn path_of(user: &PublicKey) -> Option<PathBuf> {
     registry(|r| r.get(user.as_bytes()).cloned())
 }
 
-/// Ma photo, pour l'afficher (barre latérale, réglages).
+/// My picture, for display (sidebar, settings).
 pub fn mine() -> Option<PathBuf> {
     MINE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// Octets de ma photo, lus au lancement (à envoyer aux amis).
+/// Bytes of my picture, read at launch (to send to friends).
 pub fn load_mine() -> Option<Vec<u8>> {
     let bytes = std::fs::read(mine_source()?).ok()?;
     let path = write_cached("me", &bytes)?;
@@ -76,22 +75,22 @@ pub fn load_mine() -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// Choisit une nouvelle photo : recadrée au carré, réduite, enregistrée.
-/// Renvoie les octets à envoyer aux amis.
+/// Picks a new picture: cropped to a square, shrunk, saved.
+/// Returns the bytes to send to friends.
 pub fn set_mine(source: &Path) -> Result<Vec<u8>, String> {
     let img = image::open(source).map_err(|e| e.to_string())?;
     let bytes = encode(&img)?;
-    let dest = mine_source().ok_or("dossier de configuration introuvable")?;
+    let dest = mine_source().ok_or("config directory not found")?;
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     mixtape_core::atomic_write(&dest, &bytes).map_err(|e| e.to_string())?;
-    let path = write_cached("me", &bytes).ok_or("cache inaccessible")?;
+    let path = write_cached("me", &bytes).ok_or("cache not accessible")?;
     *MINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
     Ok(bytes)
 }
 
-/// Retire ma photo (l'initiale revient).
+/// Removes my picture (the initial comes back).
 pub fn remove_mine() {
     if let Some(p) = mine_source() {
         let _ = std::fs::remove_file(p);
@@ -99,11 +98,11 @@ pub fn remove_mine() {
     *MINE.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// Centre carré, 256 px, JPEG : assez petit pour voyager avec la présence.
+/// Centre square, 256 px, JPEG: small enough to travel with the presence.
 fn encode(img: &image::DynamicImage) -> Result<Vec<u8>, String> {
     let s = img.width().min(img.height());
     if s == 0 {
-        return Err("image vide".into());
+        return Err("empty image".into());
     }
     let (x, y) = ((img.width() - s) / 2, (img.height() - s) / 2);
     let square = img
@@ -120,11 +119,11 @@ fn encode(img: &image::DynamicImage) -> Result<Vec<u8>, String> {
             return Ok(bytes);
         }
     }
-    Err("image trop détaillée".into())
+    Err("image too detailed".into())
 }
 
-/// Écrit `bytes` dans le cache sous `<préfixe>-<condensé>.jpg` et efface les
-/// photos précédentes de ce préfixe.
+/// Writes `bytes` to the cache as `<prefix>-<digest>.jpg` and deletes the previous pictures
+/// with this prefix.
 fn write_cached(
     prefix: &str,
     bytes: &[u8],
@@ -150,8 +149,8 @@ fn write_cached(
     Some(path)
 }
 
-/// Ma clé, une fois le nœud prêt : ma photo s'affiche aussi là où l'on me
-/// montre comme les autres (participants d'une écoute, membres).
+/// My key, once the node is ready: my picture also shows wherever I appear like the others
+/// (listening participants, members).
 pub fn set_my_key(me: &PublicKey) {
     let mine = mine();
     registry(|r| match mine {
@@ -160,8 +159,8 @@ pub fn set_my_key(me: &PublicKey) {
     });
 }
 
-/// Photo reçue d'un ami. Sans photo annoncée, la dernière connue reste :
-/// un ami hors ligne n'annonce rien. Une image illisible est ignorée.
+/// Picture received from a friend. Without an announced picture, the last known one stays:
+/// an offline friend announces nothing. An unreadable image is ignored.
 pub fn update_friend(
     user: &PublicKey,
     bytes: Option<&[u8]>,

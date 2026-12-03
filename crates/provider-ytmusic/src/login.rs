@@ -1,10 +1,9 @@
-//! Connexion Google dans une webview du système (WebView2, WKWebView, WebKitGTK).
+//! Google sign-in in a system webview (WebView2, WKWebView, WebKitGTK).
 //!
-//! La fenêtre a sa propre boucle d'événements, qui doit tourner sur le fil
-//! principal d'un processus : l'application la lance donc dans un sous-processus
-//! (`mixtape --ytmusic-login`), qui écrit les cookies sur sa sortie standard puis
-//! se termine. Le profil du navigateur est un dossier temporaire, effacé à la
-//! fermeture : rien ne reste en dehors du coffre du système.
+//! The window has its own event loop, which must run on a process's main thread: the
+//! application therefore launches it in a subprocess (`mixtape --ytmusic-login`), which
+//! writes the cookies to its standard output, then exits. The browser profile is a
+//! temporary folder, deleted on close: nothing stays outside the system keychain.
 
 use std::time::{Duration, Instant};
 
@@ -17,7 +16,7 @@ use crate::api::Cookies;
 
 const START: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
 const MUSIC: &str = "https://music.youtube.com";
-/// Cookies gardés.
+/// Cookies kept.
 const KEEP: &[&str] = &[
     "SID",
     "HSID",
@@ -35,11 +34,11 @@ const KEEP: &[&str] = &[
     "SIDCC",
     "LOGIN_INFO",
 ];
-/// Préfixe de la ligne écrite sur la sortie standard par le sous-processus.
+/// Prefix of the line written to standard output by the subprocess.
 pub const OUTPUT_PREFIX: &str = "MIXTAPE-COOKIES ";
 
-/// Ouvre la fenêtre de connexion et attend la fin (connexion ou fermeture).
-/// À appeler sur le fil principal, dans un processus dédié.
+/// Opens the sign-in window and waits for the end (sign-in or closing).
+/// To be called on the main thread, in a dedicated process.
 pub fn run_login_window(title: &str) -> Option<Cookies> {
     let profile = std::env::temp_dir().join(format!("mixtape-login-{}", std::process::id()));
     let result = run(title, &profile);
@@ -77,7 +76,7 @@ fn run(
             return;
         }
         check = Instant::now();
-        // Connecté quand on est revenu sur music.youtube.com avec les cookies de session.
+        // Signed in once back on music.youtube.com with the session cookies.
         let on_music = webview.url().is_ok_and(|u| u.starts_with(MUSIC));
         if !on_music {
             return;
@@ -85,8 +84,8 @@ fn run(
         let Ok(cookies) = webview.cookies_for_url(MUSIC) else {
             return;
         };
-        // Seuls les cookies de session utiles à l'API : le reste (préférences,
-        // mesures) grossirait inutilement ce que l'on garde dans le coffre.
+        // Only the session cookies useful to the API: the rest (preferences,
+        // measurements) would needlessly enlarge what we keep in the keychain.
         let header = cookies
             .iter()
             .filter(|c| KEEP.contains(&c.name()))
@@ -102,8 +101,8 @@ fn run(
     found.take()
 }
 
-/// `run_return` existe partout sauf sur certaines plateformes mobiles ; on garde
-/// un nom unique pour l'appel ci-dessus.
+/// `run_return` exists everywhere except on some mobile platforms; we keep a unique
+/// name for the call above.
 trait RunReturnCompat {
     fn run_return_compat<F>(
         self,

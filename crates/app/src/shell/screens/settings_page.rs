@@ -1,4 +1,4 @@
-//! Écran Réglages : apparence, langue, comptes (Spotify, YouTube Music, SoundCloud).
+//! Settings screen: appearance, language, accounts (Spotify, YouTube Music, SoundCloud).
 
 use std::sync::Arc;
 
@@ -22,20 +22,20 @@ pub enum SettingsTab {
     Appearance,
     Language,
     Accounts,
-    /// Relais, annuaire DNS et diagnostic réseau du partage P2P.
+    /// Relay, DNS directory and network diagnostics for P2P sharing.
     Network,
-    /// Notifications du système : quand prévenir, aperçu.
+    /// System notifications: when to notify, preview.
     Notifications,
-    /// Discord Rich Presence : quoi montrer, aperçu.
+    /// Discord Rich Presence: what to show, preview.
     Discord,
 }
 
-/// Formulaire du compte SoundCloud (valeurs non encore enregistrées).
+/// SoundCloud account form (values not yet saved).
 pub struct SettingsForm {
     mode: SoundCloudMode,
     client_id: Entity<InputState>,
     secret: Entity<InputState>,
-    /// Résultat du dernier enregistrement : (réussi, message).
+    /// Result of the last save: (success, message).
     message: Option<(bool, String)>,
     testing: bool,
 }
@@ -47,10 +47,10 @@ impl SettingsForm {
         cx: &mut Context<AppShell>,
     ) -> Self {
         let id_value = settings.soundcloud.client_id.clone();
-        // Masqué par défaut : un client_id donne accès au service en votre nom.
+        // Masked by default: a client_id grants access to the service on your behalf.
         let client_id =
             cx.new(|cx| InputState::new(window, cx).masked(true).default_value(id_value));
-        // Le secret n'est jamais réaffiché : on montre seulement s'il existe.
+        // The secret is never shown again: only whether one exists is indicated.
         let has_secret = settings::load_secret().is_some();
         let secret = cx.new(|cx| {
             let state = InputState::new(window, cx).masked(true);
@@ -93,14 +93,14 @@ impl AppShell {
             return;
         }
 
-        // Nouveau provider avec les nouveaux identifiants.
-        self.soundcloud = Arc::new(SoundCloud::new(credentials::soundcloud_credentials(&self.settings)));
+        self.soundcloud =
+            Arc::new(SoundCloud::new(credentials::soundcloud_credentials(&self.settings)));
         if !self.soundcloud.is_configured() {
             self.settings_form.message = Some((true, t!("sc-saved-off")));
             cx.notify();
             return;
         }
-        // Essai réel : une petite recherche.
+        // Real test: a small search.
         self.settings_form.testing = true;
         self.settings_form.message = None;
         cx.notify();
@@ -175,7 +175,7 @@ impl AppShell {
             .child(content)
     }
 
-    /// Fond effectivement choisi : réglage, sinon celui du thème.
+    /// Background actually in use: user setting, otherwise the theme's.
     pub(in crate::shell) fn background_choice(
         &self,
         cx: &App,
@@ -203,7 +203,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Demande le fichier d'une image ou d'une vidéo de fond, puis l'applique.
+    /// Asks for an image or video background file, then applies it.
     fn pick_background_file(
         &mut self,
         kind: BackgroundChoice,
@@ -329,7 +329,7 @@ impl AppShell {
         ))
     }
 
-    /// Largeur de la colonne de gauche des réglages (cartes, curseurs).
+    /// Width of the settings left column (cards, sliders).
     fn settings_left_width(&self) -> f32 {
         if self.main_width >= 1000.0 {
             self.main_width - 470.0 - 33.0
@@ -547,7 +547,7 @@ impl AppShell {
                                 .hover(move |s| s.border_color(hover))
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            // Image ou vidéo sans fichier, ou carte déjà choisie : on demande le fichier.
+                            // Image or video without a file, or card already selected: ask for the file.
                             let needs_file = match value {
                                 BackgroundChoice::Image => !has_image || on,
                                 BackgroundChoice::Video => !has_video || on,
@@ -874,7 +874,7 @@ impl AppShell {
             )
     }
 
-    /// Aperçu en direct : un petit accueil avec le fond et le thème choisis.
+    /// Live preview: a small home screen with the chosen background and theme.
     fn live_preview(
         &self,
         cx: &mut Context<Self>,
@@ -1262,14 +1262,14 @@ fn settings_section(
     )
 }
 
-/// Rappel d'un curseur des réglages.
+/// Callback of a settings slider.
 type SliderHandler = Box<dyn Fn(&f32, &mut Window, &mut App)>;
 
 fn heading(text: String) -> Div {
     div().text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
-/// Miniature d'un thème : surface, barre latérale, deux lignes, point d'accent.
+/// Theme thumbnail: surface, sidebar, two lines, accent dot.
 fn theme_preview(t: &mixtape_theme::Theme) -> Div {
     let c = &t.colors;
     div()

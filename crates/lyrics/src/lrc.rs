@@ -1,11 +1,11 @@
-//! Format LRC : `[mm:ss.xx] texte`, et LRC « enrichi » où chaque mot porte son
-//! instant : `[mm:ss.xx] <mm:ss.xx> mot <mm:ss.xx> mot <mm:ss.xx>`.
+//! LRC format: `[mm:ss.xx] text`, and enhanced LRC where each word carries its
+//! time: `[mm:ss.xx] <mm:ss.xx> word <mm:ss.xx> word <mm:ss.xx>`.
 
 use crate::{Line, Word, finalize};
 
-/// Lit un texte LRC. Plusieurs horodatages par ligne sont acceptés, les lignes
-/// vides sont gardées (respirations), `[offset:±ms]` est appliqué. Mot par mot si
-/// la ligne a des repères `<mm:ss.xx>`.
+/// Parses LRC text. Several timestamps per line are accepted, empty lines are kept
+/// (breaths), `[offset:±ms]` is applied. Word by word if the line has `<mm:ss.xx>`
+/// markers.
 pub fn parse_lrc(text: &str) -> Vec<Line> {
     let mut offset: i64 = 0;
     let mut lines: Vec<Line> = Vec::new();
@@ -48,7 +48,7 @@ pub fn parse_lrc(text: &str) -> Vec<Line> {
         }
     }
     if offset != 0 {
-        // Un décalage positif fait paraître les paroles plus tôt.
+        // A positive offset makes the lyrics appear earlier.
         let shift = |ms: u64| ms.saturating_add_signed(-offset);
         for line in &mut lines {
             line.start_ms = shift(line.start_ms);
@@ -67,7 +67,7 @@ enum Token {
     Text(String),
 }
 
-/// Mots d'une ligne LRC enrichie, `None` si elle n'a aucun repère `<mm:ss.xx>`.
+/// Words of an enhanced LRC line, `None` if it has no `<mm:ss.xx>` marker.
 fn enhanced_words(
     rest: &str,
     line_start: u64,
@@ -104,7 +104,7 @@ fn enhanced_words(
     for token in tokens {
         match token {
             Token::Stamp(ms) => {
-                // Ce repère ouvre le mot suivant et ferme le mot en cours.
+                // This marker opens the next word and closes the current one.
                 if let Some(last) = words.last_mut()
                     && last.end_ms.is_none()
                 {
@@ -114,12 +114,12 @@ fn enhanced_words(
             }
             Token::Text(text) => {
                 if text.trim().is_empty() {
-                    // Espace entre deux mots : elle ferme le mot précédent.
+                    // Space between two words: it closes the previous word.
                     if let Some(last) = words.last_mut() {
                         last.text.push_str(&text);
                     }
                 } else if let Some(start) = pending.take() {
-                    // L'espace avant un mot termine le mot précédent.
+                    // The space before a word ends the previous word.
                     if text.starts_with(char::is_whitespace)
                         && let Some(last) = words.last_mut()
                         && !last.text.ends_with(char::is_whitespace)
@@ -159,7 +159,7 @@ pub(super) fn parse_stamp(s: &str) -> Option<u64> {
         0 => 0,
         1 => frac_digits.parse::<u64>().ok()? * 100,
         2 => frac_digits.parse::<u64>().ok()? * 10,
-        // `get` : pas de panique si un caractère non ASCII tombe à la coupure.
+        // `get`: no panic if a non-ASCII character falls at the cut.
         _ => frac_digits.get(..3)?.parse().ok()?,
     };
     Some(minutes * 60_000 + seconds * 1000 + frac_ms)
@@ -187,13 +187,13 @@ mod tests {
 
     #[test]
     fn line_by_line() {
-        let l = parse_lrc("[00:12.30] Bonjour\n[ar:x]\n[01:02.5][01:30.00]Refrain\n[00:00.00]\n");
+        let l = parse_lrc("[00:12.30] Hello\n[ar:x]\n[01:02.5][01:30.00]Chorus\n[00:00.00]\n");
         assert_eq!(
             texts(&l),
-            vec![(0, ""), (12_300, "Bonjour"), (62_500, "Refrain"), (90_000, "Refrain"),]
+            vec![(0, ""), (12_300, "Hello"), (62_500, "Chorus"), (90_000, "Chorus"),]
         );
         assert!(l.iter().all(|x| x.words.is_empty()));
-        assert_eq!(l[1].end_ms, Some(62_500), "fin = début de la ligne suivante");
+        assert_eq!(l[1].end_ms, Some(62_500), "end = start of the next line");
     }
 
     #[test]
@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(l[0].start_ms, 9_500);
         assert_eq!(l[1].start_ms, 19_500);
         assert_eq!(l[1].words[0].start_ms, 19_500);
-        // Jamais de temps négatif.
+        // Never negative times.
         let early = parse_lrc("[offset:+5000]\n[00:01.00]a\n");
         assert_eq!(early[0].start_ms, 0);
     }

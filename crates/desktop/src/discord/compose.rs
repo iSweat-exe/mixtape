@@ -1,18 +1,18 @@
-//! De la piste en cours et des choix de l'utilisateur à l'activité Discord.
-//! Pure : tout ce qui vient de l'interface (textes traduits, pochette, lien) arrive
-//! dans [`Facts`] et [`Texts`], ce qui permet de la tester et d'en faire l'aperçu des réglages.
+//! From the current track and the user's choices to the Discord activity.
+//! Pure: everything coming from the UI (translated texts, cover, link) arrives in [`Facts`]
+//! and [`Texts`]. That makes it testable and lets it drive the settings preview.
 
 use mixtape_core::ProviderId;
 
 use super::activity::{Activity, Button, Timeline};
 use mixtape_userdata::settings::DiscordSettings;
 
-/// Clé de l'image de l'application Discord, montrée quand il n'y a pas de pochette.
+/// Key of the Discord application image, shown when there is no cover.
 pub const LOGO_KEY: &str = "mixtape";
-/// Clé de l'icône « pause » de l'application Discord.
+/// Key of the Discord application's "pause" icon.
 pub const PAUSE_KEY: &str = "pause";
 
-/// Ce qu'on sait de la lecture.
+/// What we know about playback.
 #[derive(Debug, Clone)]
 pub struct Facts {
     pub title: String,
@@ -20,24 +20,24 @@ pub struct Facts {
     pub album: Option<String>,
     pub provider: ProviderId,
     pub provider_name: String,
-    /// Adresse https de la pochette chez le service ; jamais un fichier du disque.
+    /// https address of the cover at the service; never a file on disk.
     pub artwork_url: Option<String>,
-    /// Page de la piste chez son service.
+    /// Track page at its service.
     pub link: Option<String>,
     pub playing: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
-    /// Heure actuelle, en secondes depuis l'époque Unix.
+    /// Current time, in seconds since the Unix epoch.
     pub now_secs: u64,
 }
 
-/// Textes traduits.
+/// Translated texts.
 #[derive(Debug, Clone)]
 pub struct Texts {
-    /// Montré à la place du titre quand l'utilisateur le cache.
+    /// Shown in place of the title when the user hides it.
     pub hidden_title: String,
     pub paused: String,
-    /// Libellé du bouton (« Écouter sur Spotify »).
+    /// Button label ("Listen on Spotify").
     pub button: String,
 }
 
@@ -58,8 +58,8 @@ fn non_empty(s: &str) -> Option<String> {
     (!s.is_empty()).then(|| s.to_owned())
 }
 
-/// L'activité à montrer, ou `None` : rien (réglage coupé, fichier local non partagé,
-/// pause qu'on ne veut pas montrer).
+/// The activity to show, or `None` for nothing (setting off, local file not shared, pause
+/// we do not want to show).
 pub fn compose(
     facts: &Facts,
     settings: &DiscordSettings,
@@ -133,9 +133,9 @@ mod tests {
 
     fn texts() -> Texts {
         Texts {
-            hidden_title: "Écoute de la musique".into(),
-            paused: "En pause".into(),
-            button: "Écouter sur Spotify".into(),
+            hidden_title: "Listening to music".into(),
+            paused: "Paused".into(),
+            button: "Listen on Spotify".into(),
         }
     }
 
@@ -156,8 +156,8 @@ mod tests {
         assert_eq!(a.large_image.as_deref(), Some("https://example.org/c.jpg"));
         assert_eq!(a.large_text.as_deref(), Some("Saison"));
         assert_eq!(a.small_image.as_deref(), Some("spotify"));
-        assert_eq!(a.button.as_ref().map(|b| b.label.as_str()), Some("Écouter sur Spotify"));
-        // Début = maintenant moins la position ; fin = début plus la durée.
+        assert_eq!(a.button.as_ref().map(|b| b.label.as_str()), Some("Listen on Spotify"));
+        // Start = now minus position; end = start plus duration.
         assert_eq!(a.timeline, Some(Timeline { start: 9_970, end: Some(10_170) }));
         assert!(!a.paused);
     }
@@ -175,7 +175,7 @@ mod tests {
             ..on()
         };
         let a = compose(&facts(), &hidden, &texts()).unwrap();
-        assert_eq!(a.details, "Écoute de la musique");
+        assert_eq!(a.details, "Listening to music");
         assert_eq!(a.state, None);
         assert_eq!(a.large_text, None);
         assert_eq!(a.large_image.as_deref(), Some(LOGO_KEY));
@@ -191,7 +191,7 @@ mod tests {
         assert!(a.paused);
         assert_eq!(a.timeline, None);
         assert_eq!(a.small_image.as_deref(), Some(PAUSE_KEY));
-        assert_eq!(a.small_text.as_deref(), Some("En pause"));
+        assert_eq!(a.small_text.as_deref(), Some("Paused"));
         let drop = DiscordSettings { keep_when_paused: false, ..on() };
         assert!(compose(&paused, &drop, &texts()).is_none());
     }

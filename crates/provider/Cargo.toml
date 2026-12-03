@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-provider"
-description = "Trait Provider commun aux services audio"
+description = "Common Provider trait for audio services"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

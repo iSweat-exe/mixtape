@@ -1,5 +1,5 @@
-//! État de l'installeur et boucle d'événements : navigation entre les écrans,
-//! lancement du moteur dans un fil, réception de son avancement.
+//! Installer state and event loop: navigation between screens, launching the engine in a
+//! thread, receiving its progress.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -23,27 +23,27 @@ use mixtape_installer::paths::{self, DirIssue, Remaining};
 use mixtape_installer::payload::{self, Payload};
 use mixtape_motion::approach;
 
-/// Durée pendant laquelle l'écran qui part reste affiché (plus long que sa sortie).
+/// Duration during which the leaving screen stays displayed (longer than its exit).
 const LEAVE_MS: u64 = 260;
-/// Pause entre la fin du moteur et l'écran de réussite : on voit la barre atteindre 100 %.
+/// Pause between the end of the engine and the success screen: the bar is seen reaching 100%.
 const FINISH_BEAT_MS: u64 = 650;
 
-/// Avancement d'une installation ou d'une désinstallation en cours.
+/// Progress of an ongoing installation or uninstallation.
 #[derive(Debug)]
 pub struct Run {
     pub tasks: Vec<TaskState>,
-    /// Avancement annoncé par le moteur.
+    /// Progress announced by the engine.
     pub target: f32,
-    /// Avancement affiché : rattrape `target` en douceur.
+    /// Progress displayed: catches up with `target` smoothly.
     pub shown: f32,
     pub last_frame: Instant,
     pub started: Instant,
     pub logs: Vec<String>,
     pub details: bool,
     pub cancel: Option<Arc<Cancel>>,
-    /// Le moteur tourne (de son lancement à son dernier événement).
+    /// The engine is running (from its launch to its last event).
     pub active: bool,
-    /// Annulation demandée, le moteur n'a pas encore répondu.
+    /// Cancellation requested, the engine has not replied yet.
     pub cancelling: bool,
 }
 
@@ -63,12 +63,12 @@ impl Run {
         }
     }
 
-    /// Fait avancer l'affichage d'une image. Renvoie vrai tant qu'il reste du chemin.
+    /// Advances the display by one frame. Returns true while there is still distance to cover.
     pub fn advance_display(
         &mut self,
         now: Instant,
     ) -> bool {
-        // Plafonné : après une longue pause sans image, la barre ne saute pas d'un coup.
+        // Capped: after a long pause without frames, the bar does not jump at once.
         let dt = now.saturating_duration_since(self.last_frame).as_secs_f32().min(1.0 / 30.0);
         self.last_frame = now;
         self.shown = approach(self.shown, self.target, dt, 9.0);
@@ -79,7 +79,7 @@ impl Run {
         true
     }
 
-    /// Temps restant estimé, une fois l'avancement assez grand pour être fiable.
+    /// Estimated time remaining, once progress is large enough to be reliable.
     pub fn remaining(&self) -> Option<Remaining> {
         let p = self.shown;
         if !(0.08..1.0).contains(&p) {
@@ -90,7 +90,7 @@ impl Run {
     }
 }
 
-/// Une langue proposée par le sélecteur.
+/// A language offered by the selector.
 pub type LanguageChoice = (&'static str, String);
 
 pub struct Installer {
@@ -105,25 +105,25 @@ pub struct Installer {
     pub step: Step,
     pub leaving: Option<Step>,
     pub direction: Direction,
-    /// Change à chaque transition : clé des animations d'entrée.
+    /// Changes at each transition: key of the entry animations.
     pub nav: u64,
     pub rail_from: usize,
 
-    /// Version portée par cet installeur, ou installée (désinstallation).
+    /// Version carried by this installer, or installed (uninstallation).
     pub version: String,
     pub signed: bool,
-    /// Aucune charge utile : rien n'est écrit.
+    /// No payload: nothing is written.
     pub kind: Kind,
     pub installed: Option<Layout>,
     pub payload_size: u64,
-    /// Rien n'est écrit ni lancé (version de développement sans charge utile).
+    /// Nothing is written or launched (development build without payload).
     pub simulated: bool,
 
     pub accepted: bool,
     pub options: Options,
     pub dir_input: Entity<InputState>,
     pub dir_issue: Option<DirIssue>,
-    /// `(libre, lecteur)` du volume du dossier choisi.
+    /// `(free, label)` of the chosen folder's volume.
     pub space: Option<(u64, String)>,
 
     pub run: Run,
@@ -131,7 +131,7 @@ pub struct Installer {
     pub copied: bool,
     pub launch_after: bool,
     pub keep_data: bool,
-    /// Halo de la barre latérale.
+    /// Glow of the sidebar.
     pub glow: Option<Arc<gpui::RenderImage>>,
     pub closing: bool,
     system: Arc<dyn Integration>,
@@ -149,7 +149,7 @@ impl std::fmt::Debug for Installer {
     }
 }
 
-/// Ce que l'installeur sait de la machine au démarrage.
+/// What the installer knows about the machine at startup.
 struct Facts {
     system: Arc<dyn Integration>,
     installed: Option<Layout>,
@@ -171,7 +171,7 @@ impl Facts {
                 let system: Arc<dyn Integration> =
                     if demo { Arc::new(NoIntegration) } else { Arc::new(SystemIntegration) };
                 let mut installed = system.installed_location().and_then(|dir| Layout::read(&dir));
-                // Pour voir les écrans de mise à jour sans rien installer.
+                // To see the update screens without installing anything.
                 if let (true, Ok(fake)) = (demo, std::env::var("MIXTAPE_DEV_INSTALLED")) {
                     installed = Some(Layout {
                         dir: paths::default_install_dir(None),
@@ -194,7 +194,7 @@ impl Facts {
                 let running = std::env::current_exe().ok();
                 let real: Arc<dyn Integration> = Arc::new(SystemIntegration);
                 let installed = find_layout(&*real, running.as_deref());
-                // Sans installation à retirer : on montre l'écran, sans rien toucher.
+                // Without an installation to remove: show the screen, without touching anything.
                 let demo = installed.is_none();
                 let system: Arc<dyn Integration> =
                     if demo { Arc::new(NoIntegration) } else { real };
@@ -241,8 +241,8 @@ impl Installer {
         })
         .detach();
 
-        // Fermer la fenêtre pendant un travail l'annule (installation) ou est refusé
-        // (désinstallation : on ne l'interrompt pas à moitié).
+        // Closing the window during a job cancels it (installation) or is refused
+        // (uninstallation: it is not interrupted halfway).
         let weak = cx.entity().downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             weak.update(cx, |this, cx| this.request_close(cx)).unwrap_or(true)
@@ -296,7 +296,7 @@ impl Installer {
         this
     }
 
-    /// Données factices pour ouvrir directement un écran (`--step`).
+    /// Dummy data to open a screen directly (`--step`).
     fn seed_preview(
         &mut self,
         step: Step,
@@ -317,7 +317,7 @@ impl Installer {
                 self.run.logs = vec![
                     "signature ed25519 ok".into(),
                     "extraction mixtape.exe (38.1 MB)".into(),
-                    "copie locales/fr-FR/main.ftl".into(),
+                    "copy locales/fr-FR/main.ftl".into(),
                 ];
             }
             Step::Error => {
@@ -341,8 +341,6 @@ impl Installer {
     pub fn channel(&self) -> Channel {
         Version::parse(&self.version).map_or(Channel::Stable, |v| v.channel())
     }
-
-    // ----- navigation -------------------------------------------------------
 
     pub fn go(
         &mut self,
@@ -394,7 +392,7 @@ impl Installer {
         cx.notify();
     }
 
-    /// Entrée : l'action principale de l'écran.
+    /// Enter: the main action of the screen.
     pub fn on_enter(
         &mut self,
         window: &mut Window,
@@ -420,7 +418,7 @@ impl Installer {
         }
     }
 
-    /// Échap : revenir, ou annuler.
+    /// Escape: go back, or cancel.
     pub fn on_escape(
         &mut self,
         window: &mut Window,
@@ -439,8 +437,6 @@ impl Installer {
             Step::Done | Step::Error => {}
         }
     }
-
-    // ----- dossier ----------------------------------------------------------
 
     pub fn set_dir_text(
         &mut self,
@@ -482,8 +478,8 @@ impl Installer {
         .detach();
     }
 
-    /// Un dossier choisi dans l'explorateur : on y ajoute `mixtape`, pour ne pas
-    /// mélanger l'application avec le contenu d'un dossier existant.
+    /// A folder chosen in the explorer: we add `mixtape` to it, so as not to mix the application
+    /// with the contents of an existing folder.
     fn choose_dir(
         &mut self,
         chosen: PathBuf,
@@ -492,13 +488,11 @@ impl Installer {
     ) {
         let target = dir_inside(chosen);
         let text = target.display().to_string();
-        // Le champ prévient `set_dir_text` par son événement de changement.
+        // The field notifies `set_dir_text` through its change event.
         self.dir_input.update(cx, |input, cx| input.set_value(text, window, cx));
     }
 
-    // ----- travail ----------------------------------------------------------
-
-    /// Lance le moteur du mode courant et passe à l'écran de progression.
+    /// Launches the engine of the current mode and moves to the progress screen.
     pub fn start_run(
         &mut self,
         cx: &mut Context<Self>,
@@ -550,7 +544,7 @@ impl Installer {
                     std::thread::spawn(move || uninstall(&job, &emit));
                 }
                 None => {
-                    // Aucune installation : on joue la désinstallation sans rien toucher.
+                    // No installation: play the uninstallation without touching anything.
                     let executor = cx.background_executor().clone();
                     cx.background_executor()
                         .spawn(async move {
@@ -620,7 +614,7 @@ impl Installer {
                     cx.background_executor().timer(Duration::from_millis(FINISH_BEAT_MS)).await;
                     this.update(cx, |this, cx| {
                         if this.args.display == Display::Passive && this.mode == Mode::Install {
-                            // Mise à jour automatique : l'application repart toute seule.
+                            // Automatic update: the application restarts on its own.
                             this.launch_app();
                             cx.quit();
                         } else {
@@ -654,7 +648,7 @@ impl Installer {
         self.go(Step::Error, cx);
     }
 
-    /// « Annuler » pendant l'installation.
+    /// "Cancel" during installation.
     pub fn cancel(
         &mut self,
         cx: &mut Context<Self>,
@@ -672,7 +666,7 @@ impl Installer {
         self.mode == Mode::Install && self.run.active && !self.run.cancelling
     }
 
-    /// La fenêtre peut-elle se fermer ? Pas pendant un travail : on l'annule d'abord.
+    /// Can the window close? Not during a job: it is cancelled first.
     fn request_close(
         &mut self,
         _cx: &mut Context<Self>,
@@ -688,7 +682,7 @@ impl Installer {
         false
     }
 
-    /// Croix de la fenêtre : ferme, ou annule d'abord si un travail est en cours.
+    /// Window close button: closes, or cancels first if a job is running.
     pub fn close_window(
         &mut self,
         window: &mut Window,
@@ -706,7 +700,7 @@ impl Installer {
         self.start_run(cx);
     }
 
-    /// « Terminer » : lance l'application si demandé, puis quitte.
+    /// "Finish": launches the application if requested, then quits.
     pub fn finish(
         &mut self,
         _window: &mut Window,
@@ -723,8 +717,8 @@ impl Installer {
             return;
         }
         let exe = self.options.dir.join(mixtape_installer::engine::APP_EXE);
-        // L'application est un processus à part : on ne l'attend pas. Si elle ne
-        // démarre pas, l'installation est quand même réussie : rien à signaler.
+        // The application is a separate process: we do not wait for it. If it does not start,
+        // the installation still succeeded: nothing to report.
         let _ = std::process::Command::new(exe).spawn();
     }
 
@@ -763,11 +757,11 @@ impl Installer {
     }
 }
 
-/// Adresse de la licence du projet.
+/// Address of the project's license.
 pub const LICENSE_URL: &str = "https://github.com/iSweat-exe/mixtape/blob/main/LICENSE";
 
-/// Dossier d'installation à l'intérieur de `chosen` : `chosen` lui-même s'il
-/// s'appelle déjà comme l'application, sinon un sous-dossier de ce nom.
+/// Installation folder inside `chosen`: `chosen` itself if it is already named like the
+/// application, otherwise a subfolder of that name.
 pub fn dir_inside(chosen: PathBuf) -> PathBuf {
     if chosen.file_name().is_some_and(|n| n.eq_ignore_ascii_case(layout::APP_DIR)) {
         chosen
@@ -792,7 +786,7 @@ mod tests {
         let chosen = PathBuf::from("D:\\Musique").join(layout::APP_DIR);
         assert_eq!(dir_inside(chosen.clone()), chosen);
         let upper = PathBuf::from("D:\\Musique").join(layout::APP_DIR.to_uppercase());
-        assert_eq!(dir_inside(upper.clone()), upper, "la casse ne compte pas sous Windows");
+        assert_eq!(dir_inside(upper.clone()), upper, "case does not matter on Windows");
     }
 
     #[test]
@@ -822,9 +816,9 @@ mod tests {
             if !run.advance_display(now) {
                 break;
             }
-            assert!(frames < 2000, "ne se stabilise jamais");
+            assert!(frames < 2000, "never settles");
         }
-        assert_eq!(run.shown, 1.0, "tombe exactement sur la cible");
+        assert_eq!(run.shown, 1.0, "lands exactly on the target");
     }
 
     #[test]
@@ -832,7 +826,7 @@ mod tests {
         let mut run = Run::new(5);
         run.target = 1.0;
         run.advance_display(run.last_frame + Duration::from_secs(30));
-        assert!(run.shown < 0.35, "un seul pas plafonné : {}", run.shown);
+        assert!(run.shown < 0.35, "a single capped step: {}", run.shown);
     }
 
     #[test]
@@ -842,7 +836,7 @@ mod tests {
         run.shown = 0.05;
         assert_eq!(run.remaining(), None);
         run.shown = 1.0;
-        assert_eq!(run.remaining(), None, "terminé : rien à estimer");
+        assert_eq!(run.remaining(), None, "finished: nothing to estimate");
         run.shown = 0.5;
         assert!(run.remaining().is_some());
     }

@@ -5,8 +5,8 @@
 <h1 align="center">Mixtape</h1>
 
 <p align="center">
-  Retrouvez toute votre musique au même endroit : <strong>Spotify</strong>, <strong>YouTube Music</strong> et <strong>SoundCloud</strong>.<br />
-  Centralisez votre bibliothèque, gérez vos playlists et partagez vos découvertes musicales avec vos amis.
+  Find all your music in one place: <strong>Spotify</strong>, <strong>YouTube Music</strong> and <strong>SoundCloud</strong>.<br />
+  Centralize your library, manage your playlists and share your music discoveries with your friends.
 </p>
 
 <p align="center">
@@ -27,59 +27,59 @@
 </p>
 
 > [!NOTE]
-> mixtape est un projet indépendant et n'est affilié à aucun des services musicaux intégrés. Spotify, YouTube Music et SoundCloud sont des marques appartenant à leurs propriétaires respectifs.
+> mixtape is an independent project and is not affiliated with any of the integrated music services. Spotify, YouTube Music and SoundCloud are trademarks of their respective owners.
 <p align="center">
-  <img src="assets/readme/themes.gif" alt="Réglages de mixtape : le thème passe de Bobine sombre à Aurora puis à Bobine clair, l'aperçu en direct suit" width="860" />
+  <img src="assets/readme/themes.gif" alt="mixtape settings: the theme switches from Bobine dark to Aurora, then to Bobine light, the live preview follows" width="860" />
 </p>
 
 > [!WARNING]
-> **Version 1.0.0-rc.1 (préversion).** Les installeurs sont dans les [Releases](../../releases) ; vous pouvez aussi compiler l'application (voir [Installer](#installer)). Le support d'Apple Music, Deezer et Tidal n'existe que sous forme d'ébauche.
+> **Version 1.0.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music, Deezer and Tidal only exists as a draft.
 
-## Pourquoi mixtape
+## Why mixtape
 
-Vos morceaux sont répartis entre plusieurs services, et vos amis n'ont pas les mêmes abonnements que vous. mixtape est une application de bureau Windows qui réunit les trois services dans une seule interface, avec une seule recherche, une seule file d'attente et des playlists partagées.
+Your tracks are spread across several services, and your friends do not have the same subscriptions as you. mixtape is a Windows desktop application that brings the three services together in a single interface, with one search, one queue and shared playlists.
 
-Chacun écoute avec **son propre compte** : mixtape n'a pas de compte à créer et n'échange pas d'audio entre les personnes. Les playlists, elles, se synchronisent directement d'un appareil à l'autre (pair à pair) et se fusionnent après une coupure.
+Everyone listens with **their own account**: mixtape has no account to create and does not exchange audio between people. Playlists, however, sync directly from one device to another (peer to peer) and merge after a disconnection.
 
-L'interface est écrite en Rust avec [GPUI](https://www.gpui.rs/), le moteur graphique de l'éditeur Zed.
+The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics engine of the Zed editor.
 
-## Ce que ça fait
+## What it does
 
-- **Recherche unique** : pistes, artistes et albums des trois services, avec un filtre par service (`Ctrl` + `K`).
-- **Lecteur** : file d'attente, lecture aléatoire, répétition, volume, reprise de la dernière piste au démarrage, ajout de fichiers locaux.
-- **Playlists partagées** : on invite un ami avec un lien, il n'a besoin que de son propre service musical.
-- **Écoute partagée** : une session pour écouter en même temps, avec la liste des membres.
-- **Paroles** et **visualiseur** sonore en arrière-plan.
-- **Thèmes** : Bobine sombre, Bobine clair et Aurora, chacun avec son fond (dégradé, image, vidéo, visualiseur, pochette du titre en cours). Vos thèmes sont de simples fichiers `.toml`.
-- **Import** de vos playlists Spotify.
-- **Interface traduite** : la langue se choisit dans les réglages.
+- **Single search**: tracks, artists and albums from the three services, with a per-service filter (`Ctrl` + `K`).
+- **Player**: queue, shuffle, repeat, volume, resume the last track at startup, add local files.
+- **Shared playlists**: invite a friend with a link; they only need their own music service.
+- **Shared listening**: a session to listen together, with the list of members.
+- **Lyrics** and a **sound visualizer** in the background.
+- **Themes**: Bobine dark, Bobine light and Aurora, each with its own background (gradient, image, video, visualizer, cover of the current track). Your themes are simple `.toml` files.
+- **Import** of your Spotify playlists.
+- **Translated interface**: the language is chosen in the settings.
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/settings-dark.png" alt="Réglages, onglet Apparence, thème Bobine sombre" /></td>
-    <td width="50%"><img src="assets/readme/background-visualizer.png" alt="Réglages avec le fond « Visualiseur » sélectionné" /></td>
+    <td width="50%"><img src="assets/readme/settings-dark.png" alt="Settings, Appearance tab, Bobine dark theme" /></td>
+    <td width="50%"><img src="assets/readme/background-visualizer.png" alt="Settings with the \"Visualizer\" background selected" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/readme/search.png" alt="Page de recherche commune à Spotify, YouTube Music et SoundCloud" /></td>
-    <td width="50%"><img src="assets/readme/welcome.png" alt="Écran d'accueil au premier lancement : nom, services, premier pas" /></td>
+    <td width="50%"><img src="assets/readme/search.png" alt="Search page shared by Spotify, YouTube Music and SoundCloud" /></td>
+    <td width="50%"><img src="assets/readme/welcome.png" alt="Welcome screen on first launch: name, services, first steps" /></td>
   </tr>
 </table>
 
-Les captures montrent une installation neuve : prénom factice, aucun compte relié.
+The screenshots show a fresh install: fake first name, no account linked.
 
-## Services pris en charge
+## Supported services
 
-| Service | Ce qu'il faut | Remarques |
+| Service | What you need | Notes |
 |---|---|---|
-| Spotify | Un compte **Premium** pour la lecture | Connexion non officielle (mode « unofficial ») |
-| YouTube Music | Un compte | Intégration non officielle. Si un titre n'a pas de flux direct, mixtape propose d'installer [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) ; rien n'est téléchargé sans votre accord |
-| SoundCloud | Aucun compte | Désactivé par défaut, à activer dans les réglages. Les titres au flux chiffré (DRM) basculent vers YouTube Music |
+| Spotify | A **Premium** account for playback | Unofficial connection ("unofficial" mode) |
+| YouTube Music | An account | Unofficial integration. If a track has no direct stream, mixtape offers to install [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); nothing is downloaded without your consent |
+| SoundCloud | No account | Disabled by default, enable it in the settings. Tracks with an encrypted stream (DRM) switch to YouTube Music |
 
-Ces intégrations ne sont ni officielles ni garanties : un service peut les casser à tout moment. Voir [`docs/providers-futurs.md`](docs/providers-futurs.md) pour la suite.
+These integrations are neither official nor guaranteed: a service may break them at any time. See [`docs/providers-futurs.md`](docs/providers-futurs.md) for what comes next.
 
-## Installer
+## Install
 
-Il n'y a pas encore de version publiée. Pour compiler depuis les sources, il faut Windows, [Rust](https://rustup.rs/) 1.100.1 ou plus récent, et Git :
+There is no published version yet. To build from source, you need Windows, [Rust](https://rustup.rs/) 1.100.1 or newer, and Git:
 
 ```powershell
 git clone https://github.com/iSweat-exe/mixtape.git
@@ -88,41 +88,41 @@ cargo build --release -p mixtape-app-desktop
 .\target\release\mixtape.exe
 ```
 
-La commande `cargo run -p xtask -- installer` produit un installeur Windows en local.
+The command `cargo run -p xtask -- installer` produces a Windows installer locally.
 
 > [!TIP]
-> Si la compilation échoue sur `sccache`, c'est qu'un `.cargo/config.toml` local le réclame sans que l'outil soit installé : supprimez ce fichier ou installez `sccache`.
+> If the build fails on `sccache`, a local `.cargo/config.toml` requires it without the tool being installed: delete that file or install `sccache`.
 
-Où l'application range ses fichiers sous Windows : réglages et playlists dans `%APPDATA%\mixtape`, caches dans `%LOCALAPPDATA%\mixtape`, secrets dans le coffre d'identifiants de Windows.
+Where the application stores its files on Windows: settings and playlists in `%APPDATA%\mixtape`, caches in `%LOCALAPPDATA%\mixtape`, secrets in the Windows credential vault.
 
-## Ce que mixtape ne fait pas
+## What mixtape does not do
 
-- Ce n'est pas un client officiel : aucun lien avec Spotify, YouTube Music ou SoundCloud.
-- Elle ne contourne pas l'abonnement : la lecture Spotify demande un compte Premium.
-- L'égaliseur des réglages est décoratif pour l'instant, il n'agit pas sur le son.
-- Pas de version macOS ni Linux annoncée, et pas de version web utilisable : le dossier [`crates/app-web`](crates/app-web/README.md) est un prototype qui affiche des données factices.
-- Certaines listes des réglages (sorties audio, aperçu d'apparence) montrent encore des exemples.
+- It is not an official client: no link with Spotify, YouTube Music or SoundCloud.
+- It does not bypass the subscription: Spotify playback requires a Premium account.
+- The equalizer in the settings is decorative for now; it does not affect the sound.
+- No macOS or Linux version is announced, and no usable web version: the [`crates/app-web`](crates/app-web/README.md) folder is a prototype that shows fake data.
+- Some lists in the settings (audio outputs, appearance preview) still show examples.
 
-## Où en est le projet
+## Project status
 
-Le projet est jeune et change vite. La feuille de route est dans [`docs/roadmap/milestones.md`](docs/roadmap/milestones.md), l'architecture (pair à pair, fournisseurs audio, thèmes, traductions) dans [`docs/architecture.md`](docs/architecture.md).
+The project is young and changes quickly. The roadmap is in [`docs/roadmap/milestones.md`](docs/roadmap/milestones.md), the architecture (peer to peer, audio providers, themes, translations) in [`docs/architecture.md`](docs/architecture.md).
 
-| Dossier | Contenu |
+| Folder | Contents |
 |---|---|
-| `crates/app-desktop` | le binaire du bureau : ligne de commande, journal, sous-processus de connexion |
-| `crates/app` | l'application : écrans, barre de lecture, dialogues, atelier (partie à partager avec le web) |
-| `crates/userdata` | réglages, reprise de lecture, titres aimés, pochettes, avatars |
-| `crates/lyrics` | paroles : modèle et lecteurs LRC/TTML/Lyricsfile, sources Unison et LRCLIB |
-| `crates/desktop` | services du bureau : Discord, notifications système, mises à jour |
-| `crates/ui` | le système de composants (GPUI) |
-| `crates/audio` | le moteur de lecture |
-| `crates/provider-*` | les services musicaux |
-| `crates/share` | le modèle du partage, sans réseau : clés, rôles, invitations, documents, écoute |
-| `crates/p2p` | la synchronisation pair à pair (transport iroh) |
-| `crates/app-web` | prototype navigateur (WebAssembly) |
+| `crates/app-desktop` | the desktop binary: command line, log, login subprocess |
+| `crates/app` | the application: screens, player bar, dialogs, workshop (part to share with the web) |
+| `crates/userdata` | settings, resume playback, liked tracks, cover art, avatars |
+| `crates/lyrics` | lyrics: LRC/TTML/Lyricsfile model and readers, Unison and LRCLIB sources |
+| `crates/desktop` | desktop services: Discord, system notifications, updates |
+| `crates/ui` | the component system (GPUI) |
+| `crates/audio` | the playback engine |
+| `crates/provider-*` | the music services |
+| `crates/share` | the sharing model, without network: keys, roles, invitations, documents, listening |
+| `crates/p2p` | peer-to-peer synchronization (iroh transport) |
+| `crates/app-web` | browser prototype (WebAssembly) |
 
-Pour explorer les composants sans lancer l'application : `mixtape --atelier`.
+To explore the components without launching the application: `mixtape --workshop`.
 
-## Licence
+## License
 
-Le dépôt contient un fichier [`LICENSE`](LICENSE) (GPL-3.0). Les licences des dépendances sont inventoriées dans [`docs/legal/licences-tierces.md`](docs/legal/licences-tierces.md).
+The repository contains a [`LICENSE`](LICENSE) file (GPL-3.0). The licenses of the dependencies are listed in [`docs/legal/licences-tierces.md`](docs/legal/licences-tierces.md).

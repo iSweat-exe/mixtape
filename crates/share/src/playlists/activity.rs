@@ -1,13 +1,12 @@
-//! Fil d'activité d'une playlist, reconstruit à partir des messages signés.
+//! Activity feed of a playlist, rebuilt from signed messages.
 //!
-//! Loro ne garde pas « qui a fait quoi » sous une forme lisible. On rejoue donc
-//! les mises à jour acceptées, dans l'ordre de leur heure signée, dans un
-//! document vierge, et on compare l'état avant et après chacune : pistes
-//! ajoutées, retirées, déplacées, titre changé. Chaque pas est attribué à
-//! l'auteur de la mise à jour, dont la signature a été vérifiée.
+//! Loro does not keep "who did what" in a readable form. So the accepted updates
+//! are replayed, in the order of their signed time, into a blank document, and
+//! the state before and after each one is compared: tracks added, removed, moved,
+//! title changed. Each step is attributed to the author of the update, whose
+//! signature was verified.
 //!
-//! Le journal des membres ajoute la création, les arrivées et les changements
-//! de rôle.
+//! The member log adds creation, arrivals and role changes.
 
 use iroh_base::PublicKey;
 use loro::{ContainerTrait, LoroDoc, LoroValue, ValueOrContainer};
@@ -16,7 +15,6 @@ use mixtape_core::{ProviderId, TrackRef};
 use crate::acl::{AclBody, Role};
 use crate::playlist::{DESCRIPTION, SharedPlaylist, TITLE, TRACKS};
 
-/// Ce qui s'est passé.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActivityKind {
     Created,
@@ -38,37 +36,35 @@ pub enum ActivityKind {
         new: String,
     },
     DescriptionChanged,
-    /// Propriété transférée à un membre.
+    /// Ownership transferred to a member.
     OwnerChanged {
         to: PublicKey,
         pseudo: Option<String>,
     },
-    /// Liens d'invitation révoqués.
     LinksRevoked,
-    /// Écoute synchronisée faite ensemble (journal local, voir `social`).
+    /// Synchronized listen done together (local log, see `social`).
     ListenedTogether {
         title: String,
         minutes: u32,
     },
 }
 
-/// Comment défaire une modification : appliquée comme une nouvelle édition,
-/// signée par celui qui annule.
+/// How to undo a change: applied as a new edit, signed by whoever undoes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Undo {
-    /// Retirer les pistes ajoutées (clés des éléments Loro).
+    /// Remove the added tracks (Loro element keys).
     Remove(Vec<String>),
-    /// Remettre des pistes retirées, à leur ancienne place.
+    /// Put back removed tracks, at their old position.
     Restore(Vec<(usize, TrackRef)>),
-    /// Ramener une piste déplacée à son ancienne place.
+    /// Move a moved track back to its old position.
     MoveBack { key: String, to: usize },
-    /// Rendre l'ancien titre.
+    /// Restore the old title.
     Rename(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Activity {
-    /// Identifiant stable (pour l'annulation depuis l'interface).
+    /// Stable id (for undoing from the UI).
     pub id: String,
     pub author: PublicKey,
     pub author_pseudo: Option<String>,
@@ -102,7 +98,7 @@ fn snapshot(doc: &LoroDoc) -> Snapshot {
     }
 }
 
-/// Piste décrite par une carte Loro (sans l'auteur de l'ajout).
+/// Track described by a Loro map (without the author who added it).
 pub fn track_ref_from_value(v: &LoroValue) -> Option<TrackRef> {
     let LoroValue::Map(map) = v else { return None };
     let s = |k: &str| match map.get(k) {
@@ -122,7 +118,7 @@ pub fn track_ref_from_value(v: &LoroValue) -> Option<TrackRef> {
     Some(track)
 }
 
-/// Différences entre deux états, dans l'ordre où on les affiche.
+/// Differences between two states, in the order they are displayed.
 fn diff(
     before: &Snapshot,
     after: &Snapshot,
@@ -159,8 +155,7 @@ fn diff(
             Some(Undo::Restore(removed.iter().map(|(i, t)| (*i, (*t).clone())).collect())),
         ));
     }
-    // Déplacement : parmi les pistes présentes avant et après, celle dont le
-    // rang a le plus changé.
+    // Move: among tracks present before and after, the one whose rank changed the most.
     let common_before: Vec<&String> =
         before.tracks.iter().map(|(k, _)| k).filter(|k| has(&after.tracks, k)).collect();
     let common_after: Vec<&String> =
@@ -173,8 +168,8 @@ fn diff(
                 let ib = common_before.iter().position(|x| x == k)?;
                 Some((ia.abs_diff(ib), *k))
             })
-            // À écart égal (deux voisins échangés), le premier dans le nouvel ordre :
-            // « monté » se lit plus naturellement que « descendu ».
+            // On a tie (two neighbours swapped), the first in the new order:
+            // "moved up" reads more naturally than "moved down".
             .fold(None::<(usize, &String)>, |best, cur| match best {
                 Some(b) if b.0 >= cur.0 => Some(b),
                 _ => Some(cur),
@@ -195,7 +190,7 @@ fn diff(
 }
 
 impl SharedPlaylist {
-    /// Fil d'activité, du plus récent au plus ancien.
+    /// Activity feed, newest first.
     pub fn activity(&self) -> Vec<Activity> {
         let mut out = Vec::new();
         for e in self.acl_entries() {
@@ -242,7 +237,7 @@ impl SharedPlaylist {
             }
             let after = snapshot(&doc);
             for (n, (kind, undo)) in diff(&before, &after).into_iter().enumerate() {
-                // La toute première édition pose le titre : ce n'est pas un renommage.
+                // The very first edit sets the title: that is not a rename.
                 out.push(Activity {
                     id: format!("u-{}-{}-{n}", u.peer, u.start),
                     author: *u.author(),
@@ -258,7 +253,7 @@ impl SharedPlaylist {
         out
     }
 
-    /// Position actuelle d'un élément de la liste, par sa clé Loro.
+    /// Current position of a list element, by its Loro key.
     pub fn position_of_key(
         &self,
         key: &str,
@@ -271,7 +266,7 @@ impl SharedPlaylist {
     }
 }
 
-/// Une version de la playlist : l'état après une mise à jour acceptée.
+/// A playlist version: the state after an accepted update.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
     pub id: String,
@@ -282,7 +277,7 @@ pub struct Version {
     pub track_count: usize,
 }
 
-/// Piste d'une version, avec la clé de son élément et qui l'avait ajoutée.
+/// Track in a version, with its element key and who had added it.
 #[derive(Debug, Clone)]
 pub struct VersionTrack {
     pub key: String,
@@ -312,14 +307,14 @@ fn version_tracks(doc: &LoroDoc) -> Vec<VersionTrack> {
 }
 
 impl SharedPlaylist {
-    /// Mises à jour acceptées, dans l'ordre de rejeu.
+    /// Accepted updates, in replay order.
     fn replay_order(&self) -> Vec<&crate::update::SignedUpdate> {
         let mut accepted: Vec<_> = self.accepted_updates().collect();
         accepted.sort_by_key(|u| (u.at_ms, u.peer, u.start));
         accepted
     }
 
-    /// Versions successives, de la plus récente à la plus ancienne.
+    /// Successive versions, newest first.
     pub fn versions(&self) -> Vec<Version> {
         let doc = LoroDoc::new();
         let mut out = Vec::new();
@@ -340,7 +335,7 @@ impl SharedPlaylist {
         out
     }
 
-    /// Titre et pistes d'une version.
+    /// Title and tracks of a version.
     pub fn version_state(
         &self,
         id: &str,
@@ -355,8 +350,8 @@ impl SharedPlaylist {
         None
     }
 
-    /// Ramène la playlist à une version, par une nouvelle édition : les pistes
-    /// encore présentes sont déplacées, les autres remises (avec leur auteur).
+    /// Brings the playlist back to a version, through a new edit: tracks still
+    /// present are moved, the others are re-added (with their author).
     pub fn restore(
         &mut self,
         id: &str,
@@ -372,7 +367,7 @@ impl SharedPlaylist {
             let list = doc.get_movable_list(TRACKS);
             let keys: std::collections::HashSet<&str> =
                 target.iter().map(|t| t.key.as_str()).collect();
-            // 1. Retirer ce qui n'existait pas dans la version.
+            // 1. Remove what did not exist in the version.
             for i in (0..list.len()).rev() {
                 if let Some(ValueOrContainer::Container(loro::Container::Map(m))) = list.get(i)
                     && !keys.contains(m.id().to_string().as_str())
@@ -380,7 +375,7 @@ impl SharedPlaylist {
                     list.delete(i, 1)?;
                 }
             }
-            // 2. Remettre l'ordre, en recréant les pistes retirées depuis.
+            // 2. Restore the order, re-creating tracks removed since.
             for (i, t) in target.iter().enumerate() {
                 let at = (0..list.len()).find(|&k| match list.get(k) {
                     Some(ValueOrContainer::Container(loro::Container::Map(m))) => {
@@ -420,7 +415,7 @@ mod tests {
     #[test]
     fn artwork_travels_with_tracks() {
         let me = Identity::generate();
-        let (mut pl, _, _) = SharedPlaylist::create(me, "Pochettes", None).unwrap();
+        let (mut pl, _, _) = SharedPlaylist::create(me, "Covers", None).unwrap();
         let mut t = track("a");
         t.artwork_url = Some("https://i.ytimg.com/vi/a/hqdefault.jpg".into());
         pl.push_track(&t).unwrap();
@@ -433,29 +428,31 @@ mod tests {
     #[test]
     fn activity_lists_adds_moves_removes_and_renames() {
         let me = Identity::generate();
-        let (mut pl, _, _) = SharedPlaylist::create(me, "Dimanche", Some("Inès".into())).unwrap();
+        let (mut pl, _, _) = SharedPlaylist::create(me, "Sunday", Some("Ines".into())).unwrap();
         pl.push_track(&track("a")).unwrap();
         pl.push_track(&track("b")).unwrap();
         pl.move_track(1, 0).unwrap();
         pl.remove_track(1).unwrap();
-        pl.set_title("Route du dimanche").unwrap();
+        pl.set_title("Sunday drive").unwrap();
         let kinds: Vec<_> = pl.activity().into_iter().map(|a| a.kind).collect();
         assert!(kinds.contains(&ActivityKind::Created));
         assert!(kinds.contains(&ActivityKind::Added(vec![track("a")])));
         assert!(kinds.contains(&ActivityKind::Moved { track: track("b"), from: 1, to: 0 }));
         assert!(kinds.contains(&ActivityKind::Removed(vec![track("a")])));
-        assert!(kinds.contains(&ActivityKind::Renamed {
-            old: "Dimanche".into(),
-            new: "Route du dimanche".into()
-        }));
-        // Le titre initial n'est pas un renommage.
+        assert!(
+            kinds.contains(&ActivityKind::Renamed {
+                old: "Sunday".into(),
+                new: "Sunday drive".into()
+            })
+        );
+        // The initial title is not a rename.
         assert_eq!(kinds.iter().filter(|k| matches!(k, ActivityKind::Renamed { .. })).count(), 1);
     }
 
     #[test]
     fn restores_an_earlier_version() {
         let me = Identity::generate();
-        let (mut pl, _, _) = SharedPlaylist::create(me, "Dimanche", None).unwrap();
+        let (mut pl, _, _) = SharedPlaylist::create(me, "Sunday", None).unwrap();
         pl.push_track(&track("a")).unwrap();
         pl.push_track(&track("b")).unwrap();
         let versions = pl.versions();
@@ -463,10 +460,10 @@ mod tests {
         assert_eq!(versions[0].track_count, 2);
         pl.remove_track(0).unwrap();
         pl.push_track(&track("c")).unwrap();
-        pl.set_title("Autre").unwrap();
+        pl.set_title("Other").unwrap();
         pl.restore(&two).unwrap();
         let ids: Vec<_> = pl.tracks().into_iter().map(|t| t.track.id).collect();
         assert_eq!(ids, ["a", "b"]);
-        assert_eq!(pl.view().title, "Dimanche");
+        assert_eq!(pl.view().title, "Sunday");
     }
 }

@@ -1,8 +1,8 @@
-//! Petits utilitaires d'encodage, pour éviter des dépendances.
+//! Small encoding helpers, to avoid extra dependencies.
 
 pub use mixtape_provider::percent_encode;
 
-/// Base64 standard (avec remplissage), pour l'authentification HTTP Basic.
+/// Standard Base64 (with padding), for HTTP Basic authentication.
 pub fn base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
@@ -26,6 +26,7 @@ mod tests {
 
     #[test]
     fn encodes() {
+        // Non-ASCII input checks UTF-8 percent-encoding ("lumière" is a sample title).
         assert_eq!(percent_encode("lumière de verre"), "lumi%C3%A8re%20de%20verre");
         assert_eq!(percent_encode("a&b=c"), "a%26b%3Dc");
         assert_eq!(base64(b""), "");

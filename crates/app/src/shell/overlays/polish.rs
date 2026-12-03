@@ -1,5 +1,5 @@
-//! Finitions (milestone 11) : accueil de première ouverture, Nouveautés, états
-//! de mise à jour, palette de commandes et raccourcis clavier.
+//! Polish (milestone 11): first-run onboarding, What's new, update states, the
+//! command palette and keyboard shortcuts.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -26,10 +26,9 @@ pub fn color_u32(rgb: u32) -> mixtape_theme::Color {
     mixtape_theme::Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
-/// Couleurs proposées pour son avatar (maquette « Bienvenue · étape 1 »).
+/// Colors offered for the user's avatar (mockup "Welcome · step 1").
 pub const AVATAR_COLORS: [u32; 6] = [0xF0A23B, 0xE77B6B, 0x8FB8A8, 0xB9A6E0, 0x9DB7D9, 0xE8C25A];
 
-/// Où en est la mise à jour.
 #[derive(Debug, Clone, Default)]
 pub enum UpdateState {
     #[default]
@@ -40,7 +39,6 @@ pub enum UpdateState {
     Failed(String),
 }
 
-/// Entrée de la palette.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PaletteAction {
     NewPlaylist,
@@ -67,11 +65,11 @@ pub struct PaletteItem {
 #[derive(Default)]
 pub struct Polish {
     pub update: UpdateState,
-    /// Étape de l'accueil (0 à 2).
+    /// Onboarding step (0 to 2).
     pub onboarding_step: usize,
-    /// Touche G appuyée : la suivante choisit l'écran (G H, G L, G Q).
+    /// G was pressed: the next key picks the screen (G H, G L, G Q).
     pending_g: Option<std::time::Instant>,
-    /// Écrans visités, pour Alt ←.
+    /// Visited screens, for Alt ←.
     pub history: Vec<Screen>,
 }
 
@@ -79,7 +77,7 @@ fn norm(s: &str) -> String {
     mixtape_provider::matching::normalize(s)
 }
 
-/// Raccourcis de la maquette « Raccourcis clavier » : (groupe, action, touches).
+/// Shortcut table: (group, action, keys).
 fn shortcut_table() -> Vec<(String, Vec<(String, String)>)> {
     let ctrl = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl" };
     let alt = if cfg!(target_os = "macos") { "⌥" } else { "Alt" };
@@ -137,9 +135,7 @@ fn shortcut_table() -> Vec<(String, Vec<(String, String)>)> {
 }
 
 impl AppShell {
-    // ── Mise à jour ───────────────────────────────────────────────────────
-
-    /// Vérifie le flux de mises à jour (au lancement, puis toutes les 6 h).
+    /// Checks for updates (at launch, then every 6 hours).
     pub(in crate::shell) fn check_update(
         &mut self,
         cx: &mut Context<Self>,
@@ -203,7 +199,7 @@ impl AppShell {
                 Err(e) => self.polish.update = UpdateState::Failed(e),
             }
         } else {
-            // Installé au prochain lancement (voir `install_pending_update`).
+            // Installed at next launch (see `install_pending_update`).
             self.settings.app.pending_installer = Some(path.display().to_string());
             self.persist_settings();
             self.polish.update = UpdateState::Idle;
@@ -211,7 +207,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Bandeau de mise à jour (maquette « Mise à jour · états »).
+    /// Update banner (mockup "Update · states").
     pub(in crate::shell) fn update_banner(
         &self,
         cx: &mut Context<Self>,
@@ -269,7 +265,7 @@ impl AppShell {
                     "{}{}",
                     r.notes,
                     if r.asset.size > 0 {
-                        format!(" {} Mo.", mb(r.asset.size))
+                        format!(" {} MB", mb(r.asset.size))
                     } else {
                         String::new()
                     }
@@ -351,8 +347,6 @@ impl AppShell {
         }
     }
 
-    // ── Accueil de première ouverture ─────────────────────────────────────
-
     fn finish_onboarding(
         &mut self,
         cx: &mut Context<Self>,
@@ -363,7 +357,7 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Pseudo choisi à l'étape 1 : enregistré, et le partage redémarre avec.
+    /// Name chosen in step 1: saved, and sharing restarts with it.
     fn save_onboarding_name(
         &mut self,
         cx: &mut Context<Self>,
@@ -858,9 +852,7 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Nouveautés ────────────────────────────────────────────────────────
-
-    /// Après une mise à jour : les Nouveautés s'ouvrent une fois.
+    /// After an update: What's new opens once.
     pub(in crate::shell) fn maybe_whats_new(
         &mut self,
         window: &mut Window,
@@ -967,8 +959,6 @@ impl AppShell {
             )
             .into_any_element()
     }
-
-    // ── Palette de commandes ──────────────────────────────────────────────
 
     pub(in crate::shell) fn palette_items(
         &self,
@@ -1080,7 +1070,7 @@ impl AppShell {
             .filter(|it| q.is_empty() || norm(&format!("{} {}", it.label, it.sub)).contains(&q))
             .collect();
         if q.is_empty() {
-            // Sans recherche : les commandes et les quatre premières playlists.
+            // Without a query: the commands and the first four playlists.
             let mut playlists = 0;
             items.retain(|it| match it.group {
                 0 => true,
@@ -1337,8 +1327,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Raccourcis ────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn shortcuts_dialog(
         &self,
         emit: &Emit,
@@ -1431,7 +1419,7 @@ impl AppShell {
         }
     }
 
-    /// Annule ma dernière modification annulable de la playlist ouverte.
+    /// Undoes my last undoable change in the open playlist.
     fn undo_last(
         &mut self,
         cx: &mut Context<Self>,
@@ -1452,7 +1440,7 @@ impl AppShell {
         }
     }
 
-    /// Un champ de texte a le focus : les touches simples lui reviennent.
+    /// A text field has focus: plain keys belong to it.
     fn typing(
         &self,
         window: &Window,
@@ -1461,7 +1449,7 @@ impl AppShell {
         window.focused(cx).is_some_and(|f| f != self.overlay_focus)
     }
 
-    /// Raccourcis globaux. Renvoie `true` si la touche est prise.
+    /// Global shortcuts. Returns `true` if the key was handled.
     pub(in crate::shell) fn shortcut(
         &mut self,
         ev: &KeyDownEvent,
@@ -1475,7 +1463,7 @@ impl AppShell {
         if self.modal.is_some() || self.menu.is_some() {
             return false;
         }
-        // Avec Ctrl : toujours, même dans un champ.
+        // With Ctrl: always, even in a text field.
         if ctrl {
             match (key, m.shift) {
                 ("l", true) => self.navigate(Screen::Listen, cx),
@@ -1540,7 +1528,6 @@ impl AppShell {
         if self.typing(window, cx) {
             return false;
         }
-        // Séquences G H, G L, G Q.
         if let Some(at) = self.polish.pending_g.take()
             && at.elapsed() < Duration::from_millis(1200)
         {

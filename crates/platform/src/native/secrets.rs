@@ -2,8 +2,8 @@ use mixtape_core::layout::KEYRING_SERVICE;
 
 use crate::{Error, Result, SecretStore};
 
-/// Trousseau de l'OS (Gestionnaire d'identification Windows, Trousseau macOS,
-/// Secret Service sous Linux), sous le service `mixtape`.
+/// OS keychain (Windows Credential Manager, macOS Keychain, Secret Service on
+/// Linux), under the `mixtape` service.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeyringSecrets;
 

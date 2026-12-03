@@ -9,12 +9,12 @@ type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 type Content = Box<dyn FnOnce(f32) -> Vec<AnyElement> + 'static>;
 type Decorate = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div> + 'static>;
 
-/// Surface cliquable dont le fond et la teinte glissent entre repos, survol et
-/// état actif (au lieu de changer d'un coup). Se style comme un `div` ; un clic
-/// enfonce la surface d'un pixel quand `sink` est demandé.
+/// Clickable surface whose background and tint slide between rest, hover and active
+/// state (instead of switching at once). Styled like a `div`; a click presses the
+/// surface in by one pixel when `sink` is requested.
 ///
-/// Pour ce que `Surface` ne couvre pas (info-bulle, glisser-déposer, clic droit),
-/// `decorate` donne accès à l'élément sous-jacent.
+/// For what `Surface` does not cover (tooltip, drag and drop, right click),
+/// `decorate` gives access to the underlying element.
 #[derive(IntoElement)]
 pub struct Surface {
     id: ElementId,
@@ -69,7 +69,7 @@ impl Surface {
         }
     }
 
-    /// Fond au repos (transparent par défaut).
+    /// Background at rest (transparent by default).
     pub fn rest_bg(
         mut self,
         color: Hsla,
@@ -86,7 +86,7 @@ impl Surface {
         self
     }
 
-    /// Fond de l'état actif (page courante, élément choisi).
+    /// Background of the active state (current page, chosen item).
     pub fn active_bg(
         mut self,
         color: Hsla,
@@ -95,7 +95,6 @@ impl Surface {
         self
     }
 
-    /// Teinte du texte et des icônes au repos.
     pub fn rest_fg(
         mut self,
         color: Hsla,
@@ -120,7 +119,7 @@ impl Surface {
         self
     }
 
-    /// État actif : le fond et la teinte glissent vers `active_*`, le survol s'efface.
+    /// Active state: background and tint slide toward `active_*`, hover fades out.
     pub fn active(
         mut self,
         active: bool,
@@ -129,13 +128,13 @@ impl Surface {
         self
     }
 
-    /// La surface s'enfonce d'un pixel pendant l'appui.
+    /// The surface sinks by one pixel while pressed.
     pub fn sink(mut self) -> Self {
         self.sink = true;
         self
     }
 
-    /// Au survol, la surface se soulève de `px` pixels.
+    /// On hover, the surface lifts by `px` pixels.
     pub fn lift(
         mut self,
         px: f32,
@@ -144,7 +143,7 @@ impl Surface {
         self
     }
 
-    /// Ombre portée qui apparaît au survol (de la couleur donnée).
+    /// Drop shadow that appears on hover (in the given color).
     pub fn hover_shadow(
         mut self,
         color: Hsla,
@@ -153,8 +152,8 @@ impl Surface {
         self
     }
 
-    /// Contenu qui dépend de l'avancement du survol (0 à 1) : pochette qui
-    /// s'anime, bouton qui apparaît. S'ajoute après les enfants déjà posés.
+    /// Content depending on the hover progress (0 to 1): a cover that animates, a
+    /// button that appears. Appended after the children already placed.
     pub fn content(
         mut self,
         build: impl FnOnce(f32) -> Vec<AnyElement> + 'static,
@@ -171,8 +170,8 @@ impl Surface {
         self
     }
 
-    /// Accès à l'élément sous-jacent pour le reste (info-bulle, glisser, clic droit).
-    /// `on_hover` y est déjà pris par la surface.
+    /// Access to the underlying element for the rest (tooltip, drag, right click).
+    /// `on_hover` is already taken by the surface.
     pub fn decorate(
         mut self,
         f: impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'static,
@@ -197,7 +196,7 @@ impl ParentElement for Surface {
     }
 }
 
-/// Couleur du repos vers le survol, puis vers l'actif. `None` si rien n'est défini.
+/// Color from rest to hover, then to active. `None` if nothing is defined.
 fn blend(
     rest: Option<Hsla>,
     hover: Option<Hsla>,
@@ -219,7 +218,7 @@ impl RenderOnce for Surface {
         let motion = interact(&self.id, window, cx);
         let active_key = ElementId::NamedChild(Arc::new(self.id.clone()), "active".into());
         let active_t = fade(active_key, f32::from(u8::from(self.active)), dur::BASE, window, cx);
-        // Un élément actif ne réagit plus au survol.
+        // An active element no longer reacts to hover.
         let hover_t = motion.hover * (1.0 - active_t);
         let bg = blend(
             Some(self.rest_bg.unwrap_or_else(transparent_black)),

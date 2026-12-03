@@ -1,14 +1,14 @@
-//! Installeur de Mixtape : moteur (sans GPUI, testable seul) et outils de publication.
+//! Mixtape installer: engine (without GPUI, testable on its own) and release tools.
 //!
-//! - [`payload`] : le zip signé accolé à l'exécutable ;
-//! - [`engine`] : installation, désinstallation, retour arrière ;
-//! - [`flow`] : écrans, transitions, nature de l'installation, arguments ;
-//! - [`paths`] : choix et validation du dossier, espace disque, tailles ;
-//! - [`i18n`] : textes de l'installeur (français, anglais, portugais, espagnol, russe) ;
-//! - [`release_feed`] : génération du flux de mises à jour à partir des releases GitHub.
+//! - [`payload`]: the signed zip appended to the executable;
+//! - [`engine`]: installation, uninstallation, rollback;
+//! - [`flow`]: screens, transitions, kind of installation, arguments;
+//! - [`paths`]: folder choice and validation, disk space, sizes;
+//! - [`i18n`]: installer texts (French, English, Portuguese, Spanish, Russian);
+//! - [`release_feed`]: generation of the update feed from GitHub releases.
 //!
-//! Les noms et chemins de l'application viennent de [`mixtape_core::layout`], la
-//! source de vérité commune avec l'application.
+//! The application's names and paths come from [`mixtape_core::layout`], the source of
+//! truth shared with the application.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -20,5 +20,5 @@ pub mod paths;
 pub mod payload;
 pub mod release_feed;
 
-/// Version de cet installeur : celle de l'application qu'il porte (SemVer, canal compris).
+/// Version of this installer: that of the application it carries (SemVer, channel included).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

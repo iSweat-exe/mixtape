@@ -1,9 +1,8 @@
-//! Connexion OAuth « authorization code » avec PKCE, sans secret d'application.
+//! OAuth "authorization code" sign-in with PKCE, without an application secret.
 //!
-//! On ouvre la page de consentement de Spotify dans le navigateur, puis on attend
-//! la redirection sur un petit serveur local (`http://127.0.0.1:<port>/<chemin>`).
-//! Le même code sert aux deux connexions : l'API Web (Client ID de l'utilisateur)
-//! et la lecture (client de librespot).
+//! The Spotify consent page opens in the browser, then we wait for the redirect to a
+//! small local server (`http://127.0.0.1:<port>/<path>`). The same code serves both
+//! sign-ins: the Web API (the user's Client ID) and playback (librespot's client).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -19,10 +18,10 @@ use sha2::{Digest, Sha256};
 
 const AUTHORIZE_URL: &str = "https://accounts.spotify.com/authorize";
 pub(crate) const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
-/// Temps laissé à l'utilisateur pour se connecter dans le navigateur.
+/// Time given to the user to sign in in the browser.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Jeton d'accès et jeton de renouvellement.
+/// Access token and refresh token.
 #[derive(Clone)]
 pub struct Token {
     pub access: String,
@@ -42,13 +41,13 @@ impl std::fmt::Debug for Token {
 }
 
 impl Token {
-    /// Expiré, ou sur le point de l'être.
+    /// Expired, or about to be.
     pub fn stale(&self) -> bool {
         Instant::now() + Duration::from_secs(60) >= self.expires_at
     }
 }
 
-/// Client OAuth et adresse de retour enregistrée chez Spotify.
+/// OAuth client and redirect address registered with Spotify.
 #[derive(Debug, Clone, Copy)]
 pub struct Client<'a> {
     pub client_id: &'a str,
@@ -62,7 +61,7 @@ impl Client<'_> {
     }
 }
 
-/// Réponse de `api/token`.
+/// Response of `api/token`.
 #[derive(Deserialize)]
 struct TokenResponse {
     access_token: String,
@@ -72,7 +71,7 @@ struct TokenResponse {
     expires_in: Option<u64>,
 }
 
-/// Erreur renvoyée par `api/token` (`invalid_grant`…).
+/// Error returned by `api/token` (`invalid_grant`...).
 #[derive(Deserialize)]
 struct TokenError {
     error: String,
@@ -84,7 +83,7 @@ pub(crate) fn agent() -> ureq::Agent {
     mixtape_provider::http_agent(Duration::from_secs(20))
 }
 
-/// Chaîne aléatoire de l'alphabet « non réservé » d'une URL.
+/// Random string from the URL unreserved alphabet.
 fn random_string(len: usize) -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
     let mut rng = rand::rng();
@@ -93,7 +92,7 @@ fn random_string(len: usize) -> String {
         .collect()
 }
 
-/// Défi PKCE (S256) pour un vérificateur.
+/// PKCE challenge (S256) for a verifier.
 pub(crate) fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
@@ -125,7 +124,7 @@ fn decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Paramètres de la requête (`/chemin?a=1&b=2`).
+/// Query parameters of the request (`/path?a=1&b=2`).
 fn query_param(
     target: &str,
     key: &str,
@@ -137,7 +136,7 @@ fn query_param(
     })
 }
 
-/// Adresse de la page de consentement.
+/// Consent page address.
 pub(crate) fn authorize_url(
     client: &Client<'_>,
     scopes: &[&str],
@@ -156,10 +155,10 @@ pub(crate) fn authorize_url(
 
 const PAGE_OK: &str = "<!doctype html><meta charset=utf-8><title>Mixtape</title>\
 <body style=\"font-family:system-ui;background:#141210;color:#f3ede4;display:grid;place-items:center;height:100vh;margin:0\">\
-<div style=\"text-align:center\"><h2>Connexion terminée</h2><p>Vous pouvez fermer cet onglet et revenir dans Mixtape.</p></div>";
+<div style=\"text-align:center\"><h2>Sign-in complete</h2><p>You can close this tab and return to Mixtape.</p></div>";
 const PAGE_ERR: &str = "<!doctype html><meta charset=utf-8><title>Mixtape</title>\
 <body style=\"font-family:system-ui;background:#141210;color:#f3ede4;display:grid;place-items:center;height:100vh;margin:0\">\
-<div style=\"text-align:center\"><h2>Connexion refusée</h2><p>Revenez dans Mixtape pour réessayer.</p></div>";
+<div style=\"text-align:center\"><h2>Sign-in refused</h2><p>Return to Mixtape to try again.</p></div>";
 
 fn respond(
     stream: &mut TcpStream,
@@ -174,11 +173,11 @@ fn respond(
     let _ = stream.flush();
 }
 
-/// Ce que la redirection a apporté.
+/// What the redirect brought back.
 enum Callback {
     Code(String),
     Denied(String),
-    /// Autre requête (favicon, état inattendu) : on continue d'attendre.
+    /// Other request (favicon, unexpected state): keep waiting.
     Ignored,
 }
 
@@ -210,15 +209,15 @@ fn read_callback(
     Callback::Denied(query_param(target, "error").unwrap_or_else(|| "access_denied".into()))
 }
 
-/// Ouvre la page de consentement et attend le code. Bloquant : à lancer en
-/// arrière-plan. `cancel` interrompt l'attente.
+/// Opens the consent page and waits for the code. Blocking: run in the
+/// background. `cancel` interrupts the wait.
 pub fn authorize(
     client: &Client<'_>,
     scopes: &[&str],
     cancel: &AtomicBool,
 ) -> Result<Token> {
     let listener = TcpListener::bind(("127.0.0.1", client.port)).map_err(|e| {
-        Error::Other(format!("port {} indisponible pour la connexion Spotify : {e}", client.port))
+        Error::Other(format!("port {} unavailable for Spotify sign-in: {e}", client.port))
     })?;
     listener.set_nonblocking(true).map_err(|e| Error::Other(e.to_string()))?;
 
@@ -226,21 +225,21 @@ pub fn authorize(
     let state = random_string(24);
     let url = authorize_url(client, scopes, &challenge(&verifier), &state);
     open::that_detached(&url)
-        .map_err(|e| Error::Other(format!("impossible d'ouvrir le navigateur : {e}")))?;
+        .map_err(|e| Error::Other(format!("could not open the browser: {e}")))?;
 
     let deadline = Instant::now() + LOGIN_TIMEOUT;
     let code = loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err(Error::Other("connexion annulée".into()));
+            return Err(Error::Other("sign-in cancelled".into()));
         }
         if Instant::now() >= deadline {
-            return Err(Error::Other("délai de connexion dépassé".into()));
+            return Err(Error::Other("sign-in timed out".into()));
         }
         match listener.accept() {
             Ok((stream, _)) => match read_callback(stream, client.path, &state) {
                 Callback::Code(code) => break code,
                 Callback::Denied(reason) => {
-                    return Err(Error::Other(format!("connexion refusée ({reason})")));
+                    return Err(Error::Other(format!("sign-in refused ({reason})")));
                 }
                 Callback::Ignored => {}
             },
@@ -265,8 +264,8 @@ pub fn authorize(
     )
 }
 
-/// Nouveau jeton d'accès à partir du jeton de renouvellement. Spotify peut en
-/// renvoyer un nouveau : sinon on garde l'ancien.
+/// New access token from the refresh token. Spotify may return a new one:
+/// otherwise we keep the old one.
 pub fn refresh(
     client_id: &str,
     refresh_token: &str,
@@ -297,17 +296,17 @@ fn request_token(
         .map_err(|e| Error::Network(e.to_string()))?;
     if !(200..300).contains(&status) {
         return Err(match serde_json::from_str::<TokenError>(&text) {
-            // Jeton de renouvellement révoqué ou expiré : il faut se reconnecter.
+            // Refresh token revoked or expired: the user must sign in again.
             Ok(e) if e.error == "invalid_grant" => Error::NotAuthenticated,
             Ok(e) => Error::Other(format!(
-                "Spotify a refusé la connexion : {}",
+                "Spotify refused the sign-in: {}",
                 e.error_description.unwrap_or(e.error)
             )),
-            Err(_) => Error::Network(format!("Spotify a répondu {status}")),
+            Err(_) => Error::Network(format!("Spotify responded with {status}")),
         });
     }
     let token: TokenResponse = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("jeton Spotify illisible : {e}")))?;
+        .map_err(|e| Error::Other(format!("unreadable Spotify token: {e}")))?;
     let refresh = token
         .refresh_token
         .or_else(|| previous_refresh.map(str::to_owned))
@@ -325,7 +324,7 @@ mod tests {
 
     #[test]
     fn pkce_challenge_matches_rfc_7636() {
-        // Exemple de l'annexe B de la RFC 7636.
+        // Example from appendix B of RFC 7636.
         assert_eq!(
             challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"

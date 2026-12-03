@@ -1,11 +1,9 @@
-// Release : application graphique, sans fenêtre de console (les logs vont dans
-// un fichier, voir `logging`). En développement, la console reste ouverte et
-// affiche les logs.
+// Release: graphical app, without a console window (logs go to a file, see `logging`).
+// In development, the console stays open and shows the logs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Point d'entrée du bureau. L'application elle-même vit dans `mixtape-app` ;
-//! ici, seulement ce qui n'existe que sur un poste : la ligne de commande, le
-//! journal sur disque et les sous-processus de connexion.
+//! Desktop entry point. The app itself lives in `mixtape-app`; here, only what exists on a
+//! desktop: the command line, the on-disk log and the login sub-processes.
 
 mod logging;
 
@@ -16,15 +14,15 @@ use mixtape_ui::gpui::{self};
 use mixtape_ui::{Assets, InitOptions};
 
 fn main() {
-    // Sous-processus de connexion Google : sa propre fenêtre (webview du système),
-    // puis les cookies sur la sortie standard. Voir `mixtape_provider_ytmusic::login`.
+    // Google login sub-process: its own window (system webview), then the cookies on
+    // standard output. See `mixtape_provider_ytmusic::login`.
     if std::env::args().any(|a| a == "--ytmusic-login") {
         let title = std::env::args()
             .skip_while(|a| a != "--title")
             .nth(1)
             .unwrap_or_else(|| "Mixtape".into());
         if let Some(cookies) = mixtape_provider_ytmusic::login::run_login_window(&title) {
-            // Sortie lue par le processus parent : ce n'est pas un log.
+            // Output read by the parent process: this is not a log.
             #[allow(clippy::print_stdout)]
             {
                 println!("{}{}", mixtape_provider_ytmusic::login::OUTPUT_PREFIX, cookies.0);
@@ -32,19 +30,19 @@ fn main() {
         }
         return;
     }
-    // Sous-processus de connexion de librespot (Spotify non officiel) : il peut
-    // arrêter le processus pour un compte gratuit, d'où son isolement.
+    // librespot login sub-process (unofficial Spotify): it can stop the process for a free
+    // account, hence its isolation.
     if std::env::args().any(|a| a == mixtape_provider_spotify::LOGIN_ARG) {
         mixtape_provider_spotify::run_login_child();
         return;
     }
     logging::init();
     let launch = Launch {
-        // `mixtape --atelier` ouvre l'atelier des composants au lieu de l'application.
-        atelier: std::env::args().any(|a| a == "--atelier"),
-        // Lien d'invitation ouvert par le système (schéma `mixtape://join/…`).
+        // `mixtape --workshop` opens the component workshop instead of the app.
+        workshop: std::env::args().any(|a| a == "--workshop"),
+        // Invitation link opened by the system (`mixtape://join/…` scheme).
         invite: std::env::args().skip(1).find(|a| launch::is_invite_link(a)),
-        // Les autres arguments sont des fichiers ou dossiers à lire (« Ouvrir avec »).
+        // The other arguments are files or folders to read ("Open with").
         files: std::env::args()
             .skip(1)
             .filter(|a| !a.starts_with("--") && !launch::is_invite_link(a))
@@ -64,7 +62,7 @@ fn main() {
         }
 
         if let Err(e) = launch::open_window(launch.clone(), cx) {
-            tracing::error!("impossible d'ouvrir la fenêtre : {e}");
+            tracing::error!("could not open the window: {e}");
             cx.quit();
             return;
         }

@@ -1,22 +1,22 @@
-//! Références de pistes : la seule chose qui voyage entre amis.
+//! Track references: the only thing that travels between friends.
 
 use std::fmt;
 use std::str::FromStr;
 
-/// Service audio d'où vient une piste.
+/// Audio service a track comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ProviderId {
     Spotify,
     YtMusic,
     SoundCloud,
-    // Services prévus : le code les connaît (références de pistes, réglages,
-    // repli) mais leur lecture n'est pas encore branchée. Voir `PLANNED` et
+    // Planned services: the code knows them (track references, settings, fallback)
+    // but their playback is not wired up yet. See `PLANNED` and
     // `docs/providers-futurs.md`.
     AppleMusic,
     Deezer,
     Tidal,
-    /// Fichier sur l'ordinateur de l'utilisateur. Jamais partagé avec les amis :
-    /// son identifiant est un chemin local.
+    /// File on the user's computer. Never shared with friends: its identifier is a
+    /// local path.
     Local,
 }
 
@@ -31,7 +31,7 @@ impl ProviderId {
         Self::Local,
     ];
 
-    /// Les services de streaming, sans les fichiers locaux.
+    /// Streaming services, without local files.
     pub const SERVICES: [ProviderId; 6] = [
         Self::Spotify,
         Self::YtMusic,
@@ -41,21 +41,21 @@ impl ProviderId {
         Self::Tidal,
     ];
 
-    /// Services prévus, pas encore jouables : ni connexion ni lecture. Leurs
-    /// pistes (venues d'un ami) passent par le repli vers un service jouable.
+    /// Planned services, not playable yet: no login and no playback. Their tracks
+    /// (coming from a friend) go through the fallback to a playable service.
     pub const PLANNED: [ProviderId; 3] = [Self::AppleMusic, Self::Deezer, Self::Tidal];
 
-    /// Vrai si le service est prévu mais pas encore intégré.
+    /// True if the service is planned but not yet integrated.
     pub const fn is_planned(self) -> bool {
         matches!(self, Self::AppleMusic | Self::Deezer | Self::Tidal)
     }
 
-    /// Vrai si une piste de cette source peut voyager dans une playlist partagée.
+    /// True if a track from this source can travel in a shared playlist.
     pub const fn is_shareable(self) -> bool {
         !matches!(self, Self::Local)
     }
 
-    /// Identifiant stable, utilisé dans les documents partagés.
+    /// Stable identifier, used in shared documents.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Spotify => "spotify",
@@ -86,7 +86,7 @@ impl fmt::Display for ParseProviderIdError {
         &self,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        write!(f, "provider inconnu : {:?}", self.0)
+        write!(f, "unknown provider: {:?}", self.0)
     }
 }
 
@@ -103,8 +103,8 @@ impl FromStr for ProviderId {
     }
 }
 
-/// Référence vers une piste chez un service : `{ provider, id }`, plus des
-/// métadonnées copiées quand elles sont connues (pour l'affichage et le repli).
+/// Reference to a track on a service: `{ provider, id }`, plus metadata copied when
+/// known (for display and fallback).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrackRef {
     pub provider: ProviderId,
@@ -113,8 +113,8 @@ pub struct TrackRef {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub duration_ms: Option<u32>,
-    /// Pochette, quand le service la donne : voyage avec la piste (playlists
-    /// partagées, écoute à plusieurs) pour que les pairs l'affichent aussi.
+    /// Cover art, when the service provides it: travels with the track (shared
+    /// playlists, listening together) so peers display it too.
     pub artwork_url: Option<String>,
 }
 
@@ -134,8 +134,8 @@ impl TrackRef {
         }
     }
 
-    /// Deux références désignent la même piste si service et identifiant sont égaux,
-    /// quelles que soient les métadonnées copiées.
+    /// Two references point to the same track if service and id are equal, whatever
+    /// metadata was copied.
     pub fn same_track(
         &self,
         other: &TrackRef,
@@ -153,7 +153,7 @@ impl fmt::Display for TrackRef {
     }
 }
 
-/// Métadonnées complètes d'une piste, obtenues auprès du service.
+/// Full metadata of a track, obtained from the service.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TrackMeta {
     pub title: String,
@@ -190,7 +190,7 @@ mod tests {
     fn same_track_ignores_metadata() {
         let a = TrackRef::new(ProviderId::Spotify, "xyz");
         let mut b = a.clone();
-        b.title = Some("Titre".into());
+        b.title = Some("Title".into());
         assert!(a.same_track(&b));
         assert_ne!(a, b);
         assert_eq!(a.to_string(), "spotify:xyz");

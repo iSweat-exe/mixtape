@@ -1,4 +1,4 @@
-//! Services externes : Spotify, YouTube Music, yt-dlp et l'assistant d'import.
+//! External services: Spotify, YouTube Music, yt-dlp and the import assistant.
 
 pub(super) mod credentials;
 pub(super) mod discord;

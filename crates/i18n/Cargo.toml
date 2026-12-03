@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-i18n"
-description = "Chargement Fluent, macro t!, détection de la langue"
+description = "Fluent loading, t! macro, language detection"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

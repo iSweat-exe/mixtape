@@ -1,73 +1,73 @@
 # YTMUSIC-AUDIT.md
 
-Audit de la crate `mixtape` (provider YouTube Music) — rate limits, age-gate, installation `yt-dlp`, bugs.
+Audit of the `mixtape` crate (YouTube Music provider): rate limits, age-gate, `yt-dlp` installation, bugs.
 
 ---
 
-## Suivi (2026-12-02)
+## Follow-up (2026-12-02)
 
-Relecture de l'audit contre le code :
+Review of the audit against the code:
 
-- **Appliqué** — `visitorData` garanti avant `stream()` (`YtMusic::ensure_visitor`) ; clients d'application mémorisés (`stream::ClientHealth`) : le dernier qui a réussi passe en premier, un client dont l'adresse est refusée passe en dernier pendant 3 min. `direct_url_works` reste appelé pour chaque piste (l'adresse est propre à la piste) : le cache « par client » décrit plus bas aurait supprimé ce test, et n'a donc pas été retenu tel quel.
-- **Corrigé hors audit** — messages « réservé aux adultes » avec une longue suite d'espaces.
-- **Non retenu** — P3 « raison perdue » (déjà conservée dans `Unplayable::Refused`), P3 `Cookies::get` (une valeur de cookie ne contient pas de `;`), P3 debounce (déjà présent dans `shell/search.rs`).
-- **Reste à décider** — P2 téléchargement de `yt-dlp` (choix produit : le code le veut « jamais embarqué ») ; P2 `library()` sur `logged_in() == None` (une bibliothèque vide est aujourd'hui volontairement valide).
-
----
-
-## Contexte
-
-La crate suit la même architecture que `ytm-rs` : navigation via l'API web interne InnerTube (`WEB_REMIX`), flux via clients d'application (`VISIONOS`, `ANDROID_VR`, `IOS`) puis fallback `yt-dlp`. L'architecture est saine. Les problèmes décrits (rate limits, age-gate, installation `yt-dlp`) viennent de causes précises et localisées, listées ci-dessous par priorité.
+- **Applied**: `visitorData` guaranteed before `stream()` (`YtMusic::ensure_visitor`); application clients remembered (`stream::ClientHealth`): the one that last succeeded goes first, a client whose URL is refused goes last for 3 min. `direct_url_works` is still called for each track (the URL is specific to the track): the "per client" cache described below would have removed this test, so it was not retained as is.
+- **Fixed outside the audit**: "adults only" messages with a long run of spaces.
+- **Not retained**: P3 "lost reason" (already kept in `Unplayable::Refused`), P3 `Cookies::get` (a cookie value does not contain `;`), P3 debounce (already present in `shell/search.rs`).
+- **Still to decide**: P2 downloading `yt-dlp` (product choice: the code wants it "never embedded"); P2 `library()` on `logged_in() == None` (an empty library is currently intentionally valid).
 
 ---
 
-## P1 — Rate limits : cache de `direct_url_works`
+## Context
 
-### Problème
+The crate follows the same architecture as `ytm-rs`: navigation via the internal InnerTube web API (`WEB_REMIX`), streams via application clients (`VISIONOS`, `ANDROID_VR`, `IOS`), then a `yt-dlp` fallback. The architecture is sound. The problems described (rate limits, age-gate, `yt-dlp` installation) come from precise, localized causes, listed below by priority.
 
-`stream.rs::open()` appelle `direct_url_works()` **avant chaque lecture**, et pour **chaque client** de la liste `CLIENTS` (jusqu'à 3). Sur une playlist de 50 titres préchargés, cela peut générer 150 à 300 requêtes googlevideo en rafale, exactement le pattern que YouTube identifie comme bot.
+---
+
+## P1: Rate limits: `direct_url_works` cache
+
+### Problem
+
+`stream.rs::open()` calls `direct_url_works()` **before each playback**, and for **each client** in the `CLIENTS` list (up to 3). On a playlist of 50 preloaded tracks, this can generate 150 to 300 googlevideo requests in a burst, exactly the pattern YouTube identifies as a bot.
 
 ```rust
 // stream.rs
 Ok(Ok(format)) if direct_url_works(&format.url, client.user_agent) => { ... }
 ```
 
-### Correctif
+### Fix
 
-Ajouter un cache par client dans `YtMusic` :
+Add a per-client cache in `YtMusic`:
 
 ```rust
 // lib.rs, struct YtMusic
 client_ok: Mutex<HashMap<&'static str, Instant>>,
 ```
 
-Dans `stream::open()`, ne tester `direct_url_works` que si le client n'est pas marqué OK récemment (< 5 min). Si un client a réussi il y a 2 minutes, l'utiliser directement sans test.
+In `stream::open()`, only test `direct_url_works` if the client is not recently marked OK (< 5 min). If a client succeeded 2 minutes ago, use it directly without testing.
 
-Passer le cache à `stream::open()` en paramètre (ou exposer une fonction `stream::open_with_cache`).
+Pass the cache to `stream::open()` as a parameter (or expose a `stream::open_with_cache` function).
 
-### Impact attendu
+### Expected impact
 
-Division par 3 à 6 du trafic googlevideo. C'est la cause n°1 des rate limits observés.
+A reduction by a factor of 3 to 6 of googlevideo traffic. This is the number 1 cause of the observed rate limits.
 
 ---
 
-## P1 — Rate limits : `visitorData` absent au démarrage
+## P1: Rate limits: `visitorData` missing at startup
 
-### Problème
+### Problem
 
-`lib.rs::stream()` passe bien `self.visitor` à `stream::open()`, mais `self.visitor` n'est rempli qu'après le **premier appel `music_call`** (dans `YtMusic::call`). Si l'utilisateur lance la lecture avant toute navigation (lien direct, "Listen again" au démarrage), `visitor` est `None` et les 3 requêtes `player` partent **en anonyme sans visitor** → rate limit immédiat.
+`lib.rs::stream()` does pass `self.visitor` to `stream::open()`, but `self.visitor` is only filled after the **first `music_call`** (in `YtMusic::call`). If the user starts playback before any navigation (direct link, "Listen again" at startup), `visitor` is `None` and the 3 `player` requests go out **anonymously without a visitor** → immediate rate limit.
 
 ```rust
 // lib.rs
 pub fn stream(&self, video_id: &str) -> Result<AudioSource> {
-    let visitor = self.visitor.lock()...clone();  // peut être None
+    let visitor = self.visitor.lock()...clone();  // may be None
     stream::open(&self.endpoints, video_id, visitor.as_deref(), self.cookies.as_ref())
 }
 ```
 
-### Correctif
+### Fix
 
-Garantir un `visitorData` avant tout `stream()`. Au démarrage (ou au premier `stream` si `visitor` est vide), appeler un `browse` léger :
+Guarantee a `visitorData` before any `stream()`. At startup (or at the first `stream` if `visitor` is empty), call a light `browse`:
 
 ```rust
 if self.visitor.lock()...is_none() {
@@ -75,33 +75,33 @@ if self.visitor.lock()...is_none() {
 }
 ```
 
-`ytm-rs` fait exactement ça : visitor obtenu au démarrage, pas à la première navigation.
+`ytm-rs` does exactly this: visitor obtained at startup, not at the first navigation.
 
-### Impact attendu
+### Expected impact
 
-Élimine les échecs de lecture au démarrage et les rate limits sur les premiers titres.
+Eliminates playback failures at startup and rate limits on the first tracks.
 
 ---
 
-## P2 — `yt-dlp` : téléchargement automatique manquant
+## P2: `yt-dlp`: missing automatic download
 
-### Problème
+### Problem
 
-`stream.rs` a `yt_dlp_available()` et le fallback dans `open()`, mais **aucun code ne télécharge `yt-dlp`**. `command()` fait `Command::new("yt-dlp")`, donc dépend du PATH système. Si l'utilisateur ne l'a pas installé, le fallback age-gate est inutilisable.
+`stream.rs` has `yt_dlp_available()` and the fallback in `open()`, but **no code downloads `yt-dlp`**. `command()` does `Command::new("yt-dlp")`, so it depends on the system PATH. If the user has not installed it, the age-gate fallback is unusable.
 
-### Correctif
+### Fix
 
-1. **Télécharger dans le dossier de données** de l'app (`data/bin/`), pas dans le PATH système (pas de root, pas d'installation système) :
-   - Windows : `yt-dlp.exe`
-   - macOS : `yt-dlp_macos`
-   - Linux : `yt-dlp_linux`
-   - Depuis `https://github.com/yt-dlp/yt-dlp/releases/latest/download/<binaire>`
-   - Vérifier le SHA256 publié dans `SHA2-256SUMS`.
-   - `chmod +x` sur Unix.
+1. **Download into the app's data folder** (`data/bin/`), not into the system PATH (no root, no system installation):
+   - Windows: `yt-dlp.exe`
+   - macOS: `yt-dlp_macos`
+   - Linux: `yt-dlp_linux`
+   - From `https://github.com/yt-dlp/yt-dlp/releases/latest/download/<binary>`
+   - Verify the SHA256 published in `SHA2-256SUMS`.
+   - `chmod +x` on Unix.
 
-2. **Prompt UI avec confirmation** avant téléchargement : *"Cette piste nécessite yt-dlp (~15 Mo). Télécharger ?"* — jamais de téléchargement silencieux.
+2. **UI prompt with confirmation** before downloading: *"This track requires yt-dlp (~15 MB). Download?"*: never a silent download.
 
-3. **Modifier `command()`** pour chercher en priorité dans le dossier local :
+3. **Change `command()`** to look first in the local folder:
 
 ```rust
 fn command() -> Command {
@@ -111,19 +111,19 @@ fn command() -> Command {
 }
 ```
 
-4. **Bouton "Mettre à jour yt-dlp"** dans les réglages (yt-dlp casse régulièrement quand YouTube change).
+4. **"Update yt-dlp" button** in the settings (yt-dlp breaks regularly when YouTube changes).
 
-### Impact attendu
+### Expected impact
 
-Le fallback age-gate devient réellement utilisable. C'est le pattern exact de `ytm-rs`.
+The age-gate fallback becomes really usable. This is the exact pattern of `ytm-rs`.
 
 ---
 
-## P2 — `library()` : session expirée silencieuse
+## P2: `library()`: silently expired session
 
-### Problème
+### Problem
 
-`lib.rs::library()` :
+`lib.rs::library()`:
 
 ```rust
 if api::logged_in(&page) == Some(false) {
@@ -131,50 +131,50 @@ if api::logged_in(&page) == Some(false) {
 }
 ```
 
-Si YouTube ne renvoie pas `serviceTrackingParams` (peut arriver), `logged_in` retourne `None` et on continue avec une bibliothèque vide au lieu de signaler l'erreur. L'utilisateur voit une bibliothèque vide sans comprendre pourquoi.
+If YouTube does not return `serviceTrackingParams` (this can happen), `logged_in` returns `None` and we continue with an empty library instead of reporting the error. The user sees an empty library without understanding why.
 
-### Correctif
+### Fix
 
 ```rust
 match api::logged_in(&page) {
     Some(false) => return Err(Error::NotAuthenticated),
     None => return Err(Error::Network(
-        "réponse YouTube Music sans indicateur de session".into()
+        "YouTube Music response without session indicator".into()
     )),
     Some(true) => {}
 }
 ```
 
-### Impact attendu
+### Expected impact
 
-Message d'erreur explicite au lieu d'une bibliothèque vide trompeuse.
-
----
-
-## P3 — Age-gate : distinction `AGE_VERIFY` / `LOGIN_REQUIRED`
-
-### Problème
-
-`pick_format` capture `playabilityStatus.status` et `reason`, et le fallback `yt-dlp` gère les deux cas via stderr. Mais **l'info du `reason` du player natif est perdue** : si `VISIONOS` renvoie `AGE_VERIFY` et que `yt-dlp` n'est pas installé, le message final est générique.
-
-### Correctif
-
-Dans `pick_format`, capturer aussi `playabilityStatus.reason` et le propager dans `Unplayable::Refused`. Distinguer :
-
-- `AGE_VERIFY` / reason contient `"inappropriate for some users"` → compte majeur requis.
-- `LOGIN_REQUIRED` / reason contient `"confirm you're not a bot"` → simple connexion suffit.
-
-Utiliser cette distinction pour des messages d'erreur plus précis dans `open()`.
-
-### Impact attendu
-
-Messages d'erreur plus actionnables. Non bloquant.
+Explicit error message instead of a misleading empty library.
 
 ---
 
-## P3 — `Cookies::get` : parsing fragile
+## P3: Age-gate: distinguishing `AGE_VERIFY` / `LOGIN_REQUIRED`
 
-### Problème
+### Problem
+
+`pick_format` captures `playabilityStatus.status` and `reason`, and the `yt-dlp` fallback handles both cases via stderr. But **the `reason` from the native player is lost**: if `VISIONOS` returns `AGE_VERIFY` and `yt-dlp` is not installed, the final message is generic.
+
+### Fix
+
+In `pick_format`, also capture `playabilityStatus.reason` and propagate it in `Unplayable::Refused`. Distinguish:
+
+- `AGE_VERIFY` / reason contains `"inappropriate for some users"` → adult account required.
+- `LOGIN_REQUIRED` / reason contains `"confirm you're not a bot"` → a simple login is enough.
+
+Use this distinction for more precise error messages in `open()`.
+
+### Expected impact
+
+More actionable error messages. Non-blocking.
+
+---
+
+## P3: `Cookies::get`: fragile parsing
+
+### Problem
 
 ```rust
 fn get(&self, name: &str) -> Option<&str> {
@@ -185,57 +185,57 @@ fn get(&self, name: &str) -> Option<&str> {
 }
 ```
 
-Les cookies Google contiennent parfois des `;` dans les valeurs (`__Secure-3PSIDTS` notamment). Le `split(';')` coupe mal dans ce cas.
+Google cookies sometimes contain `;` in their values (`__Secure-3PSIDTS` in particular). `split(';')` cuts them wrongly in that case.
 
-### Correctif
+### Fix
 
-Utiliser un vrai parser de cookie header, ou au minimum documenter la limitation. Non bloquant en pratique (rare), mais à noter.
+Use a real cookie header parser, or at least document the limitation. Non-blocking in practice (rare), but worth noting.
 
 ---
 
-## P3 — `search_all` : deux appels `search`
+## P3: `search_all`: two `search` calls
 
-### Problème
+### Problem
 
 ```rust
 pub fn search_all(&self, query: &str) -> Result<SearchResults> {
-    let songs = self.search_songs(query)?;                    // appel 1 (filtré)
-    let (albums, artists) = match self.call("search", ...) {  // appel 2 (non filtré)
+    let songs = self.search_songs(query)?;                    // call 1 (filtered)
+    let (albums, artists) = match self.call("search", ...) {  // call 2 (unfiltered)
 ```
 
-Deux requêtes `search` par recherche complète. Non dramatique (search est plus tolérant que player), mais si l'UI appelle `search_all` à chaque frappe (autocomplete) sans debounce, le quota explose.
+Two `search` requests per full search. Not dramatic (search is more tolerant than player), but if the UI calls `search_all` on every keystroke (autocomplete) without debounce, the quota explodes.
 
-### Correctif
+### Fix
 
-Vérifier côté UI qu'il y a un debounce (≥ 300 ms) sur l'autocomplete. Optionnel : fusionner les deux appels en un seul `search` non filtré et parser les trois types depuis la même réponse.
+Check on the UI side that there is a debounce (≥ 300 ms) on the autocomplete. Optional: merge both calls into a single unfiltered `search` and parse the three types from the same response.
 
-### Impact attendu
+### Expected impact
 
-Réduction du quota search. Non bloquant si debounce présent.
-
----
-
-## Points forts à conserver
-
-- **`SAPISIDHASH`** : implémentation correcte (`sha1(ts + " " + sapisid + " " + origin)`), format valide.
-- **`direct_url_works` avec `Range: 1500000-`** : excellente idée (détection throttle anti-robot au-delà du 1er Mo), identique à `yt-dlp`. **À garder, mais cachez le résultat** (cf. P1).
-- **Filtres de recherche hardcodés** (`FILTER_SONGS`, `FILTER_ARTISTS`) : corrects, ce sont les params officiels du site.
-- **Messages d'erreur en français, contextualisés** : très bon pour l'UX.
-- **`CookieFile` avec `Drop`** : nettoyage propre du fichier temporaire Netscape.
-- **`output_within` avec deadline** : un `yt-dlp` bloqué ne fige pas la lecture.
+Reduced search quota. Non-blocking if the debounce is present.
 
 ---
 
-## Récapitulatif par priorité
+## Strengths to keep
 
-| Priorité | Tâche | Fichier(s) | Impact |
+- **`SAPISIDHASH`**: correct implementation (`sha1(ts + " " + sapisid + " " + origin)`), valid format.
+- **`direct_url_works` with `Range: 1500000-`**: excellent idea (detects anti-bot throttling beyond the first MB), identical to `yt-dlp`. **Keep it, but cache the result** (see P1).
+- **Hardcoded search filters** (`FILTER_SONGS`, `FILTER_ARTISTS`): correct, these are the site's official params.
+- **Error messages in French, contextualized**: very good for UX.
+- **`CookieFile` with `Drop`**: clean removal of the temporary Netscape file.
+- **`output_within` with deadline**: a blocked `yt-dlp` does not freeze playback.
+
+---
+
+## Summary by priority
+
+| Priority | Task | File(s) | Impact |
 | :--- | :--- | :--- | :--- |
-| **P1** | Cache `direct_url_works` par client (5 min) | `stream.rs`, `lib.rs` | Rate limits ÷ 3–6 |
-| **P1** | `visitorData` garanti avant `stream()` | `lib.rs` | Échecs au démarrage éliminés |
-| **P2** | Téléchargement `yt-dlp` + prompt + checksum | `stream.rs`, UI | Fallback age-gate utilisable |
-| **P2** | `library()` : gérer `logged_in() == None` | `lib.rs` | Erreur explicite au lieu de bibliothèque vide |
-| **P3** | Distinguer `AGE_VERIFY` / `LOGIN_REQUIRED` | `stream.rs` | Messages plus précis |
-| **P3** | Parser cookies robuste | `api.rs` | Robustesse (rare) |
-| **P3** | Debounce autocomplete | UI | Quota search préservé |
+| **P1** | Per-client `direct_url_works` cache (5 min) | `stream.rs`, `lib.rs` | Rate limits ÷ 3–6 |
+| **P1** | `visitorData` guaranteed before `stream()` | `lib.rs` | Startup failures eliminated |
+| **P2** | `yt-dlp` download + prompt + checksum | `stream.rs`, UI | Age-gate fallback usable |
+| **P2** | `library()`: handle `logged_in() == None` | `lib.rs` | Explicit error instead of empty library |
+| **P3** | Distinguish `AGE_VERIFY` / `LOGIN_REQUIRED` | `stream.rs` | More precise messages |
+| **P3** | Robust cookie parsing | `api.rs` | Robustness (rare) |
+| **P3** | Autocomplete debounce | UI | Search quota preserved |
 
-**Avec P1 seul, les rate limits devraient chuter drastiquement. P1 + P2 rendent la crate pleinement fonctionnelle pour les utilisateurs sans `yt-dlp` préinstallé.**
+**With P1 alone, rate limits should drop drastically. P1 + P2 make the crate fully functional for users without a pre-installed `yt-dlp`.**

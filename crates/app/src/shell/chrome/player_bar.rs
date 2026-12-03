@@ -1,4 +1,4 @@
-//! Barre de lecture (84 px) et mini-lecteur de la disposition étroite.
+//! Player bar (84 px) and the mini player of the narrow layout.
 
 use mixtape_core::{ProviderId, RepeatMode};
 use mixtape_theme::Color;
@@ -15,7 +15,7 @@ use mixtape_ui::{ActiveTheme, IconName, ToHsla, icons};
 use crate::shell::{AppShell, Layout, Screen};
 use mixtape_p2p::Command;
 
-/// Entrée de la pochette et du titre à chaque nouvelle piste.
+/// Entry animation of the cover and title on each new track.
 const TRACK_RISE: RiseSpec = RiseSpec {
     base_ms: 0.0,
     step_ms: 55.0,
@@ -69,13 +69,13 @@ impl AppShell {
         let sage = Color::rgb(0x8F, 0xB8, 0xA8);
         let mono = theme.typography.font_mono.clone();
         let show_extras = layout == Layout::Wide;
-        // Invité sans droit de changer de piste : la file appartient à l'hôte,
-        // suivant, aléatoire et répétition sont grisés.
+        // Guest without the right to change track: the queue belongs to the host, so next,
+        // shuffle and repeat are greyed out.
         let deny_skip = self.guest_denied(&Command::Skip);
 
         let left = match &now {
             Some(now) => {
-                // Nouvelle piste : pochette puis titre glissent en place, l'un après l'autre.
+                // New track: cover, then title slide in place, one after the other.
                 let track_key = {
                     use std::hash::{Hash, Hasher};
                     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -147,7 +147,7 @@ impl AppShell {
                                         .text_color(c.text_secondary.hsla())
                                         .child(icons::service_icon(now.provider))
                                         .child(match now.fallback_from {
-                                            // Piste rejouée ailleurs : on dit d'où elle vient.
+                                            // Track replayed elsewhere: say where it comes from.
                                             Some(origin) => t!(
                                                 "player-via-fallback",
                                                 service = provider_name(now.provider),
@@ -237,7 +237,7 @@ impl AppShell {
                                     .disabled(deny_skip)
                                     .on_click(cx.listener(|this, _, _, cx| this.cycle_repeat(cx))),
                             )
-                            // Répétition d'une piste : petit « 1 » sur l'icône.
+                            // Repeat one track: small "1" on the icon.
                             .when(self.queue.repeat() == RepeatMode::One, |d| {
                                 d.child(
                                     div()
@@ -296,7 +296,7 @@ impl AppShell {
                 )
             })
             .when(show_extras, |d| {
-                // Session d'écoute en cours : ses participants ; sinon les amis en ligne.
+                // Listening session in progress: its participants; otherwise online friends.
                 let in_session = self.social.listen.is_some();
                 let online = self.listen_participants().unwrap_or_else(|| {
                     self.social
@@ -377,7 +377,7 @@ impl AppShell {
             .px(px(20.0))
             .map(|d| {
                 if self.visuals.current.is_some() {
-                    // Fond d'image : le voile s'épaissit vers le bas, sans trait.
+                    // Image background: the veil thickens downward, without a line.
                     d.bg(linear_gradient(
                         180.0,
                         linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.18), 0.0),
@@ -396,7 +396,7 @@ impl AppShell {
             .child(extras)
     }
 
-    /// Mini-lecteur flottant (disposition étroite) : pochette, titre, lecture, suivant.
+    /// Floating mini player (narrow layout): cover, title, play, next.
     pub(in crate::shell) fn mini_player(
         &self,
         cx: &mut Context<Self>,

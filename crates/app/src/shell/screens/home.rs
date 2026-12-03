@@ -1,5 +1,5 @@
-//! Accueil, au pixel près de la maquette « Accueil » (Main.dc.html), et
-//! bibliothèque des fichiers locaux.
+//! Home screen, pixel-matched to the "Home" mockup (Main.dc.html), and the
+//! local files library.
 
 use mixtape_core::ProviderId;
 use mixtape_theme::Color;
@@ -13,8 +13,8 @@ use crate::settings::SoundCloudMode;
 use crate::shell::AppShell;
 use crate::shell::player_bar::provider_name;
 
-/// Surface commune des cartes de playlist (accueil, bibliothèque) : fond qui
-/// s'éclaircit, léger soulèvement et ombre au survol.
+/// Shared surface of playlist cards (home, library): background lightens, with
+/// a slight lift and shadow on hover.
 pub(in crate::shell) fn card_surface(
     id: impl Into<ElementId>,
     gap: f32,
@@ -36,8 +36,8 @@ pub(in crate::shell) fn card_surface(
         .sink()
 }
 
-/// Pochette d'une carte : image ou monogramme coloré, et bouton de lecture qui
-/// monte en fondu avec le survol.
+/// Cover of a card: image or colored monogram, with a play button that fades in
+/// on hover.
 pub(in crate::shell) struct CardTile {
     cover: Option<std::path::PathBuf>,
     color: Color,
@@ -67,7 +67,7 @@ impl CardTile {
         }
     }
 
-    /// `hover` : avancement du survol de la carte (0 à 1).
+    /// `hover`: hover progress of the card (0 to 1).
     pub(in crate::shell) fn render(
         &self,
         hover: f32,
@@ -82,8 +82,8 @@ impl CardTile {
             .p(px(12.0))
             .rounded(px(8.0))
             .overflow_hidden()
-            // Couleur, bord et reflet du monogramme seulement sans image :
-            // sous une pochette, ils dépassent en liseré coloré.
+            // Color, border and sheen of the monogram only apply without an image:
+            // under a cover they would show as a colored edge.
             .when(!has_cover, |d| {
                 d.bg(self.color.hsla()).border_1().border_color(white().opacity(0.10)).child(
                     div().absolute().top_0().left_0().size_full().bg(linear_gradient(
@@ -122,7 +122,6 @@ impl CardTile {
                     .rounded_full()
                     .bg(self.surface)
                     .text_color(self.accent)
-                    // Fondu et montée de 6 px avec le survol.
                     .opacity(hover)
                     .relative()
                     .top(px((1.0 - hover) * 6.0))
@@ -132,7 +131,7 @@ impl CardTile {
     }
 }
 
-/// Colonnes d'une grille `repeat(auto-fill, minmax(min, 1fr))` pour une largeur donnée.
+/// Column count and cell width of a `repeat(auto-fill, minmax(min, 1fr))` grid for a given width.
 pub(in crate::shell) fn auto_fill(
     width: f32,
     min: f32,
@@ -144,8 +143,7 @@ pub(in crate::shell) fn auto_fill(
 }
 
 impl AppShell {
-    /// En-tête de l'accueil : faux champ de recherche (ouvre la recherche) et
-    /// pastilles d'état des services.
+    /// Home header: fake search field (opens search) and service status pills.
     fn home_header(
         &self,
         cx: &mut Context<Self>,
@@ -234,8 +232,8 @@ impl AppShell {
             )
     }
 
-    /// Carte de playlist : pochette carrée, monogramme en bas à gauche, bouton de
-    /// lecture qui apparaît au survol ; la carte se soulève et son fond s'éclaircit.
+    /// Playlist card: square cover, monogram bottom-left, play button shown on
+    /// hover; the card lifts and its background lightens.
     fn playlist_card(
         &self,
         index: usize,
@@ -272,7 +270,7 @@ impl AppShell {
             .content(move |hover| vec![tile.render(hover), text])
     }
 
-    /// Ajouts récents des amis dans les playlists communes, du plus récent au plus ancien.
+    /// Recent additions by friends to shared playlists, newest first.
     fn friend_adds(&self) -> Vec<(mixtape_core::TrackRef, String, u64)> {
         let mut out: Vec<_> = self
             .social
@@ -288,7 +286,7 @@ impl AppShell {
         out
     }
 
-    /// Ligne « Ajouté par vos amis » : colonnes 40 · 1fr · 132 · 110 · 48, écart 14.
+    /// "Added by your friends" row: columns 40 · 1fr · 132 · 110 · 48, gap 14.
     fn friend_add_row(
         &self,
         index: usize,
@@ -377,7 +375,7 @@ impl AppShell {
             )
     }
 
-    /// Panneau « Pairs » : état de la synchronisation avec chaque ami.
+    /// "Peers" panel: sync state with each friend.
     fn peers_panel(
         &self,
         width: f32,
@@ -491,7 +489,7 @@ impl AppShell {
         let width = self.main_width;
         let online = self.online_friends().len();
         let (cols, cell) = auto_fill(width, 180.0, 16.0);
-        // Ajouts (flex 999 1 520) et panneau Pairs (flex 1 1 280, 360 au plus).
+        // Additions (flex 999 1 520) and Peers panel (flex 1 1 280, 360 max).
         let side_by_side = width >= 520.0 + 24.0 + 280.0;
         let aside = if side_by_side { (width - 520.0 - 24.0).min(360.0) } else { width };
 
@@ -597,10 +595,10 @@ mod tests {
 
     #[test]
     fn auto_fill_matches_css() {
-        // 1440 px de fenêtre : 1440 − 240 (barre latérale) − 64 (marges) = 1136.
+        // 1440 px window: 1440 − 240 (sidebar) − 64 (margins) = 1136.
         let (cols, cell) = auto_fill(1136.0, 180.0, 16.0);
         assert_eq!(cols, 5);
         assert!((cell - 214.4).abs() < 0.01);
-        assert_eq!(auto_fill(100.0, 180.0, 16.0).0, 1, "au moins une colonne");
+        assert_eq!(auto_fill(100.0, 180.0, 16.0).0, 1, "at least one column");
     }
 }

@@ -1,18 +1,18 @@
-//! Ce que Discord affiche : une activité prête à envoyer, sans rien de l'interface.
+//! What Discord displays: a ready-to-send activity, with nothing from the UI.
 
 use serde_json::{Value, json};
 
-/// Limite de Discord pour `details` et `state` (en caractères) ; en dessous de 2, il refuse.
+/// Discord's limit for `details` and `state` (in characters); below 2, it refuses.
 const TEXT_MAX: usize = 128;
 const TEXT_MIN: usize = 2;
-/// Adresse d'image acceptée par Discord.
+/// Image address accepted by Discord.
 const URL_MAX: usize = 256;
-/// Écart de position toléré avant de renvoyer l'activité (secondes) : sous ce seuil,
-/// la barre de progression de Discord est déjà juste, et on évite des envois pour rien.
+/// Position drift tolerated before resending the activity (seconds). Below this threshold
+/// Discord's progress bar is already right, and we avoid pointless sends.
 const DRIFT_SECS: u64 = 2;
 
-/// Barre de progression : début de la piste (comme si elle avait démarré à ce moment)
-/// et fin si la durée est connue. En secondes depuis l'époque Unix.
+/// Progress bar: start of the track (as if it had started at that moment) and end if the
+/// duration is known. In seconds since the Unix epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timeline {
     pub start: u64,
@@ -29,20 +29,20 @@ pub struct Button {
 pub struct Activity {
     pub details: String,
     pub state: Option<String>,
-    /// Adresse https, ou clé d'une image déclarée dans l'application Discord.
+    /// https address, or key of an image declared in the Discord application.
     pub large_image: Option<String>,
     pub large_text: Option<String>,
     pub small_image: Option<String>,
     pub small_text: Option<String>,
-    /// Lecture en pause : l'activité reste affichée, sans barre de progression.
+    /// Playback paused: the activity stays shown, without the progress bar.
     pub paused: bool,
     pub timeline: Option<Timeline>,
     pub button: Option<Button>,
 }
 
 impl Activity {
-    /// Deux activités qui s'affichent pareil : la progression peut avoir dérivé de
-    /// quelques secondes sans que Discord ait besoin d'une mise à jour.
+    /// Two activities that display the same way: the progress may have drifted by a few
+    /// seconds without Discord needing an update.
     pub fn same_as(
         &self,
         other: &Self,
@@ -70,10 +70,10 @@ impl Activity {
             && self.button == other.button
     }
 
-    /// Valeur de `args.activity` de la commande `SET_ACTIVITY`.
+    /// Value of `args.activity` for the `SET_ACTIVITY` command.
     pub(super) fn to_json(&self) -> Value {
         let mut map = serde_json::Map::new();
-        // 2 : « Écoute ».
+        // 2: "Listening".
         map.insert("type".into(), 2.into());
         map.insert("details".into(), fit(&self.details).unwrap_or_else(|| "—".into()).into());
         if let Some(state) = self.state.as_deref().and_then(fit) {
@@ -101,7 +101,7 @@ impl Activity {
             map.insert("assets".into(), assets.into());
         }
         if let Some(b) = self.button.as_ref().filter(|b| is_https(&b.url) && b.url.len() <= 512) {
-            // Discord limite le libellé d'un bouton à 32 caractères.
+            // Discord caps a button label at 32 characters.
             let label: String = b.label.chars().take(32).collect();
             map.insert("buttons".into(), json!([{ "label": label, "url": b.url }]));
         }
@@ -113,7 +113,7 @@ fn is_https(s: &str) -> bool {
     s.starts_with("https://")
 }
 
-/// Texte tel que Discord l'accepte : espaces rognés, 2 à 128 caractères, jamais vide.
+/// Text as Discord accepts it: trimmed, 2 to 128 characters, never empty.
 fn fit(text: &str) -> Option<String> {
     let text = text.trim();
     if text.is_empty() {
@@ -125,20 +125,20 @@ fn fit(text: &str) -> Option<String> {
         clipped.push('…');
         clipped
     } else if count < TEXT_MIN {
-        // Une lettre seule : espace insécable pour atteindre le minimum.
+        // A single letter: non-breaking space to reach the minimum.
         format!("{text}\u{a0}")
     } else {
         text.to_owned()
     })
 }
 
-/// Adresse https assez courte, ou clé d'image telle quelle.
+/// Short-enough https address, or image key as is.
 fn image(value: Option<&str>) -> Option<String> {
     let v = value?.trim();
     if v.is_empty() || v.len() > URL_MAX {
         return None;
     }
-    // Une adresse non sécurisée n'est jamais envoyée ; une clé n'en contient pas.
+    // An insecure address is never sent; a key contains none.
     (is_https(v) || !v.contains("://")).then(|| v.to_owned())
 }
 
@@ -158,7 +158,7 @@ mod tests {
             paused: false,
             timeline: Some(Timeline { start: 1_000, end: Some(1_200) }),
             button: Some(Button {
-                label: "Écouter sur Spotify".into(),
+                label: "Listen on Spotify".into(),
                 url: "https://open.spotify.com/track/x".into(),
             }),
         }
@@ -191,7 +191,7 @@ mod tests {
         };
         let v = a.to_json();
         for key in ["state", "timestamps", "assets", "buttons"] {
-            assert!(v.get(key).is_none(), "{key} ne devrait pas être envoyé");
+            assert!(v.get(key).is_none(), "{key} should not be sent");
         }
     }
 
@@ -222,7 +222,7 @@ mod tests {
         b.timeline = Some(Timeline { start: 1_001, end: Some(1_201) });
         assert!(a.same_as(&b));
         b.timeline = Some(Timeline { start: 1_030, end: Some(1_230) });
-        assert!(!a.same_as(&b), "un saut dans la piste doit être renvoyé");
+        assert!(!a.same_as(&b), "a jump in the track must be resent");
         let mut c = a.clone();
         c.paused = true;
         c.timeline = None;

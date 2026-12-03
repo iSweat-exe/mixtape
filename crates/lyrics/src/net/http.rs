@@ -1,16 +1,16 @@
-//! Requêtes HTTP des sources de paroles : client identifié (LRCLIB et Unison
-//! demandent d'indiquer l'application), et nouvel essai poli quand le serveur
-//! est occupé (429, 503).
+//! HTTP requests for the lyrics sources: an identified client (LRCLIB and Unison
+//! ask for the application to be named), and a polite retry when the server is
+//! busy (429, 503).
 
 use std::time::Duration;
 
-/// Identification demandée par les deux services : nom, version, adresse du projet.
+/// Identification requested by both services: name, version, project URL.
 pub const USER_AGENT: &str =
     concat!("Mixtape/", env!("CARGO_PKG_VERSION"), " (https://github.com/iSweat-exe/mixtape)");
 
-/// Nombre d'essais en tout quand le serveur répond 429 ou 503.
+/// Total attempts when the server answers 429 or 503.
 const ATTEMPTS: usize = 3;
-/// Attente maximale entre deux essais, même si le serveur en demande plus.
+/// Maximum wait between two attempts, even if the server asks for more.
 const MAX_WAIT: Duration = Duration::from_secs(3);
 
 #[derive(Debug)]
@@ -27,8 +27,8 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// GET avec paramètres. Bloquant. Les statuts d'erreur sont rendus comme réponses ;
-/// seules les pannes réseau sont des `Err`.
+/// GET with parameters. Blocking. Error statuses are returned as replies; only
+/// network failures are `Err`.
 pub fn get(
     url: &str,
     query: &[(&str, String)],
@@ -56,7 +56,7 @@ pub fn get(
         let wait = retry_after.map_or(Duration::from_secs(1), Duration::from_secs);
         std::thread::sleep(wait.min(MAX_WAIT));
     }
-    last.ok_or_else(|| "aucune réponse".into())
+    last.ok_or_else(|| "no response".into())
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
-//! Parcours complets contre un faux serveur SoundCloud local : jeton, recherche,
-//! flux (v2 et officiel avec redirection), erreurs d'authentification.
+//! End-to-end runs against a fake local SoundCloud server: token, search,
+//! streams (v2 and official with redirect), authentication errors.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::{Read, Write};
@@ -9,23 +9,23 @@ use std::sync::{Arc, Mutex};
 use mixtape_provider::{AudioSource, Error};
 use mixtape_provider_soundcloud::{Credentials, Endpoints, SoundCloud};
 
-const TRACK: &str = r#"{"id":42,"title":"Lumière de verre","duration":224000,
+const TRACK: &str = r#"{"id":42,"title":"Glass Light","duration":224000,
   "artwork_url":"https://i1.sndcdn.com/artworks-x-large.jpg","user":{"username":"quais"},
   "track_authorization":"auth-1","policy":"ALLOW",
   "media":{"transcodings":[{"url":"BASE/media/42/stream/hls","preset":"mp3_1_0","snipped":false,
   "format":{"protocol":"hls","mime_type":"audio/mpeg"}}]}}"#;
 
-/// Piste dont la première version (HLS MP3) a été retirée par SoundCloud.
-const TRACK_43: &str = r#"{"id":43,"title":"Ressac","duration":201000,"user":{"username":"neon"},
+/// Track whose first version (HLS MP3) was removed by SoundCloud.
+const TRACK_43: &str = r#"{"id":43,"title":"Backwash","duration":201000,"user":{"username":"neon"},
   "track_authorization":"auth-2","policy":"ALLOW",
   "media":{"transcodings":[
     {"url":"BASE/media/43/aac","preset":"aac_160k","snipped":false,"format":{"protocol":"hls","mime_type":"audio/mp4; codecs=\"mp4a.40.2\""}},
     {"url":"BASE/media/43/gone","preset":"mp3_1_0","snipped":false,"format":{"protocol":"hls","mime_type":"audio/mpeg"}}]}}"#;
 
-/// Requêtes reçues : (ligne de requête, requête entière en minuscules).
+/// Received requests: (request line, whole request in lowercase).
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-/// Serveur qui répond `n` requêtes selon le chemin.
+/// Server that answers `n` requests based on the path.
 fn serve(n: usize) -> (String, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -84,8 +84,8 @@ fn serve(n: usize) -> (String, Seen) {
     (base, seen)
 }
 
-/// Lit une requête entière : en-têtes, puis le corps annoncé par Content-Length
-/// (sinon la réponse part pendant que le client écrit encore son POST).
+/// Reads a whole request: headers, then the body announced by Content-Length
+/// (otherwise the response is sent while the client is still writing its POST).
 fn read_request(conn: &mut std::net::TcpStream) -> String {
     let mut data = Vec::new();
     let mut buf = [0u8; 4096];
@@ -130,15 +130,15 @@ fn web_client_id_search_and_hls_stream() {
     );
     let tracks = sc.search_tracks("lumière", 10).unwrap();
     assert_eq!(tracks.len(), 1);
-    assert_eq!(tracks[0].title, "Lumière de verre");
+    assert_eq!(tracks[0].title, "Glass Light");
 
-    // La piste est en mémoire : le flux se demande sans refaire de recherche.
+    // The track is in memory: the stream is requested without searching again.
     match sc.stream(42).unwrap() {
         AudioSource::Hls { url, container, .. } => {
             assert_eq!(url, format!("{base}/cdn/42/playlist.m3u8"));
             assert_eq!(container.as_deref(), Some("mp3"));
         }
-        other => panic!("HLS attendu, reçu {other:?}"),
+        other => panic!("expected HLS, got {other:?}"),
     }
     let log = seen.lock().unwrap();
     assert!(log[0].0.contains("q=lumi%C3%A8re") && log[0].0.contains("client_id=cid-123"));
@@ -153,13 +153,13 @@ fn official_api_uses_token_and_hides_it_from_cdn() {
     assert_eq!(sc.search_tracks("ressac", 5).unwrap().len(), 1);
     match sc.stream(42).unwrap() {
         AudioSource::Http { url, headers } => {
-            assert_eq!(url, format!("{base}/cdn/42.mp3"), "redirection suivie");
-            assert!(headers.is_empty(), "le jeton n'est pas transmis au CDN");
+            assert_eq!(url, format!("{base}/cdn/42.mp3"), "redirect followed");
+            assert!(headers.is_empty(), "the token is not sent to the CDN");
         }
-        other => panic!("HTTP attendu, reçu {other:?}"),
+        other => panic!("expected HTTP, got {other:?}"),
     }
     let log = seen.lock().unwrap();
-    // Jeton demandé une seule fois, en Basic (« app:s3cret »), puis utilisé en OAuth.
+    // Token requested once, with Basic ("app:s3cret"), then used as OAuth.
     assert!(log[0].0.starts_with("POST /oauth/token"));
     assert!(log[0].1.contains("authorization: basic yxbwonmzy3jlda=="), "{}", log[0].1);
     assert!(log[1].1.contains("authorization: oauth tok-9"));
@@ -184,12 +184,12 @@ fn falls_back_when_a_stream_version_is_gone() {
         SoundCloud::with_endpoints(Some(Credentials::WebClientId("cid".into())), endpoints(&base));
     match sc.stream(43).unwrap() {
         AudioSource::Hls { url, container, .. } => {
-            assert_eq!(url, format!("{base}/cdn/43/aac.m3u8"), "deuxième version utilisée");
+            assert_eq!(url, format!("{base}/cdn/43/aac.m3u8"), "second version used");
             assert_eq!(container.as_deref(), Some("m4a"));
         }
-        other => panic!("HLS attendu, reçu {other:?}"),
+        other => panic!("expected HLS, got {other:?}"),
     }
     let log = seen.lock().unwrap();
-    assert!(log[1].0.contains("/media/43/gone"), "MP3 essayé en premier");
+    assert!(log[1].0.contains("/media/43/gone"), "MP3 tried first");
     assert!(log[2].0.contains("/media/43/aac"));
 }

@@ -1,5 +1,5 @@
-//! Icône et informations de version de l'exécutable Windows, et clé publique de
-//! vérification de la charge utile.
+//! Icon and version information of the Windows executable, and the public key used to
+//! verify the payload.
 
 fn main() {
     #[cfg(windows)]
@@ -8,12 +8,12 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../../assets/app/icon.ico");
         res.set("ProductName", "Mixtape");
-        res.set("FileDescription", "Installeur de Mixtape");
+        res.set("FileDescription", "Mixtape installer");
         if let Err(e) = res.compile() {
-            println!("cargo:warning=icône Windows non intégrée : {e}");
+            println!("cargo:warning=Windows icon not embedded: {e}");
         }
     }
-    // Clé publique ed25519 (hexadécimal, 32 octets) lue à la compilation : sans
-    // elle, l'installeur est une version de développement qui n'exige pas de signature.
+    // Ed25519 public key (hex, 32 bytes) read at compile time. Without it, the installer
+    // is a development build that does not require a signature.
     println!("cargo:rerun-if-env-changed=MIXTAPE_SIGNING_PUBKEY");
 }

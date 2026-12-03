@@ -1,5 +1,5 @@
-//! Écoute synchronisée à trois appareils réels (nœuds iroh sur la boucle
-//! locale), chacun avec son propre compte : l'hôte pilote, les invités suivent.
+//! Synchronized listening across three real devices (iroh nodes on the loopback), each with
+//! its own account: the host drives, the guests follow.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::too_many_lines)]
 
 use std::time::Duration;
@@ -12,8 +12,8 @@ use mixtape_p2p::{
 
 fn track(id: &str) -> TrackRef {
     let mut t = TrackRef::new(ProviderId::YtMusic, id);
-    t.title = Some(format!("Titre {id}"));
-    t.artist = Some("Artiste".into());
+    t.title = Some(format!("Title {id}"));
+    t.artist = Some("Artist".into());
     t.duration_ms = Some(200_000);
     t
 }
@@ -21,7 +21,7 @@ fn track(id: &str) -> TrackRef {
 async fn node(pseudo: &str) -> Node {
     Node::spawn(Identity::generate(), Some(pseudo.into()), NetworkConfig::local_only(), None)
         .await
-        .expect("démarrage du nœud")
+        .expect("node startup")
 }
 
 async fn eventually(
@@ -34,7 +34,7 @@ async fn eventually(
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("délai dépassé : {what}");
+    panic!("timed out: {what}");
 }
 
 use mixtape_core::now_ms;
@@ -54,27 +54,27 @@ fn playing(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn three_devices_follow_the_same_playback() {
     let sacha = node("Sacha").await;
-    let ines = node("Inès").await;
+    let ines = node("Ines").await;
     let marc = node("Marc").await;
 
-    // Inès est déjà amie (playlist partagée) : elle reçoit une invitation directe.
-    let pl = sacha.create_playlist("Route du dimanche").unwrap();
+    // Ines is already a friend (shared playlist): she gets a direct invitation.
+    let pl = sacha.create_playlist("Sunday drive").unwrap();
     let link = sacha.invite(&pl, Role::Editor, Duration::from_secs(3600), false).unwrap();
     ines.join(&link).await.unwrap();
-    eventually("Sacha voit Inès connectée", || sacha.friends().iter().any(|f| f.online())).await;
+    eventually("Sacha sees Ines connected", || sacha.friends().iter().any(|f| f.online())).await;
 
     let mut ines_events = ines.subscribe();
     let session = sacha
-        .start_listening("Route du dimanche", Some(pl), GuestRights::HOST_ONLY)
+        .start_listening("Sunday drive", Some(pl), GuestRights::HOST_ONLY)
         .await
         .unwrap();
     sacha.publish_playback(Some(playing("a", 30_000)), vec![track("b"), track("c")]);
 
-    sacha.invite_to_listen(ines.identity().user()).expect("Inès est connectée");
+    sacha.invite_to_listen(ines.identity().user()).expect("Ines is connected");
     let invite = loop {
         match tokio::time::timeout(Duration::from_secs(10), ines_events.recv())
             .await
-            .expect("invitation reçue")
+            .expect("invitation received")
             .unwrap()
         {
             Event::ListenInvited(i) => break i,
@@ -85,21 +85,21 @@ async fn three_devices_follow_the_same_playback() {
     assert_eq!(ines.listen_invites().len(), 1);
     ines.join_listening(invite).await.unwrap();
 
-    // Marc n'est l'ami de personne : il entre par un lien.
+    // Marc is nobody's friend: he joins through a link.
     let listen_link = sacha.listen_link(Duration::from_secs(600)).unwrap();
     marc.join_listening_link(&listen_link).await.unwrap();
 
-    // Tous les trois voient la même piste et les trois participants.
-    for (name, n) in [("Sacha", &sacha), ("Inès", &ines), ("Marc", &marc)] {
-        eventually(&format!("{name} voit trois participants et la piste a"), || {
+    // All three see the same track and the three participants.
+    for (name, n) in [("Sacha", &sacha), ("Ines", &ines), ("Marc", &marc)] {
+        eventually(&format!("{name} sees three participants and track a"), || {
             n.listening().is_some_and(|v| {
                 v.participants.len() == 3 && v.now.as_ref().is_some_and(|s| s.track.0.id == "a")
             })
         })
         .await;
     }
-    // Horloge mesurée et position attendue cohérente (même machine : écart faible).
-    eventually("Marc a mesuré l'horloge de l'hôte", || {
+    // Clock measured and expected position consistent (same machine: small offset).
+    eventually("Marc measured the host's clock", || {
         marc.listening().is_some_and(|v| {
             v.clock_offset_ms.is_some_and(|o| o.abs() < 200) && v.expected_position_ms().is_some()
         })
@@ -109,19 +109,19 @@ async fn three_devices_follow_the_same_playback() {
     let marc_pos = marc.listening().unwrap().expected_position_ms().unwrap();
     assert!(host_pos.abs_diff(marc_pos) < 500, "{host_pos} vs {marc_pos}");
 
-    // L'hôte passe à la piste suivante : les invités suivent.
+    // The host moves to the next track: the guests follow.
     sacha.publish_playback(Some(playing("b", 0)), vec![track("c")]);
     for n in [&ines, &marc] {
-        eventually("piste b chez les invités", || {
+        eventually("track b on the guests", || {
             n.listening()
                 .is_some_and(|v| v.now.as_ref().is_some_and(|s| s.track.0.id == "b"))
         })
         .await;
     }
 
-    // Statut d'un invité visible chez les autres.
+    // A guest's status is visible to the others.
     marc.report_listen_status(ListenStatus::Buffering, None, Some("ytmusic".into()), true);
-    eventually("Inès voit Marc en mémoire tampon", || {
+    eventually("Ines sees Marc buffering", || {
         ines.listening().is_some_and(|v| {
             v.participants
                 .iter()
@@ -130,19 +130,19 @@ async fn three_devices_follow_the_same_playback() {
     })
     .await;
 
-    // Droits : « hôte seulement » interdit la pause, autorise le vote.
+    // Rights: "host only" forbids pause, allows voting.
     assert!(marc.listen_command(Command::Pause).is_err());
     marc.listen_command(Command::Vote("ytmusic:c".into())).unwrap();
-    eventually("le vote de Marc est compté partout", || {
+    eventually("Marc's vote is counted everywhere", || {
         ines.listening()
             .is_some_and(|v| v.upcoming.first().is_some_and(|u| u.votes == 1))
     })
     .await;
 
-    // L'hôte ouvre le contrôle à tous : la pause d'Inès lui parvient.
+    // The host opens control to everyone: Ines's pause reaches them.
     let mut host_events = sacha.subscribe();
     sacha.set_listen_rights(GuestRights::ALL);
-    eventually("Inès reçoit les nouveaux droits", || {
+    eventually("Ines receives the new rights", || {
         ines.listening().is_some_and(|v| v.my_rights.pause)
     })
     .await;
@@ -150,7 +150,7 @@ async fn three_devices_follow_the_same_playback() {
     let from = loop {
         match tokio::time::timeout(Duration::from_secs(10), host_events.recv())
             .await
-            .expect("commande reçue")
+            .expect("command received")
             .unwrap()
         {
             Event::ListenCommand { from, cmd: Command::Pause, .. } => break from,
@@ -159,14 +159,14 @@ async fn three_devices_follow_the_same_playback() {
     };
     assert_eq!(from, ines.identity().user());
 
-    // Saut dans la piste et choix d'un titre : ils parviennent aussi à l'hôte.
+    // Seek and track choice: they also reach the host.
     ines.listen_command(Command::Seek(42_000)).unwrap();
     ines.listen_command(Command::Play(Track(track("d")))).unwrap();
     let (mut seek, mut play) = (false, false);
     while !(seek && play) {
         match tokio::time::timeout(Duration::from_secs(10), host_events.recv())
             .await
-            .expect("commandes reçues")
+            .expect("commands received")
             .unwrap()
         {
             Event::ListenCommand { cmd: Command::Seek(42_000), .. } => seek = true,
@@ -175,21 +175,21 @@ async fn three_devices_follow_the_same_playback() {
         }
     }
 
-    // L'hôte termine : la session se ferme chez tout le monde.
+    // The host ends it: the session closes for everyone.
     sacha.leave_listening();
     for n in [&ines, &marc] {
-        eventually("session fermée chez l'invité", || n.listening().is_none()).await;
+        eventually("session closed on the guest", || n.listening().is_none()).await;
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_uninvited_peer_is_ignored() {
-    let host = node("Hôte").await;
-    let guest = node("Invité").await;
-    let session = host.start_listening("Soirée", None, GuestRights::ALL).await.unwrap();
+    let host = node("Host").await;
+    let guest = node("Guest").await;
+    let session = host.start_listening("Evening", None, GuestRights::ALL).await.unwrap();
     let link = host.listen_link(Duration::from_secs(60)).unwrap();
     let mut invite = mixtape_p2p::ListenInvite::parse(&link).unwrap();
-    // Capacité trafiquée (droits gonflés) : refusée avant même de se connecter.
+    // Tampered capability (inflated rights): refused before even connecting.
     invite.capability.capability.guest = Some(guest.identity().user());
     assert!(guest.join_listening(invite).await.is_err());
     assert_eq!(host.listening().unwrap().id, session);
@@ -199,9 +199,9 @@ async fn an_uninvited_peer_is_ignored() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_host_hands_over_to_a_guest() {
     let sacha = node("Sacha").await;
-    let ines = node("Inès").await;
+    let ines = node("Ines").await;
     let marc = node("Marc").await;
-    sacha.start_listening("Relais", None, GuestRights::HOST_ONLY).await.unwrap();
+    sacha.start_listening("Relay", None, GuestRights::HOST_ONLY).await.unwrap();
     sacha.publish_playback(Some(playing("a", 10_000)), vec![track("b")]);
     let link = sacha.listen_link(Duration::from_secs(600)).unwrap();
     ines.join_listening_link(&link).await.unwrap();
@@ -213,71 +213,71 @@ async fn the_host_hands_over_to_a_guest() {
         .await;
     }
 
-    // Un invité ne peut pas passer la main.
+    // A guest cannot hand over the host role.
     assert!(ines.transfer_host(marc.identity().user()).is_err());
 
-    // Sacha passe la main à Inès : tout le monde la reconnaît comme hôte.
+    // Sacha hands over to Ines: everyone recognizes her as host.
     let ines_user = ines.identity().user();
     sacha.transfer_host(ines_user).unwrap();
-    eventually("Inès est l'hôte chez elle", || {
+    eventually("Ines is the host on her side", || {
         ines.listening().is_some_and(|v| v.am_host && v.my_rights.skip)
     })
     .await;
     for n in [&sacha, &marc] {
-        eventually("Inès est l'hôte chez les autres", || {
+        eventually("Ines is the host on the others", || {
             n.listening().is_some_and(|v| v.host == ines_user && !v.am_host)
         })
         .await;
     }
-    // Sacha reste dans la session, avec les droits des invités.
+    // Sacha stays in the session, with guest rights.
     assert!(sacha.listening().unwrap().participants.len() == 3);
     assert!(sacha.listen_command(Command::Pause).is_err());
 
-    // La nouvelle hôte pilote : sa piste parvient aux deux autres.
+    // The new host drives: her track reaches the two others.
     ines.publish_playback(Some(playing("c", 0)), vec![]);
     for n in [&sacha, &marc] {
-        eventually("piste c de la nouvelle hôte", || {
+        eventually("track c from the new host", || {
             n.listening()
                 .is_some_and(|v| v.now.as_ref().is_some_and(|s| s.track.0.id == "c"))
         })
         .await;
     }
-    // Les participants restent là (pas d'expiration de l'ancien hôte).
+    // Participants stay (the old host does not expire).
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(marc.listening().unwrap().participants.len(), 3);
 
-    // Fin par la nouvelle hôte : fermée chez tout le monde.
+    // Ended by the new host: closed for everyone.
     ines.leave_listening();
     for (name, n) in [("Sacha", &sacha), ("Marc", &marc)] {
-        eventually(&format!("session fermée chez {name}"), || n.listening().is_none()).await;
+        eventually(&format!("session closed on {name}"), || n.listening().is_none()).await;
     }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn profile_photos_reach_friends() {
     let sacha = node("Sacha").await;
-    let ines = node("Inès").await;
-    // Photo posée avant la connexion : envoyée dès qu'Inès se connecte.
+    let ines = node("Ines").await;
+    // Picture set before connecting: sent as soon as Ines connects.
     sacha.set_avatar(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]));
-    let pl = sacha.create_playlist("Amis").unwrap();
+    let pl = sacha.create_playlist("Friends").unwrap();
     let link = sacha.invite(&pl, Role::Editor, Duration::from_secs(3600), false).unwrap();
     ines.join(&link).await.unwrap();
     let sacha_user = sacha.identity().user();
     let photo_of_sacha = |want: Option<Vec<u8>>| {
         ines.friends().iter().any(|f| f.user == sacha_user && f.avatar == want)
     };
-    eventually("Inès reçoit la photo de Sacha", || {
+    eventually("Ines receives Sacha's picture", || {
         photo_of_sacha(Some(vec![0xFF, 0xD8, 0xFF, 1, 2, 3]))
     })
     .await;
 
-    // Changée puis retirée : suivie en direct.
+    // Changed then removed: followed live.
     sacha.set_avatar(Some(vec![9, 9, 9]));
-    eventually("nouvelle photo", || photo_of_sacha(Some(vec![9, 9, 9]))).await;
+    eventually("new picture", || photo_of_sacha(Some(vec![9, 9, 9]))).await;
     sacha.set_avatar(None);
-    eventually("photo retirée", || photo_of_sacha(None)).await;
+    eventually("picture removed", || photo_of_sacha(None)).await;
 
-    // Trop lourde : jamais envoyée.
+    // Too heavy: never sent.
     sacha.set_avatar(Some(vec![0; mixtape_p2p::AVATAR_MAX_BYTES + 1]));
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(photo_of_sacha(None));

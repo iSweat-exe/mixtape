@@ -1,13 +1,13 @@
-//! Écoute synchronisée et social, côté nœud.
+//! Synchronized listening and social, node side.
 //!
-//! - L'hôte crée un topic gossip et diffuse l'état de lecture (battement de
-//!   2 s, et à chaque changement). Il applique les votes et transmet les autres
-//!   commandes des invités à l'application, si leurs droits le permettent.
-//! - Un invité rejoint le topic par l'appareil de l'hôte (adresse du lien ou
-//!   de l'invitation), annonce sa présence avec sa capacité, et mesure l'écart
-//!   d'horloge avec l'hôte par ping (on garde l'échantillon au plus petit RTT).
-//! - Chaque participant vérifie la signature de chaque message et la capacité
-//!   de chaque invité : un pair qui n'a pas été invité est ignoré par tous.
+//! - The host creates a gossip topic and broadcasts the playback state (a 2 s heartbeat,
+//!   and on each change). It applies votes and passes the guests' other commands to the
+//!   application, if their rights allow it.
+//! - A guest joins the topic through the host's device (address from the link or the
+//!   invitation), announces its presence with its capability, and measures the clock offset
+//!   from the host with pings (keeping the sample with the smallest RTT).
+//! - Each participant checks the signature of every message and the capability of every
+//!   guest: a peer that was not invited is ignored by everyone.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -30,14 +30,14 @@ use crate::social::ListenRecord;
 use crate::{Error, ListenView, Participant, Result, UpcomingView, now_ms};
 
 const HEARTBEAT: Duration = Duration::from_millis(1000);
-/// Un participant muet depuis ce délai a quitté la session.
+/// A participant silent for this long has left the session.
 const PARTICIPANT_TIMEOUT_MS: u64 = 10_000;
 const JOIN_TIMEOUT: Duration = Duration::from_secs(15);
-/// Durée de validité d'une invitation à écouter.
+/// Validity period of a listen invitation.
 const LISTEN_INVITE_TTL_MS: u64 = 6 * 3600 * 1000;
-/// Invité : sans nouvelle de l'hôte depuis ce délai, la session est finie.
+/// Guest: with no news from the host for this long, the session is over.
 const HOST_TIMEOUT_MS: u64 = 20_000;
-/// Échantillons d'horloge gardés (le meilleur RTT récent est retenu).
+/// Clock samples kept (the best recent RTT is retained).
 const CLOCK_SAMPLES: usize = 8;
 
 #[derive(Debug, Clone)]
@@ -47,7 +47,7 @@ struct Seen {
     status: ListenStatus,
     offset_ms: Option<i64>,
     substitute: bool,
-    /// Fin de validité de sa capacité (l'hôte : jamais).
+    /// End of validity of its capability (the host: never).
     expires_ms: u64,
     last_seen_ms: u64,
 }
@@ -58,23 +58,23 @@ pub(crate) struct ListenState {
     playlist: Option<PlaylistId>,
     host: PublicKey,
     am_host: bool,
-    /// Hôtes précédents, après un passage de main : leurs invitations restent
-    /// valables et ils restent dans la session sans capacité.
+    /// Previous hosts, after a handover: their invitations stay valid and they stay in the
+    /// session without a capability.
     past_hosts: Vec<PublicKey>,
     rights: GuestRights,
     my_cap: Option<SignedSessionCapability>,
-    /// File d'envoi : les messages partent dans l'ordre où ils sont émis.
+    /// Send queue: messages leave in the order they were emitted.
     outbox: mpsc::UnboundedSender<Bytes>,
     tasks: Vec<tokio::task::AbortHandle>,
     seq: u64,
     now: Option<PlaybackState>,
     upcoming: Vec<Upcoming>,
     others: BTreeMap<[u8; 32], (PublicKey, Seen)>,
-    /// Échantillon d'horloge retenu : (écart, RTT).
+    /// Clock sample retained: (offset, RTT).
     clock: Option<(i64, u64)>,
-    /// Derniers échantillons (écart, RTT), le plus récent à la fin.
+    /// Last samples (offset, RTT), most recent at the end.
     samples: std::collections::VecDeque<(i64, u64)>,
-    /// Dernier message de l'hôte (invité).
+    /// Last message from the host (guest).
     host_seen_ms: u64,
     me: Seen,
     started_ms: u64,
@@ -82,7 +82,7 @@ pub(crate) struct ListenState {
     first_track: Option<String>,
     neighbors: usize,
     pings: u32,
-    /// J'ai été l'hôte de cette session (et j'ai passé la main).
+    /// I was this session's host (and handed over).
     was_host: bool,
 }
 
@@ -117,7 +117,7 @@ impl ListenState {
                 now: None,
                 upcoming: Vec::new(),
                 others: BTreeMap::new(),
-                // L'hôte est sa propre horloge.
+                // The host is its own clock.
                 clock: am_host.then_some((0, 0)),
                 samples: Default::default(),
                 host_seen_ms: now,
@@ -134,8 +134,8 @@ impl ListenState {
         )
     }
 
-    /// Retient un échantillon d'horloge ; l'écart retenu est celui du plus
-    /// petit RTT parmi les derniers (il suit donc une dérive lente).
+    /// Records a clock sample; the offset kept is that of the smallest RTT among the last
+    /// ones (so it follows a slow drift).
     fn add_sample(
         &mut self,
         offset: i64,
@@ -152,7 +152,7 @@ impl ListenState {
     }
 }
 
-/// L'échantillon au plus petit RTT : le plus fiable.
+/// The sample with the smallest RTT: the most reliable.
 fn best_sample(samples: &std::collections::VecDeque<(i64, u64)>) -> Option<(i64, u64)> {
     samples.iter().min_by_key(|(_, r)| *r).copied()
 }
@@ -167,8 +167,8 @@ impl Drop for ListenState {
 
 impl ListenState {
     fn my_rights(&self) -> GuestRights {
-        // La capacité fait entrer ; ensuite, les droits sont ceux que l'hôte
-        // diffuse (signés) pour la session, qu'il peut changer à tout moment.
+        // The capability lets one in; afterwards the rights are those the host broadcasts
+        // (signed) for the session, which it can change at any time.
         if self.am_host {
             GuestRights::ALL
         } else if self.my_cap.is_some() || self.was_host {
@@ -178,8 +178,8 @@ impl ListenState {
         }
     }
 
-    /// Nouvel hôte de la session : chacun le reconnaît, l'ancien reste comme
-    /// invité. L'horloge de référence change : les échantillons repartent de zéro.
+    /// New host of the session: everyone recognizes it, the old one stays as a guest. The
+    /// reference clock changes: the samples start again from zero.
     fn hand_over(
         &mut self,
         to: PublicKey,
@@ -200,12 +200,12 @@ impl ListenState {
         self.pings = 0;
         self.clock = self.am_host.then_some((0, 0));
         if self.am_host {
-            // Son premier état doit passer devant le dernier de l'ancien hôte.
+            // Its first state must come before the old host's last one.
             self.seq += 1;
         }
     }
 
-    /// Capacité signée par l'hôte actuel ou par un hôte précédent.
+    /// Capability signed by the current host or by a previous host.
     fn verify_capability(
         &self,
         cap: &SignedSessionCapability,
@@ -241,9 +241,7 @@ impl ListenState {
 }
 
 impl Node {
-    // ── Écoute synchronisée ────────────────────────────────────────────────
-
-    /// Démarre une session dont cet appareil est l'hôte.
+    /// Starts a session that this device hosts.
     pub async fn start_listening(
         &self,
         title: &str,
@@ -284,7 +282,7 @@ impl Node {
             .listen
             .as_ref()
             .filter(|l| l.am_host)
-            .ok_or(Error::Forbidden("seul l'hôte invite"))?;
+            .ok_or(Error::Forbidden("only the host can invite"))?;
         Ok(ListenInvite {
             session: l.id,
             host_user: self.inner.identity.user(),
@@ -302,7 +300,7 @@ impl Node {
         })
     }
 
-    /// Lien d'invitation à la session en cours (hôte seulement).
+    /// Invitation link to the current session (host only).
     pub fn listen_link(
         &self,
         ttl: Duration,
@@ -310,18 +308,18 @@ impl Node {
         Ok(self.listen_invite_for(None, ttl.as_millis() as u64)?.to_link())
     }
 
-    /// Invite un ami connecté : l'invitation passe par nos connexions de
-    /// synchronisation, et il la reçoit comme une notification.
+    /// Invites a connected friend: the invitation goes through our sync connections, and they
+    /// receive it as a notification.
     pub fn invite_to_listen(
         &self,
         user: PublicKey,
     ) -> Result<()> {
         let invite = self.listen_invite_for(Some(user), LISTEN_INVITE_TTL_MS)?;
         let sent = self.inner.send_to_user(&user, Frame::ListenInvite { invite });
-        if sent { Ok(()) } else { Err(Error::Network("ami hors ligne".into())) }
+        if sent { Ok(()) } else { Err(Error::Network("friend offline".into())) }
     }
 
-    /// Invitations à écouter reçues et pas encore traitées.
+    /// Listen invitations received and not yet handled.
     pub fn listen_invites(&self) -> Vec<ListenInvite> {
         let now = now_ms();
         let mut st = self.inner.lock();
@@ -337,7 +335,7 @@ impl Node {
         self.inner.emit(Event::ListenChanged);
     }
 
-    /// Rejoint une session à partir d'un lien `mixtape://listen/…`.
+    /// Joins a session from a `mixtape://listen/…` link.
     pub async fn join_listening_link(
         &self,
         link: &str,
@@ -345,8 +343,8 @@ impl Node {
         self.join_listening(ListenInvite::parse(link)?).await
     }
 
-    /// Rejoint une session : vérifie la capacité, puis entre dans le topic par
-    /// l'appareil de l'hôte.
+    /// Joins a session: checks the capability, then enters the topic through the host's
+    /// device.
     pub async fn join_listening(
         &self,
         invite: ListenInvite,
@@ -356,7 +354,7 @@ impl Node {
             .capability
             .verify(&invite.session, &invite.host_user, &me.user(), now_ms())?;
         if !self.is_online() {
-            return Err(Error::Network("hors ligne".into()));
+            return Err(Error::Network("offline".into()));
         }
         self.leave_listening();
         self.inner.remember_addr(invite.host.clone());
@@ -367,7 +365,7 @@ impl Node {
                 .subscribe_and_join(TopicId::from_bytes(invite.session.0), vec![invite.host.id]),
         )
         .await
-        .map_err(|_| Error::Network("l'hôte ne répond pas".into()))?
+        .map_err(|_| Error::Network("the host does not respond".into()))?
         .map_err(|e| Error::Network(e.to_string()))?;
         let (sender, receiver) = topic.split();
         let (st, outbox, sender) = ListenState::new(
@@ -385,7 +383,7 @@ impl Node {
         Ok(())
     }
 
-    /// Hôte : nouvel état de lecture et prochains titres (les votes sont gardés).
+    /// Host: new playback state and upcoming tracks (votes are kept).
     pub fn publish_playback(
         &self,
         now: Option<PlaybackState>,
@@ -422,7 +420,7 @@ impl Node {
         self.inner.emit(Event::ListenChanged);
     }
 
-    /// Invité : où j'en suis (envoyé tout de suite si l'état change, puis au battement).
+    /// Guest: where I am (sent at once if the state changes, then on each heartbeat).
     pub fn report_listen_status(
         &self,
         status: ListenStatus,
@@ -447,19 +445,19 @@ impl Node {
         }
     }
 
-    /// Commande d'un participant. Chez l'hôte, seuls les votes passent par ici
-    /// (le reste, il le fait lui-même sur son lecteur).
+    /// A participant's command. On the host, only votes pass through here (the rest it does
+    /// on its own player).
     pub fn listen_command(
         &self,
         cmd: Command,
     ) -> Result<()> {
         let (am_host, rights) = {
             let st = self.inner.lock();
-            let l = st.listen.as_ref().ok_or(Error::Forbidden("pas de session"))?;
+            let l = st.listen.as_ref().ok_or(Error::Forbidden("no session"))?;
             (l.am_host, l.my_rights())
         };
         if !rights.allows(&cmd) {
-            return Err(Error::Forbidden("l'hôte n'a pas accordé ce droit"));
+            return Err(Error::Forbidden("the host has not granted this right"));
         }
         if am_host {
             if let Command::Vote(key) = cmd {
@@ -471,7 +469,7 @@ impl Node {
         Ok(())
     }
 
-    /// Hôte : demande à un invité décalé de se recaler.
+    /// Host: asks a drifted guest to resynchronize.
     pub fn resync(
         &self,
         user: PublicKey,
@@ -479,7 +477,7 @@ impl Node {
         self.inner.listen_send(Msg::Resync { user });
     }
 
-    /// Hôte : change ce que les invités peuvent faire.
+    /// Host: changes what guests can do.
     pub fn set_listen_rights(
         &self,
         rights: GuestRights,
@@ -497,8 +495,8 @@ impl Node {
         self.inner.emit(Event::ListenChanged);
     }
 
-    /// Hôte : passe la main à un participant présent, qui pilote désormais la
-    /// lecture ; on reste dans la session comme invité.
+    /// Host: hands over to a present participant, who now drives playback; we stay in the
+    /// session as a guest.
     pub fn transfer_host(
         &self,
         to: PublicKey,
@@ -509,12 +507,12 @@ impl Node {
                 .listen
                 .as_ref()
                 .filter(|l| l.am_host)
-                .ok_or(Error::Forbidden("seul l'hôte passe la main"))?;
+                .ok_or(Error::Forbidden("only the host can hand over"))?;
             if !l.others.contains_key(to.as_bytes()) {
-                return Err(Error::Forbidden("ce participant n'est plus là"));
+                return Err(Error::Forbidden("this participant is no longer there"));
             }
         }
-        // Signé en tant qu'hôte, avant de le devenir plus.
+        // Signed as host, before ceasing to be one.
         self.inner.listen_send(Msg::Handover { to });
         {
             let mut st = self.inner.lock();
@@ -526,7 +524,7 @@ impl Node {
         Ok(())
     }
 
-    /// Quitte la session (l'hôte la termine pour tous).
+    /// Leaves the session (the host ends it for everyone).
     pub fn leave_listening(&self) {
         let am_host = match self.inner.lock().listen.as_ref() {
             Some(l) => l.am_host,
@@ -603,7 +601,7 @@ impl Inner {
         }
     }
 
-    /// Enregistre la session et lance la lecture du topic et le battement.
+    /// Registers the session and starts reading the topic and the heartbeat.
     fn install_listen(
         self: &Arc<Self>,
         mut st: ListenState,
@@ -612,7 +610,7 @@ impl Inner {
         mut outbox: mpsc::UnboundedReceiver<Bytes>,
     ) {
         let id = st.id;
-        // Un seul envoyeur : l'ordre des messages est celui de leur émission.
+        // A single sender: messages keep the order they were emitted in.
         let writer = tokio::spawn(async move {
             while let Some(bytes) = outbox.recv().await {
                 let _ = sender.broadcast(bytes).await;
@@ -648,9 +646,9 @@ impl Inner {
                 }
             })
         };
-        // L'envoyeur n'est pas interrompu : il s'arrête de lui-même quand la
-        // session (et sa file) disparaît, après avoir envoyé le dernier message
-        // (« fin de session », « départ »), sinon perdu en route.
+        // The sender is not aborted: it stops on its own when the session (and its queue)
+        // disappears, after sending the last message ("session end", "departure"), otherwise
+        // that message would be lost on the way.
         drop(writer);
         st.tasks = vec![reader.abort_handle(), beat.abort_handle()];
         let first = if st.am_host { st.state_msg() } else { st.presence_msg() };
@@ -672,7 +670,7 @@ impl Inner {
         self.emit(Event::ListenChanged);
     }
 
-    /// Signe et diffuse un message sur le topic de la session en cours.
+    /// Signs and broadcasts a message on the current session's topic.
     pub(crate) fn listen_send(
         &self,
         msg: Msg,
@@ -684,8 +682,8 @@ impl Inner {
         let _ = l.outbox.send(Bytes::from(env.to_bytes()));
     }
 
-    /// Battement : état (hôte), présence et pings (invité), départs.
-    /// Renvoie `false` si la session n'existe plus.
+    /// Heartbeat: state (host), presence and pings (guest), departures.
+    /// Returns `false` if the session no longer exists.
     fn heartbeat(
         &self,
         id: SessionId,
@@ -697,14 +695,14 @@ impl Inner {
             let Some(l) = st.listen.as_mut().filter(|l| l.id == id) else {
                 return false;
             };
-            // Hôte silencieux (fermé sans prévenir) : la session est finie.
+            // Silent host (closed without warning): the session is over.
             if !l.am_host && now.saturating_sub(l.host_seen_ms) > HOST_TIMEOUT_MS {
                 drop(st);
                 self.end_listen();
                 return false;
             }
             let before = l.others.len();
-            // Partis, ou dont l'invitation a expiré.
+            // Gone, or whose invitation has expired.
             l.others.retain(|_, (_, s)| {
                 now.saturating_sub(s.last_seen_ms) < PARTICIPANT_TIMEOUT_MS && now < s.expires_ms
             });
@@ -716,7 +714,7 @@ impl Inner {
                     msgs.push(l.presence_msg());
                 }
             }
-            // Pings serrés au début (premiers échantillons), puis espacés.
+            // Tight pings at the start (first samples), then spaced out.
             if !l.am_host && (l.pings < 6 || n.is_multiple_of(10)) {
                 l.pings += 1;
                 msgs.push(Msg::Ping { nonce: n, t0: now });
@@ -735,7 +733,7 @@ impl Inner {
     #[allow(
         clippy::too_many_lines,
         clippy::cognitive_complexity,
-        reason = "vérification d'un message : une seule suite de contrôles"
+        reason = "message check: a single sequence of checks"
     )]
     fn on_gossip(
         &self,
@@ -762,7 +760,7 @@ impl Inner {
             if is_host {
                 l.host_seen_ms = now;
             }
-            // Un invité doit être connu (capacité vérifiée) pour être écouté.
+            // A guest must be known (capability verified) to be listened to.
             let known = is_host || l.others.contains_key(user.as_bytes());
             match env.msg {
                 Msg::State { seq, title, now: playing, upcoming, rights } if is_host => {
@@ -784,7 +782,7 @@ impl Inner {
                     }
                 }
                 Msg::Presence { capability, pseudo, provider, status, offset_ms, substitute } => {
-                    // Admis : l'hôte, ou un invité dont la capacité est valable.
+                    // Admitted: the host, or a guest whose capability is valid.
                     let expires = if is_host || l.past_hosts.contains(&user) {
                         Some(u64::MAX)
                     } else if let Some((_, s)) = l.others.get(user.as_bytes()) {
@@ -812,11 +810,11 @@ impl Inner {
                         l.ever.insert(*user.as_bytes());
                         events.push(Event::ListenChanged);
                         if fresh && l.am_host {
-                            // Le nouvel arrivant reçoit l'état sans attendre le battement.
+                            // The newcomer gets the state without waiting for the heartbeat.
                             reply = Some(l.state_msg());
                         } else if fresh && l.was_host {
-                            // Arrivé par une invitation de l'ancien hôte : il le prend
-                            // encore pour l'hôte, on lui redit à qui la main est passée.
+                            // Arrived through the former host's invitation: it still takes
+                            // them for the host, so we tell it again who it was handed to.
                             reply = Some(Msg::Handover { to: l.host });
                         }
                     }
@@ -863,7 +861,7 @@ impl Inner {
                     l.hand_over(to, self.identity.user(), now);
                     events.push(Event::ListenChanged);
                     if l.am_host {
-                        // Premier état du nouvel hôte, sans attendre le battement.
+                        // First state of the new host, without waiting for the heartbeat.
                         reply = Some(l.state_msg());
                     }
                 }
@@ -911,7 +909,7 @@ impl Inner {
         self.emit(Event::ListenChanged);
     }
 
-    /// Ferme la session locale et l'inscrit au journal si on a écouté ensemble.
+    /// Closes the local session and logs it in the journal if we listened together.
     pub(crate) fn end_listen(&self) {
         let ended = self.lock().listen.take();
         let Some(l) = ended else { return };
@@ -934,7 +932,7 @@ impl Inner {
         self.emit(Event::ListenChanged);
     }
 
-    /// Invitation à écouter reçue d'un ami par une connexion de synchronisation.
+    /// Listen invitation received from a friend through a sync connection.
     pub(crate) fn on_listen_invite(
         &self,
         from_user: PublicKey,
@@ -975,7 +973,7 @@ mod tests {
         assert_eq!(best_sample(&w), None);
         w.extend([(30, 80), (12, 20), (40, 90)]);
         assert_eq!(best_sample(&w), Some((12, 20)));
-        // Le bon échantillon sort de la fenêtre : on suit les suivants.
+        // The best sample leaves the window: we follow the next ones.
         w.pop_front();
         w.pop_front();
         w.push_back((15, 35));

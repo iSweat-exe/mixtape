@@ -1,24 +1,24 @@
-//! Provider Spotify.
+//! Spotify provider.
 //!
-//! - Métadonnées, playlists et titres likés : API Web, avec le Client ID de
-//!   l'application Spotify de l'utilisateur (OAuth PKCE, pas de secret).
-//! - Lecture : librespot, avec sa propre connexion. Spotify la réserve aux
-//!   comptes Premium ; un compte gratuit garde l'API Web, et ses pistes passent
-//!   par le repli entre services.
-//! - [`public`] : métadonnées publiques d'une piste à partir de son lien, sans
-//!   compte (repli entre services).
+//! - Metadata, playlists and liked tracks: Web API, with the Client ID of the user's
+//!   Spotify application (OAuth PKCE, no secret).
+//! - Playback: librespot, with its own connection. Spotify reserves it for Premium
+//!   accounts; a free account keeps the Web API, and its tracks go through the
+//!   cross-service fallback.
+//! - [`public`]: public metadata of a track from its link, without an account
+//!   (cross-service fallback).
 //!
-//! Deux façons de se connecter, comme SoundCloud :
+//! Two ways to sign in, like SoundCloud:
 //!
-//! - **Officielle** : l'application Spotify de l'utilisateur (Client ID, PKCE) pour
-//!   l'API Web, puis librespot pour la lecture ([`login`]).
-//! - **Non officielle** : librespot seul, sans Client ID ([`login_playback`]). La
-//!   lecture marche (compte Premium), les métadonnées passent par [`public`] ;
-//!   pas de playlists ni de titres likés. Elle repose sur l'identifiant client
-//!   d'un autre logiciel et peut cesser de marcher si Spotify change son protocole.
+//! - **Official**: the user's Spotify application (Client ID, PKCE) for the Web API,
+//!   then librespot for playback ([`login`]).
+//! - **Unofficial**: librespot alone, without a Client ID ([`login_playback`]). Playback
+//!   works (Premium account), metadata goes through [`public`]; no playlists or liked
+//!   tracks. It relies on another software's client ID and may stop working if Spotify
+//!   changes its protocol.
 //!
-//! Les secrets (jeton de renouvellement, identifiants de librespot) sont rendus à
-//! l'appelant, qui les garde dans le coffre du système.
+//! Secrets (refresh token, librespot credentials) are returned to the caller, which keeps
+//! them in the system keychain.
 
 mod isolated;
 mod oauth;
@@ -42,7 +42,7 @@ pub use web::{Account, OnRefreshToken, Playlist, PlaylistPage, Product, Track, W
 
 pub const ID: ProviderId = ProviderId::Spotify;
 
-/// Adresse de retour à déclarer dans l'application Spotify de l'utilisateur.
+/// Redirect address to register in the user's Spotify application.
 pub fn redirect_uri() -> String {
     oauth::Client {
         client_id: "",
@@ -52,29 +52,29 @@ pub fn redirect_uri() -> String {
     .redirect_uri()
 }
 
-/// Secrets à garder dans le coffre du système.
+/// Secrets to keep in the system keychain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Secrets {
-    /// Jeton de renouvellement de l'API Web.
+    /// Web API refresh token.
     pub web_refresh: String,
-    /// Identifiants réutilisables de librespot (absents pour un compte gratuit).
+    /// Reusable librespot credentials (absent for a free account).
     pub playback: Option<PlaybackCredentials>,
 }
 
-/// Ce que l'app sait de la lecture.
+/// What the app knows about playback.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaybackStatus {
-    /// Lecture disponible (ou pas encore vérifiée).
+    /// Playback available (or not yet verified).
     Ready,
-    /// Compte gratuit : Spotify refuse la lecture.
+    /// Free account: Spotify refuses playback.
     PremiumRequired,
-    /// Pas d'identifiants de librespot.
+    /// No librespot credentials.
     Unavailable,
-    /// La connexion de librespot a échoué.
+    /// The librespot connection failed.
     Failed(String),
 }
 
-/// Résultat d'une connexion réussie (au moins l'API Web).
+/// Result of a successful sign-in (at least the Web API).
 #[derive(Debug, Clone)]
 pub struct LoginOutcome {
     pub secrets: Secrets,
@@ -82,16 +82,16 @@ pub struct LoginOutcome {
     pub playback: PlaybackStatus,
 }
 
-/// Connexion complète : API Web (Client ID de l'utilisateur), puis lecture
-/// (librespot) si le compte est Premium. Deux pages s'ouvrent dans le navigateur.
-/// Bloquant : à lancer en arrière-plan ; `cancel` interrompt l'attente.
+/// Full sign-in: Web API (the user's Client ID), then playback (librespot) if the
+/// account is Premium. Two pages open in the browser.
+/// Blocking: run in the background; `cancel` interrupts the wait.
 pub fn login(
     client_id: &str,
     cancel: &AtomicBool,
 ) -> Result<LoginOutcome> {
     let client_id = client_id.trim();
     if client_id.is_empty() {
-        return Err(Error::Other("Client ID Spotify manquant".into()));
+        return Err(Error::Other("Spotify Client ID missing".into()));
     }
     let client = oauth::Client {
         client_id,
@@ -120,36 +120,35 @@ pub fn login(
     })
 }
 
-/// Résultat de la connexion non officielle : la lecture seule.
+/// Result of the unofficial sign-in: playback only.
 #[derive(Debug, Clone)]
 pub struct PlaybackOutcome {
-    /// Identifiants de librespot (absents pour un compte gratuit).
+    /// librespot credentials (absent for a free account).
     pub credentials: Option<PlaybackCredentials>,
     pub playback: PlaybackStatus,
 }
 
-/// Connexion non officielle : librespot seul, sans Client ID ni API Web. Une page
-/// s'ouvre dans le navigateur. Bloquant : à lancer en arrière-plan ; `cancel`
-/// interrompt l'attente.
+/// Unofficial sign-in: librespot alone, without Client ID or Web API. A page
+/// opens in the browser. Blocking: run in the background; `cancel` interrupts the wait.
 ///
-/// librespot arrête tout le processus pour un compte gratuit : la connexion se
-/// fait donc dans un sous-processus ([`LOGIN_ARG`], [`run_login_child`]).
+/// librespot stops the whole process for a free account: the sign-in therefore
+/// happens in a subprocess ([`LOGIN_ARG`], [`run_login_child`]).
 pub fn login_playback(cancel: &AtomicBool) -> Result<PlaybackOutcome> {
     isolated::login(cancel)
 }
 
-/// Modes de connexion, l'officiel d'abord.
+/// Sign-in modes, the official one first.
 pub const AUTH_MODES: &[AuthMode] = &[
     AuthMode::official(AuthKind::OAuthPkce, "auth-spotify-app"),
     AuthMode::unofficial(AuthKind::OAuthPkce, "auth-spotify-librespot"),
 ];
 
-/// Configuration d'un compte connecté.
+/// Configuration of a connected account.
 pub struct Config {
-    /// Client ID de l'application de l'utilisateur ; vide en mode non officiel.
+    /// User's application Client ID; empty in unofficial mode.
     pub client_id: String,
     pub secrets: Secrets,
-    /// Appelé quand Spotify remplace le jeton de renouvellement.
+    /// Called when Spotify replaces the refresh token.
     pub on_refresh: Option<OnRefreshToken>,
 }
 
@@ -169,12 +168,12 @@ pub struct Spotify {
     web: Option<WebApi>,
     streamer: Option<playback::Streamer>,
     playback: Mutex<PlaybackStatus>,
-    /// Gardé pour que les flux ouverts survivent au provider.
+    /// Kept so that open streams survive the provider.
     _rt: Option<Arc<Runtime>>,
 }
 
 impl Spotify {
-    /// Sans compte : seules les métadonnées publiques ([`public`]) servent.
+    /// Without an account: only public metadata ([`public`]) is used.
     pub fn disconnected() -> Self {
         Self {
             web: None,
@@ -185,7 +184,7 @@ impl Spotify {
     }
 
     pub fn new(config: Option<Config>) -> Self {
-        // Connexion officielle (API Web) et/ou lecture seule (non officielle).
+        // Official sign-in (Web API) and/or playback only (unofficial).
         let Some(config) =
             config.filter(|c| !c.secrets.web_refresh.is_empty() || c.secrets.playback.is_some())
         else {
@@ -209,12 +208,12 @@ impl Spotify {
         Self { web, streamer, playback: Mutex::new(status), _rt: rt }
     }
 
-    /// Compte connecté à l'API Web (connexion officielle).
+    /// Account connected to the Web API (official sign-in).
     pub fn is_connected(&self) -> bool {
         self.web.is_some()
     }
 
-    /// Une session de lecture est enregistrée (connexion officielle ou non).
+    /// A playback session is registered (official or unofficial sign-in).
     pub fn has_playback(&self) -> bool {
         self.streamer.is_some()
     }
@@ -230,7 +229,7 @@ impl Spotify {
         *self.playback.lock().unwrap_or_else(|e| e.into_inner()) = status;
     }
 
-    /// La lecture directe est-elle possible (sinon : repli entre services) ?
+    /// Is direct playback possible (otherwise: cross-service fallback)?
     pub fn can_stream(&self) -> bool {
         self.streamer.is_some() && self.playback_status() == PlaybackStatus::Ready
     }
@@ -239,7 +238,7 @@ impl Spotify {
         self.web.as_ref().ok_or(Error::NotAuthenticated)
     }
 
-    /// Compte (bloquant ; mis en cache).
+    /// Account (blocking; cached).
     pub fn account(&self) -> Result<Account> {
         self.web()?.account()
     }
@@ -248,7 +247,7 @@ impl Spotify {
         self.web.as_ref().and_then(WebApi::cached_account)
     }
 
-    /// Ouvre la session de lecture et vérifie l'abonnement (bloquant).
+    /// Opens the playback session and checks the subscription (blocking).
     pub fn warm_up(&self) {
         if let Some(s) = &self.streamer {
             match s.warm_up() {
@@ -291,7 +290,7 @@ impl Spotify {
         self.web()?.track(id)
     }
 
-    /// Flux audio d'une piste, via librespot (bloquant).
+    /// Audio stream of a track, via librespot (blocking).
     pub fn stream(
         &self,
         id: &str,
@@ -338,7 +337,7 @@ impl Provider for Spotify {
         kind: Kind,
     ) -> Result<Vec<Item>> {
         if kind != Kind::Track {
-            return Err(Error::Unsupported("recherche Spotify : pistes seulement"));
+            return Err(Error::Unsupported("Spotify search: tracks only"));
         }
         Ok(self
             .search_tracks(query, 10)?
@@ -351,7 +350,7 @@ impl Provider for Spotify {
         &self,
         track: &TrackRef,
     ) -> Result<TrackMeta> {
-        // Sans API Web (connexion non officielle) : métadonnées publiques de la piste.
+        // Without the Web API (unofficial sign-in): public metadata of the track.
         match self.track(&track.id) {
             Err(Error::NotAuthenticated) => public::track(&track.id),
             other => Ok(other?.meta()),
@@ -395,7 +394,7 @@ mod tests {
 
     #[test]
     fn playback_only_connection_is_not_a_web_account() {
-        // Connexion non officielle : lecture de librespot, sans Client ID.
+        // Unofficial sign-in: librespot playback, without Client ID.
         let s = Spotify::new(Some(Config {
             client_id: String::new(),
             secrets: Secrets {
@@ -404,7 +403,7 @@ mod tests {
             },
             on_refresh: None,
         }));
-        assert!(!s.is_connected(), "pas d'API Web");
+        assert!(!s.is_connected(), "no Web API");
         assert!(matches!(s.playlists(), Err(Error::NotAuthenticated)));
         assert!(AUTH_MODES.first().is_some_and(|m| m.official));
         assert!(AUTH_MODES.iter().any(|m| !m.official));

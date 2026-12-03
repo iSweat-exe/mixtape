@@ -1,9 +1,9 @@
-//! La seule couture entre l'interface et les services du bureau.
+//! The only seam between the interface and the desktop services.
 //!
-//! Discord, les notifications système et les mises à jour n'ont pas d'équivalent
-//! dans un navigateur. Le reste de ce crate les atteint par `crate::discord`,
-//! `crate::notify` et `crate::update`, jamais par `mixtape_desktop` directement :
-//! quand la cible web viendra, c'est ici, et nulle part ailleurs, qu'on branchera
-//! des réalisations vides sous `cfg(target_family = "wasm")`.
+//! Discord, system notifications and updates have no browser equivalent. The rest of
+//! this crate reaches them through `crate::discord`, `crate::notify` and `crate::update`,
+//! never through `mixtape_desktop` directly: when the web target arrives, this is the
+//! place, and the only one, to plug in empty implementations under
+//! `cfg(target_family = "wasm")`.
 
 pub(crate) use mixtape_desktop::{discord, notify, update};

@@ -1,5 +1,5 @@
-//! Petits outils d'affichage partagés par les écrans : cartes, titres, notes,
-//! noms de personnes, rôles, et dates relatives.
+//! Shared display helpers for the screens: cards, titles, notes,
+//! people's names, roles, and relative dates.
 
 use chrono::{DateTime, Local, NaiveDate, TimeZone};
 use mixtape_p2p::{PlaylistView, PublicKey, Role};
@@ -12,13 +12,13 @@ use mixtape_ui::{ActiveTheme, ToHsla};
 
 use mixtape_core::now_ms;
 
-/// Monogramme et couleur stables d'une playlist partagée.
+/// Stable monogram and colour of a shared playlist.
 pub(super) fn playlist_cover(p: &PlaylistView) -> (String, Color) {
     crate::library::placeholder(&p.title, &p.id.to_string())
 }
 
-/// Bandeau d'une playlist : sa pochette agrandie sous un voile en dégradé, ou
-/// à défaut un dégradé de sa couleur. À compléter (hauteur, contenu posé dessus).
+/// Playlist banner: its cover enlarged under a gradient veil, or else a gradient of its colour.
+/// Still to be completed (height, content placed on top).
 pub(super) fn playlist_banner(
     image: Option<std::path::PathBuf>,
     color: Color,
@@ -142,7 +142,7 @@ pub(super) fn mono(
         .child(text)
 }
 
-/// Ligne « libellé — valeur » du diagnostic.
+/// "Label — value" line of the diagnostics.
 pub(super) fn kv(
     label: String,
     value: impl IntoElement,
@@ -157,9 +157,7 @@ pub(super) fn kv(
         .child(div().flex().items_center().gap(px(8.0)).min_w_0().child(value))
 }
 
-// ── Dates ─────────────────────────────────────────────────────────────────
-
-/// Jour d'un instant par rapport à `today`.
+/// Day of an instant relative to `today`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Day {
     Today,
@@ -185,7 +183,7 @@ fn day_of(
     }
 }
 
-/// « il y a 3 min », depuis `now`.
+/// Relative age such as "3 min ago", measured from `now`.
 fn ago_since(
     ms: u64,
     now: u64,
@@ -202,7 +200,7 @@ pub(super) fn ago(ms: u64) -> String {
     ago_since(ms, now_ms())
 }
 
-/// Heure aujourd'hui, « hier », sinon la date courte.
+/// Time today, "yesterday", otherwise the short date.
 pub(super) fn short_when(ms: u64) -> String {
     let Some(d) = local(ms) else {
         return String::new();
@@ -214,12 +212,12 @@ pub(super) fn short_when(ms: u64) -> String {
     }
 }
 
-/// « 18:02 ».
+/// Local time as "18:02".
 pub(super) fn clock(ms: u64) -> String {
     local(ms).map(|d| d.format("%H:%M").to_string()).unwrap_or_default()
 }
 
-/// Section du fil : Aujourd'hui, Hier, ou la date.
+/// Activity feed section: Today, Yesterday, or the date.
 pub(super) fn day_label(ms: u64) -> String {
     let Some(d) = local(ms) else {
         return String::new();
@@ -242,7 +240,7 @@ mod tests {
         let today = noon.date_naive();
         let at = |d: chrono::DateTime<Local>| local(d.timestamp_millis() as u64).unwrap();
         assert_eq!(day_of(&at(noon), today), Day::Today);
-        // Changement de mois : le 28 février est « hier » le 1er mars.
+        // Month boundary: Feb 28 is "yesterday" relative to Mar 1.
         assert_eq!(day_of(&at(noon - Duration::hours(24)), today), Day::Yesterday);
         assert_eq!(day_of(&at(noon - Duration::hours(48)), today), Day::Earlier);
         assert_eq!(day_of(&at(noon + Duration::hours(24)), today), Day::Earlier);

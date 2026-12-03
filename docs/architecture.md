@@ -1,91 +1,91 @@
-# Architecture P2P, providers audio, thèmes et i18n
+# P2P architecture, audio providers, themes and i18n
 
 Nov 27, 2026 · @iSweat
 
-L'application est un lecteur de bureau en Rust qui joue YouTube Music, SoundCloud et Spotify au même endroit, et qui partage des playlists collaboratives entre amis sans aucun serveur à héberger. Ce document explique les choix techniques et leurs raisons.
+The application is a Rust desktop player that plays YouTube Music, SoundCloud and Spotify in one place, and shares collaborative playlists between friends without any server to host. This document explains the technical choices and their reasons.
 
-**Validé le 27 novembre 2026 par Claude Opus 5.5 (effort high).** Le document a été relu et corrigé ; les erreurs corrigées et les points encore ouverts sont listés dans la section « Validation », en fin de document.
+**Validated on 27 November 2026 by Claude Opus 5.5 (effort high).** The document was reviewed and corrected; the corrected errors and the points still open are listed in the "Validation" section at the end of the document.
 
-## 1. Vision et contraintes
+## 1. Vision and constraints
 
-| Contrainte | Décision |
+| Constraint | Decision |
 | --- | --- |
-| Langage | Rust, open source |
-| Interface | GPUI (pas de Tauri, pas d'Electron, pas de webview pour le lecteur) |
-| Design | Design system maison, moderne, avec thèmes personnalisables |
-| Langues | Français (fr-FR) et anglais (en) dès la v1, extensible |
-| Réseau | Serverless : aucun backend à nous, aucun coût d'hébergement. On s'appuie au départ sur les relais et l'annuaire DNS publics d'iroh, gérés par n0, et remplaçables par les nôtres |
-| APIs | Aucune API payante ; on privilégie les accès gratuits, même non officiels |
-| Partage | Playlists partagées entre amis, éditables à plusieurs |
+| Language | Rust, open source |
+| Interface | GPUI (no Tauri, no Electron, no webview for the player) |
+| Design | In-house design system, modern, with customizable themes |
+| Languages | French (fr-FR) and English (en) from v1, extensible |
+| Network | Serverless: no backend of ours, no hosting cost. We initially rely on iroh's public relays and DNS directory, run by n0, and replaceable by our own |
+| APIs | No paid API; we favor free access, even unofficial |
+| Sharing | Playlists shared between friends, editable by several people |
 
-**Principe directeur : on ne transporte jamais d'audio entre amis.** On partage des références de pistes (fournisseur + identifiant). Chaque utilisateur lit l'audio avec ses propres comptes. Cela réduit le risque juridique et rend le P2P léger, puisque seules de petites métadonnées circulent.
+**Guiding principle: we never transport audio between friends.** We share track references (provider + identifier). Each user plays the audio with their own accounts. This reduces legal risk and keeps the P2P light, since only small metadata travels.
 
-## 2. Providers audio : quelle API, et pourquoi
+## 2. Audio providers: which API, and why
 
-Aucun des trois services n'offre d'accès officiel, gratuit et ouvert à la lecture dans une app tierce. On utilise donc les moyens suivants, chacun isolé derrière un trait `Provider` pour qu'une cassure ne touche qu'un module.
+None of the three services offers an official, free and open access for playback in a third-party app. We therefore use the following means, each isolated behind a `Provider` trait so that a breakage only affects one module.
 
-| Provider | Moyen d'accès | Prérequis utilisateur | Coût pour nous | Fragilité |
+| Provider | Means of access | User prerequisite | Cost for us | Fragility |
 | --- | --- | --- | --- | --- |
-| Spotify | [librespot](https://github.com/librespot-org/librespot) (lecture, Spotify Connect) + API Web en mode développeur (métadonnées, playlists) | Compte Spotify Premium | Aucun | Moyenne : protocole non documenté |
-| YouTube Music | API web interne de music.youtube.com (recherche, bibliothèque) + extraction des flux façon yt-dlp | Aucun pour la recherche ; connexion Google pour la bibliothèque | Aucun | Élevée : YouTube change ses protections régulièrement |
-| SoundCloud | API officielle (clé Artist Pro) ou `client_id` du site web | Aucun pour l'écoute publique | Aucun avec le `client_id` web | Moyenne à élevée |
+| Spotify | [librespot](https://github.com/librespot-org/librespot) (playback, Spotify Connect) + Web API in developer mode (metadata, playlists) | Spotify Premium account | None | Medium: undocumented protocol |
+| YouTube Music | Internal web API of music.youtube.com (search, library) + stream extraction in the style of yt-dlp | None for search; Google login for the library | None | High: YouTube changes its protections regularly |
+| SoundCloud | Official API (Artist Pro key) or the website's `client_id` | None for public listening | None with the web `client_id` | Medium to high |
 
-### Spotify : librespot
+### Spotify: librespot
 
-librespot est une bibliothèque Rust (MIT) qui fait de notre app un appareil Spotify Connect et joue l'audio directement. Elle ne fonctionne qu'avec un compte Premium, et ses mainteneurs ont dit que cela ne changera pas. L'API Web officielle est devenue très restrictive pour les nouveaux projets : depuis février 2026, le mode développeur limite chaque app à 5 utilisateurs et exige un compte Premium ([TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)), et l'accès étendu est réservé aux apps déjà établies. La lecture passe par librespot, qui a son propre flux de connexion : il n'utilise pas le Client ID de l'utilisateur, car le streaming exige des droits que les apps de développeur ordinaires n'ont généralement pas (le client spotatui le note dans son code source). Les projets qui intègrent librespot réutilisent donc l'identifiant client d'un autre logiciel, ce qui s'ajoute au risque CGU. Pour les métadonnées et les playlists, l'utilisateur peut créer son propre Client ID (flux PKCE, sans secret embarqué) : il a déjà Premium, condition imposée aux développeurs depuis février 2026. On évaluera aussi la lecture des métadonnées par la session librespot elle-même, pour moins dépendre de l'API Web.
+librespot is a Rust library (MIT) that turns our app into a Spotify Connect device and plays the audio directly. It only works with a Premium account, and its maintainers have said this will not change. The official Web API has become very restrictive for new projects: since February 2026, developer mode limits each app to 5 users and requires a Premium account ([TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)), and extended access is reserved for established apps. Playback goes through librespot, which has its own login flow: it does not use the user's Client ID, because streaming requires rights that ordinary developer apps generally do not have (the spotatui client notes this in its source code). Projects that integrate librespot therefore reuse another software's client identifier, which adds to the terms-of-service risk. For metadata and playlists, the user can create their own Client ID (PKCE flow, no embedded secret): they already have Premium, a condition imposed on developers since February 2026. We will also evaluate reading metadata through the librespot session itself, to depend less on the Web API.
 
-### YouTube Music : leçons de ytm-rs
+### YouTube Music: lessons from ytm-rs
 
-[ytm-rs](https://github.com/grapedjuice/ytm-rs) est un client de bureau non officiel en Rust (licence GPL-3.0), construit sur egui avec rodio et Symphonia pour l'audio. C'est la référence la plus proche de notre besoin. Ce qu'on en retient :
+[ytm-rs](https://github.com/grapedjuice/ytm-rs) is an unofficial desktop client in Rust (GPL-3.0 license), built on egui with rodio and Symphonia for audio. It is the closest reference to our need. What we take from it:
 
-- **Navigation et bibliothèque** : elles viennent de l'API web interne de YouTube Music, la même que celle du site. La recherche marche sans connexion.
-- **Flux audio** : les URL sont décodées avec le résolveur EJS de yt-dlp, exécuté dans QuickJS. C'est la partie la plus fragile, car elle suit les changements de YouTube. Pour les titres limités par l'âge sans YouTube Premium, ytm-rs retombe sur yt-dlp (qui exige Node.js).
-- **Authentification** : connexion Google dans une webview système temporaire, avec les identifiants stockés dans le coffre de l'OS (Credential Manager, Keychain, GNOME Keyring ou KWallet).
-- **À écouter ensemble** : sessions jusqu'à 16 personnes, avec contrôle des droits des invités. Le relais est un Cloudflare Worker (Durable Objects) qui ne transporte que l'état de lecture, jamais l'audio. **Ce n'est donc pas serverless** : il faut héberger ce relais. C'est la raison pour laquelle on choisit iroh (section 3).
-- **Extras utiles** : import de playlists Spotify avec confirmation des correspondances incertaines, paroles synchronisées (LRCLib, Musixmatch...), SponsorBlock, Last.fm, Discord Rich Presence, 27 thèmes. Le README du projet le dit lui-même : tout changement côté YouTube peut casser la lecture ou la connexion.
-- **Licence** : GPL-3.0. On étudie l'approche, mais on ne copie pas de code dans un projet sous licence permissive. Si on veut réutiliser du code, notre projet doit alors être en GPL-3.0 aussi : **décision à prendre en amont**.
+- **Navigation and library**: they come from the internal web API of YouTube Music, the same one as the website. Search works without login.
+- **Audio streams**: the URLs are decoded with yt-dlp's EJS resolver, run in QuickJS. This is the most fragile part, because it follows YouTube's changes. For tracks restricted by age without YouTube Premium, ytm-rs falls back to yt-dlp (which requires Node.js).
+- **Authentication**: Google login in a temporary system webview, with the credentials stored in the OS vault (Credential Manager, Keychain, GNOME Keyring or KWallet).
+- **Listening together**: sessions of up to 16 people, with control of guest rights. The relay is a Cloudflare Worker (Durable Objects) that only carries the playback state, never the audio. **So it is not serverless**: this relay must be hosted. This is why we chose iroh (section 3).
+- **Useful extras**: Spotify playlist import with confirmation of uncertain matches, synchronized lyrics (LRCLib, Musixmatch...), SponsorBlock, Last.fm, Discord Rich Presence, 27 themes. The project's README says itself that any change on YouTube's side can break playback or login.
+- **License**: GPL-3.0. We study the approach, but we do not copy code into a project under a permissive license. If we want to reuse code, our project must then also be GPL-3.0: **decision to make upstream**.
 
-Notre choix : même principe d'accès, mais derrière le trait `Provider`, avec `yt-dlp` comme secours à l'extérieur du binaire (sous-processus facultatif) plutôt qu'embarqué.
+Our choice: the same access principle, but behind the `Provider` trait, with `yt-dlp` as a fallback outside the binary (optional subprocess) rather than embedded.
 
 ### SoundCloud
 
-SoundCloud a rouvert l'inscription à son API en 2026, mais elle exige un compte Artist Pro ([documentation officielle](https://developers.soundcloud.com/docs/api)), donc pas gratuit pour les utilisateurs. Les conditions d'utilisation interdisent aussi l'accès au contenu réservé aux abonnés Go. Autre limite : les ressources publiques de l'API exigent l'authentification client\_credentials, donc un secret client, qu'une app open source ne peut pas embarquer. Avec l'API officielle, chaque utilisateur devrait fournir sa propre clé Artist Pro. On propose donc deux modes : l'API officielle pour qui possède sa propre clé, et, par défaut, un mode `client_id` web pour l'écoute publique, signalé comme non officiel dans les réglages.
+SoundCloud reopened registration to its API in 2026, but it requires an Artist Pro account ([official documentation](https://developers.soundcloud.com/docs/api)), so it is not free for users. The terms of use also forbid access to content reserved for Go subscribers. Another limit: the API's public resources require client\_credentials authentication, hence a client secret, which an open source app cannot embed. With the official API, each user would have to provide their own Artist Pro key. We therefore offer two modes: the official API for those who own their own key, and, by default, a web `client_id` mode for public listening, flagged as unofficial in the settings.
 
-### Import Spotify vers YouTube Music (sans Premium)
+### Spotify import into YouTube Music (without Premium)
 
-**Pour qui ne veut pas payer Spotify Premium, l'app importe ses playlists et ses titres aimés Spotify et les fait correspondre à des pistes YouTube Music, que l'on écoute ensuite sans abonnement Spotify.** librespot n'est alors pas nécessaire.
+**For those who do not want to pay for Spotify Premium, the app imports their Spotify playlists and liked tracks and matches them to YouTube Music tracks, which are then played without a Spotify subscription.** librespot is then not needed.
 
-**Pourquoi l'API Spotify ne suffit pas pour ce public.** Depuis février 2026, un développeur doit avoir un compte Premium pour créer une app en mode développeur ([TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)). Un utilisateur qui refuse Premium ne peut donc pas créer son propre Client ID, et un Client ID partagé par toute l'app serait plafonné à 5 utilisateurs. L'import ne doit donc pas dépendre de l'API Web.
+**Why the Spotify API is not enough for this audience.** Since February 2026, a developer must have a Premium account to create an app in developer mode ([TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)). A user who refuses Premium therefore cannot create their own Client ID, and a Client ID shared by the whole app would be capped at 5 users. The import must therefore not depend on the Web API.
 
-**Comment on lit les données Spotify, par ordre de préférence :**
+**How we read Spotify data, in order of preference:**
 
-| Source | Ce qu'elle donne | Compte gratuit | Fiabilité |
+| Source | What it provides | Free account | Reliability |
 | --- | --- | --- | --- |
-| Export de données Spotify (fichiers JSON) | Playlists avec titres, artistes et albums ; bibliothèque sauvegardée | À vérifier au prototype | Haute : format stable, officiel, hors ligne |
-| Lien de playlist publique collé dans l'app | Les pistes d'une playlist publique, sans connexion | Oui | Moyenne : lecture non officielle de la page publique |
-| Connexion Spotify dans une webview système | Playlists et titres aimés | Oui | Moyenne : mécanisme non documenté, à étudier |
+| Spotify data export (JSON files) | Playlists with tracks, artists and albums; saved library | To check at the prototype | High: stable format, official, offline |
+| Public playlist link pasted into the app | Tracks of a public playlist, without login | Yes | Medium: unofficial reading of the public page |
+| Spotify login in a system webview | Playlists and liked tracks | Yes | Medium: undocumented mechanism, to study |
 
-Le parcours principal est l'**export officiel** : l'utilisateur le demande dans les paramètres de confidentialité de son compte (« Télécharger vos données »), puis glisse les fichiers dans l'app. Spotify indique que les playlists contiennent le nom de la playlist, la date de modification, les titres, les artistes et les albums, et que la bibliothèque contient les éléments sauvegardés ([Spotify, « Understanding your data »](https://support.spotify.com/in-en/article/understanding-my-data/)). L'export n'est pas instantané : l'app doit l'expliquer clairement. Le collage d'un lien de playlist publique sert de raccourci pour une playlist isolée. ytm-rs propose lui aussi ce lien public sans connexion, ainsi qu'une connexion Spotify dans une webview ([README ytm-rs](https://github.com/grapedjuice/ytm-rs)), mais son fichier ne dit pas comment il lit les données ; on ne copie donc pas ce mécanisme avant de l'avoir compris.
+The main path is the **official export**: the user requests it in their account's privacy settings ("Download your data"), then drops the files into the app. Spotify states that playlists contain the playlist name, the modification date, tracks, artists and albums, and that the library contains the saved items ([Spotify, "Understanding your data"](https://support.spotify.com/in-en/article/understanding-my-data/)). The export is not instant: the app must explain this clearly. Pasting a public playlist link serves as a shortcut for a single playlist. ytm-rs also offers this public link without login, as well as a Spotify login in a webview ([ytm-rs README](https://github.com/grapedjuice/ytm-rs)), but its file does not say how it reads the data; we therefore do not copy this mechanism before understanding it.
 
-**Chaîne d'import :**
+**Import chain:**
 
-1. **Lecture** : l'app lit les fichiers ou le lien et produit une liste de pistes `{ titre, artistes, album, durée si connue }`.
-2. **Recherche** : pour chaque piste, une recherche « titres » sur YouTube Music (accès sans connexion, voir ci-dessus).
-3. **Score de correspondance** : similarité du titre et des artistes, écart de durée (±2 secondes) quand elle est connue, et préférence pour la version album plutôt qu'un clip ou un live.
-4. **Décision en trois niveaux** : au-dessus du seuil haut, correspondance automatique ; entre les deux seuils, l'utilisateur confirme dans une liste de révision ; sous le seuil bas, la piste est notée « introuvable ». C'est le comportement de ytm-rs, qui demande confirmation quand il n'est pas sûr.
-5. **Reprise** : l'import tourne en arrière-plan et mémorise sa progression localement, pour reprendre après une interruption, comme ytm-rs. Les requêtes sont espacées avec un délai croissant en cas d'erreur, pour éviter d'être bloqué par YouTube.
-6. **Résultat** : une playlist locale, dans notre propre format (section 4), dont chaque piste est une référence `ytmusic`. On garde la référence Spotify d'origine dans un champ `imported_from`, pour retrouver la piste ou refaire la correspondance.
+1. **Reading**: the app reads the files or the link and produces a list of tracks `{ title, artists, album, duration if known }`.
+2. **Search**: for each track, a "songs" search on YouTube Music (access without login, see above).
+3. **Match score**: similarity of title and artists, duration difference (±2 seconds) when known, and preference for the album version over a clip or a live version.
+4. **Three-level decision**: above the high threshold, automatic match; between the two thresholds, the user confirms in a review list; below the low threshold, the track is marked "not found". This is the behavior of ytm-rs, which asks for confirmation when it is not sure.
+5. **Resume**: the import runs in the background and stores its progress locally, to resume after an interruption, as ytm-rs does. Requests are spaced with an increasing delay on errors, to avoid being blocked by YouTube.
+6. **Result**: a local playlist, in our own format (section 4), where each track is a `ytmusic` reference. We keep the original Spotify reference in an `imported_from` field, to find the track again or redo the match.
 
-**Playlist locale d'abord, bibliothèque YouTube ensuite.** La destination par défaut est une playlist de notre app, qui ne demande aucun compte Google et se partage ensuite entre amis comme toute playlist collaborative. Une option permet d'écrire le résultat comme playlist privée dans la bibliothèque YouTube Music de l'utilisateur. Cette option exige une connexion Google : les bibliothèques non officielles comme ytmusicapi créent une playlist et y ajoutent des pistes avec une authentification par en-têtes de navigateur ([documentation ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/usage.html)), et leur authentification OAuth est signalée comme cassée en amont ([ytmusicapi\_rs](https://docs.rs/crate/ytmusicapi_rs/latest/source/README.md)). Pour cette écriture, on utilise donc la connexion dans une webview système (comme ytm-rs) avec le coffre de l'OS, pas le copier-coller d'en-têtes.
+**Local playlist first, YouTube library later.** The default destination is a playlist in our app, which requires no Google account and is then shared between friends like any collaborative playlist. An option lets the user write the result as a private playlist in their YouTube Music library. This option requires a Google login: unofficial libraries such as ytmusicapi create a playlist and add tracks to it with browser-header authentication ([ytmusicapi documentation](https://ytmusicapi.readthedocs.io/en/stable/usage.html)), and their OAuth authentication is reported as broken upstream ([ytmusicapi\_rs](https://docs.rs/crate/ytmusicapi_rs/latest/source/README.md)). For this write, we therefore use the login in a system webview (as ytm-rs does) with the OS vault, not pasting headers.
 
-**Limites à annoncer à l'utilisateur :**
+**Limits to announce to the user:**
 
-- Certaines pistes n'existent pas sur YouTube Music, ou n'existent que dans une autre version : elles apparaissent dans la liste « introuvables ».
-- Les titres aimés ne deviennent pas des « J'aime » YouTube, mais une playlist « Titres aimés Spotify ».
-- L'import est une copie à un instant donné ; il ne se synchronise pas avec les changements ultérieurs côté Spotify, sauf si l'utilisateur relance un import avec un nouvel export.
-- Cette fonction ne contourne pas Spotify : elle ne copie que les métadonnées des playlists, et l'écoute se fait sur YouTube Music, avec ses propres CGU (voir les risques en section 7).
+- Some tracks do not exist on YouTube Music, or only exist in another version: they appear in the "not found" list.
+- Liked tracks do not become YouTube "likes", but a playlist "Spotify liked tracks".
+- The import is a copy at a given moment; it does not sync with later changes on the Spotify side, unless the user runs an import again with a new export.
+- This feature does not bypass Spotify: it only copies playlist metadata, and listening happens on YouTube Music, under its own terms of service (see the risks in section 7).
 
-### Contrat du trait `Provider`
+### `Provider` trait contract
 
 ```rust
 #[async_trait]
@@ -93,114 +93,114 @@ pub trait Provider: Send + Sync {
     fn id(&self) -> ProviderId;                       // spotify | ytmusic | soundcloud
     async fn search(&self, q: &str, kind: Kind) -> Result<Vec<Item>>;
     async fn resolve(&self, r: &TrackRef) -> Result<TrackMeta>;
-    async fn open_stream(&self, r: &TrackRef) -> Result<AudioSource>; // PCM ou flux décodable
+    async fn open_stream(&self, r: &TrackRef) -> Result<AudioSource>; // PCM or decodable stream
     async fn user_playlists(&self) -> Result<Vec<PlaylistRef>>;
-    fn capabilities(&self) -> Capabilities;           // premium requis, seek, gapless...
+    fn capabilities(&self) -> Capabilities;           // premium required, seek, gapless...
 }
 ```
 
-Une `TrackRef` se réduit à `{ provider, id }`, plus `isrc` et `titre/artiste/durée` quand ils sont connus. C'est la seule chose qui voyage entre amis.
+A `TrackRef` boils down to `{ provider, id }`, plus `isrc` and `title/artist/duration` when known. It is the only thing that travels between friends.
 
-## 3. Partage P2P serverless
+## 3. Serverless P2P sharing
 
-**On utilise [iroh](https://github.com/n0-computer/iroh) comme couche réseau, avec des playlists stockées comme documents CRDT synchronisés directement entre les appareils des amis.** Aucun serveur de compte, de base de données ou de relais de partage n'est à héberger par nous.
+**We use [iroh](https://github.com/n0-computer/iroh) as the network layer, with playlists stored as CRDT documents synchronized directly between friends' devices.** No account server, database or sharing relay is to be hosted by us.
 
-### Pourquoi le P2P
+### Why P2P
 
-- **Coût et pérennité** : pas d'infrastructure à payer ni à maintenir. Si le projet s'arrête, les playlists continuent de se synchroniser, tant que les relais publics d'iroh existent ou avec un relais auto-hébergé (son code est open source).
-- **Vie privée** : les playlists et les listes d'amis ne transitent par aucun serveur central.
-- **Pas de point de contrôle** : un projet open source qui touche à des services tiers non officiels a intérêt à ne pas héberger de données utilisateur.
-- **Les données sont petites** : quelques kilo-octets de références, ce qui convient très bien au P2P.
+- **Cost and sustainability**: no infrastructure to pay for or maintain. If the project stops, the playlists keep syncing, as long as iroh's public relays exist or with a self-hosted relay (its code is open source).
+- **Privacy**: playlists and friend lists do not transit through any central server.
+- **No point of control**: an open source project that touches unofficial third-party services has every interest in not hosting user data.
+- **The data is small**: a few kilobytes of references, which suits P2P very well.
 
-### Pourquoi iroh
+### Why iroh
 
-iroh établit des connexions QUIC pair à pair : la voie la plus rapide est une connexion directe, obtenue par hole punching quand c'est possible, avec repli sur des serveurs relais en cas d'échec. On se connecte à une clé publique, pas à une adresse IP. Les points décisifs pour nous :
+iroh establishes peer-to-peer QUIC connections: the fastest path is a direct connection, obtained by hole punching when possible, with a fallback to relay servers on failure. We connect to a public key, not an IP address. The decisive points for us:
 
-- **Connexion par clé publique** : on joint un appareil par son identifiant, une clé publique ed25519 de 32 octets, au lieu d'une IP. Cette clé identifie un appareil, pas une personne (voir « Identités et invitations »).
-- **Chiffrement de bout en bout** inclus (QUIC, TLS 1.3) : un relais ne peut pas lire le trafic qu'il transmet ([FAQ iroh](https://www.iroh.computer/docs/faq)).
-- **Relais et annuaire publics de n0, à remplacer à terme** : par défaut, iroh passe par des relais gratuits mais limités en débit, gérés par la société n0 et non par une communauté, que n0 présente comme destinés au développement et aux tests ([documentation iroh](https://docs.iroh.computer/add-a-relay)). Pour retrouver un appareil à partir de sa clé, iroh publie et résout aussi des enregistrements signés sur le serveur DNS de n0, `dns.iroh.link` ([documentation iroh](https://docs.iroh.computer/connecting/dns-discovery)). Pour quelques kilo-octets de playlists entre amis, ces limites ne devraient pas gêner. On rend toutefois les adresses de relais et de DNS configurables dès la v1, pour pouvoir passer à un relais auto-hébergé (`iroh-relay`) et à notre propre `iroh-dns-server`. Un relais n'est utile qu'au départ et pour le repli : une fois la connexion directe établie, il n'intervient plus.
-- **Briques réutilisables** : `iroh-gossip` (publication/abonnement) pour diffuser les changements en direct, et `iroh-blobs` pour d'éventuelles pochettes ou données plus grosses.
-- **100 % Rust**, licence MIT/Apache-2.0, version 1.0 publiée.
+- **Connection by public key**: we reach a device by its identifier, a 32-byte ed25519 public key, instead of an IP. This key identifies a device, not a person (see "Identities and invitations").
+- **End-to-end encryption** included (QUIC, TLS 1.3): a relay cannot read the traffic it forwards ([iroh FAQ](https://www.iroh.computer/docs/faq)).
+- **Public relays and directory from n0, to be replaced eventually**: by default, iroh goes through free relays with limited bandwidth, run by the company n0 and not by a community; n0 presents them as intended for development and testing ([iroh documentation](https://docs.iroh.computer/add-a-relay)). To find a device from its key, iroh also publishes and resolves signed records on n0's DNS server, `dns.iroh.link` ([iroh documentation](https://docs.iroh.computer/connecting/dns-discovery)). For a few kilobytes of playlists between friends, these limits should not be a problem. We nevertheless make the relay and DNS addresses configurable from v1, so we can switch to a self-hosted relay (`iroh-relay`) and to our own `iroh-dns-server`. A relay is only useful at the start and for the fallback: once the direct connection is established, it no longer intervenes.
+- **Reusable building blocks**: `iroh-gossip` (publish/subscribe) to broadcast changes live, and `iroh-blobs` for any cover art or larger data.
+- **100% Rust**, MIT/Apache-2.0 license, version 1.0 released.
 
-### Alternatives écartées
+### Discarded alternatives
 
-| Option | Pourquoi pas |
+| Option | Why not |
 | --- | --- |
-| Relais Cloudflare comme ytm-rs | Simple et fiable, mais il faut héberger et payer un service, ce qui contredit l'objectif serverless |
-| libp2p | Très complet mais plus lourd à configurer (NAT, relais, découverte) ; iroh couvre le besoin plus directement |
-| WebRTC | Pensé pour le navigateur, nécessite un serveur de signalisation |
-| Matrix / ActivityPub | Exigent un serveur ou une fédération |
-| Serveur central (Supabase, Firebase) | Coût, comptes, données utilisateur à protéger |
+| Cloudflare relay like ytm-rs | Simple and reliable, but you must host and pay for a service, which contradicts the serverless goal |
+| libp2p | Very complete but heavier to configure (NAT, relays, discovery); iroh covers the need more directly |
+| WebRTC | Designed for the browser, requires a signaling server |
+| Matrix / ActivityPub | Require a server or federation |
+| Central server (Supabase, Firebase) | Cost, accounts, user data to protect |
 
-### Identités et invitations
+### Identities and invitations
 
-1. Au premier lancement, l'app génère une paire de clés ed25519 d'appareil, stockée dans le coffre de l'OS (comme ytm-rs pour ses identifiants). C'est l'identifiant iroh de cet appareil. Pour qu'un même utilisateur ait plusieurs appareils, une **clé d'utilisateur** distincte signe les clés de ses appareils ; c'est elle qui figure dans la liste `members` des playlists. Un pseudo et un avatar sont facultatifs et voyagent avec le profil.
-2. Pour inviter un ami, on génère un **lien d'invitation** (ticket) contenant l'identifiant de la playlist, l'adresse de l'appareil hôte (sa clé, son relais et ses adresses directes) et une capacité signée par le propriétaire : rôle accordé, expiration, usage unique ou non. Comme le ticket contient déjà le relais de l'hôte, la première connexion ne dépend pas de l'annuaire DNS.
-3. L'ami ouvre le lien (schéma `monapp://join/...`), l'app se connecte à l'hôte, télécharge le document et s'abonne aux changements.
-4. Chaque pair peut ensuite synchroniser avec n'importe quel autre pair qui a la playlist, pas seulement l'hôte, à condition de connaître son identifiant : le document liste les appareils des membres, et les pairs en ligne se retrouvent sur un topic `iroh-gossip` propre à la playlist. Si l'hôte est hors ligne, les amis en ligne continuent d'éditer et de se synchroniser entre eux.
+1. On first launch, the app generates a device ed25519 key pair, stored in the OS vault (as ytm-rs does for its credentials). This is the device's iroh identifier. For one user to have several devices, a distinct **user key** signs its devices' keys; it is this key that appears in the `members` list of the playlists. A username and an avatar are optional and travel with the profile.
+2. To invite a friend, we generate an **invitation link** (ticket) containing the playlist identifier, the address of the host device (its key, its relay and its direct addresses) and a capability signed by the owner: role granted, expiry, single use or not. Since the ticket already contains the host's relay, the first connection does not depend on the DNS directory.
+3. The friend opens the link (scheme `monapp://join/...`), the app connects to the host, downloads the document and subscribes to changes.
+4. Each peer can then sync with any other peer that has the playlist, not only the host, provided it knows its identifier: the document lists the members' devices, and online peers find each other on an `iroh-gossip` topic specific to the playlist. If the host is offline, online friends keep editing and syncing among themselves.
 
-### Hors ligne et disponibilité
+### Offline and availability
 
-Sans serveur, deux appareils ne peuvent échanger que s'ils sont en ligne en même temps. C'est la contrepartie principale du serverless. Atténuation : chaque appareil garde une copie locale complète et les éditions faites hors ligne fusionnent à la reconnexion (section 4). Le rattrapage ne passe pas par `iroh-gossip`, qui ne touche que les pairs en ligne au moment de l'envoi : à chaque connexion, deux pairs échangent leurs vecteurs de version Loro et s'envoient les mises à jour manquantes sur un flux direct. Si l'absence de pair en ligne devient gênante, on pourra proposer un « pair toujours allumé » optionnel (un petit binaire à lancer sur un Raspberry Pi ou un NAS) sans changer le protocole.
+Without a server, two devices can only exchange if they are online at the same time. This is the main trade-off of serverless. Mitigation: each device keeps a complete local copy, and edits made offline merge on reconnection (section 4). Catch-up does not go through `iroh-gossip`, which only reaches peers online at the moment of sending: at each connection, two peers exchange their Loro version vectors and send each other the missing updates over a direct stream. If the absence of an online peer becomes a problem, we may offer an optional "always-on peer" (a small binary to run on a Raspberry Pi or a NAS) without changing the protocol.
 
-### Sessions d'écoute synchronisées
+### Synchronized listening sessions
 
-C'est une seconde fonction, plus tard dans la feuille de route : une session « à écouter ensemble » où un hôte pilote la lecture et les invités suivent. Le principe de ytm-rs s'applique : on ne transporte que l'état de lecture (piste courante, position, pause) et chacun joue l'audio avec son propre compte. Ici, le canal est un topic `iroh-gossip` plutôt qu'un Worker Cloudflare, et le dispositif de droits (qui peut pause, passer, ajouter) repose sur les mêmes capacités que les invitations.
+This is a second feature, later in the roadmap: a "listen together" session where a host drives playback and guests follow. The ytm-rs principle applies: we only carry the playback state (current track, position, pause) and each person plays the audio with their own account. Here, the channel is an `iroh-gossip` topic rather than a Cloudflare Worker, and the rights system (who can pause, skip, add) relies on the same capabilities as the invitations.
 
-## 4. Playlists collaboratives
+## 4. Collaborative playlists
 
-**Chaque playlist est un document [Loro](https://github.com/loro-dev/loro) (CRDT) : tout le monde peut l'éditer, même hors ligne, et les copies fusionnent sans conflit.** On évite ainsi tout serveur arbitre et tout « dernier qui écrit gagne » qui écraserait le travail d'un ami.
+**Each playlist is a [Loro](https://github.com/loro-dev/loro) document (CRDT): everyone can edit it, even offline, and the copies merge without conflict.** This avoids any arbitrating server and any "last writer wins" that would overwrite a friend's work.
 
-### Pourquoi Loro
+### Why Loro
 
-Loro est une bibliothèque CRDT en Rust, également disponible en JavaScript et Swift, conçue pour les applications local-first : elle fonctionne hors ligne, fusionne automatiquement les conflits et offre annuler/rétablir et voyage dans le temps. Ses conteneurs couvrent notre besoin : `LoroMovableList` pour une liste réordonnable (glisser-déposer sans dupliquer ni perdre de piste), `LoroMap` pour les métadonnées, et `LoroText` pour le titre et la description. Les alternatives valables sont Automerge et yrs ; Loro nous convient notamment pour sa liste déplaçable et son historique navigable. Le choix reste réversible tant que Loro reste confiné au crate `share` et que l'on ne manipule que nos propres types dans le crate `core`.
+Loro is a CRDT library in Rust, also available in JavaScript and Swift, designed for local-first applications: it works offline, merges conflicts automatically, and offers undo/redo and time travel. Its containers cover our need: `LoroMovableList` for a reorderable list (drag and drop without duplicating or losing a track), `LoroMap` for metadata, and `LoroText` for the title and description. The valid alternatives are Automerge and yrs; Loro suits us in particular for its movable list and its navigable history. The choice remains reversible as long as Loro stays confined to the `share` crate and we only manipulate our own types in the `core` crate.
 
-### Modèle de données
+### Data model
 
 ```
 Playlist (LoroDoc)
  ├─ meta: Map      { title, description, cover, created_at }
- ├─ members: Map   { <clé publique> -> { role, pseudo, added_by, signature } }
+ ├─ members: Map   { <public key> -> { role, pseudo, added_by, signature } }
  └─ tracks: MovableList
       └─ Map { provider, id, isrc?, title, artist, duration_ms, added_by, added_at }
 ```
 
-La liste ne contient que des références, jamais de fichier audio. Les métadonnées de la piste (titre, artiste, durée) sont copiées dans le document pour afficher la playlist sans interroger les trois services, et pour permettre le repli ci-dessous.
+The list only contains references, never audio files. The track metadata (title, artist, duration) is copied into the document to display the playlist without querying the three services, and to allow the fallback below.
 
-### Rôles et permissions
+### Roles and permissions
 
-| Rôle | Peut |
+| Role | Can |
 | --- | --- |
-| Propriétaire | Tout : inviter, changer les rôles, supprimer la playlist |
-| Éditeur | Ajouter, retirer, réordonner les pistes |
-| Lecteur | Voir et écouter, sans modifier |
+| Owner | Everything: invite, change roles, delete the playlist |
+| Editor | Add, remove, reorder tracks |
+| Reader | View and listen, without modifying |
 
-Sans serveur, personne ne peut imposer ces rôles : ce sont les applications des pairs qui les vérifient. Loro ne signe pas les opérations et n'en identifie l'auteur que par un PeerID numérique choisi par le client, donc falsifiable. On enveloppe donc chaque mise à jour Loro exportée dans un message signé par la clé de son auteur, vérifié **avant** l'import. Un pair honnête refuse d'importer une mise à jour non signée, ou signée par une clé qui n'est pas éditeur dans la liste `members`, elle-même modifiable seulement par des messages signés du propriétaire. Ce filtre doit donner le même résultat chez tous les pairs, sinon leurs copies divergent. Un changement de rôle concurrent avec des éditions reste un cas ambigu, problème connu du contrôle d'accès dans les CRDT : on fige donc une règle simple et déterministe, testée avant la v1. **Limite assumée** : un participant malveillant avec le droit d'édition peut abîmer la playlist. Le remède est l'historique : n'importe quel éditeur peut revenir à une version antérieure, et le propriétaire peut révoquer une clé. C'est un modèle de confiance entre amis, pas un système contre des attaquants.
+Without a server, nobody can enforce these roles: it is the peers' applications that check them. Loro does not sign operations and only identifies their author by a numeric PeerID chosen by the client, hence forgeable. We therefore wrap each exported Loro update in a message signed by its author's key, verified **before** the import. An honest peer refuses to import an unsigned update, or one signed by a key that is not an editor in the `members` list, which is itself only modifiable by messages signed by the owner. This filter must give the same result on all peers, otherwise their copies diverge. A concurrent role change with edits remains an ambiguous case, a known problem of access control in CRDTs: we therefore fix a simple and deterministic rule, tested before v1. **Accepted limit**: a malicious participant with edit rights can damage the playlist. The remedy is history: any editor can revert to an earlier version, and the owner can revoke a key. This is a trust model between friends, not a system against attackers.
 
-### Repli entre services
+### Fallback between services
 
-Un ami n'a peut-être pas Spotify Premium, ou n'a pas de compte SoundCloud. Une piste `spotify:xyz` est alors injouable pour lui. L'app tente un repli dans cet ordre :
+A friend may not have Spotify Premium, or may not have a SoundCloud account. A track `spotify:xyz` is then unplayable for them. The app tries a fallback in this order:
 
-1. Le même service avec le compte de l'utilisateur, si disponible.
-2. Une piste équivalente sur un autre service, retrouvée par ISRC seulement si le service cible accepte cette recherche (la recherche Spotify le permet ; YouTube Music et SoundCloud n'offrent pas de recherche par ISRC documentée), sinon par recherche titre + artiste + durée (à ±2 secondes).
-3. Si la correspondance est incertaine, on demande confirmation à l'utilisateur plutôt que de deviner, comme le fait ytm-rs pour l'import Spotify. Le choix est mémorisé localement, jamais renvoyé dans le document partagé.
+1. The same service with the user's account, if available.
+2. An equivalent track on another service, found by ISRC only if the target service accepts this search (Spotify search allows it; YouTube Music and SoundCloud do not offer a documented ISRC search), otherwise by title + artist + duration search (within ±2 seconds).
+3. If the match is uncertain, we ask the user for confirmation rather than guessing, as ytm-rs does for the Spotify import. The choice is stored locally, never sent back in the shared document.
 
-### Cas limites à gérer
+### Edge cases to handle
 
-- **Deux amis déplacent la même piste en même temps** : le conteneur de liste déplaçable choisit une position finale déterministe, identique pour tous.
-- **Une piste est supprimée chez l'un et réordonnée chez l'autre** : le déplacement l'emporte. La piste réapparaît à sa nouvelle place, chez tout le monde, sans doublon (règle de `LoroMovableList`, vérifiée par le test `concurrent_delete_and_move_converge_to_moved` du crate `share`, qui casse si Loro la change).
-- **Piste devenue indisponible sur le service** : elle reste dans la liste, marquée comme indisponible, avec proposition de repli.
-- **Croissance de l'historique** : on compacte périodiquement les documents en instantanés.
+- **Two friends move the same track at the same time**: the movable list container chooses a deterministic final position, identical for everyone.
+- **A track is deleted on one side and reordered on the other**: the move wins. The track reappears at its new place, for everyone, without duplicate (`LoroMovableList` rule, verified by the test `concurrent_delete_and_move_converge_to_moved` in the `share` crate, which breaks if Loro changes it).
+- **Track no longer available on the service**: it stays in the list, marked as unavailable, with a fallback proposal.
+- **History growth**: we periodically compact the documents into snapshots.
 
-## 5. Interface GPUI et thèmes personnalisés
+## 5. GPUI interface and custom themes
 
-**L'interface est en GPUI, avec un design system maison construit sur des jetons sémantiques ; un thème est un simple fichier TOML que l'utilisateur peut écrire, partager et recharger à chaud.**
+**The interface is in GPUI, with an in-house design system built on semantic tokens; a theme is a simple TOML file that the user can write, share and hot-reload.**
 
-### GPUI et ses briques
+### GPUI and its building blocks
 
-GPUI est le framework d'interface de l'éditeur Zed, en Rust, rendu sur GPU. On utilise les crates gpui-pre publiés sur crates.io, des instantanés du GPUI de Zed, plutôt qu'une dépendance git. GPUI reste avant la 1.0 et les versions successives apportent souvent des changements cassants. **On verrouille donc une version précise dans `Cargo.lock` et on isole l'usage de GPUI dans un crate `ui`**, pour que les mises à jour soient un travail localisé.
+GPUI is the UI framework of the Zed editor, in Rust, rendered on the GPU. We use the gpui-pre crates published on crates.io, snapshots of Zed's GPUI, rather than a git dependency. GPUI is still before 1.0 and successive versions often bring breaking changes. **We therefore lock a precise version in `Cargo.lock` and isolate the use of GPUI in a `ui` crate**, so that updates are localized work.
 
-Les crates de la famille `gpui-pre-*` avancent ensemble : on les épingle toutes à la même version exacte (`=`), jamais avec une version flottante. Trois copies locales dans `third_party/`, branchées par `[patch.crates-io]`, remplacent `gpui-pre-web`, `gpui-pre-platform` et `gpui-pre-windows` (voir `third_party/README.md`).
+The crates of the `gpui-pre-*` family move together: we pin them all to the same exact version (`=`), never with a floating version. Three local copies in `third_party/`, wired through `[patch.crates-io]`, replace `gpui-pre-web`, `gpui-pre-platform` and `gpui-pre-windows` (see `third_party/README.md`).
 
 ```toml
 [dependencies]
@@ -208,33 +208,33 @@ gpui = { package = "gpui-pre", version = "=0.3.14" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "wayland", "x11"] }
 ```
 
-- **Version** : au 27 novembre 2026, `gpui-kit` 0.11.0 épingle le cœur à `=0.3.14`. On vérifie la dernière version disponible au démarrage du projet, puis on la fige.
-- **Compatibilité (important)** : `gpui-base` et `gpui-component` dépendent eux-mêmes d'une version exacte de `gpui-pre`. Si notre épinglage diffère du leur, Cargo compile deux GPUI dont les types ne correspondent pas, et le projet ne compile plus. On part donc de `gpui-kit`, qui fournit GPUI, `gpui-base` et, en option, `gpui-component` sur un jeu de versions cohérent ; à défaut, on épingle exactement la version de `gpui-pre` exigée par la version de `gpui-base` choisie.
-- **Alias** : les crates `gpui-pre-*` gardent les noms de bibliothèque d'origine (par exemple `gpui_platform` pour `gpui-pre-platform`), donc le code écrit `use gpui::*;`. L'alias `package =` ci-dessus est facultatif ; on le garde pour que le nom de la dépendance corresponde au nom utilisé dans le code.
-- **Plateformes** : sur macOS, `font-kit` est nécessaire pour dessiner les glyphes ; sur Linux et FreeBSD, il faut au moins `wayland` ou `x11` ; sur Windows, aucune option n'est requise.
-- **Rust** : GPUI demande la dernière version stable du compilateur.
+- **Version**: as of 27 November 2026, `gpui-kit` 0.11.0 pins the core to `=0.3.14`. We check the latest available version at the start of the project, then freeze it.
+- **Compatibility (important)**: `gpui-base` and `gpui-component` themselves depend on an exact version of `gpui-pre`. If our pin differs from theirs, Cargo compiles two GPUIs whose types do not match, and the project no longer builds. We therefore start from `gpui-kit`, which provides GPUI, `gpui-base` and, optionally, `gpui-component` on a consistent set of versions; failing that, we pin exactly the version of `gpui-pre` required by the chosen version of `gpui-base`.
+- **Aliases**: the `gpui-pre-*` crates keep their original library names (for example `gpui_platform` for `gpui-pre-platform`), so the code written as `use gpui::*;`. The `package =` alias above is optional; we keep it so that the dependency name matches the name used in the code.
+- **Platforms**: on macOS, `font-kit` is needed to draw glyphs; on Linux and FreeBSD, at least `wayland` or `x11` is required; on Windows, no option is required.
+- **Rust**: GPUI requires the latest stable compiler.
 
-Pour ne pas tout reconstruire, on s'appuie sur l'écosystème [gpui-component](https://github.com/longbridge/gpui-component) (plus de 60 composants). Son crate `gpui-base` correspond exactement à notre cas : il fournit le comportement, l'état et les interactions difficiles (focus, clavier, listes, popovers) sans imposer de style, pour que l'application possède son propre design. On utilise `gpui-base` pour le comportement, et notre propre couche pour le rendu.
+To avoid rebuilding everything, we rely on the [gpui-component](https://github.com/longbridge/gpui-component) ecosystem (more than 60 components). Its `gpui-base` crate fits our case exactly: it provides the behavior, state and difficult interactions (focus, keyboard, lists, popovers) without imposing a style, so that the application owns its own design. We use `gpui-base` for behavior, and our own layer for rendering.
 
-### Couches du design system
+### Design system layers
 
-1. **Jetons** (`tokens`) : couleurs, espacements, rayons, ombres, typographie, durées d'animation. Aucun composant n'utilise une valeur en dur.
-2. **Thème** (`theme`) : un jeu de valeurs pour ces jetons, chargé depuis un fichier, exposé comme état global GPUI.
-3. **Composants** (`ui`) : boutons, curseur de lecture, liste de pistes, carte de playlist, avatar d'ami... écrits en lisant uniquement le thème courant.
-4. **Écrans** (`app`) : bibliothèque, recherche, file d'attente, playlists partagées, réglages.
+1. **Tokens** (`tokens`): colors, spacing, radii, shadows, typography, animation durations. No component uses a hardcoded value.
+2. **Theme** (`theme`): a set of values for these tokens, loaded from a file, exposed as a GPUI global state.
+3. **Components** (`ui`): buttons, playback slider, track list, playlist card, friend avatar... written by reading only the current theme.
+4. **Screens** (`app`): library, search, queue, shared playlists, settings.
 
-### Jetons sémantiques
+### Semantic tokens
 
-Les jetons décrivent un rôle, pas une couleur : `surface`, `surface_raised`, `text_primary`, `text_secondary`, `accent`, `on_accent`, `border`, `focus_ring`, `success`, `warning`, `danger`, `now_playing`. Un composant demande `accent`, jamais « bleu », ce qui permet à un thème de tout restyler sans toucher au code.
+Tokens describe a role, not a color: `surface`, `surface_raised`, `text_primary`, `text_secondary`, `accent`, `on_accent`, `border`, `focus_ring`, `success`, `warning`, `danger`, `now_playing`. A component asks for `accent`, never "blue", which lets a theme restyle everything without touching the code.
 
-### Format d'un thème
+### Theme format
 
 ```toml
 [meta]
 id = "aurora"
 name = "Aurora"
 kind = "dark"            # dark | light
-extends = "default-dark" # facultatif : hérite des jetons non définis
+extends = "default-dark" # optional: inherits undefined tokens
 schema = 1
 
 [colors]
@@ -259,29 +259,29 @@ fast_ms = 120
 base_ms = 200
 ```
 
-### Comportement
+### Behavior
 
-- **Dossier utilisateur** : les thèmes sont lus dans le dossier de configuration de l'app (`themes/*.toml`), en plus des thèmes livrés avec l'app.
-- **Héritage** : `extends` permet d'écrire un thème de dix lignes qui ne change que l'accent.
-- **Validation** : un fichier invalide ne casse pas l'app ; on affiche l'erreur dans les réglages et on garde le thème précédent. Un avertissement signale un contraste texte/fond insuffisant (cible WCAG AA, 4,5:1).
-- **Rechargement à chaud** : un observateur de fichiers recharge le thème et redessine l'interface immédiatement, ce qui rend la création de thèmes agréable.
-- **Clair / sombre** : l'option « suivre le système » choisit automatiquement le thème clair ou sombre désigné par l'utilisateur.
-- **Accent dynamique (facultatif)** : l'accent peut être dérivé de la pochette en cours, avec un garde-fou de contraste.
-- **Partage de thèmes** : comme un thème est un petit fichier, il peut voyager par le même canal iroh que les playlists (phase ultérieure), avec une confirmation avant installation. Un thème ne contient que des valeurs, jamais de code exécutable.
+- **User folder**: themes are read from the app's configuration folder (`themes/*.toml`), in addition to the themes shipped with the app.
+- **Inheritance**: `extends` lets you write a ten-line theme that only changes the accent.
+- **Validation**: an invalid file does not break the app; the error is shown in the settings and the previous theme is kept. A warning flags insufficient text/background contrast (WCAG AA target, 4.5:1).
+- **Hot reload**: a file watcher reloads the theme and redraws the interface immediately, which makes creating themes pleasant.
+- **Light / dark**: the "follow the system" option automatically chooses the light or dark theme designated by the user.
+- **Dynamic accent (optional)**: the accent can be derived from the current cover art, with a contrast safeguard.
+- **Sharing themes**: since a theme is a small file, it can travel over the same iroh channel as the playlists (later phase), with confirmation before installation. A theme only contains values, never executable code.
 
-## 6. Internationalisation : fr-FR et en
+## 6. Internationalization: fr-FR and en
 
-**On utilise [Project Fluent](https://github.com/projectfluent/fluent-rs) : un fichier `.ftl` par langue, géré par un petit crate `i18n` qui isole la bibliothèque choisie.** Fluent est conçu pour les langues qui ont des pluriels, des genres et des accords, ce que de simples tables clé/valeur gèrent mal.
+**We use [Project Fluent](https://github.com/projectfluent/fluent-rs): one `.ftl` file per language, managed by a small `i18n` crate that isolates the chosen library.** Fluent is designed for languages that have plurals, genders and agreements, which plain key/value tables handle poorly.
 
-### Pourquoi Fluent plutôt que des clés/valeurs
+### Why Fluent rather than key/value
 
-En français, « 0 piste » et « 1 piste » sont au singulier, « 2 pistes » au pluriel ; en anglais, 0 est au pluriel. Fluent définit ces règles dans la traduction elle-même, donc les traducteurs peuvent les adapter sans toucher au code, et on n'assemble jamais de phrases par concaténation. L'écosystème Rust offre fluent-rs (briques de bas niveau, dont `fluent-bundle`, `fluent-fallback` et un outil de pseudo-localisation) et des surcouches plus pratiques comme [`fluent-i18n`](https://docs.rs/fluent-i18n/) ou `i18n-embed`. Nous branchons une de ces surcouches derrière notre propre macro `t!`. Les surcouches récentes sont encore jeunes : **à valider au démarrage par un petit prototype** (chargement, repli, changement de langue à chaud).
+In French, "0 piste" and "1 piste" are singular, "2 pistes" plural; in English, 0 is plural. Fluent defines these rules within the translation itself, so translators can adapt them without touching the code, and we never assemble sentences by concatenation. The Rust ecosystem offers fluent-rs (low-level building blocks, including `fluent-bundle`, `fluent-fallback` and a pseudo-localization tool) and more convenient wrappers such as [`fluent-i18n`](https://docs.rs/fluent-i18n/) or `i18n-embed`. We plug one of these wrappers behind our own `t!` macro. Recent wrappers are still young: **to be validated at startup by a small prototype** (loading, fallback, live language change).
 
-### Organisation des fichiers
+### File organization
 
 ```
 locales/
- ├─ en/main.ftl      # langue de référence (source des clés)
+ ├─ en/main.ftl      # reference language (source of the keys)
  └─ fr-FR/main.ftl
 ```
 
@@ -298,88 +298,88 @@ playlist-tracks = { $count ->
     [one] { $count } piste
    *[other] { $count } pistes
 }
-share-invite = { $friend } vous a invité à « { $playlist } »
+share-invite = { $friend } vous a invité à « { $playlist } »
 ```
 
-### Règles de fonctionnement
+### Operating rules
 
-- **Détection** : la langue du système est lue au démarrage (crate `sys-locale`), puis négociée avec les langues disponibles. Un réglage permet de la forcer.
-- **Chaîne de repli** : `fr-FR` puis `fr` puis `en`. Une clé manquante en français s'affiche en anglais, jamais comme une clé brute.
-- **Changement à chaud** : la langue courante est un état global GPUI ; la changer redessine toute l'interface sans redémarrage.
-- **Aucun texte en dur** dans les composants. Chaque chaîne visible passe par `t!("cle")`. Une vérification en CI refuse les littéraux dans le crate `ui`.
-- **Typographie française** : espaces insécables avant `: ; ! ?` et guillemets «  », écrits dans les fichiers `.ftl` (voir l'exemple ci-dessus).
-- **Dates, nombres, durées** : formatés selon la langue (ex. « 3 min 24 s » ou « 3:24 » ; « 1 234,5 » contre « 1,234.5 »), via ICU4X (`icu`) si les besoins dépassent ce que Fluent fait seul.
-- **Qualité** : un test vérifie que toutes les clés de `en` existent en `fr-FR` et que les variables correspondent. Un mode de pseudo-localisation (textes allongés et accentués) révèle les débordements de mise en page.
-- **Ajout d'une langue** : copier le dossier `en`, traduire, déclarer la langue. Les contributeurs n'ont pas besoin de savoir programmer.
-- **Texte venant des services** : titres et artistes viennent de Spotify, YouTube ou SoundCloud et restent dans leur langue d'origine ; on ne les traduit pas.
+- **Detection**: the system language is read at startup (`sys-locale` crate), then negotiated against the available languages. A setting lets the user force it.
+- **Fallback chain**: `fr-FR` then `fr` then `en`. A key missing in French is displayed in English, never as a raw key.
+- **Live switching**: the current language is a GPUI global state; changing it redraws the whole interface without a restart.
+- **No hardcoded text** in components. Every visible string goes through `t!("key")`. A CI check rejects literals in the `ui` crate.
+- **French typography**: non-breaking spaces before `: ; ! ?` and « » quotes, written in the `.ftl` files (see the example above).
+- **Dates, numbers, durations**: formatted according to the language (e.g. "3 min 24 s" or "3:24"; "1 234,5" versus "1,234.5"), via ICU4X (`icu`) if the needs exceed what Fluent does on its own.
+- **Quality**: a test checks that all keys of `en` exist in `fr-FR` and that the variables match. A pseudo-localization mode (lengthened, accented texts) reveals layout overflows.
+- **Adding a language**: copy the `en` folder, translate, declare the language. Contributors do not need to know how to program.
+- **Text coming from services**: titles and artists come from Spotify, YouTube or SoundCloud and stay in their original language; we do not translate them.
 
-## 7. Structure du projet, risques et feuille de route
+## 7. Project structure, risks and roadmap
 
-### Workspace Cargo
+### Cargo workspace
 
-La liste des crates, leurs couches (L0 à L6), ce qui compile en wasm et les règles de dépendances sont dans [docs/crates.md](crates.md). Ce document n'en donne pas de copie.
+The list of crates, their layers (L0 to L6), what compiles to wasm and the dependency rules are in [docs/crates.md](crates.md). This document does not give a copy of them.
 
-Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `mixtape-app` (`applemusic`, `deezer`, `tidal`), relayées par `mixtape-app-desktop`.
+The planned services (Apple Music, Deezer, Tidal) are **Cargo features** of `mixtape-app` (`applemusic`, `deezer`, `tidal`), passed through by `mixtape-app-desktop`.
 
-### Risques et parades
+### Risks and mitigations
 
-| Risque | Gravité | Parade |
+| Risk | Severity | Mitigation |
 | --- | --- | --- |
-| Contre les CGU des services (librespot, YouTube, `client_id` SoundCloud) | Élevée | Providers en features isolées, mention claire dans le README et l'app, pas de téléchargement ni de copie durable de l'audio, aucun contenu audio hébergé ni relayé par nous |
-| Cassure côté YouTube (changements d'extraction) | Élevée | Module dédié, mises à jour rapides, `yt-dlp` en secours externe, tests de bout en bout planifiés |
-| Protocole Spotify qui change | Moyenne | Suivre librespot, épingler la version, indiquer le Premium requis |
-| Retrait DMCA du dépôt pour contournement de mesure technique : librespot déchiffre les flux Spotify, et l'extraction YouTube déchiffre les signatures des URL de flux (motif invoqué contre youtube-dl en 2020) | Élevée | Ne pas embarquer de code d'extraction copié ; documenter l'architecture ; prévoir un miroir ; garder ces modules optionnels ; faire trancher la question par un juriste avant toute diffusion |
-| Licence GPL-3.0 de ytm-rs | Moyenne | Ne pas copier son code, sauf décision d'adopter GPL-3.0 pour tout le projet |
-| GPUI instable avant 1.0 | Moyenne | Version verrouillée, usage isolé dans `ui`, mises à jour planifiées |
-| Pairs hors ligne ; relais et annuaire publics de n0 limités en débit et sans garantie | Faible à moyenne | Copie locale complète, fusion à la reconnexion, « pair toujours allumé » optionnel ; adresses de relais et de DNS configurables, auto-hébergement possible |
-| Éditeur malveillant sur une playlist | Faible | Modèle de confiance entre amis, historique, révocation de clé |
+| Against the terms of service of the services (librespot, YouTube, SoundCloud `client_id`) | High | Providers as isolated features, clear mention in the README and the app, no downloading or lasting copy of the audio, no audio content hosted or relayed by us |
+| Breakage on the YouTube side (extraction changes) | High | Dedicated module, quick updates, `yt-dlp` as an external fallback, planned end-to-end tests |
+| Spotify protocol changes | Medium | Follow librespot, pin the version, state that Premium is required |
+| DMCA takedown of the repository for circumventing a technical measure: librespot decrypts Spotify streams, and YouTube extraction decrypts the signatures of stream URLs (the argument invoked against youtube-dl in 2020) | High | Do not embed copied extraction code; document the architecture; plan a mirror; keep these modules optional; have a lawyer decide the question before any distribution |
+| GPL-3.0 license of ytm-rs | Medium | Do not copy its code, unless the decision is to adopt GPL-3.0 for the whole project |
+| GPUI unstable before 1.0 | Medium | Locked version, use isolated in `ui`, planned updates |
+| Offline peers; n0's public relays and directory limited in bandwidth and without guarantee | Low to medium | Complete local copy, merge on reconnection, optional "always-on peer"; configurable relay and DNS addresses, self-hosting possible |
+| Malicious editor on a playlist | Low | Trust model between friends, history, key revocation |
 
-Ce document n'est pas un avis juridique. Avant une diffusion publique, faire relire la question des CGU et des licences par un juriste.
+This document is not legal advice. Before public distribution, have a lawyer review the questions of terms of service and licenses.
 
-### Feuille de route
+### Roadmap
 
-&#91;embedded content: feuille de route · 5 phases\]
+&#91;embedded content: roadmap · 5 phases\]
 
-On livre d'abord un lecteur utilisable seul, puis on ajoute les providers du plus simple au plus fragile. Le partage P2P vient après, quand il y a déjà de la musique à partager.
+We first deliver a usable player on its own, then add the providers from simplest to most fragile. P2P sharing comes after, when there is already music to share.
 
 ## Validation
 
-Relecture et validation le 27 novembre 2026 par Claude Opus 5.5 (effort high). Treize idées fausses ont été corrigées dans le texte.
+Review and validation on 27 November 2026 by Claude Opus 5.5 (effort high). Thirteen misconceptions were corrected in the text.
 
-| Section | Idée fausse | Correction |
+| Section | Misconception | Correction |
 | --- | --- | --- |
-| 1 et 3 | « Aucun serveur », au sens strict | iroh passe par défaut par les relais et le DNS de n0, gratuits mais limités et présentés comme destinés au développement ; adresses configurables, auto-hébergement possible |
-| 3 | Relais gérés par « la communauté » | Ils sont gérés par la société n0 |
-| 3 | La clé iroh est l'identité de l'utilisateur | Elle identifie un appareil ; une clé d'utilisateur signe les clés de ses appareils |
-| 3 | `iroh-gossip` suffit à synchroniser | Gossip ne touche que les pairs en ligne ; rattrapage par échange des vecteurs de version Loro |
-| 3 | Pas besoin de l'annuaire pour rejoindre | Le ticket embarque le relais de l'hôte, pour ne pas dépendre du DNS à la première connexion |
-| 4 | Chaque opération Loro est signée | Loro ne signe rien et ses PeerID sont falsifiables ; signature à l'enveloppe, vérifiée avant import, filtre identique chez tous les pairs |
-| 4 | L'ISRC retrouve une piste partout | Seulement si le service cible accepte la recherche par ISRC ; pas YouTube Music ni SoundCloud |
-| 4 | Loro isolé dans `core` | Loro confiné à `share`, cohérent avec le workspace |
-| 2 | librespot lit avec le Client ID de l'utilisateur | librespot a son propre flux de connexion ; le Client ID ne sert qu'à l'API Web |
-| 2 | L'API SoundCloud est utilisable telle quelle | Elle exige un secret client, impossible à embarquer dans une app open source |
-| 2 | L'import « contourne » Spotify Premium | Il ne copie que des métadonnées ; l'écoute se fait sur YouTube Music |
-| 5 | Épingler `gpui-pre` indépendamment de `gpui-base` | Deux versions de GPUI ne compilent pas ensemble ; partir de `gpui-kit` ou aligner les versions |
-| 7 | « Pas de contournement de DRM » | Faux : librespot et l'extraction YouTube déchiffrent des flux ou des signatures ; risque relevé à Élevée |
+| 1 and 3 | "No server", in the strict sense | iroh goes by default through n0's relays and DNS, free but limited and presented as intended for development; addresses configurable, self-hosting possible |
+| 3 | Relays run by "the community" | They are run by the company n0 |
+| 3 | The iroh key is the user's identity | It identifies a device; a user key signs its devices' keys |
+| 3 | `iroh-gossip` is enough to synchronize | Gossip only reaches online peers; catch-up by exchanging Loro version vectors |
+| 3 | No need for the directory to join | The ticket embeds the host's relay, so as not to depend on DNS at the first connection |
+| 4 | Every Loro operation is signed | Loro signs nothing and its PeerIDs are forgeable; signature at the envelope, verified before import, identical filter on all peers |
+| 4 | The ISRC finds a track everywhere | Only if the target service accepts ISRC search; not YouTube Music nor SoundCloud |
+| 4 | Loro isolated in `core` | Loro confined to `share`, consistent with the workspace |
+| 2 | librespot logs in with the user's Client ID | librespot has its own login flow; the Client ID is only used for the Web API |
+| 2 | The SoundCloud API is usable as is | It requires a client secret, impossible to embed in an open source app |
+| 2 | The import "bypasses" Spotify Premium | It only copies metadata; listening happens on YouTube Music |
+| 5 | Pinning `gpui-pre` independently of `gpui-base` | Two GPUI versions do not compile together; start from `gpui-kit` or align the versions |
+| 7 | "No DRM circumvention" | False: librespot and YouTube extraction decrypt streams or signatures; risk rated High |
 
-Points encore ouverts, à trancher par prototype ou par un juriste : disponibilité et délai de l'export Spotify pour un compte gratuit ; règle exacte de Loro pour une suppression concurrente d'un déplacement ; choix de la surcouche Fluent ; statut juridique des modules librespot et YouTube.
+Points still open, to be settled by prototype or by a lawyer: availability and delay of the Spotify export for a free account; exact Loro rule for a concurrent deletion of a move; choice of the Fluent wrapper; legal status of the librespot and YouTube modules.
 
 ## Sources
 
-- [ytm-rs (GitHub)](https://github.com/grapedjuice/ytm-rs) : client YouTube Music en Rust, GPL-3.0
-- [librespot](https://github.com/librespot-org/librespot) : client Spotify open source, Premium requis
-- [Spotify : mise à jour de l'accès développeur (février 2026)](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) et [TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)
-- [SoundCloud for Developers : obtenir une clé d'API](https://developers.soundcloud.com/docs/api)
-- [iroh](https://github.com/n0-computer/iroh) et [documentation iroh sur docs.rs](https://docs.rs/crate/iroh/latest)
-- [Loro (CRDT)](https://github.com/loro-dev/loro) et [documentation sur docs.rs](https://docs.rs/loro)
-- [gpui-component](https://github.com/longbridge/gpui-component) et [gpui-base sur docs.rs](https://docs.rs/crate/gpui-base/0.6.0)
-- [fluent-rs (Project Fluent)](https://github.com/projectfluent/fluent-rs) et [fluent-i18n](https://docs.rs/fluent-i18n/)
+- [ytm-rs (GitHub)](https://github.com/grapedjuice/ytm-rs): YouTube Music client in Rust, GPL-3.0
+- [librespot](https://github.com/librespot-org/librespot): open source Spotify client, Premium required
+- [Spotify: developer access update (February 2026)](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) and [TechCrunch](https://techcrunch.com/2026/02/06/spotify-changes-developer-mode-api-to-require-premium-accounts-limits-test-users/)
+- [SoundCloud for Developers: getting an API key](https://developers.soundcloud.com/docs/api)
+- [iroh](https://github.com/n0-computer/iroh) and [iroh documentation on docs.rs](https://docs.rs/crate/iroh/latest)
+- [Loro (CRDT)](https://github.com/loro-dev/loro) and [documentation on docs.rs](https://docs.rs/loro)
+- [gpui-component](https://github.com/longbridge/gpui-component) and [gpui-base on docs.rs](https://docs.rs/crate/gpui-base/0.6.0)
+- [fluent-rs (Project Fluent)](https://github.com/projectfluent/fluent-rs) and [fluent-i18n](https://docs.rs/fluent-i18n/)
 
-* [gpui-pre sur docs.rs](https://docs.rs/gpui-pre/) et [gpui-kit sur docs.rs](https://docs.rs/gpui-kit/) : famille de crates `gpui-pre-*`, versions et options de plateforme
+* [gpui-pre on docs.rs](https://docs.rs/gpui-pre/) and [gpui-kit on docs.rs](https://docs.rs/gpui-kit/): the `gpui-pre-*` crate family, versions and platform options
 
-- [Spotify : comprendre vos données](https://support.spotify.com/in-en/article/understanding-my-data/) : contenu de l'export de playlists et de bibliothèque
-- [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/usage.html) et [ytmusicapi\_rs](https://docs.rs/crate/ytmusicapi_rs/latest/source/README.md) : création de playlists YouTube Music et authentification
+- [Spotify: understanding your data](https://support.spotify.com/in-en/article/understanding-my-data/): contents of the playlist and library export
+- [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/usage.html) and [ytmusicapi\_rs](https://docs.rs/crate/ytmusicapi_rs/latest/source/README.md): creating YouTube Music playlists and authentication
 
-* [iroh : relais](https://docs.iroh.computer/add-a-relay), [découverte DNS](https://docs.iroh.computer/connecting/dns-discovery) et [FAQ](https://www.iroh.computer/docs/faq) : relais publics de n0, annuaire `dns.iroh.link`, chiffrement
-* [spotatui, code du lecteur librespot](https://docs.rs/crate/spotatui/0.34.5/source/src/player/streaming.rs) : identifiant client utilisé par librespot
-* [SoundCloud : mises à jour de sécurité de l'API](https://developers.soundcloud.com/blog/security-updates-api) : ressources publiques réservées au flux client\_credentials
+* [iroh: relays](https://docs.iroh.computer/add-a-relay), [DNS discovery](https://docs.iroh.computer/connecting/dns-discovery) and [FAQ](https://www.iroh.computer/docs/faq): n0's public relays, the `dns.iroh.link` directory, encryption
+* [spotatui, librespot player code](https://docs.rs/crate/spotatui/0.34.5/source/src/player/streaming.rs): client identifier used by librespot
+* [SoundCloud: API security updates](https://developers.soundcloud.com/blog/security-updates-api): public resources reserved for the client\_credentials flow

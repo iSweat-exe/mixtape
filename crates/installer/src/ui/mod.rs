@@ -1,5 +1,5 @@
-//! Interface GPUI de l'installeur : une fenêtre de 760 × 500, des écrans qui
-//! glissent l'un vers l'autre, et le moteur (`mixtape_installer::engine`) dans un fil.
+//! GPUI interface of the installer: a 760 × 500 window, screens that slide over each other,
+//! and the engine (`mixtape_installer::engine`) in a thread.
 
 mod app;
 mod assets;
@@ -20,17 +20,17 @@ use mixtape_installer::flow::Args;
 gpui::actions!(
     installer,
     [
-        /// Focus sur l'élément interactif suivant (Tab).
+        /// Focus on the next interactive element (Tab).
         FocusNext,
-        /// Focus sur l'élément interactif précédent (Maj+Tab).
+        /// Focus on the previous interactive element (Shift+Tab).
         FocusPrevious,
     ]
 );
 
-/// Taille de la fenêtre, comme la maquette.
+/// Window size, as in the mockup.
 pub const WINDOW_SIZE: (f32, f32) = (760.0, 500.0);
 
-/// Ouvre la fenêtre et rend la main quand elle est fermée.
+/// Opens the window and returns when it is closed.
 pub fn run(args: Args) {
     gpui::application().with_assets(assets::Assets).run(move |cx| {
         gpui::init(cx);
@@ -77,13 +77,13 @@ pub fn run(args: Args) {
     });
 }
 
-/// Une police qui ne se charge pas n'empêche pas d'installer : le système fournit la sienne.
+/// A font that fails to load does not prevent installing: the system provides its own.
 #[allow(clippy::print_stderr)]
 fn tracing_free_warn(message: &str) {
-    eprintln!("mixtape-setup : polices : {message}");
+    eprintln!("mixtape-setup: fonts: {message}");
 }
 
-/// Le champ du dossier vient de gpui-kit : on lui donne la palette de l'installeur.
+/// The folder field comes from gpui-kit: we give it the installer's palette.
 fn style_inputs(cx: &mut gpui::App) {
     let base = gpui_kit::base::Theme::global_mut(cx);
     base.appearance = gpui_kit::base::ThemeAppearance::Dark;
@@ -111,12 +111,12 @@ fn style_inputs(cx: &mut gpui::App) {
 mod tests {
     use mixtape_installer::i18n::{LANGUAGES, Texts};
 
-    /// Clés écrites en toutes lettres dans le code de l'interface : `t("clé"` et `tr("clé"`.
+    /// Keys written literally in the interface code: `t("key"` and `tr("key"`.
     fn literal_keys(source: &str) -> Vec<String> {
         let mut keys = Vec::new();
         for opener in ["t(\"", "tr(\""] {
             for (at, _) in source.match_indices(opener) {
-                // `format!(`, `set(`, `gt(` ne sont pas des appels de traduction.
+                // `format!(`, `set(` and `gt(` are not translation calls.
                 let before = source[..at].chars().next_back();
                 if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
                     continue;
@@ -146,17 +146,14 @@ mod tests {
                     let value = texts.t(&key);
                     assert!(
                         !value.trim().is_empty() && value != key,
-                        "{file} : la clé « {key} » manque en {}",
+                        "{file}: key \"{key}\" missing in {}",
                         language.id
                     );
                 }
                 checked += 1;
             }
         }
-        assert!(
-            checked > 30,
-            "le balayage n'a presque rien trouvé ({checked}) : le motif a changé ?"
-        );
+        assert!(checked > 30, "the scan found almost nothing ({checked}): did the pattern change?");
     }
 
     #[test]

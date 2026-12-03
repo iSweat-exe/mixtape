@@ -17,7 +17,7 @@ impl Method {
     }
 }
 
-/// Une requête HTTP, indépendante du client qui l'enverra.
+/// An HTTP request, independent of the client that will send it.
 #[derive(Debug, Clone)]
 pub struct Request {
     pub method: Method,
@@ -25,7 +25,7 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     pub headers: Vec<(String, String)>,
     pub body: Option<Vec<u8>>,
-    /// Délai global. Le navigateur peut l'ignorer.
+    /// Overall timeout. The browser may ignore it.
     pub timeout: Option<Duration>,
 }
 
@@ -61,7 +61,7 @@ impl Request {
         self
     }
 
-    /// Un navigateur refuse certains en-têtes (`User-Agent`, `Cookie`…) et les ignore.
+    /// A browser refuses some headers (`User-Agent`, `Cookie`...) and ignores them.
     pub fn header(
         mut self,
         name: impl Into<String>,
@@ -87,7 +87,7 @@ impl Request {
         self
     }
 
-    /// L'adresse complète, paramètres encodés : la même pour tous les clients.
+    /// The full URL, parameters encoded: the same for all clients.
     pub fn full_url(&self) -> String {
         if self.query.is_empty() {
             return self.url.clone();
@@ -102,8 +102,8 @@ impl Request {
     }
 }
 
-/// Une réponse reçue en entier. Un statut d'erreur (404, 429…) est une réponse,
-/// pas une panne : chaque service l'interprète lui-même.
+/// A fully received reply. An error status (404, 429...) is a reply, not a failure:
+/// each service interprets it itself.
 #[derive(Debug, Clone)]
 pub struct Response {
     pub status: u16,
@@ -112,7 +112,7 @@ pub struct Response {
 }
 
 impl Response {
-    /// En-tête par son nom, sans tenir compte de la casse.
+    /// Header by name, case-insensitive.
     pub fn header(
         &self,
         name: &str,
@@ -123,7 +123,7 @@ impl Response {
             .map(|(_, v)| v.as_str())
     }
 
-    /// Corps lu comme du texte UTF-8 (les octets invalides sont remplacés).
+    /// Body read as UTF-8 text (invalid bytes are replaced).
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
@@ -133,11 +133,11 @@ impl Response {
     }
 }
 
-/// Client HTTP. Asynchrone partout : le navigateur ne sait pas bloquer.
+/// HTTP client. Async everywhere: the browser cannot block.
 ///
-/// Sur le bureau, la réalisation actuelle (`ureq`) bloque le fil appelant jusqu'à la
-/// réponse, comme le code existant : à appeler depuis un fil d'arrière-plan. Les
-/// futures ne sont `Send` que hors navigateur.
+/// On desktop, the current implementation (`ureq`) blocks the calling thread until
+/// the reply, as the existing code does: call it from a background thread. Futures
+/// are only `Send` outside the browser.
 #[cfg_attr(target_family = "wasm", async_trait::async_trait(?Send))]
 #[cfg_attr(not(target_family = "wasm"), async_trait::async_trait)]
 pub trait Http: Send + Sync {
@@ -147,8 +147,8 @@ pub trait Http: Send + Sync {
     ) -> Result<Response>;
 }
 
-/// Encodage pour les paramètres d'une URL (RFC 3986 : seuls les caractères
-/// non réservés restent tels quels).
+/// Encoding for URL parameters (RFC 3986: only unreserved characters are kept as
+/// they are).
 pub fn percent_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for b in input.bytes() {

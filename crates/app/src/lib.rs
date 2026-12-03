@@ -1,30 +1,30 @@
-//! L'application Mixtape, sans point d'entrée : l'état, les écrans, la barre de
-//! lecture, les dialogues et l'atelier des composants.
+//! The Mixtape application, without an entry point: state, screens, playback bar,
+//! dialogs and the component workshop.
 //!
-//! Ce crate est la partie de l'application qu'un navigateur partagera avec le
-//! bureau. Le binaire natif (`crates/app-desktop`) n'y ajoute que ce qui n'a de sens que sur
-//! un poste : arguments de la ligne de commande, journal sur disque, sous-processus
-//! de connexion. Il l'appelle par [`launch`].
+//! This crate is the part of the application that a browser will share with the
+//! desktop. The native binary (`crates/app-desktop`) only adds what makes sense on
+//! a desktop: command-line arguments, the on-disk log, the sign-in subprocess. It
+//! calls into here through [`launch`].
 //!
 //! ```text
-//! mixtape (bin, bureau)      web (wasm)
+//! mixtape (bin, desktop)     web (wasm)
 //!        │  └─ mixtape-desktop     │
 //!        └──────────┬──────────────┘
-//!               mixtape-app        ← ici : écrans et état
+//!               mixtape-app        ← here: screens and state
 //!        ┌────────┬─┴──────┬─────────────┐
 //!   mixtape-userdata  mixtape-lyrics  mixtape-ui  providers, audio, sync
 //! ```
 //!
 //! # Organisation
 //!
-//! - `shell` : la fenêtre (`AppShell`), ses écrans, ses surcouches, le P2P ;
-//! - `views` : dialogues et lecteur plein écran, partagés avec l'atelier ;
-//! - `dev` : l'atelier des composants (`mixtape --atelier`) ;
-//! - `demo` : contenus d'exemple de la maquette ;
-//! - `native` : la couture vers `mixtape-desktop`.
+//! - `shell`: the window (`AppShell`), its screens, its overlays, P2P;
+//! - `views`: dialogs and the fullscreen player, shared with the workshop;
+//! - `dev`: the component workshop (`mixtape --workshop`);
+//! - `demo`: sample content for the mockup;
+//! - `native`: the seam to `mixtape-desktop`.
 #![allow(
     clippy::too_many_lines,
-    reason = "le rendu GPUI est une suite déclarative d'éléments : la longueur d'une vue ne mesure pas sa complexité"
+    reason = "GPUI rendering is a declarative sequence of elements: the length of a view does not measure its complexity"
 )]
 
 mod demo;
@@ -36,10 +36,10 @@ mod views;
 
 pub mod launch;
 
-// Raccourcis de chemin : le code de l'interface écrit `crate::settings`,
-// `crate::lyrics`… quelle que soit la crate qui porte le module.
-pub(crate) use dev::{atelier, atelier_gallery};
-pub(crate) use mixtape_userdata::{artwork, avatars, library, likes, resume, settings};
+// Path shortcuts: interface code writes `crate::settings`, `crate::lyrics`…
+// wherever the module actually lives.
+pub(crate) use dev::{workshop, workshop_gallery};
 pub(crate) use mixtape_lyrics as lyrics;
+pub(crate) use mixtape_userdata::{artwork, avatars, library, likes, resume, settings};
 pub(crate) use native::{discord, notify, update};
 pub(crate) use views::{dialogs, fullscreen};

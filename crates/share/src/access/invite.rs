@@ -1,9 +1,9 @@
-//! Lien d'invitation `mixtape://join/…`.
+//! `mixtape://join/…` invitation link.
 //!
-//! Le lien porte tout ce qu'il faut pour la première connexion : l'identifiant
-//! de la playlist, l'adresse de l'appareil hôte (sa clé, son relais et ses
-//! adresses directes) et la capacité signée par le propriétaire. Comme le
-//! relais de l'hôte y figure, rejoindre ne dépend pas de l'annuaire DNS.
+//! The link carries everything needed for the first connection: the playlist id,
+//! the host device's address (its key, relay and direct addresses) and the
+//! capability signed by the owner. Since the host's relay is included, joining
+//! does not depend on the DNS directory.
 
 use iroh_base::EndpointAddr;
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ pub const SCHEME: &str = "mixtape://join/";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Invite {
     pub playlist: PlaylistId,
-    /// Titre au moment de l'invitation, pour l'écran d'accueil de l'invité.
+    /// Title at invitation time, for the guest's welcome screen.
     pub title: String,
     pub inviter: Option<String>,
     pub track_count: u32,
@@ -25,7 +25,7 @@ pub struct Invite {
 }
 
 impl Invite {
-    /// Lien court (format compact), ou JSON si l'invitation sort du format.
+    /// Short link (compact format), or JSON if the invitation does not fit the format.
     pub fn to_link(&self) -> String {
         match crate::link::encode_invite(self) {
             Some(body) => format!("{SCHEME}{body}"),
@@ -33,14 +33,14 @@ impl Invite {
         }
     }
 
-    /// Lit un lien, avec ou sans le schéma, en tolérant les espaces autour.
-    /// Vérifie la signature de la capacité (pas l'expiration : voir [`Invite::is_expired`]).
+    /// Reads a link, with or without the scheme, tolerating spaces around it.
+    /// Checks the capability signature (not expiry: see [`Invite::is_expired`]).
     pub fn parse(link: &str) -> Result<Self> {
         let body = link.trim();
         let body = body.strip_prefix(SCHEME).unwrap_or(body);
         let invite: Invite = match crate::link::decode_invite(body) {
             Some(compact) => compact?,
-            // Anciens liens : JSON en base64.
+            // Older links: JSON in base64.
             None => crate::codec::from_link(SCHEME, link)?,
         };
         invite.capability.verify(&invite.playlist)?;
@@ -68,8 +68,8 @@ mod tests {
         let cap = SignedCapability::issue(&owner, id, Role::Editor, u64::MAX, false).unwrap();
         let invite = Invite {
             playlist: id,
-            title: "Route du soir".into(),
-            inviter: Some("Inès".into()),
+            title: "Evening drive".into(),
+            inviter: Some("Ines".into()),
             track_count: 3,
             host: EndpointAddr::new(SecretKey::generate().public()),
             capability: cap,
@@ -82,7 +82,7 @@ mod tests {
         forged.capability.capability.role = Role::Owner;
         assert!(Invite::parse(&forged.to_link()).is_err());
         assert!(Invite::parse("mixtape://join/pas-un-lien").is_err());
-        assert!(Invite::parse("mixtape://join/2AAAA").is_err(), "compact tronqué");
+        assert!(Invite::parse("mixtape://join/2AAAA").is_err(), "truncated compact link");
     }
 
     #[test]
@@ -103,29 +103,29 @@ mod tests {
         .unwrap();
         let invite = Invite {
             playlist: id,
-            title: "Coucou".into(),
+            title: "Hello".into(),
             inviter: Some("iSweat".into()),
             track_count: 4,
             host,
             capability: cap,
         };
         let link = invite.to_link();
-        assert!(link.len() < 320, "{} caractères : {link}", link.len());
+        assert!(link.len() < 320, "{} characters: {link}", link.len());
         let back = Invite::parse(&link).unwrap();
-        assert_eq!(back.capability, invite.capability, "signature toujours valable");
-        assert_eq!((back.title.as_str(), back.track_count), ("Coucou", 4));
+        assert_eq!(back.capability, invite.capability, "signature still valid");
+        assert_eq!((back.title.as_str(), back.track_count), ("Hello", 4));
         assert_eq!(back.inviter.as_deref(), Some("iSweat"));
-        // Seul le relais voyage : les IP locales n'aident pas un ami ailleurs.
+        // Only the relay travels: local IPs do not help a friend elsewhere.
         let addrs = serde_json::to_value(&back.host).unwrap()["addrs"].clone();
         assert_eq!(addrs, serde_json::json!([{ "Relay": "https://euc1-1.relay.n0.iroh.link./" }]));
         assert_eq!(back.host.id, invite.host.id);
 
-        // Ancien lien JSON : toujours lisible.
+        // Old JSON link: still readable.
         let old = crate::codec::to_link(SCHEME, &invite);
         assert!(old.len() > 800);
         assert_eq!(Invite::parse(&old).unwrap(), invite);
 
-        // Capacité trafiquée dans un lien court : refusée.
+        // Capability tampered with in a short link: rejected.
         let mut forged = invite.clone();
         forged.capability.capability.role = Role::Owner;
         assert!(Invite::parse(&forged.to_link()).is_err());

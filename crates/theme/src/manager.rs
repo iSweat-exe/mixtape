@@ -1,4 +1,4 @@
-//! État du thème courant : chargement, rechargement et repli sur le thème précédent.
+//! Current theme state: loading, reloading and falling back to the previous theme.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,8 +9,8 @@ use crate::{
     check_contrast,
 };
 
-/// Garde le thème courant. Si le thème choisi devient invalide, on garde le
-/// précédent et on expose l'erreur pour les réglages : l'interface ne casse jamais.
+/// Keeps the current theme. If the chosen theme becomes invalid, the previous one is kept
+/// and the error is exposed to the settings: the UI never breaks.
 #[derive(Debug)]
 pub struct ThemeManager {
     user_dir: Option<PathBuf>,
@@ -23,7 +23,7 @@ pub struct ThemeManager {
 }
 
 impl ThemeManager {
-    /// `user_dir` est le dossier `themes/` de la configuration utilisateur.
+    /// `user_dir` is the `themes/` folder of the user configuration.
     pub fn new(
         user_dir: Option<PathBuf>,
         choice: ThemeChoice,
@@ -34,14 +34,11 @@ impl ThemeManager {
             Appearance::Light => DEFAULT_LIGHT,
             Appearance::Dark => DEFAULT_DARK,
         };
-        #[allow(
-            clippy::panic,
-            reason = "les thèmes livrés sont embarqués et vérifiés par les tests"
-        )]
+        #[allow(clippy::panic, reason = "bundled themes are embedded and checked by the tests")]
         let fallback = match builtins.resolve(fallback_id) {
             Ok(theme) => theme,
-            // Couvert par les tests : les thèmes livrés sont toujours complets.
-            Err(e) => panic!("thème livré {fallback_id} invalide : {e}"),
+            // Covered by the tests: bundled themes are always complete.
+            Err(e) => panic!("bundled theme {fallback_id} is invalid: {e}"),
         };
         let mut manager = Self {
             user_dir,
@@ -56,8 +53,8 @@ impl ThemeManager {
         manager
     }
 
-    /// Relit le dossier utilisateur et réapplique le choix courant.
-    /// Renvoie `true` si le thème affiché a changé.
+    /// Rereads the user folder and reapplies the current choice. Returns `true` if the
+    /// displayed theme changed.
     pub fn reload(&mut self) -> bool {
         let mut registry = ThemeRegistry::with_builtins();
         if let Some(dir) = &self.user_dir {
@@ -102,7 +99,7 @@ impl ThemeManager {
         }
     }
 
-    /// Thème à utiliser pour dessiner l'interface.
+    /// Theme used to draw the UI.
     pub fn current(&self) -> Arc<Theme> {
         Arc::clone(&self.current)
     }
@@ -115,17 +112,17 @@ impl ThemeManager {
         &self.registry
     }
 
-    /// Pourquoi le thème choisi n'a pas pu être appliqué (le précédent reste affiché).
+    /// Why the chosen theme could not be applied (the previous one stays displayed).
     pub fn error(&self) -> Option<&ThemeError> {
         self.error.as_ref()
     }
 
-    /// Fichiers utilisateur qui n'ont pas pu être chargés.
+    /// User files that could not be loaded.
     pub fn file_errors(&self) -> &[FileError] {
         self.registry.errors()
     }
 
-    /// Avertissements de contraste du thème courant.
+    /// Contrast warnings of the current theme.
     pub fn warnings(&self) -> &[ContrastWarning] {
         &self.warnings
     }

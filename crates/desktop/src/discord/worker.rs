@@ -1,6 +1,6 @@
-//! Fil qui parle à Discord. L'interface dépose l'activité voulue ; le fil la
-//! envoie quand c'est utile : connexion à la demande, reprise après coupure,
-//! au plus une mise à jour toutes les quelques secondes (Discord en limite le débit).
+//! Thread that talks to Discord. The UI drops the wanted activity; the thread sends it when
+//! useful: connection on demand, recovery after a cut, and at most one update every few
+//! seconds (Discord limits the rate).
 
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -9,19 +9,19 @@ use super::activity::Activity;
 use super::transport::{self, Conn};
 use super::wire::{self, Client};
 
-/// Délai minimal entre deux mises à jour (Discord : 5 par 20 secondes).
+/// Minimum delay between two updates (Discord: 5 per 20 seconds).
 const MIN_GAP: Duration = Duration::from_secs(4);
-/// Premier délai avant de retenter une connexion, doublé à chaque échec.
+/// First delay before retrying a connection, doubled at each failure.
 const RETRY_BASE: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(60);
-/// Une pause plus longue que ça n'est plus une écoute : l'activité s'efface.
+/// A pause longer than this is no longer listening: the activity is cleared.
 pub(super) const PAUSE_CLEAR: Duration = Duration::from_secs(10 * 60);
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Ce que l'interface et le fil se partagent.
+/// What the UI and the thread share.
 #[derive(Debug)]
 pub(super) struct Shared {
     pub state: Mutex<State>,
@@ -39,12 +39,12 @@ impl Shared {
 
 #[derive(Debug)]
 pub(super) struct State {
-    /// Activité voulue ; `None` : rien à montrer.
+    /// Wanted activity; `None`: nothing to show.
     desired: Option<Activity>,
-    /// Depuis quand elle est telle (mesure la durée d'une pause).
+    /// Since when it has been this way (measures the length of a pause).
     changed_at: Instant,
     pub stop: bool,
-    /// Le fil a fini de se retirer.
+    /// The thread has finished shutting down.
     pub stopped: bool,
 }
 
@@ -53,7 +53,7 @@ impl State {
         Self { desired: None, changed_at: now, stop: false, stopped: false }
     }
 
-    /// Dépose l'activité voulue. `false` : elle s'affiche déjà pareil, rien à faire.
+    /// Sets the wanted activity. `false`: it is already displayed the same way, nothing to do.
     pub fn set(
         &mut self,
         activity: Option<Activity>,
@@ -71,7 +71,7 @@ impl State {
         !same
     }
 
-    /// Activité à montrer maintenant : une pause trop longue s'est effacée.
+    /// Activity to show now: a pause that has lasted too long has been cleared.
     fn target(
         &self,
         now: Instant,
@@ -89,10 +89,10 @@ impl State {
     }
 }
 
-/// Connexion à Discord et ce qu'elle montre.
+/// Connection to Discord and what it shows.
 struct Link {
     conn: Option<Client<Conn>>,
-    /// Ce que Discord affiche en ce moment.
+    /// What Discord currently displays.
     shown: Option<Activity>,
     last_send: Option<Instant>,
     failures: u32,
@@ -101,12 +101,12 @@ struct Link {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Step {
-    /// Rien à faire avant ce moment (`None` : avant le prochain changement).
+    /// Nothing to do before this moment (`None`: until the next change).
     Wait(Option<Instant>),
     Send,
 }
 
-/// Que faire maintenant : attendre, ou envoyer. Pure, donc testable.
+/// What to do now: wait, or send. Pure, so testable.
 fn plan(
     target: Option<&Activity>,
     link: &Link,
@@ -114,7 +114,7 @@ fn plan(
     now: Instant,
 ) -> Step {
     let work = match (target, &link.shown) {
-        // Plus rien à montrer : on ferme la connexion qui reste.
+        // Nothing left to show: close the remaining connection.
         (None, None) => link.conn.is_some(),
         (Some(a), Some(b)) => !a.same_as(b),
         _ => true,
@@ -134,11 +134,11 @@ fn plan(
 
 enum Wake {
     Stop,
-    /// Activité à montrer (`None` : tout retirer). En boîte : elle est volumineuse.
+    /// Activity to show (`None`: remove everything). Boxed: it is large.
     Send(Option<Box<Activity>>),
 }
 
-/// Attend qu'il y ait quelque chose à envoyer.
+/// Waits until there is something to send.
 fn next(
     shared: &Shared,
     link: &Link,
@@ -195,9 +195,9 @@ impl Link {
         };
         match conn.set_activity(Some(&activity)) {
             Ok(()) => self.failures = 0,
-            // La connexion est bonne : on ne renvoie pas en boucle la même activité.
+            // The connection is fine: do not loop resending the same activity.
             Err(wire::Error::Refused(message)) => {
-                tracing::warn!("Discord a refusé l'activité : {message}");
+                tracing::warn!("Discord refused the activity: {message}");
             }
             Err(e) => {
                 self.fail(&e);
@@ -208,7 +208,7 @@ impl Link {
         self.last_send = Some(now);
     }
 
-    /// Efface l'activité et ferme la connexion.
+    /// Clears the activity and closes the connection.
     fn retire(&mut self) {
         if let (Some(conn), Some(_)) = (self.conn.as_mut(), &self.shown) {
             let _ = conn.set_activity(None);
@@ -226,7 +226,7 @@ impl Link {
             .and_then(|stream| Client::handshake(stream, application_id));
         match attempt {
             Ok(client) => {
-                tracing::info!("Discord RPC connecté");
+                tracing::info!("Discord RPC connected");
                 self.conn = Some(client);
                 true
             }
@@ -237,7 +237,7 @@ impl Link {
         }
     }
 
-    /// Connexion perdue ou refusée : nouvel essai après un délai croissant.
+    /// Connection lost or refused: retry after a growing delay.
     fn fail(
         &mut self,
         error: &wire::Error,
@@ -247,17 +247,17 @@ impl Link {
         self.failures = self.failures.saturating_add(1);
         let wait = RETRY_BASE.saturating_mul(1 << (self.failures - 1).min(4)).min(RETRY_MAX);
         self.retry_at = Some(Instant::now() + wait);
-        // Discord fermé est normal ; un refus (identifiant d'application) ne l'est pas.
+        // Discord being closed is normal; a refusal (application ID) is not.
         if self.failures == 1 {
             match error {
-                wire::Error::Io(_) => tracing::debug!("Discord RPC indisponible : {error}"),
-                _ => tracing::warn!("Discord RPC : {error}"),
+                wire::Error::Io(_) => tracing::debug!("Discord RPC unavailable: {error}"),
+                _ => tracing::warn!("Discord RPC: {error}"),
             }
         }
     }
 }
 
-/// Corps du fil.
+/// Thread body.
 pub(super) fn run(
     shared: &Shared,
     application_id: &str,
@@ -346,7 +346,7 @@ mod tests {
         assert!(state.target(start).is_some());
         assert_eq!(state.pause_deadline(), Some(start + PAUSE_CLEAR));
         assert!(state.target(start + PAUSE_CLEAR).is_none());
-        // Reprise de la lecture : l'activité revient et la pause ne compte plus.
+        // Playback resumed: the activity comes back and the pause no longer counts.
         assert!(state.set(Some(activity("A")), start + PAUSE_CLEAR));
         assert!(state.target(start + PAUSE_CLEAR).is_some());
         assert_eq!(state.pause_deadline(), None);

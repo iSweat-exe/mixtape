@@ -1,4 +1,4 @@
-//! Thème courant comme état global GPUI, avec rechargement à chaud.
+//! Current theme as GPUI global state, with hot reloading.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,9 +12,9 @@ use mixtape_theme::{Appearance, Color, Theme, ThemeChoice, ThemeManager, ThemeWa
 struct ThemeState {
     manager: ThemeManager,
     _watcher: Option<ThemeWatcher>,
-    /// Accent imposé (tiré de la pochette) : (accent, texte posé dessus).
+    /// Imposed accent (taken from the cover art): (accent, text placed on it).
     accent: Option<(Color, Color)>,
-    /// Thème du gestionnaire avec l'accent imposé, recalculé à chaque changement.
+    /// Manager's theme with the imposed accent, recomputed on each change.
     effective: Arc<Theme>,
 }
 
@@ -37,7 +37,7 @@ impl ThemeState {
 
 impl Global for ThemeState {}
 
-/// Accès au thème courant depuis n'importe quel contexte GPUI.
+/// Access to the current theme from any GPUI context.
 pub trait ActiveTheme {
     fn theme(&self) -> Arc<Theme>;
 }
@@ -55,8 +55,8 @@ pub fn appearance_of(appearance: WindowAppearance) -> Appearance {
     }
 }
 
-/// Installe le thème et, si possible, l'observation du dossier utilisateur.
-/// Renvoie l'erreur d'observation éventuelle (le thème marche quand même).
+/// Installs the theme and, if possible, watches the user directory. Returns the
+/// watch error, if any (the theme still works).
 pub(crate) fn init(
     user_dir: Option<PathBuf>,
     choice: ThemeChoice,
@@ -67,7 +67,7 @@ pub(crate) fn init(
 
     let mut watch_error = None;
     let watcher = user_dir.and_then(|dir| {
-        // Le watcher appelle depuis son thread ; on repasse sur le thread GPUI par un canal.
+        // The watcher calls from its own thread; hop back onto the GPUI thread via a channel.
         let (tx, mut rx) = mpsc::unbounded::<()>();
         match ThemeWatcher::spawn(&dir, move || {
             let _ = tx.unbounded_send(());
@@ -94,20 +94,20 @@ pub(crate) fn init(
     watch_error
 }
 
-/// Redessine la vue à chaque changement de thème (choix, apparence, fichier).
+/// Redraws the view on each theme change (choice, appearance, file).
 ///
-/// `refresh_windows()` ne suffit pas : une vue GPUI ne refait son rendu que si elle
-/// est signalée. Chaque vue racine garde l'abonnement renvoyé.
+/// `refresh_windows()` is not enough: a GPUI view only re-renders when it is
+/// notified. Each root view keeps the returned subscription.
 pub fn observe<V: 'static>(cx: &mut Context<V>) -> Subscription {
     cx.observe_global::<ThemeState>(|_, cx| cx.notify())
 }
 
-/// Gestionnaire de thèmes, pour les réglages (liste, erreurs, avertissements).
+/// Theme manager, for settings (list, errors, warnings).
 pub fn manager(cx: &App) -> &ThemeManager {
     &cx.global::<ThemeState>().manager
 }
 
-/// Relit les thèmes de l'utilisateur et redessine toutes les fenêtres.
+/// Rereads the user's themes and redraws all windows.
 pub fn reload(cx: &mut App) {
     let state = cx.global_mut::<ThemeState>();
     state.manager.reload();
@@ -127,7 +127,7 @@ pub fn set_choice(
     cx.refresh_windows();
 }
 
-/// À appeler quand le système passe du clair au sombre (ou l'inverse).
+/// Call when the system switches between light and dark (or back).
 pub fn set_appearance(
     appearance: Appearance,
     cx: &mut App,
@@ -140,8 +140,8 @@ pub fn set_appearance(
     }
 }
 
-/// Impose un accent (accent tiré de la pochette), ou rend celui du thème avec
-/// `None`. Ne redessine que si l'accent change.
+/// Imposes an accent (taken from the cover art), or restores the theme's own with
+/// `None`. Only redraws if the accent changes.
 pub fn set_accent_override(
     accent: Option<(Color, Color)>,
     cx: &mut App,
@@ -156,13 +156,13 @@ pub fn set_accent_override(
     cx.refresh_windows();
 }
 
-/// Thème du gestionnaire, sans l'accent imposé (cartes de thème des réglages).
+/// Theme of the manager, without the imposed accent (theme cards in settings).
 pub fn base_theme(cx: &App) -> Arc<Theme> {
     cx.global::<ThemeState>().manager.current()
 }
 
-/// Reporte le thème courant sur celui de gpui-base, qui dessine le champ de saisie
-/// (texte, sélection, curseur). Appelé à chaque changement de thème.
+/// Copies the current theme onto gpui-base's, which draws the input field (text,
+/// selection, cursor). Called on each theme change.
 fn sync_base_theme(cx: &mut App) {
     use mixtape_theme::ThemeKind;
 

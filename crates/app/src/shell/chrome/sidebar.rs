@@ -1,4 +1,4 @@
-//! Barre latérale, complète (240 px) ou repliée (72 px).
+//! Sidebar, full (240 px) or collapsed (72 px).
 
 use mixtape_theme::{Color, ThemeKind};
 use mixtape_ui::components::{Avatar, Cover, Icon, IconButton, Logo, Surface};
@@ -26,10 +26,10 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        // Un peu plus sombre que la surface en thème sombre, à peine en thème clair.
+        // Slightly darker than the surface in dark theme, barely in light theme.
         let darken = if theme.kind == ThemeKind::Dark { 0.3 } else { 0.03 };
-        // Sur un fond d'image (pochette, image, vidéo), un voile léger sans
-        // bord net : le fond continue sous la barre au lieu de s'y couper.
+        // Over an image background (cover, image, video), a light veil with no hard edge:
+        // the background continues under the bar instead of stopping at it.
         let over_image = self.visuals.current.is_some();
         let bg = if over_image {
             c.surface.mix(Color::BLACK, darken).alpha(0.22)
@@ -301,7 +301,7 @@ impl AppShell {
             .pt(px(14.0))
             .border_t_1()
             .border_color(divider)
-            // Pas de pastille : la ligne « En ligne » juste à côté le dit déjà.
+            // No dot: the "Online" line right next to it already says so.
             .child(
                 Avatar::new(mixtape_ui::components::Peer { online: None, ..me.clone() })
                     .diameter(32.0),

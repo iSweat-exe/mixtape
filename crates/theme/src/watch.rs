@@ -1,4 +1,4 @@
-//! Observation du dossier des thèmes, pour le rechargement à chaud.
+//! Watches the themes folder, for hot reload.
 
 use std::fmt;
 use std::path::Path;
@@ -9,17 +9,17 @@ use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer,
 
 use crate::registry::is_theme_file;
 
-/// Délai de regroupement : un éditeur écrit souvent un fichier en plusieurs fois.
+/// Grouping delay: an editor often writes a file in several passes.
 const DEBOUNCE: Duration = Duration::from_millis(150);
 
-/// Appelle `on_change` (depuis un thread d'arrière-plan) quand un `.toml` du
-/// dossier change. L'observation s'arrête quand la valeur est détruite.
+/// Calls `on_change` (from a background thread) when a `.toml` in the folder changes.
+/// Watching stops when the value is dropped.
 pub struct ThemeWatcher {
     _debouncer: Debouncer<RecommendedWatcher>,
 }
 
 impl ThemeWatcher {
-    /// Crée le dossier s'il n'existe pas, puis l'observe.
+    /// Creates the folder if it does not exist, then watches it.
     pub fn spawn(
         dir: &Path,
         on_change: impl Fn() + Send + 'static,
@@ -32,7 +32,7 @@ impl ThemeWatcher {
                         on_change();
                     }
                 }
-                // Événements perdus : on recharge par précaution.
+                // Events were lost: reload to be safe.
                 Ok(_) => on_change(),
                 Err(_) => {}
             }

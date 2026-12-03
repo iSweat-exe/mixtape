@@ -1,12 +1,12 @@
-//! Le crate ui ne contient aucun texte d'interface en dur : tout passe par les
-//! traductions (`t!`) ou vient de l'application. Ce test lit les sources et
-//! refuse une chaîne littérale contenant des lettres passée à un élément affiché
-//! (`.child("…")`, `.label("…")`, `Badge::new("…")`…). Lancé par la CI.
+//! The ui crate contains no hard-coded interface text: everything goes through
+//! translations (`t!`) or comes from the application. This test reads the sources
+//! and rejects a string literal containing letters passed to a displayed element
+//! (`.child("…")`, `.label("…")`, `Badge::new("…")`…). Run by CI.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;
 
-/// Appels dont l'argument s'affiche à l'écran.
+/// Calls whose argument is displayed on screen.
 const SINKS: &[&str] = &[
     ".child(\"",
     ".label(\"",
@@ -35,7 +35,7 @@ fn rs_files(
     }
 }
 
-/// Texte de la chaîne littérale qui suit `at` dans `line`.
+/// Text of the string literal that follows `at` in `line`.
 fn literal(
     line: &str,
     at: usize,
@@ -52,7 +52,7 @@ fn ui_crate_has_no_hardcoded_text() {
     let mut found = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(&f).unwrap();
-        // Les tests unitaires peuvent utiliser des exemples en dur.
+        // Unit tests may use hard-coded examples.
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         for (n, line) in code.lines().enumerate() {
             let trimmed = line.trim_start();
@@ -66,7 +66,7 @@ fn ui_crate_has_no_hardcoded_text() {
                     let lit = literal(line, start);
                     if lit.chars().any(char::is_alphabetic) {
                         found.push(format!(
-                            "{}:{} : « {lit} »",
+                            "{}:{} : \"{lit}\"",
                             f.strip_prefix(&src).unwrap_or(&f).display(),
                             n + 1
                         ));
@@ -76,9 +76,5 @@ fn ui_crate_has_no_hardcoded_text() {
             }
         }
     }
-    assert!(
-        found.is_empty(),
-        "textes en dur dans le crate ui (passer par t!) :\n{}",
-        found.join("\n")
-    );
+    assert!(found.is_empty(), "hard-coded text in the ui crate (use t!):\n{}", found.join("\n"));
 }

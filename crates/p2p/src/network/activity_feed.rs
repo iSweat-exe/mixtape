@@ -1,14 +1,12 @@
-//! Fil d'activité d'une playlist, côté nœud : les modifications du document
-//! (`mixtape_share::activity`) et les écoutes faites ensemble.
-
-// ── Fil d'activité, côté nœud ─────────────────────────────────────────────
+//! Activity feed of a playlist, node side: the document's changes
+//! (`mixtape_share::activity`) and the listens done together.
 
 use crate::acl::PlaylistId;
 use crate::node::Node;
 use crate::{Activity, ActivityKind, Error, Result as SyncResult};
 
 impl Node {
-    /// Fil d'activité d'une playlist, écoutes faites ensemble comprises.
+    /// Activity feed of a playlist, including listens done together.
     pub fn activity(
         &self,
         id: &PlaylistId,
@@ -39,7 +37,6 @@ impl Node {
         out
     }
 
-    /// Annule une modification du fil d'activité.
     pub fn undo(
         &self,
         id: &PlaylistId,

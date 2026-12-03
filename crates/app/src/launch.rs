@@ -1,7 +1,7 @@
-//! Ouvre la fenêtre de l'application ou celle de l'atelier.
+//! Opens the application window or the workshop window.
 //!
-//! Partagé par le binaire du bureau et, plus tard, le point d'entrée web : chacun
-//! prépare son contexte GPUI (thèmes, polices, plateforme), puis appelle ici.
+//! Shared by the desktop binary and, later, the web entry point: each prepares its
+//! GPUI context (themes, fonts, platform), then calls here.
 
 use std::path::PathBuf;
 
@@ -9,25 +9,24 @@ use mixtape_ui::chrome;
 use mixtape_ui::gpui::{self, App, AppContext, Bounds, WindowBounds, px, size};
 use mixtape_ui::i18n::t;
 
-use crate::{atelier, shell};
+use crate::{shell, workshop};
 
-/// Ce qu'on demande à l'application d'ouvrir au démarrage.
+/// What the application is asked to open at startup.
 #[derive(Debug, Clone, Default)]
 pub struct Launch {
-    /// Fichiers ou dossiers à lire (« Ouvrir avec »).
+    /// Files or folders to read ("Open with").
     pub files: Vec<PathBuf>,
-    /// Lien d'invitation (`mixtape://join/…`) ouvert par le système.
+    /// Invitation link (`mixtape://join/…`) opened by the system.
     pub invite: Option<String>,
-    /// L'atelier des composants au lieu de l'application.
-    pub atelier: bool,
+    /// The component workshop instead of the application.
+    pub workshop: bool,
 }
 
-/// Un argument de la ligne de commande est-il un lien d'invitation ?
 pub fn is_invite_link(arg: &str) -> bool {
     shell::is_invite_link(arg)
 }
 
-/// Ouvre la fenêtre principale. L'erreur est un message prêt à journaliser.
+/// Opens the main window. The error is a message ready to log.
 pub fn open_window(
     launch: Launch,
     cx: &mut App,
@@ -35,9 +34,9 @@ pub fn open_window(
     let mut options = chrome::window_options(t!("app-name"));
     options.window_bounds =
         Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1440.0), px(900.0)), cx)));
-    let opened = if launch.atelier {
+    let opened = if launch.workshop {
         gpui::open_window(options, cx, |window, cx| {
-            cx.new(|cx| atelier::Atelier::new(window, cx))
+            cx.new(|cx| workshop::Workshop::new(window, cx))
         })
         .map(|_| ())
     } else {

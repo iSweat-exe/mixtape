@@ -1,7 +1,6 @@
-//! Cache disque des paroles : un fichier JSON par piste dans le dossier de cache
-//! de l'application. Une piste déjà vue ne refait aucune requête (limites des
-//! services, hors ligne). L'absence de paroles est retenue plus brièvement : une
-//! source peut les recevoir plus tard.
+//! On-disk lyrics cache: one JSON file per track in the app's cache directory. A
+//! track already seen makes no request (service limits, offline use). A missing
+//! lyrics result is kept for a shorter time: a source may get them later.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,22 +11,22 @@ use sha2::{Digest, Sha256};
 use crate::{Lyrics, Query};
 
 const DAY: u64 = 86_400;
-/// Durée de vie de paroles trouvées.
+/// Lifetime of found lyrics.
 const FOUND_TTL: u64 = 30 * DAY;
-/// Durée de vie d'une absence de paroles.
+/// Lifetime of a lyrics absence.
 const MISSING_TTL: u64 = DAY;
 const VERSION: u32 = 1;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Entry {
     version: u32,
-    /// Secondes depuis l'époque Unix.
+    /// Seconds since the Unix epoch.
     fetched_at: u64,
-    /// `None` : aucune parole connue à ce moment.
+    /// `None`: no lyrics known at that time.
     lyrics: Option<Lyrics>,
 }
 
-/// Dossier du cache (`…/mixtape/lyrics`).
+/// Cache folder (`…/mixtape/lyrics`).
 pub fn default_dir() -> Option<PathBuf> {
     mixtape_core::layout::lyrics_cache_dir()
 }
@@ -36,8 +35,8 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Fichier d'une piste : titre, artiste et durée (par tranches de 5 s, les
-/// services ne comptent pas tous la durée pareil).
+/// File of a track: title, artist and duration (in 5 s buckets, since services do
+/// not all count duration the same way).
 fn path(
     dir: &Path,
     q: &Query,
@@ -53,7 +52,7 @@ fn path(
     dir.join(format!("{name}.json"))
 }
 
-/// Réponse retenue : `Some(None)` = absence connue, `None` = rien en mémoire.
+/// Stored answer: `Some(None)` = known absence, `None` = nothing stored.
 pub fn load(
     dir: Option<&Path>,
     q: &Query,
@@ -72,7 +71,7 @@ fn load_at(
     (entry.version == VERSION && now.saturating_sub(entry.fetched_at) < ttl).then_some(entry.lyrics)
 }
 
-/// Retient la réponse. Un échec d'écriture est sans conséquence : on refera la requête.
+/// Stores the answer. A write failure is harmless: the request will be made again.
 pub fn store(
     dir: Option<&Path>,
     q: &Query,
@@ -97,7 +96,7 @@ fn store_at(
         return;
     }
     let target = path(dir, q);
-    // Écriture complète, puis renommage : jamais de fichier à moitié écrit.
+    // Full write, then rename: never a half-written file.
     let partial = target.with_extension("part");
     if std::fs::write(&partial, json).is_ok() && std::fs::rename(&partial, &target).is_err() {
         let _ = std::fs::remove_file(&partial);
@@ -112,7 +111,7 @@ mod tests {
     fn query(title: &str) -> Query {
         Query {
             title: title.into(),
-            artist: "Artiste".into(),
+            artist: "Artist".into(),
             duration_ms: 200_000,
             ..Default::default()
         }
@@ -123,8 +122,8 @@ mod tests {
             body: Body::Synced(vec![Line {
                 start_ms: 1_000,
                 end_ms: Some(2_000),
-                text: "Salut".into(),
-                words: vec![Word { text: "Salut".into(), start_ms: 1_000, end_ms: Some(2_000) }],
+                text: "Hello".into(),
+                words: vec![Word { text: "Hello".into(), start_ms: 1_000, end_ms: Some(2_000) }],
             }]),
             credit: Credit::Unison {
                 video_id: Some("abc".into()),
@@ -136,12 +135,12 @@ mod tests {
     #[test]
     fn lyrics_survive_a_round_trip_with_their_credit() {
         let dir = tempfile::tempdir().unwrap();
-        let q = query("Titre");
+        let q = query("Title");
         assert_eq!(load_at(dir.path(), &q, 10), None);
         store_at(dir.path(), &q, Some(&lyrics()), 10);
         assert_eq!(load_at(dir.path(), &q, 20), Some(Some(lyrics())));
-        // Un autre titre n'y touche pas.
-        assert_eq!(load_at(dir.path(), &query("Autre"), 20), None);
+        // Another title does not touch it.
+        assert_eq!(load_at(dir.path(), &query("Other"), 20), None);
     }
 
     #[test]
@@ -160,11 +159,11 @@ mod tests {
     fn corrupt_or_foreign_files_are_ignored() {
         let dir = tempfile::tempdir().unwrap();
         let q = query("C");
-        std::fs::write(path(dir.path(), &q), "pas du json").unwrap();
+        std::fs::write(path(dir.path(), &q), "not json").unwrap();
         assert_eq!(load_at(dir.path(), &q, 1), None);
         std::fs::write(path(dir.path(), &q), r#"{"version":99,"fetched_at":0,"lyrics":null}"#)
             .unwrap();
-        assert_eq!(load_at(dir.path(), &q, 1), None, "autre version du format");
+        assert_eq!(load_at(dir.path(), &q, 1), None, "another format version");
     }
 
     #[test]

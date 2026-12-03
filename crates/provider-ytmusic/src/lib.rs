@@ -1,14 +1,14 @@
-//! Provider YouTube Music.
+//! YouTube Music provider.
 //!
-//! - **Navigation** : API web interne de music.youtube.com, la même que le site.
-//!   La recherche et les pages d'artiste ou d'album marchent sans connexion.
-//! - **Bibliothèque** : demande les cookies d'une session Google, obtenus par la
-//!   fenêtre de connexion ([`login`]) et gardés dans le coffre du système.
-//! - **Flux** : adresses directes des clients d'application ; sinon `yt-dlp`, s'il
-//!   est installé (secours externe facultatif).
+//! - **Navigation**: YouTube Music's internal web API (music.youtube.com), the same as the
+//!   website. Search and artist or album pages work without signing in.
+//! - **Library**: requires the cookies of a Google session, obtained through the sign-in
+//!   window ([`login`]) and kept in the system keychain.
+//! - **Streams**: direct addresses from application clients; otherwise `yt-dlp`, if it is
+//!   installed (optional external fallback).
 //!
-//! YouTube change ses protections régulièrement : tout ce qui touche au format des
-//! réponses est isolé dans `parse` et `stream`.
+//! YouTube changes its protections regularly: everything touching the response format is
+//! isolated in `parse` and `stream`.
 
 mod api;
 #[cfg(feature = "login-webview")]
@@ -41,11 +41,11 @@ pub const ID: ProviderId = ProviderId::YtMusic;
 pub struct YtMusic {
     endpoints: Endpoints,
     cookies: Option<Cookies>,
-    /// `visitorData` donné par le service, renvoyé dans les appels suivants.
+    /// `visitorData` provided by the service, sent back in following calls.
     visitor: Mutex<Option<String>>,
-    /// Pistes vues récemment, pour `resolve` sans nouvel appel.
+    /// Recently seen tracks, for `resolve` without a new call.
     seen: Mutex<HashMap<String, Song>>,
-    /// Quels clients d'application marchent en ce moment (voir [`stream`]).
+    /// Which application clients currently work (see [`stream`]).
     clients: stream::ClientHealth,
 }
 
@@ -67,7 +67,7 @@ impl YtMusic {
         }
     }
 
-    /// Vrai si un compte Google est connecté (bibliothèque disponible).
+    /// True if a Google account is signed in (library available).
     pub fn is_signed_in(&self) -> bool {
         self.cookies.is_some()
     }
@@ -103,7 +103,7 @@ impl YtMusic {
         }
     }
 
-    /// Titres seuls (filtre « Titres » du site). Bloquant.
+    /// Tracks only (the website's "Songs" filter). Blocking.
     pub fn search_songs(
         &self,
         query: &str,
@@ -114,13 +114,13 @@ impl YtMusic {
         Ok(songs)
     }
 
-    /// Titres, albums et artistes. Bloquant.
+    /// Tracks, albums and artists. Blocking.
     pub fn search_all(
         &self,
         query: &str,
     ) -> Result<SearchResults> {
         let songs = self.search_songs(query)?;
-        // Albums et artistes : recherche sans filtre (meilleurs résultats de chaque type).
+        // Albums and artists: search without a filter (best results of each type).
         let (albums, artists) = match self.call("search", json!({ "query": query })) {
             Ok(r) => (parse::albums(&r), parse::artists(&r)),
             Err(_) => (Vec::new(), Vec::new()),
@@ -128,8 +128,8 @@ impl YtMusic {
         Ok(SearchResults { songs, albums, artists })
     }
 
-    /// Photo d'un artiste : celle de sa page si on la connaît, sinon celle du
-    /// premier artiste trouvé sous ce nom exact (casse et espaces ignorés). Bloquant.
+    /// Artist photo: that of their page if we know it, otherwise that of the first artist
+    /// found under this exact name (case and spaces ignored). Blocking.
     pub fn artist_photo(
         &self,
         name: &str,
@@ -149,7 +149,7 @@ impl YtMusic {
             .and_then(|a| a.thumbnail))
     }
 
-    /// Page d'un artiste. Bloquant.
+    /// Artist page. Blocking.
     pub fn artist(
         &self,
         id: &str,
@@ -160,7 +160,7 @@ impl YtMusic {
         Ok(page)
     }
 
-    /// Page d'un album (`MPREb_…`) ou d'une playlist (identifiant sans `VL`). Bloquant.
+    /// Album page (`MPREb_...`) or playlist (ID without `VL`). Blocking.
     pub fn album(
         &self,
         id: &str,
@@ -176,29 +176,29 @@ impl YtMusic {
         Ok(page)
     }
 
-    /// Titres aimés et playlists du compte connecté. Bloquant.
+    /// Liked tracks and playlists of the signed-in account. Blocking.
     pub fn library(&self) -> Result<Library> {
         if self.cookies.is_none() {
             return Err(Error::NotAuthenticated);
         }
         let page = self.call("browse", json!({ "browseId": "FEmusic_liked_playlists" }))?;
-        // Une session expirée ne donne pas d'erreur HTTP : le service répond comme
-        // à un visiteur anonyme. Une bibliothèque vide reste une réponse valide.
+        // An expired session gives no HTTP error: the service answers as to an
+        // anonymous visitor. An empty library remains a valid response.
         if api::logged_in(&page) == Some(false) {
             return Err(Error::NotAuthenticated);
         }
         let playlists = parse::playlists(&page)
             .into_iter()
-            // « Titres aimés » a sa propre section.
+            // "Liked songs" has its own section.
             .filter(|p| p.id != "LM")
             .collect();
-        // Titres aimés (pouce levé) : playlist automatique `LM`.
+        // Liked tracks (thumbs up): automatic playlist `LM`.
         let liked = self.album("LM").map(|p| p.tracks).unwrap_or_default();
         Ok(Library { liked, playlists })
     }
 
-    /// Crée une playlist privée dans la bibliothèque du compte connecté et
-    /// renvoie son identifiant. Bloquant.
+    /// Creates a private playlist in the signed-in account's library and returns
+    /// its ID. Blocking.
     pub fn create_playlist(
         &self,
         title: &str,
@@ -222,7 +222,7 @@ impl YtMusic {
             .ok_or(Error::NotAuthenticated)
     }
 
-    /// Source audio d'une vidéo. Bloquant.
+    /// Audio source of a video. Blocking.
     pub fn stream(
         &self,
         video_id: &str,
@@ -242,10 +242,10 @@ impl YtMusic {
         )
     }
 
-    /// `visitorData` de la session. Sans lui (lecture lancée avant toute
-    /// navigation : reprise au démarrage, lien direct), les requêtes `player`
-    /// partiraient anonymes et seraient limitées d'emblée : on en obtient un
-    /// par un appel `browse` léger. Un échec n'empêche pas la lecture.
+    /// `visitorData` of the session. Without it (playback started before any
+    /// navigation: resume at startup, direct link), `player` requests would go out
+    /// anonymous and be limited right away: we get one with a light `browse` call. A failure
+    /// does not prevent playback.
     fn ensure_visitor(&self) -> Option<String> {
         let current = || self.visitor.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if current().is_none() {
@@ -254,7 +254,7 @@ impl YtMusic {
         current()
     }
 
-    /// Réponse brute d'une page (diagnostic).
+    /// Raw response of a page (diagnostics).
     #[doc(hidden)]
     pub fn debug_browse(
         &self,
@@ -290,7 +290,7 @@ impl Provider for YtMusic {
             requires_login_for_search: false,
             seek: true,
             gapless: false,
-            // Pas de recherche par ISRC documentée chez YouTube Music.
+            // No documented ISRC search at YouTube Music.
             isrc_search: false,
         }
     }
@@ -318,9 +318,9 @@ impl Provider for YtMusic {
                 .into_iter()
                 .map(|a| Item::Artist { provider: ID, id: a.id, name: a.name })
                 .collect()),
-            Kind::Playlist => Err(Error::Unsupported(
-                "YouTube Music : recherche de playlists pas encore prise en charge",
-            )),
+            Kind::Playlist => {
+                Err(Error::Unsupported("YouTube Music: playlist search not supported yet"))
+            }
         }
     }
 
@@ -332,8 +332,8 @@ impl Provider for YtMusic {
         if let Some(s) = self.cached(id) {
             return Ok(s.meta());
         }
-        // Pas d'appel dédié : la page « watch » suffirait, mais les métadonnées
-        // copiées dans la référence couvrent l'affichage.
+        // No dedicated call: the "watch" page would suffice, but the metadata copied into
+        // the reference covers the display.
         Ok(TrackMeta {
             title: track.title.clone().unwrap_or_default(),
             artists: track.artist.iter().cloned().collect(),

@@ -1,18 +1,16 @@
-//! Types que le lecteur partage avec l'interface, identiques sur le bureau et dans
-//! le navigateur.
+//! Types the player shares with the UI, identical on desktop and in the browser.
 
 use std::time::Duration;
 
 use crate::TrackInfo;
 
-/// État de lecture visible par l'interface.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlaybackState {
     Idle,
     Loading,
     Playing,
     Paused,
-    /// La piste est terminée (la suivante n'a pas encore été lancée).
+    /// Track finished (the next one has not started yet).
     Ended,
     Error(String),
 }
@@ -25,10 +23,10 @@ pub struct Status {
     pub info: TrackInfo,
 }
 
-/// Événements que l'interface doit traiter (passage à la piste suivante…).
+/// Events the UI must handle (e.g. advancing to the next track).
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
-    /// La piste chargée par la commande numéro `load_id` est terminée.
+    /// The track loaded by command `load_id` has ended.
     Ended {
         load_id: u64,
     },
@@ -36,6 +34,6 @@ pub enum PlayerEvent {
         load_id: u64,
         message: String,
     },
-    /// La sortie audio a signalé une erreur (périphérique débranché…).
+    /// The audio output reported an error (e.g. device unplugged).
     OutputError(String),
 }

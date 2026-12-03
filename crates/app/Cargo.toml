@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-app"
-description = "L'application sans point d'entrée : écrans, barre de lecture, dialogues, atelier des composants (GPUI)"
+description = "The application without an entry point: screens, player bar, dialogs, component workshop (GPUI)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 [features]
-# Services prévus : déclarés (connexion, capacités), pas encore jouables.
+# Planned services: declared (login, capabilities), not playable yet.
 applemusic = ["dep:mixtape-provider-applemusic"]
 deezer = ["dep:mixtape-provider-deezer"]
 tidal = ["dep:mixtape-provider-tidal"]
@@ -34,10 +34,10 @@ mixtape-provider-tidal = { workspace = true, optional = true }
 serde_json.workspace = true
 futures.workspace = true
 tracing.workspace = true
-# Heure locale du fil d'activité (« 18:02 », « Hier »).
+# Local time in the activity feed ("18:02", "Yesterday").
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 image = { workspace = true, features = ["png", "jpeg", "webp"] }
 
-# Bureau seulement : Discord, notifications système, mises à jour. Voir `native.rs`.
+# Desktop only: Discord, system notifications, updates. See `native.rs`.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 mixtape-desktop.workspace = true

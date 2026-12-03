@@ -1,26 +1,26 @@
-//! `web` : compile le spike web (`crates/app-web`) et prépare `crates/app-web/www/pkg`.
-//! Remplace `crates/app-web/build.ps1`.
+//! `web`: builds the web spike (`crates/app-web`) and prepares `crates/app-web/www/pkg`.
+//! Replaces `crates/app-web/build.ps1`.
 
 use std::env;
 use std::process::{Command, ExitCode};
 
 use crate::{cargo, root, root_command, run, target_dir};
 
-/// `getrandom` n'a pas de source d'aléa par défaut en wasm : `mixtape-share` (clés ed25519)
-/// a besoin de `crypto.getRandomValues`. Même valeur que la CI (`.github/workflows/ci.yml`).
+/// `getrandom` has no default randomness source on wasm: `mixtape-share` (ed25519 keys)
+/// needs `crypto.getRandomValues`. Same value as CI (`.github/workflows/ci.yml`).
 const WASM_CFG: &str = r#"--cfg getrandom_backend="wasm_js""#;
 const WASM_TARGET: &str = "wasm32-unknown-unknown";
 const WASM_FILE: &str = "mixtape_app_web.wasm";
-/// Doit correspondre à la version de la crate `wasm-bindgen` du Cargo.lock.
+/// Must match the `wasm-bindgen` crate version in Cargo.lock.
 const WASM_BINDGEN_VERSION: &str = "0.2.130";
 
 const HELP: &str = "\
-Usage : cargo run -p xtask -- web [--release]
+Usage: cargo run -p xtask -- web [--release]
 
-Compile crates/app-web en wasm32-unknown-unknown puis lance wasm-bindgen
-vers crates/app-web/www/pkg.
-Prérequis : rustup target add wasm32-unknown-unknown ;
-            cargo install wasm-bindgen-cli --version 0.2.130
+Builds crates/app-web for wasm32-unknown-unknown, then runs wasm-bindgen
+into crates/app-web/www/pkg.
+Requires: rustup target add wasm32-unknown-unknown;
+          cargo install wasm-bindgen-cli --version 0.2.130
 ";
 
 pub fn run_cmd(args: &[String]) -> Result<ExitCode, String> {
@@ -32,11 +32,11 @@ pub fn run_cmd(args: &[String]) -> Result<ExitCode, String> {
                 print!("{HELP}");
                 return Ok(ExitCode::SUCCESS);
             }
-            autre => return Err(format!("option inconnue pour `web` : {autre}")),
+            other => return Err(format!("unknown option for `web`: {other}")),
         }
     }
 
-    // Vérifié avant de compiler : un build de dix minutes qui échoue à la fin est pénible.
+    // Checked before building: a ten-minute build that fails at the end is painful.
     check_wasm_bindgen()?;
 
     let profile = if release { "release" } else { "debug" };
@@ -60,21 +60,21 @@ pub fn run_cmd(args: &[String]) -> Result<ExitCode, String> {
         .arg(&out_dir)
         .arg(&wasm))?;
 
-    println!("OK : cd crates/app-web/www && python -m http.server 8080");
+    println!("OK: cd crates/app-web/www && python -m http.server 8080");
     Ok(ExitCode::SUCCESS)
 }
 
-/// Message clair si `wasm-bindgen` n'est pas dans le PATH.
+/// Clear message if `wasm-bindgen` is not in the PATH.
 fn check_wasm_bindgen() -> Result<(), String> {
-    let installe = Command::new("wasm-bindgen")
+    let installed = Command::new("wasm-bindgen")
         .arg("--version")
         .output()
         .is_ok_and(|out| out.status.success());
-    if installe {
+    if installed {
         Ok(())
     } else {
         Err(format!(
-            "wasm-bindgen introuvable dans le PATH. Installer avec :\n  \
+            "wasm-bindgen not found in the PATH. Install with:\n  \
              cargo install wasm-bindgen-cli --version {WASM_BINDGEN_VERSION}"
         ))
     }

@@ -1,17 +1,17 @@
-//! Mises à jour : vérification, téléchargement en arrière-plan, installation.
+//! Updates: check, background download, install.
 //!
-//! Le flux est un JSON que la CI génère à chaque publication GitHub (voir
-//! `.github/workflows/release.yml` et `mixtape-pack feed`). Son format, partagé
-//! avec le générateur et l'installeur, est décrit dans [`mixtape_core::feed`] :
-//! une entrée par canal de publication (`stable`, `rc`, `beta`, `alpha`, `dev`).
+//! The feed is a JSON file that CI generates at each GitHub release (see
+//! `.github/workflows/release.yml` and `mixtape-pack feed`). Its format, shared with the
+//! generator and the installer, is described in [`mixtape_core::feed`]: one entry per
+//! release channel (`stable`, `rc`, `beta`, `alpha`, `dev`).
 //!
-//! Une installation suit le canal de sa propre version (`0.6.0-beta.2` suit `beta`,
-//! donc reçoit aussi les `rc` et les stables ; `0.5.0` ne reçoit que les stables).
-//! `MIXTAPE_UPDATE_CHANNEL` (à l'exécution) choisit un autre canal.
+//! An installation follows the channel of its own version (`0.6.0-beta.2` follows `beta`,
+//! so it also gets `rc` and stable releases; `0.5.0` only gets stable ones).
+//! `MIXTAPE_UPDATE_CHANNEL` (at runtime) selects another channel.
 //!
-//! L'adresse du flux est fixée à la compilation (`MIXTAPE_UPDATE_FEED`, renseignée
-//! par la CI de publication) : une version compilée localement ne vérifie rien.
-//! Le fichier téléchargé est vérifié (SHA-256) avant d'être proposé.
+//! The feed address is fixed at compile time (`MIXTAPE_UPDATE_FEED`, set by the release CI):
+//! a locally built version checks nothing. The downloaded file is verified (SHA-256)
+//! before being offered.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -24,14 +24,14 @@ use sha2::{Digest, Sha256};
 pub use mixtape_core::feed::{Feed, Release};
 use mixtape_core::version::{Channel, Version};
 
-/// Adresse du flux, s'il y en a un pour cette version.
+/// Feed address, if there is one for this version.
 pub fn feed_url() -> Option<&'static str> {
     option_env!("MIXTAPE_UPDATE_FEED").filter(|u| !u.trim().is_empty())
 }
 
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
-/// Plateforme de ce binaire, telle que le flux la nomme.
+/// This binary's platform, as the feed names it.
 pub fn platform() -> String {
     let os = match std::env::consts::OS {
         "macos" => "darwin",
@@ -40,7 +40,7 @@ pub fn platform() -> String {
     format!("{os}-{}", std::env::consts::ARCH)
 }
 
-/// Canal suivi : celui de la version en cours, sauf `MIXTAPE_UPDATE_CHANNEL`.
+/// Followed channel: that of the running version, unless `MIXTAPE_UPDATE_CHANNEL` overrides it.
 pub fn channel() -> Channel {
     std::env::var("MIXTAPE_UPDATE_CHANNEL")
         .ok()
@@ -49,7 +49,7 @@ pub fn channel() -> Channel {
         .unwrap_or(Channel::Stable)
 }
 
-/// Lit le flux et renvoie la mise à jour pour cette plateforme, s'il y en a une. Bloquant.
+/// Reads the feed and returns the update for this platform, if any. Blocking.
 pub fn check(url: &str) -> Result<Option<Release>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
@@ -66,8 +66,8 @@ pub fn check(url: &str) -> Result<Option<Release>, String> {
     Ok(release_for(&feed, &platform(), channel()))
 }
 
-/// La mise à jour du flux pour cette installation : la plus récente des canaux
-/// suivis qui dépasse [`CURRENT`], avec un fichier pour `platform`.
+/// The feed's update for this installation: the newest update on the followed channel that
+/// is above [`CURRENT`], with a file for `platform`.
 pub fn release_for(
     feed: &Feed,
     platform: &str,
@@ -76,7 +76,7 @@ pub fn release_for(
     feed.update_for(CURRENT, channel, platform)
 }
 
-/// Avancement d'un téléchargement, lisible depuis l'interface.
+/// Progress of a download, readable from the UI.
 #[derive(Debug, Default)]
 pub struct Progress {
     pub done: AtomicU64,
@@ -84,12 +84,12 @@ pub struct Progress {
     pub cancel: AtomicBool,
 }
 
-/// Dossier des installateurs téléchargés.
+/// Directory of downloaded installers.
 pub fn download_dir() -> PathBuf {
     std::env::temp_dir().join("mixtape-update")
 }
 
-/// Télécharge et vérifie l'installateur. Bloquant ; annulable par `progress.cancel`.
+/// Downloads and verifies the installer. Blocking; cancellable via `progress.cancel`.
 pub fn download(
     release: &Release,
     progress: Arc<Progress>,
@@ -107,7 +107,7 @@ pub fn download(
     let partial = path.with_extension("part");
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
-        // Pas de limite globale (gros fichier), mais un serveur muet finit en erreur.
+        // No global limit (large file), but a silent server ends in an error.
         .timeout_per_read(Some(Duration::from_secs(30)))
         .build()
         .into();
@@ -127,7 +127,7 @@ pub fn download(
         if progress.cancel.load(Ordering::SeqCst) {
             drop(file);
             let _ = std::fs::remove_file(&partial);
-            return Err("annulé".into());
+            return Err("cancelled".into());
         }
         let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -142,7 +142,7 @@ pub fn download(
     let digest = hex(&hasher.finalize());
     if !digest.eq_ignore_ascii_case(release.asset.sha256.trim()) {
         let _ = std::fs::remove_file(&partial);
-        return Err("empreinte SHA-256 différente : fichier refusé".into());
+        return Err("SHA-256 mismatch: file rejected".into());
     }
     std::fs::rename(&partial, &path).map_err(|e| e.to_string())?;
     Ok(path)
@@ -152,22 +152,23 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Lance l'installation. Sous Windows, l'installateur NSIS remplace l'app ; sous Linux, l'AppImage remplace le fichier courant ; sous macOS,
-/// l'image disque s'ouvre. L'appelant quitte ensuite l'application.
+/// Launches the installation. On Windows the NSIS installer replaces the app; on Linux the
+/// AppImage replaces the current file; on macOS the disk image opens. The caller then quits
+/// the application.
 pub fn install(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
         std::process::Command::new(path)
-            .arg("/P") // installation sans questions, avec la barre de progression
+            .arg("/P") // unattended install, with a progress bar
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
     #[cfg(target_os = "linux")]
     {
-        let current = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or(
-            "installation hors AppImage : mettez à jour par votre gestionnaire de paquets",
-        )?;
+        let current = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .ok_or("not an AppImage install: update through your package manager")?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
             .map_err(|e| e.to_string())?;
@@ -201,10 +202,10 @@ mod tests {
         assert!(newer("v1.0.0", "0.9.9"));
         assert!(!newer("0.4.0", "0.4.0"));
         assert!(!newer("0.4.0-beta", "0.4.0"));
-        // Sur une préversion, la version finale du même numéro est une mise à jour.
+        // On a pre-release, the final version of the same number is an update.
         assert!(newer("0.4.0", "0.4.0-beta"));
         assert!(newer("0.4.0-beta.2", "0.4.0-beta.1"));
-        // Numéros incomplets et métadonnées.
+        // Incomplete numbers and metadata.
         assert!(!newer("1.2.0", "1.2"));
         assert!(!newer("1.2.0+build7", "1.2.0"));
         assert!(newer("0.10.0", "0.9.0"));
@@ -213,7 +214,7 @@ mod tests {
     #[test]
     fn picks_the_platform_asset() {
         let feed: Feed = serde_json::from_str(
-            r#"{"version":"99.0.0","notes":"Écouter ensemble","platforms":{
+            r#"{"version":"99.0.0","notes":"Listen together","platforms":{
                 "windows-x86_64":{"url":"https://x/a.exe","sha256":"ab","size":10}}}"#,
         )
         .unwrap();

@@ -1,10 +1,10 @@
-//! Ce que l'on retient des réponses de YouTube Music.
+//! What we keep from YouTube Music's responses.
 
 use mixtape_provider::{ProviderId, TrackMeta, TrackRef};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistRef {
-    /// `browseId` de la page de l'artiste, quand le service la donne.
+    /// `browseId` of the artist's page, when the service gives it.
     pub id: Option<String>,
     pub name: String,
 }
@@ -15,7 +15,7 @@ pub struct AlbumRef {
     pub title: String,
 }
 
-/// Une piste (« song » ou vidéo musicale).
+/// A track ("song" or music video).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Song {
     pub video_id: String,
@@ -73,7 +73,7 @@ pub struct ArtistSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistSummary {
-    /// Identifiant de la playlist, sans le préfixe `VL`.
+    /// Playlist ID, without the `VL` prefix.
     pub id: String,
     pub title: String,
     pub subtitle: String,
@@ -89,7 +89,7 @@ pub struct ArtistPage {
     pub albums: Vec<AlbumSummary>,
 }
 
-/// Album ou playlist.
+/// Album or playlist.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AlbumPage {
     pub id: String,
@@ -100,7 +100,7 @@ pub struct AlbumPage {
     pub tracks: Vec<Song>,
 }
 
-/// Résultats d'une recherche, par type.
+/// Search results, by type.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SearchResults {
     pub songs: Vec<Song>,
@@ -108,7 +108,7 @@ pub struct SearchResults {
     pub artists: Vec<ArtistSummary>,
 }
 
-/// Bibliothèque du compte connecté.
+/// Library of the signed-in account.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Library {
     pub liked: Vec<Song>,

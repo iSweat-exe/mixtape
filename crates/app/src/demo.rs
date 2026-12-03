@@ -1,32 +1,31 @@
-//! Données fictives reprises de la maquette, en attendant les vrais providers et
-//! la synchronisation. Ce sont des contenus d'exemple, pas des textes d'interface :
-//! ils ne passent donc pas par les traductions.
+//! Fake data taken from the mockup, until the real providers and sync arrive. This
+//! is sample content, not interface text: it does not go through translations.
 
 use mixtape_core::ProviderId;
 use mixtape_theme::Color;
 use mixtape_ui::components::Peer;
 
-// L'atelier des composants n'en lit qu'une partie.
+// The component workshop only reads part of these.
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct DemoPlaylist {
     pub title: &'static str,
-    /// Sous-titre dans la barre latérale (« 3 en ligne »).
+    /// Subtitle in the sidebar ("3 online").
     pub status: &'static str,
-    /// Sous-titre des cartes de l'accueil (« 38 pistes · avec Inès, Malo, Jade »).
+    /// Subtitle of the home cards ("38 tracks · with Ines, Malo, Jade").
     pub card_meta: &'static str,
     pub monogram: &'static str,
     pub color: Color,
     pub kind: PlaylistKind,
     pub track_count: u32,
     pub minutes: u32,
-    /// Membres (prénoms de `peers()`, `"me"` pour vous), propriétaire en premier.
+    /// Members (first names from `peers()`, `"me"` for you), owner first.
     pub members: &'static [&'static str],
     pub online: u32,
     pub description: &'static str,
 }
 
-/// Origine d'une playlist, pour les filtres de la bibliothèque.
+/// Origin of a playlist, for the library filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaylistKind {
     Shared,
@@ -34,17 +33,17 @@ pub enum PlaylistKind {
     Imported,
 }
 
-/// Détails propres à chaque playlist de démo : genre, (pistes, minutes),
-/// membres et pairs en ligne.
+/// Details specific to each demo playlist: genre, (tracks, minutes),
+/// members and peers online.
 fn details(monogram: &str) -> (PlaylistKind, (u32, u32), &'static [&'static str], u32) {
     use PlaylistKind::*;
     match monogram {
-        "RD" => (Shared, (38, 151), &["me", "Inès", "Malo", "Jade", "Théo"], 3),
-        "SI" => (Shared, (52, 198), &["Inès", "me"], 1),
-        "FL" => (Shared, (21, 84), &["Théo", "me"], 0),
+        "RD" => (Shared, (38, 151), &["me", "Ines", "Malo", "Jade", "Theo"], 3),
+        "SI" => (Shared, (52, 198), &["Ines", "me"], 1),
+        "FL" => (Shared, (21, 84), &["Theo", "me"], 0),
         "TA" => (Imported, (412, 1525), &["me"], 0),
         "CS" => (Shared, (29, 112), &["Malo", "me"], 0),
-        "É6" => (Shared, (64, 247), &["Inès", "Malo", "Jade", "Théo"], 2),
+        "S6" => (Shared, (64, 247), &["Ines", "Malo", "Jade", "Theo"], 2),
         "DS" => (Local, (17, 69), &["me"], 0),
         _ => (Local, (24, 100), &["me"], 0),
     }
@@ -60,16 +59,16 @@ pub struct DemoTrack {
     pub monogram: &'static str,
     pub color: Color,
     pub added_by: &'static str,
-    /// Quand l'ami l'a ajoutée (« 2 h », « hier »).
+    /// When the friend added it ("2h", "yesterday").
     pub when: &'static str,
 }
 
-/// Comment un pair est joint (panneau « Pairs » de l'accueil).
+/// How a peer is reached (the home "Peers" panel).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerLink {
     Direct,
     Relay,
-    /// Hors ligne, vu il y a n jours.
+    /// Offline, last seen n days ago.
     SeenDaysAgo(u32),
 }
 
@@ -100,22 +99,22 @@ pub fn playlists() -> Vec<DemoPlaylist> {
             online,
             description: match kind {
                 PlaylistKind::Shared => {
-                    "Pour les trajets longs, fenêtres ouvertes. Chacun ajoute ce qu’il veut."
+                    "For long drives, windows down. Everyone adds what they like."
                 }
-                PlaylistKind::Local => "Rangée sur cet appareil, jamais envoyée.",
-                PlaylistKind::Imported => "Copie locale de vos titres aimés Spotify.",
+                PlaylistKind::Local => "Kept on this device, never sent.",
+                PlaylistKind::Imported => "Local copy of your liked Spotify tracks.",
             },
         }
     };
     vec![
-        p("Mock 1", "3 en ligne", "38 pistes · avec Inès, Malo, Jade", "RD", 0xF0A23B),
-        p("Mock 2", "1 en ligne", "52 pistes · avec Inès", "SI", 0xE77B6B),
-        p("Mock 3", "Hors ligne", "21 pistes · avec Théo", "FL", 0x8FB8A8),
-        p("Spotify", "Locale · importée", "412 pistes · importée", "TA", 0xB9A6E0),
-        p("SoundCloud", "Locale", "17 pistes · locale", "DS", 0xE8C25A),
-        p("Mock 4", "Hors ligne", "29 pistes · avec Malo", "CS", 0x9DB7D9),
-        p("Été 2026", "2 en ligne", "64 pistes · avec Inès, Jade", "É6", 0xC9A27E),
-        p("Mock 5", "Locale", "33 pistes · locale", "FM", 0x8FB8A8),
+        p("Mock 1", "3 online", "38 tracks · with Ines, Malo, Jade", "RD", 0xF0A23B),
+        p("Mock 2", "1 online", "52 tracks · with Ines", "SI", 0xE77B6B),
+        p("Mock 3", "Offline", "21 tracks · with Theo", "FL", 0x8FB8A8),
+        p("Spotify", "Local · imported", "412 tracks · imported", "TA", 0xB9A6E0),
+        p("SoundCloud", "Local", "17 tracks · local", "DS", 0xE8C25A),
+        p("Mock 4", "Offline", "29 tracks · with Malo", "CS", 0x9DB7D9),
+        p("Summer 2026", "2 online", "64 tracks · with Ines, Jade", "S6", 0xC9A27E),
+        p("Mock 5", "Local", "33 tracks · local", "FM", 0x8FB8A8),
     ]
 }
 
@@ -132,27 +131,36 @@ pub fn tracks() -> Vec<DemoTrack> {
     };
     use ProviderId::*;
     vec![
-        t("Lumière de verre", "Les Quais Bleus", Spotify, 224, "LV", 0x8FB8A8, "Inès", "2 h"),
-        t("Nuit sur la rocade", "Marée Basse", YtMusic, 252, "NR", 0xE8C25A, "Malo", "5 h"),
-        t("Tape 04 (live room)", "Odile Ferrant", SoundCloud, 363, "T4", 0xE77B6B, "Jade", "hier"),
+        t("Glass Light", "The Blue Docks", Spotify, 224, "LV", 0x8FB8A8, "Ines", "2h"),
+        t("Night on the Ring Road", "Low Tide", YtMusic, 252, "NR", 0xE8C25A, "Malo", "5h"),
+        t(
+            "Tape 04 (live room)",
+            "Odile Ferrant",
+            SoundCloud,
+            363,
+            "T4",
+            0xE77B6B,
+            "Jade",
+            "yesterday",
+        ),
         t(
             "Petit matin, grand ciel",
-            "Côte Ouest Club",
+            "West Coast Club",
             Spotify,
             178,
             "PM",
             0x9DB7D9,
-            "Inès",
-            "hier",
+            "Ines",
+            "yesterday",
         ),
-        t("Ressac", "Néon Calme", YtMusic, 201, "RE", 0xB9A6E0, "Théo", "lun."),
+        t("Backwash", "Calm Neon", YtMusic, 201, "RE", 0xB9A6E0, "Theo", "Mon."),
     ]
 }
 
 pub fn peers() -> Vec<DemoPeer> {
     vec![
         DemoPeer {
-            peer: Peer::new("Inès", hex(0x6E4B3B)).online(true),
+            peer: Peer::new("Ines", hex(0x6E4B3B)).online(true),
             link: PeerLink::Direct,
         },
         DemoPeer {
@@ -164,7 +172,7 @@ pub fn peers() -> Vec<DemoPeer> {
             link: PeerLink::Direct,
         },
         DemoPeer {
-            peer: Peer::new("Théo", hex(0x3E3B37)).online(false),
+            peer: Peer::new("Theo", hex(0x3E3B37)).online(false),
             link: PeerLink::SeenDaysAgo(3),
         },
     ]
@@ -178,7 +186,7 @@ pub fn me() -> Peer {
     Peer::new("iSweat", hex(0x3B5B6E)).online(true)
 }
 
-/// Pair de démo par prénom (`"me"` : vous).
+/// Demo peer by first name (`"me"`: you).
 pub fn peer(name: &str) -> Peer {
     if name == "me" {
         return me();
@@ -190,15 +198,15 @@ pub fn peer(name: &str) -> Peer {
         .unwrap_or_else(|| Peer::new(name.to_owned(), hex(0x3E3B37)))
 }
 
-/// État d'une ligne de playlist partagée.
+/// State of a shared playlist row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
     Normal,
-    /// Titre Spotify sans Premium : équivalent trouvé ailleurs (score en %).
+    /// Spotify track without Premium: equivalent found elsewhere (score in %).
     NeedsPremium {
         score: u8,
     },
-    /// Ajoutée hors ligne, pas encore envoyée aux pairs.
+    /// Added offline, not yet sent to peers.
     PendingOffline,
 }
 
@@ -209,7 +217,7 @@ pub struct PlaylistTrack {
     pub artist: &'static str,
     pub provider: ProviderId,
     pub duration_ms: u64,
-    /// Prénom, ou `"me"`.
+    /// First name, or `"me"`.
     pub added_by: &'static str,
     pub state: RowState,
 }
@@ -230,16 +238,16 @@ pub fn playlist_tracks() -> Vec<PlaylistTrack> {
     vec![
         t(
             "Petit matin, grand ciel",
-            "Côte Ouest Club",
+            "West Coast Club",
             Spotify,
             178,
-            "Inès",
+            "Ines",
             Normal,
             "PM",
             0x9DB7D9,
         ),
-        t("Lumière de verre", "Les Quais Bleus", Spotify, 224, "Inès", Normal, "LV", 0x8FB8A8),
-        t("Nuit sur la rocade", "Marée Basse", YtMusic, 252, "Malo", Normal, "NR", 0xE8C25A),
+        t("Glass Light", "The Blue Docks", Spotify, 224, "Ines", Normal, "LV", 0x8FB8A8),
+        t("Night on the Ring Road", "Low Tide", YtMusic, 252, "Malo", Normal, "NR", 0xE8C25A),
         t(
             "Autoroute A84",
             "Bruine",
@@ -251,11 +259,11 @@ pub fn playlist_tracks() -> Vec<PlaylistTrack> {
             0x9DB7D9,
         ),
         t("Tape 04 (live room)", "Odile Ferrant", SoundCloud, 363, "Jade", Normal, "T4", 0xE77B6B),
-        t("Ressac", "Néon Calme", YtMusic, 201, "Théo", Normal, "RE", 0xB9A6E0),
+        t("Backwash", "Calm Neon", YtMusic, 201, "Theo", Normal, "RE", 0xB9A6E0),
         t("Les dunes au ralenti", "Sable Gris", YtMusic, 287, "me", PendingOffline, "DR", 0xC9A27E),
         t(
             "Station-service, 2 h du matin",
-            "Les Quais Bleus",
+            "The Blue Docks",
             Spotify,
             189,
             "Malo",
@@ -263,13 +271,13 @@ pub fn playlist_tracks() -> Vec<PlaylistTrack> {
             "SS",
             0x8FB8A8,
         ),
-        t("Phares", "Marée Basse", YtMusic, 236, "Inès", Normal, "PH", 0xE8C25A),
-        t("Retour à vide", "Côte Ouest Club", Spotify, 195, "Jade", Normal, "RV", 0x9DB7D9),
+        t("Headlights", "Low Tide", YtMusic, 236, "Ines", Normal, "PH", 0xE8C25A),
+        t("Empty Return", "West Coast Club", Spotify, 195, "Jade", Normal, "RV", 0x9DB7D9),
     ]
 }
 
-/// Les paroles d'exemple, mot par mot : chaque ligne est chantée sur toute sa durée
-/// (moins un silence avant la suivante), les mots à égale distance.
+/// Sample lyrics, word by word: each line is sung over its whole duration (minus a
+/// pause before the next), words evenly spaced.
 pub fn lyric_lines() -> Vec<crate::lyrics::Line> {
     use crate::lyrics::{Line, Word};
     let raw = lyrics();
@@ -298,16 +306,16 @@ pub fn lyric_lines() -> Vec<crate::lyrics::Line> {
         .collect()
 }
 
-/// Paroles d'exemple de « Lumière de verre » : (début en ms, ligne).
+/// Sample lyrics for "Glass Light": (start in ms, line).
 pub fn lyrics() -> Vec<(u64, &'static str)> {
     vec![
-        (78_000, "Le quai s’allume avant la nuit"),
-        (86_000, "Un verre, un reflet, un cri léger"),
-        (96_000, "Je compte les phares dans la pluie"),
-        (108_000, "Et chaque lumière me dit : reste"),
-        (117_000, "Quelqu’un a laissé la porte ouverte"),
-        (126_000, "Sur la route qui ne finit pas"),
-        (138_000, "On roule encore, la radio basse"),
-        (147_000, "Les quais bleus derrière la glace"),
+        (78_000, "The dock lights up before night"),
+        (86_000, "A glass, a reflection, a light cry"),
+        (96_000, "I count the headlights in the rain"),
+        (108_000, "And every light tells me: stay"),
+        (117_000, "Someone left the door open"),
+        (126_000, "On the road that never ends"),
+        (138_000, "We drive on, the radio low"),
+        (147_000, "The blue docks behind the glass"),
     ]
 }

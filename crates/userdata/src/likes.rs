@@ -1,7 +1,7 @@
-//! Titres aimés dans Mixtape (le cœur du lecteur), gardés sur cet appareil.
+//! Titles liked in Mixtape (the player core), kept on this device.
 //!
-//! Les titres aimés chez YouTube Music et Spotify s'y ajoutent à l'affichage ;
-//! ici, ce sont ceux aimés depuis l'application, quel que soit le service.
+//! Titles liked on YouTube Music and Spotify are shown alongside these. Here are the titles
+//! liked from the app, whatever the service.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use mixtape_share::Track;
 #[derive(Debug, Default)]
 pub struct Likes {
     path: Option<PathBuf>,
-    /// Le plus récent en premier.
+    /// Most recent first.
     tracks: Vec<TrackRef>,
 }
 
@@ -45,7 +45,7 @@ impl Likes {
         self.tracks.iter().any(|t| t.same_track(track))
     }
 
-    /// Aime ou n'aime plus ; renvoie le nouvel état et enregistre.
+    /// Likes or unlikes the track; returns the new state and saves it.
     pub fn toggle(
         &mut self,
         track: TrackRef,
@@ -93,7 +93,7 @@ mod tests {
         let b = TrackRef::new(ProviderId::SoundCloud, "b");
         assert_eq!(likes.toggle(a.clone()), Ok(true));
         assert_eq!(likes.toggle(b.clone()), Ok(true));
-        // Relu depuis le disque : plus récent d'abord, métadonnées gardées.
+        // Reloaded from disk: most recent first, metadata kept.
         let again = Likes::load_from(path.clone());
         assert_eq!(again.tracks(), [b.clone(), a.clone()]);
         assert!(again.contains(&a));

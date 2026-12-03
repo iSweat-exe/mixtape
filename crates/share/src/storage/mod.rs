@@ -1,3 +1,3 @@
-//! Copie locale sur disque.
+//! Local copy on disk.
 
 pub mod store;

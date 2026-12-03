@@ -1,11 +1,11 @@
-//! Reprise d'un lancement à l'autre : dernière piste jouée, position dans la
-//! piste et volume, gardés sur cet appareil.
+//! Resume across launches: last played track, position in the track and volume, kept on
+//! this device.
 
 use mixtape_platform::{Location, Storage};
 use mixtape_share::Track;
 use serde::{Deserialize, Serialize};
 
-/// Volume d'un premier lancement.
+/// Volume on first launch.
 pub const DEFAULT_VOLUME: f32 = 0.7;
 
 fn default_volume() -> f32 {
@@ -16,7 +16,7 @@ fn default_volume() -> f32 {
 pub struct Resume {
     #[serde(default = "default_volume")]
     pub volume: f32,
-    /// Piste en cours (avec titre, artiste et pochette pour l'afficher tout de suite).
+    /// Current track, with title, artist and artwork so it can be shown immediately.
     #[serde(default)]
     pub track: Option<Track>,
     #[serde(default)]
@@ -53,8 +53,7 @@ pub fn save(resume: &Resume) {
     save_to(mixtape_platform::current().storage.as_ref(), resume);
 }
 
-/// L'écriture est atomique (c'est le contrat de [`Storage::write`]) : jamais de
-/// reprise à moitié écrite.
+/// The write is atomic (the contract of [`Storage::write`]): never a half-written resume.
 fn save_to(
     storage: &dyn Storage,
     resume: &Resume,
@@ -75,13 +74,13 @@ mod tests {
         assert_eq!(load_from(&storage), Resume::default());
 
         let mut t = TrackRef::new(ProviderId::SoundCloud, "42");
-        t.title = Some("Ressac".into());
+        t.title = Some("Backwash".into());
         t.artwork_url = Some("https://i1.sndcdn.com/a-t500x500.jpg".into());
         let resume = Resume { volume: 0.35, track: Some(Track(t)), position_ms: 83_000 };
         save_to(&storage, &resume);
         assert_eq!(load_from(&storage), resume);
 
         storage.write(Location::Data, FILE, br#"{ "volume": 7.0 }"#).unwrap();
-        assert_eq!(load_from(&storage).volume, 1.0, "volume borné");
+        assert_eq!(load_from(&storage).volume, 1.0, "volume is clamped");
     }
 }

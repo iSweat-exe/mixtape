@@ -1,4 +1,4 @@
-//! Identité et encodage : clés d'appareil et d'utilisateur, helpers serde et liens.
+//! Identity and encoding: device and user keys, serde helpers and links.
 
 pub mod codec;
 pub mod keys;

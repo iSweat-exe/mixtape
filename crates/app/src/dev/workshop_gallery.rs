@@ -1,7 +1,7 @@
-//! Atelier, suite : les dialogues (maquettes « Dialogues »), les menus
-//! contextuels dans tous leurs contextes et états, et le lecteur plein écran.
-//! Les dialogues sans déclencheur dans l'application (invitation reçue, thème
-//! reçu, connexion à un service, mise à jour prête) ne se voient qu'ici.
+//! Workshop, continued: the dialogs (from the "Dialogs" mockups), the context menus
+//! in all their contexts and states, and the fullscreen player. Dialogs with no
+//! trigger in the app (received invitation, received theme, service connection,
+//! ready update) are only visible here.
 
 use std::rc::Rc;
 
@@ -14,12 +14,12 @@ use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{IconName, InputState, ToHsla};
 
-use crate::atelier::Atelier;
 use crate::demo;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 use crate::fullscreen::{self, FullTab, FullView, PlayerEmit};
+use crate::workshop::Workshop;
 
-/// État des dialogues de l'atelier (ils restent manipulables).
+/// State of the workshop dialogs (they stay interactive).
 pub struct GalleryState {
     pub name: Entity<InputState>,
     pub add_query: Entity<InputState>,
@@ -40,18 +40,18 @@ pub struct GalleryState {
 impl GalleryState {
     pub fn new(
         window: &mut Window,
-        cx: &mut Context<Atelier>,
+        cx: &mut Context<Workshop>,
     ) -> Self {
         let input = |value: &str,
                      placeholder: String,
                      window: &mut Window,
-                     cx: &mut Context<Atelier>| {
+                     cx: &mut Context<Workshop>| {
             let value = value.to_owned();
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(value))
         };
         let name = input("Road trip Bretagne", t!("np-name-placeholder"), window, cx);
         let add_query = input("", t!("atp-search"), window, cx);
-        let palette = input("soir", t!("palette-placeholder"), window, cx);
+        let palette = input("evening", t!("palette-placeholder"), window, cx);
         let picker = input("so", t!("atp-search"), window, cx);
         for e in [&name, &add_query, &palette, &picker] {
             cx.observe(e, |_, _, cx| cx.notify()).detach();
@@ -75,7 +75,7 @@ impl GalleryState {
     }
 }
 
-/// Quel dialogue de l'atelier a émis l'évènement.
+/// Which workshop dialog emitted the event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Which {
     NewPlaylist,
@@ -139,7 +139,7 @@ fn frame(
         )
 }
 
-/// Liste de pistes de démo, `highlight` en surbrillance (cible du menu).
+/// Demo track list; `highlight` marks the rows to highlight (menu target).
 fn track_list(
     theme: &Theme,
     highlight: &[usize],
@@ -202,7 +202,7 @@ fn it(
     MenuItem::new(id, label).icon(icon)
 }
 
-impl Atelier {
+impl Workshop {
     fn emit(
         &self,
         which: Which,
@@ -278,7 +278,7 @@ impl Atelier {
                 t!("role-owner"),
                 false,
             ),
-            (demo::peer("Inès"), t!("role-editor-f"), true),
+            (demo::peer("Ines"), t!("role-editor-f"), true),
             (demo::peer("Malo"), t!("role-editor"), true),
         ];
         let palette_hits: Vec<PlaylistChoice> = {
@@ -325,13 +325,13 @@ impl Atelier {
                                 div()
                                     .text_size(px(14.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Lumière de verre"),
+                                    .child("Glass Light"),
                             )
                             .child(
                                 div()
                                     .text_size(px(12.0))
                                     .text_color(theme.colors.text_secondary.hsla())
-                                    .child("Les Quais Bleus"),
+                                    .child("The Blue Docks"),
                             ),
                     ),
             )
@@ -367,7 +367,7 @@ impl Atelier {
             .border_color(theme.colors.text_primary.alpha(0.12))
             .child(dialogs::update_ready("0.4.0", "1:42", &self.emit(Which::Other, cx), cx));
         let invitation = dialogs::Invitation {
-            from: "Inès".into(),
+            from: "Ines".into(),
             playlist: "Mock 2".into(),
             monogram: "SI".into(),
             color: Color::rgb(0xE7, 0x7B, 0x6B),
@@ -377,11 +377,11 @@ impl Atelier {
         };
         let shared_theme = dialogs::SharedTheme {
             from: "Malo".into(),
-            name: "Minuit".into(),
+            name: "Midnight".into(),
             dark: true,
             contrast: 11.2,
             image: "quai.webp".into(),
-            size: "1,2 Mo".into(),
+            size: "1.2 MB".into(),
             swatches: [
                 Color::rgb(0x0E, 0x16, 0x22),
                 Color::rgb(0x16, 0x22, 0x36),
@@ -426,7 +426,7 @@ impl Atelier {
             cell(
                 t!("atp-title"),
                 dialogs::add_to_playlist(
-                    "Lumière de verre · Les Quais Bleus",
+                    "Glass Light · The Blue Docks",
                     &g.add_query,
                     &choices,
                     &g.checked,
@@ -514,11 +514,11 @@ impl Atelier {
             ),
             cell(t!("gallery-update"), pending_update.into_any_element()),
         ];
-        crate::atelier::section(theme, "Dialogues", "nouvelle playlist, partage, palette, sortie audio, invitation, suppression, remplacement, thème reçu, connexion, mise à jour")
+        crate::workshop::section(theme, "Dialogs", "new playlist, share, palette, audio output, invitation, deletion, replacement, received theme, connection, update")
             .child(div().grid().grid_cols(2).gap_x(px(40.0)).gap_y(px(36.0)).children(items))
     }
 
-    // TODO : Refactor this shit
+    // TODO: refactor, this function is too long.
     pub(crate) fn menus_gallery(
         &self,
         theme: &Theme,
@@ -634,7 +634,7 @@ impl Atelier {
             .item(it("gu3", IconName::PlayNext, t!("menu-add-queue")).disabled(true))
             .separator()
             .item(it("gu4", IconName::Search, t!("menu-find-equivalent")))
-            .item(it("gu5", IconName::Bell, t!("menu-notify", name = "Inès")))
+            .item(it("gu5", IconName::Bell, t!("menu-notify", name = "Ines")))
             .item(it("gu6", IconName::Link, t!("menu-copy-link")).shortcut(t!("key-ctrl-c")))
             .separator()
             .item(
@@ -663,7 +663,7 @@ impl Atelier {
             .item(it("gpo2", IconName::Shuffle, t!("menu-shuffle")))
             .item(
                 it("gpo3", IconName::Sync, t!("menu-sync"))
-                    .detail(t!("menu-sync-with", names = "Inès, Malo, Jade")),
+                    .detail(t!("menu-sync-with", names = "Ines, Malo, Jade")),
             )
             .separator()
             .item(it("gpo4", IconName::Edit, t!("menu-edit")))
@@ -689,7 +689,7 @@ impl Atelier {
             .item(it("gpg6", IconName::Pin, t!("menu-pin")))
             .separator()
             .item(it("gpg7", IconName::LogOut, t!("menu-leave")).danger(true));
-        let ines = demo::peer("Inès");
+        let ines = demo::peer("Ines");
         let friend = Menu::new("gm-friend")
             .width(236.0)
             .element(
@@ -712,7 +712,7 @@ impl Atelier {
                                 div()
                                     .text_size(px(13.0))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Inès"),
+                                    .child("Ines"),
                             )
                             .child(
                                 div()
@@ -724,7 +724,7 @@ impl Atelier {
             )
             .item(it("gf1", IconName::User, t!("menu-profile")))
             .item(
-                it("gf2", IconName::Sync, t!("menu-listen-with", name = "Inès"))
+                it("gf2", IconName::Sync, t!("menu-listen-with", name = "Ines"))
                     .detail(t!("menu-listen-with-detail", playlist = "Mock 1")),
             )
             .item(it("gf3", IconName::Mail, t!("menu-send-playlist")))
@@ -811,28 +811,25 @@ impl Atelier {
             .gap(px(4.0))
             .p(px(8.0))
             .child(state_row(
-                "Repos",
+                "Rest",
                 it("as1", IconName::PlayNext, next.clone()).shortcut(t!("key-alt-enter")),
             ))
             .child(state_row(
-                "Survol",
+                "Hover",
                 it("as2", IconName::PlayNext, next.clone())
                     .shortcut(t!("key-alt-enter"))
                     .forced(ForcedState::Hover),
             ))
             .child(state_row(
-                "Focus clavier",
+                "Keyboard focus",
                 it("as3", IconName::PlayNext, next.clone())
                     .shortcut(t!("key-alt-enter"))
                     .forced(ForcedState::Focus),
             ))
-            .child(state_row("Coché", it("as4", IconName::Pin, t!("menu-pin")).checked(true)))
+            .child(state_row("Checked", it("as4", IconName::Pin, t!("menu-pin")).checked(true)))
+            .child(state_row("Submenu", it("as5", IconName::Plus, t!("menu-add-to")).submenu(true)))
             .child(state_row(
-                "Sous-menu",
-                it("as5", IconName::Plus, t!("menu-add-to")).submenu(true),
-            ))
-            .child(state_row(
-                "Désactivé",
+                "Disabled",
                 it("as6", IconName::Link, t!("menu-copy-link")).disabled(true),
             ))
             .child(state_row(
@@ -842,18 +839,18 @@ impl Atelier {
                     .danger(true),
             ))
             .child(state_row(
-                "Danger · survol",
+                "Danger · hover",
                 it("as8", IconName::Trash, t!("menu-delete"))
                     .shortcut(t!("key-delete"))
                     .danger(true)
                     .forced(ForcedState::Hover),
             ))
             .child(state_row(
-                "Libellé long",
+                "Long label",
                 it(
                     "as9",
                     IconName::Plus,
-                    t!("menu-add-named", title = "Lumière de verre (version longue remasterisée)"),
+                    t!("menu-add-named", title = "Glass Light (long remastered version)"),
                 ),
             ))
             .child(
@@ -879,7 +876,7 @@ impl Atelier {
             .relative()
             .size_full()
             .child(div().flex().flex_col().gap(px(14.0)).p(px(8.0)).children(
-                ["Inès", "Malo", "Jade"].into_iter().map(|n| {
+                ["Ines", "Malo", "Jade"].into_iter().map(|n| {
                     div()
                         .flex()
                         .items_center()
@@ -903,7 +900,7 @@ impl Atelier {
                 &t!("gallery-m-title"),
                 &t!("gallery-m-title-note"),
                 list_with(&[1], false, title_menu.into_any_element(), 140.0, 30.0),
-                "TrackMenu · ouvert au curseur · 15 entrées max",
+                "TrackMenu · opens at the cursor · 15 entries max",
             )
             .into_any_element(),
             frame(
@@ -911,7 +908,7 @@ impl Atelier {
                 &t!("menu-add-playlist"),
                 &t!("gallery-m-picker-note"),
                 list_with(&[1], false, picker_menu.into_any_element(), 40.0, 30.0),
-                "PlaylistPicker · ouvre à droite, bascule à gauche au bord",
+                "PlaylistPicker · opens to the right, flips left at the edge",
             )
             .into_any_element(),
             frame(
@@ -919,7 +916,7 @@ impl Atelier {
                 &t!("gallery-m-unavailable"),
                 &t!("gallery-m-unavailable-note"),
                 list_with(&[1], false, unavailable.into_any_element(), 130.0, 34.0),
-                "TrackMenu::unavailable · actions de repli en premier",
+                "TrackMenu::unavailable · fallback actions first",
             )
             .into_any_element(),
             frame(
@@ -927,7 +924,7 @@ impl Atelier {
                 &t!("gallery-m-multi"),
                 &t!("gallery-m-multi-note"),
                 list_with(&[0, 1, 3], true, multi.into_any_element(), 150.0, 140.0),
-                "MultiMenu · pas de « Voir l’artiste » (cible ambiguë)",
+                "MultiMenu · no \"View artist\" (ambiguous target)",
             )
             .into_any_element(),
             frame(
@@ -935,7 +932,7 @@ impl Atelier {
                 &t!("gallery-m-playlist"),
                 &t!("gallery-m-playlist-note"),
                 playlists,
-                "PlaylistMenu · entrées filtrées par rôle, jamais masquées sans raison",
+                "PlaylistMenu · entries filtered by role, never hidden without reason",
             )
             .into_any_element(),
             frame(
@@ -943,7 +940,7 @@ impl Atelier {
                 &t!("gallery-m-friend"),
                 &t!("gallery-m-friend-note"),
                 members,
-                "FriendMenu · en-tête d’identité, actions sociales, actions sensibles",
+                "FriendMenu · identity header, social actions, sensitive actions",
             )
             .into_any_element(),
             frame(
@@ -951,7 +948,7 @@ impl Atelier {
                 &t!("nav-queue"),
                 &t!("gallery-m-queue-note"),
                 list_with(&[2], false, queue.into_any_element(), 170.0, 120.0),
-                "QueueMenu · ajouté par Inès : mention dans le titre",
+                "QueueMenu · added by Ines: mention in the title",
             )
             .into_any_element(),
             frame(
@@ -967,13 +964,17 @@ impl Atelier {
                 &t!("gallery-m-anatomy"),
                 &t!("gallery-m-anatomy-note"),
                 anatomy.into_any_element(),
-                "MenuItem · 32 px · rayon 7 px · icône 16 px · hit 100 % de la ligne",
+                "MenuItem · 32 px · radius 7 px · icon 16 px · hit 100 % of the row",
             )
             .into_any_element(),
         ];
         let _ = cx;
-        crate::atelier::section(theme, "Menus contextuels", "un seul composant, plusieurs contextes : lire, organiser, partager, puis les actions destructrices")
-            .child(div().grid().grid_cols(3).gap(px(16.0)).children(frames))
+        crate::workshop::section(
+            theme,
+            "Context menus",
+            "one component, several contexts: play, organise, share, then destructive actions",
+        )
+        .child(div().grid().grid_cols(3).gap(px(16.0)).children(frames))
     }
 
     pub(crate) fn full_player_preview(
@@ -1037,16 +1038,20 @@ impl Atelier {
                 cx.notify();
             });
         });
-        crate::atelier::section(theme, "Lecteur plein écran", "paroles synchronisées, file d’attente et crédits ; suivant et précédent décalent la position")
-            .child(
-                div()
-                    .h(px(860.0))
-                    .rounded(px(14.0))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(theme.colors.text_primary.alpha(0.08))
-                    .child(fullscreen::full_player(&view, self.gallery.full_tab, &emit, cx)),
-            )
+        crate::workshop::section(
+            theme,
+            "Fullscreen player",
+            "synced lyrics, queue and credits; next and previous shift the position",
+        )
+        .child(
+            div()
+                .h(px(860.0))
+                .rounded(px(14.0))
+                .overflow_hidden()
+                .border_1()
+                .border_color(theme.colors.text_primary.alpha(0.08))
+                .child(fullscreen::full_player(&view, self.gallery.full_tab, &emit, cx)),
+        )
     }
 }
 

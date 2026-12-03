@@ -1,36 +1,34 @@
-//! Repli entre services : retrouver chez un autre service la piste d'une référence
-//! injouable (service non connecté, compte non Premium, piste retirée).
+//! Cross-service fallback: finds the equivalent of an unplayable reference (service not
+//! signed in, account without Premium, track removed) on another service.
 //!
-//! 1. Par ISRC, si le service cible accepte cette recherche : correspondance sûre.
-//! 2. Sinon par titre, artiste et durée (à ±2 s). Un titre et un artiste identiques
-//!    (après normalisation) avec une durée dans la tolérance donnent une
-//!    correspondance sûre ; un résultat seulement proche est « à confirmer » par
-//!    l'utilisateur.
+//! 1. By ISRC, if the target accepts that search: a safe match.
+//! 2. Otherwise by title, artist and duration (±2 s). An identical title and artist (after
+//!    normalization) with a duration within tolerance give a safe match; a merely close
+//!    result is "to confirm" by the user.
 
 use crate::{Item, Kind, Provider, Result, TrackMeta, TrackRef};
 
-/// Écart de durée toléré.
+/// Tolerated duration difference, in milliseconds.
 pub const DURATION_TOLERANCE_MS: u32 = 2_000;
 
-/// Piste candidate chez le service cible.
+/// Candidate track on the target service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub track: TrackRef,
     pub meta: TrackMeta,
 }
 
-/// Résultat d'une recherche d'équivalent.
+/// Result of a search for an equivalent.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Match {
-    /// Correspondance sûre : on peut jouer sans demander.
+    /// Safe match: can be played without asking.
     Certain(Box<Candidate>),
-    /// Correspondances possibles, de la plus probable à la moins probable :
-    /// l'utilisateur confirme.
+    /// Possible matches, most likely first: the user confirms.
     Uncertain(Vec<(Candidate, f32)>),
     NotFound,
 }
 
-/// Minuscules, sans accents ni ponctuation, mots séparés par une espace.
+/// Lowercase, without accents or punctuation, words separated by a space.
 pub fn normalize(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars().flat_map(char::to_lowercase) {
@@ -60,11 +58,11 @@ fn fold_accent(c: char) -> char {
     }
 }
 
-/// Titre sans les mentions qui varient d'un service à l'autre : « (feat. X) »,
-/// « - Remastered 2011 », « [Radio Edit] » restent, mais les invités sont retirés.
+/// Title without the mentions that vary from one service to another: "(feat. X)",
+/// "- Remastered 2011" and "[Radio Edit]" stay, but guest credits are removed.
 pub fn core_title(title: &str) -> String {
     let mut t = title.to_owned();
-    // Parenthèses et crochets qui ne parlent que d'invités.
+    // Parentheses and brackets that only mention guests.
     for (open, close) in [('(', ')'), ('[', ']')] {
         while let Some(start) = t.find(open) {
             let Some(len) = t[start..].find(close) else {
@@ -74,18 +72,18 @@ pub fn core_title(title: &str) -> String {
             if inner.starts_with("feat") || inner.starts_with("ft ") || inner.starts_with("with ") {
                 t.replace_range(start..=start + len, " ");
             } else {
-                // On garde la mention, sans ses délimiteurs, et on passe à la suite.
+                // Keep the mention without its delimiters, then move on.
                 t.replace_range(start..=start + len, &format!(" {} ", &t[start + 1..start + len]));
             }
         }
     }
     let n = normalize(&t);
-    // « Titre feat X » sans parenthèses.
+    // "Title feat X" without parentheses.
     let n = match n.find(" feat ").or_else(|| n.find(" ft ")) {
         Some(i) => n[..i].to_owned(),
         None => n,
     };
-    // « Remastered 2011 », « Remaster » : même enregistrement.
+    // "Remastered 2011" and "Remaster" are the same recording.
     n.split(' ')
         .filter(|w| !matches!(*w, "remastered" | "remaster" | "version" | "original"))
         .filter(|w| !(w.len() == 4 && w.bytes().all(|b| b.is_ascii_digit())))
@@ -97,7 +95,7 @@ fn words(s: &str) -> Vec<&str> {
     s.split(' ').filter(|w| !w.is_empty()).collect()
 }
 
-/// Proportion de mots communs (indice de Jaccard).
+/// Proportion of common words (Jaccard index).
 fn similarity(
     a: &str,
     b: &str,
@@ -110,7 +108,7 @@ fn similarity(
     common / (a.len() + b.len()) as f32 * 2.0
 }
 
-/// Artiste principal de la référence présent chez le candidat.
+/// Main artist of the reference, present among the candidate's artists.
 fn artist_matches(
     want: &str,
     cand: &[String],
@@ -120,7 +118,7 @@ fn artist_matches(
         return 0.5;
     }
     let cand_all = normalize(&cand.join(" "));
-    // Premier artiste de la référence (« A, B » ou « A & B »).
+    // First artist of the reference ("A, B" or "A & B").
     let main = normalize(want.split([',', '&']).next().unwrap_or(&want));
     if !main.is_empty() && cand_all.contains(&main) {
         return 1.0;
@@ -128,7 +126,7 @@ fn artist_matches(
     similarity(&want, &cand_all)
 }
 
-/// Score de 0 à 1 et vrai si la correspondance est sûre.
+/// Score from 0 to 1, and true if the match is safe.
 pub fn score(
     want: &TrackRef,
     cand: &TrackMeta,
@@ -148,7 +146,7 @@ pub fn score(
             if diff <= DURATION_TOLERANCE_MS {
                 1.0
             } else {
-                // Décroît jusqu'à 0 à 20 s d'écart.
+                // Decreases to 0 at a 20 s gap.
                 (1.0 - (diff - DURATION_TOLERANCE_MS) as f32 / 18_000.0).max(0.0)
             }
         }
@@ -159,10 +157,10 @@ pub fn score(
     (s, certain)
 }
 
-/// Seuil sous lequel un candidat n'est même pas proposé.
+/// Score below which a candidate is not even proposed.
 const MIN_SCORE: f32 = 0.45;
 
-/// Choisit parmi les candidats renvoyés par le service cible.
+/// Picks among the candidates returned by the target service.
 pub fn decide(
     want: &TrackRef,
     candidates: Vec<Candidate>,
@@ -174,7 +172,7 @@ pub fn decide(
             (c, s, certain)
         })
         .collect();
-    // Tri stable : à score égal, l'ordre du service (pertinence) l'emporte.
+    // Stable sort: at equal score, the service's order (relevance) wins.
     scored.sort_by(|a, b| b.1.total_cmp(&a.1));
     if let Some(i) = scored.iter().position(|(_, _, certain)| *certain) {
         return Match::Certain(Box::new(scored.swap_remove(i).0));
@@ -188,7 +186,7 @@ pub fn decide(
     if options.is_empty() { Match::NotFound } else { Match::Uncertain(options) }
 }
 
-/// Requête texte pour retrouver la piste chez un autre service.
+/// Text query to find the track on another service.
 pub fn query_for(want: &TrackRef) -> Option<String> {
     let title = want.title.as_deref()?.trim();
     if title.is_empty() {
@@ -213,7 +211,7 @@ fn tracks(items: Vec<Item>) -> Vec<Candidate> {
         .collect()
 }
 
-/// Cherche chez `target` l'équivalent de `want`.
+/// Finds the equivalent of `want` on `target`.
 pub async fn find_equivalent(
     target: &dyn Provider,
     want: &TrackRef,
@@ -313,7 +311,7 @@ mod tests {
         c.meta.isrc = Some("usum71703861".into());
         assert!(matches!(decide(&w, vec![c]), Match::Certain(_)));
 
-        let w = want("Lumière de verre", "Les Quais Bleus", 224);
+        let w = want("Glass Light", "The Blue Docks", 224);
         let m = decide(&w, vec![cand("z", "Totally Different Song", &["Nobody"], 100_000)]);
         assert_eq!(m, Match::NotFound);
     }

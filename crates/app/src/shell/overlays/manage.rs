@@ -1,11 +1,5 @@
-//! Gestion des playlists (maquettes « Création de playlist », « Édition de
-//! playlist », « Invitation reçue ») :
-//!
-//! - création : couleur ou image de pochette, nom (60), description (200),
-//!   visibilité Privée, Amis ou Lien, amis invités directement ;
-//! - édition : une page en quatre blocs (détails, participants, droits, zone
-//!   sensible), réservée au propriétaire pour les détails et les droits ;
-//! - invitation reçue d'un ami : dialogue avec Rejoindre et Refuser.
+//! Playlist management: the creation dialog, the edit page and the received
+//! invitation dialog. On the edit page, only the owner changes details and rights.
 
 use std::path::PathBuf;
 
@@ -26,10 +20,10 @@ use crate::shell::{AppShell, Screen};
 
 const NAME_MAX: usize = 60;
 const DESC_MAX: usize = 200;
-/// Côté de l'image de pochette enregistrée dans le document.
+/// Side length of the cover image stored in the document.
 const COVER_SIZE: u32 = 256;
 
-/// Brouillon du dialogue de création.
+/// Draft of the creation dialog.
 pub struct Draft {
     pub visibility: Visibility,
     pub invited: Vec<PublicKey>,
@@ -38,7 +32,7 @@ pub struct Draft {
     pub friend_query: Entity<InputState>,
 }
 
-/// Brouillon de la page d'édition.
+/// Draft of the edit page.
 pub struct EditDraft {
     pub id: Option<PlaylistId>,
     pub settings: PlaylistSettings,
@@ -90,12 +84,12 @@ impl EditDraft {
     }
 }
 
-/// Dossier des images de pochette (copies locales du document).
+/// Directory of cover images (local copies of the document).
 fn cover_dir() -> Option<PathBuf> {
     mixtape_core::layout::covers_dir()
 }
 
-/// Fichier local d'une image de pochette (écrit une fois, nommé par condensé).
+/// Local file of a cover image: written once, named after its hash.
 pub fn cover_path(bytes: &[u8]) -> Option<PathBuf> {
     let dir = cover_dir()?;
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -111,13 +105,12 @@ pub fn cover_path(bytes: &[u8]) -> Option<PathBuf> {
     Some(path)
 }
 
-/// Lit une image, la recadre au carré et la réduit : petite, pour voyager dans le document.
+/// Loads an image, crops it to a square and shrinks it so it stays small inside the document.
 fn load_cover(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let img = image::open(path).map_err(|e| e.to_string())?;
     encode_cover(&square(&img, COVER_SIZE))
 }
 
-/// Centre carré de l'image, à la taille `side`.
 fn square(
     img: &image::DynamicImage,
     side: u32,
@@ -137,8 +130,7 @@ fn encode_cover(img: &image::RgbImage) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-/// Pochette d'une playlist importée : mosaïque 2×2 des quatre premières
-/// pochettes différentes (une seule si moins de quatre), comme Spotify.
+/// Cover of an imported playlist: a 2×2 mosaic of its first four distinct covers (a single one if fewer than four), like Spotify.
 fn mosaic(images: &[image::DynamicImage]) -> Option<Vec<u8>> {
     match images {
         [] => None,
@@ -156,8 +148,7 @@ fn mosaic(images: &[image::DynamicImage]) -> Option<Vec<u8>> {
 }
 
 impl AppShell {
-    /// Télécharge les premières pochettes d'une playlist importée et en fait sa
-    /// pochette, en arrière-plan.
+    /// Downloads the first covers of an imported playlist in the background and uses them as its cover.
     pub(in crate::shell) fn set_mosaic_cover(
         &mut self,
         id: PlaylistId,
@@ -251,7 +242,7 @@ fn label_row(
         .children(right)
 }
 
-/// Sélecteur segmenté Privée · Amis · Lien.
+/// Segmented picker: Private · Friends · Link.
 fn visibility_picker(
     v: Visibility,
     on_pick: impl Fn(Visibility, &mut Window, &mut App) + Clone + 'static,
@@ -301,9 +292,7 @@ fn visibility_picker(
 }
 
 impl AppShell {
-    // ── Création ──────────────────────────────────────────────────────────
-
-    /// Remet le brouillon à zéro à l'ouverture du dialogue.
+    /// Resets the draft when the dialog opens.
     pub(in crate::shell) fn reset_draft(
         &mut self,
         shared: bool,
@@ -348,7 +337,7 @@ impl AppShell {
         .detach();
     }
 
-    /// Crée la playlist du dialogue : réglages, description, invitations.
+    /// Creates the dialog's playlist: settings, description, invitations.
     pub(in crate::shell) fn create_from_draft(
         &mut self,
         name: String,
@@ -582,8 +571,6 @@ impl AppShell {
             .into_any_element()
     }
 
-    // ── Édition ───────────────────────────────────────────────────────────
-
     pub(in crate::shell) fn open_playlist_edit(
         &mut self,
         id: PlaylistId,
@@ -664,7 +651,6 @@ impl AppShell {
         let cover = s.cover.as_deref().and_then(cover_path);
         let entity = cx.entity().downgrade();
 
-        // Bloc Détails.
         let pick_vis = {
             let entity = entity.clone();
             move |v: Visibility, _: &mut Window, cx: &mut App| {
@@ -750,7 +736,6 @@ impl AppShell {
                     ),
             );
 
-        // Bloc Participants.
         let online = lib.as_ref().map(|p| p.online).unwrap_or(0);
         let rows = view.members.iter().enumerate().map(|(i, m)| {
             let name = person(m.pseudo.as_deref(), &m.user);
@@ -895,7 +880,6 @@ impl AppShell {
                 )
             });
 
-        // Bloc Droits.
         let switch = |idv: &'static str,
                       on: bool,
                       label: String,
@@ -944,7 +928,6 @@ impl AppShell {
                 cx,
             ));
 
-        // Zone sensible.
         let confirm_ok = self.edit.confirm.read(cx).value().trim() == view.title;
         let candidates: Vec<_> =
             view.members.iter().filter(|m| Some(m.user) != me).cloned().collect();
@@ -1047,7 +1030,6 @@ impl AppShell {
                     ),
             );
 
-        // Barre d'enregistrement.
         let mut dirty = Vec::new();
         if title_v.trim() != view.title {
             dirty.push(t!("np-name").to_lowercase());
@@ -1145,8 +1127,6 @@ impl AppShell {
         }
     }
 
-    // ── Invitation reçue ──────────────────────────────────────────────────
-
     pub(in crate::shell) fn on_offer(
         &mut self,
         invite: Invite,
@@ -1221,7 +1201,7 @@ impl AppShell {
         }
     }
 
-    /// Bouton « Modifier » de la page Playlist.
+    /// The "Edit" button on the playlist page.
     pub(in crate::shell) fn edit_button(
         &self,
         id: PlaylistId,

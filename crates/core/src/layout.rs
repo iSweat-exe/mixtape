@@ -1,24 +1,23 @@
-//! Identité de l'application et emplacement de ses fichiers : **l'unique source
-//! de vérité**, partagée par l'application, ses services et l'installeur.
+//! The app's identity and file locations: **the single source of truth**, shared by the
+//! app, its services and the installer.
 //!
-//! Ni l'application ni l'installeur n'écrivent `"mixtape"` ou ne composent un
-//! chemin eux-mêmes : changer un dossier se fait ici, une seule fois, et la
-//! désinstallation ([`user_data_entries`]) retrouve exactement ce que l'app écrit.
+//! Neither the app nor the installer writes `"mixtape"` or builds a path itself: changing
+//! a folder is done here, once, and uninstalling ([`user_data_entries`]) finds exactly
+//! what the app writes.
 
 use std::path::PathBuf;
 
-/// Nom affiché.
 pub const APP_NAME: &str = "Mixtape";
-/// Nom des dossiers de l'application, sous les dossiers de données du système.
+/// Name of the app's folders, under the system data folders.
 pub const APP_DIR: &str = "mixtape";
-/// Exécutable de l'application (doit rester celui du `[[bin]]` du crate `app`).
+/// App executable (must stay the `[[bin]]` of the `app` crate).
 pub const APP_EXE: &str = if cfg!(windows) { "mixtape.exe" } else { "mixtape" };
-/// Schéma des liens ouverts par le système (`mixtape://join/…`).
+/// Scheme of the links opened by the system (`mixtape://join/…`).
 pub const URL_SCHEME: &str = "mixtape";
-/// Nom du service dans le trousseau du système (jetons des services de streaming).
+/// Service name in the system keyring (streaming service tokens).
 pub const KEYRING_SERVICE: &str = "mixtape";
 
-/// Noms de fichiers et sous-dossiers, ensemble pour qu'un doublon saute aux yeux.
+/// File and sub-folder names, grouped together so a duplicate stands out.
 pub mod names {
     pub const THEMES: &str = "themes";
     pub const SETTINGS: &str = "settings.toml";
@@ -33,7 +32,7 @@ pub mod names {
     pub const LYRICS: &str = "lyrics";
     pub const COVERS: &str = "covers";
     pub const LOGS: &str = "logs";
-    /// Outils externes téléchargés à la demande (yt-dlp).
+    /// External tools downloaded on demand (yt-dlp).
     pub const TOOLS: &str = "bin";
 }
 
@@ -41,27 +40,27 @@ fn app_dir(base: Option<PathBuf>) -> Option<PathBuf> {
     base.map(|b| b.join(APP_DIR))
 }
 
-/// Réglages et préférences (`%APPDATA%\mixtape`).
+/// Settings and preferences (`%APPDATA%\mixtape`).
 pub fn config_dir() -> Option<PathBuf> {
     app_dir(dirs::config_dir())
 }
 
-/// Données de l'utilisateur : playlists, reprise de lecture (`%APPDATA%\mixtape`).
+/// User data: playlists, playback resume point (`%APPDATA%\mixtape`).
 pub fn data_dir() -> Option<PathBuf> {
     app_dir(dirs::data_dir())
 }
 
-/// Données propres à cette machine (`%LOCALAPPDATA%\mixtape`).
+/// Data specific to this machine (`%LOCALAPPDATA%\mixtape`).
 pub fn local_data_dir() -> Option<PathBuf> {
     app_dir(dirs::data_local_dir())
 }
 
-/// Caches, effaçables sans perte (`%LOCALAPPDATA%\mixtape`).
+/// Caches, safe to clear without loss (`%LOCALAPPDATA%\mixtape`).
 pub fn cache_dir() -> Option<PathBuf> {
     app_dir(dirs::cache_dir())
 }
 
-/// Dossier proposé par l'installeur : sans droit d'administrateur, par utilisateur.
+/// Folder proposed by the installer: per user, so no administrator rights are needed.
 pub fn default_install_dir() -> Option<PathBuf> {
     local_data_dir()
 }
@@ -122,12 +121,12 @@ pub fn tools_dir() -> Option<PathBuf> {
     local_data_dir().map(|d| d.join(names::TOOLS))
 }
 
-/// Tout ce que l'application écrit en dehors de son dossier d'installation, pour
-/// la désinstallation avec « ne pas garder mes données ».
+/// Everything the app writes outside its install folder, for uninstalling with "don't
+/// keep my data".
 ///
-/// Les dossiers de réglages et de données sont à nous en entier. Les dossiers
-/// locaux et de cache peuvent être le dossier d'installation lui-même (c'est le
-/// cas par défaut sous Windows) : on n'en nomme donc que les entrées connues.
+/// The settings and data folders are entirely ours. The local and cache folders may be
+/// the install folder itself (the default on Windows), so only their known entries are
+/// named.
 pub fn user_data_entries() -> Vec<PathBuf> {
     let mut entries: Vec<PathBuf> = [config_dir(), data_dir()].into_iter().flatten().collect();
     entries.extend(
@@ -178,7 +177,7 @@ mod tests {
         for path in all.into_iter().flatten() {
             assert!(
                 path.components().any(|c| c.as_os_str() == APP_DIR),
-                "{} n'est pas sous « {APP_DIR} »",
+                "{} is not under \"{APP_DIR}\"",
                 path.display()
             );
         }
@@ -193,13 +192,13 @@ mod tests {
         {
             assert!(
                 entries.iter().any(|e| expected.starts_with(e)),
-                "{} n'est pas retiré à la désinstallation",
+                "{} is not removed on uninstall",
                 expected.display()
             );
         }
     }
 
-    /// L'exécutable annoncé ici est bien celui que Cargo produit pour `app-desktop`.
+    /// The executable announced here is the one Cargo builds for `app-desktop`.
     #[test]
     fn app_exe_matches_the_app_binary() {
         let manifest = include_str!("../../app-desktop/Cargo.toml");

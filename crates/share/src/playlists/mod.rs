@@ -1,4 +1,4 @@
-//! Le document partagé : mises à jour signées, état de la playlist, fil d'activité.
+//! The shared document: signed updates, playlist state, activity feed.
 
 pub mod activity;
 pub mod playlist;

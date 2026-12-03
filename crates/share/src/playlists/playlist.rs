@@ -1,12 +1,11 @@
-//! Le document partagé d'une playlist.
+//! The shared document of a playlist.
 //!
-//! L'état visible est une **fonction pure de deux ensembles** : les entrées du
-//! journal des membres et les mises à jour signées connues. Le document Loro
-//! est reconstruit à partir des seules mises à jour acceptées par le journal ;
-//! les autres restent en quarantaine (elles peuvent devenir acceptables quand
-//! arrive l'entrée qui les autorise, par exemple le `Join` de leur auteur).
-//! Deux pairs qui connaissent les mêmes messages ont donc exactement le même
-//! document, quel que soit l'ordre dans lequel ils les ont reçus.
+//! The visible state is a **pure function of two sets**: the member log entries
+//! and the known signed updates. The Loro document is rebuilt only from updates
+//! accepted by the log; the others stay in quarantine (they may become acceptable
+//! when the entry authorising them arrives, for example their author's `Join`).
+//! Two peers who know the same messages therefore have exactly the same document,
+//! whatever order they received them in.
 //!
 //! ```text
 //! Playlist (LoroDoc)
@@ -17,8 +16,8 @@
 //!       └─ Map { provider, id, isrc?, title, artist, duration_ms, added_by, added_at }
 //! ```
 //!
-//! Les membres ne sont pas dans le document Loro : ils viennent du journal
-//! signé ([`crate::acl`]), qu'aucun éditeur ne peut modifier.
+//! Members are not in the Loro document: they come from the signed log
+//! ([`crate::acl`]), which no editor can modify.
 
 use std::collections::BTreeMap;
 
@@ -36,31 +35,31 @@ pub const TITLE: &str = "title";
 pub const DESCRIPTION: &str = "description";
 const META: &str = "meta";
 
-/// Une piste de la playlist, avec qui l'a ajoutée.
+/// A playlist track, with who added it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackEntry {
     pub track: TrackRef,
     pub added_by: Option<PublicKey>,
     pub added_by_pseudo: Option<String>,
     pub added_at_ms: u64,
-    /// Référence d'origine (`spotify:ID`) d'une piste importée.
+    /// Original reference (`spotify:ID`) of an imported track.
     pub origin: Option<String>,
 }
 
-/// Pourquoi une mise à jour signée n'est pas appliquée.
+/// Why a signed update is not applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RejectReason {
-    /// Son auteur n'est pas (encore) membre : elle attend peut-être son `Join`.
+    /// Its author is not (yet) a member: it may be waiting for their `Join`.
     NotMember,
-    /// Son auteur est lecteur.
+    /// Its author is a reader.
     ReadOnly,
-    /// Son auteur a été révoqué ou rétrogradé avant ces opérations.
+    /// Its author was revoked or demoted before these operations.
     Revoked,
-    /// Elle dépend d'opérations absentes ou refusées.
+    /// It depends on missing or rejected operations.
     MissingDependencies,
 }
 
-/// Une mise à jour refusée ou en attente, pour l'écran Conflits.
+/// A rejected or pending update, for the Conflicts screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rejection {
     pub author: PublicKey,
@@ -70,25 +69,24 @@ pub struct Rejection {
     pub reason: RejectReason,
 }
 
-/// Qui peut voir la playlist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Visibility {
-    /// Seules les personnes invitées la voient.
+    /// Only invited people see it.
     #[default]
     Private,
-    /// Les amis peuvent la trouver et la rejoindre.
+    /// Friends can find and join it.
     Friends,
-    /// Quiconque a le lien peut la rejoindre.
+    /// Anyone with the link can join.
     Link,
 }
 
-/// Réglages d'une playlist, gardés dans le document (synchronisés).
+/// Playlist settings, kept in the document (synchronized).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistSettings {
     pub visibility: Visibility,
-    /// Couleur de la pochette (RVB), sinon tirée du titre.
+    /// Cover colour (RGB), otherwise taken from the title.
     pub color: Option<u32>,
-    /// Image de pochette (PNG ou JPEG, petite).
+    /// Cover image (PNG or JPEG, small).
     pub cover: Option<Vec<u8>>,
     pub editors_can_add: bool,
     pub allow_duplicates: bool,
@@ -106,19 +104,19 @@ impl Default for PlaylistSettings {
     }
 }
 
-/// Instantané lisible d'une playlist, sans aucun type Loro.
+/// Readable snapshot of a playlist, without any Loro type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistView {
     pub id: PlaylistId,
     pub title: String,
     pub description: String,
     pub created_at_ms: u64,
-    /// D'où vient la playlist (`spotify-import`, …), si elle a été importée.
+    /// Where the playlist comes from (`spotify-import`, …), if it was imported.
     pub origin: Option<String>,
     pub tracks: Vec<TrackEntry>,
     pub members: Vec<Member>,
     pub my_role: Option<Role>,
-    /// Propriétaire actuel (après transfert éventuel).
+    /// Current owner (after any transfer).
     pub owner: PublicKey,
     pub settings: PlaylistSettings,
     pub devices: Vec<(PublicKey, PublicKey)>,
@@ -130,14 +128,14 @@ pub struct SharedPlaylist {
     id: PlaylistId,
     me: Identity,
     acl_entries: BTreeMap<String, AclEntry>,
-    /// Toutes les mises à jour à la signature valide, acceptées ou non.
+    /// All updates with a valid signature, accepted or not.
     updates: BTreeMap<(u64, i32), SignedUpdate>,
     acl: Acl,
     doc: LoroDoc,
 }
 
 impl SharedPlaylist {
-    /// Crée une playlist dont `me` est propriétaire.
+    /// Creates a playlist of which `me` is the owner.
     pub fn create(
         me: Identity,
         title: &str,
@@ -164,8 +162,8 @@ impl SharedPlaylist {
         Ok((pl, genesis, update))
     }
 
-    /// Reconstruit une playlist à partir de messages déjà reçus (disque, réseau).
-    /// Les messages invalides sont ignorés.
+    /// Rebuilds a playlist from messages already received (disk, network).
+    /// Invalid messages are ignored.
     pub fn from_parts(
         id: PlaylistId,
         me: Identity,
@@ -210,7 +208,7 @@ impl SharedPlaylist {
         peer_id_of(&self.me.device())
     }
 
-    /// Recalcule le journal puis le document à partir de zéro.
+    /// Recomputes the log, then the document, from scratch.
     fn rebuild(&mut self) -> Result<()> {
         self.acl = Acl::compute(self.id, self.acl_entries.values());
         let doc = LoroDoc::new();
@@ -229,7 +227,7 @@ impl SharedPlaylist {
         Ok(())
     }
 
-    /// Raison de refus selon le journal seul (sans les dépendances).
+    /// Rejection reason from the log alone (without dependencies).
     fn reject_reason(
         &self,
         u: &SignedUpdate,
@@ -248,7 +246,7 @@ impl SharedPlaylist {
         }
     }
 
-    /// Ajoute des entrées du journal. Renvoie celles qui étaient nouvelles.
+    /// Adds log entries. Returns those that were new.
     pub fn ingest_acl(
         &mut self,
         entries: impl IntoIterator<Item = AclEntry>,
@@ -268,8 +266,8 @@ impl SharedPlaylist {
         Ok(fresh)
     }
 
-    /// Ajoute des mises à jour signées. Renvoie celles qui étaient nouvelles et
-    /// valides (à relayer), qu'elles soient appliquées ou mises en quarantaine.
+    /// Adds signed updates. Returns those that were new and valid (to relay),
+    /// whether applied or quarantined.
     pub fn ingest_updates(
         &mut self,
         updates: impl IntoIterator<Item = SignedUpdate>,
@@ -285,8 +283,8 @@ impl SharedPlaylist {
             if u.verify(&self.id).is_err() {
                 continue;
             }
-            // Un pair honnête ne relit jamais son propre PeerID depuis le réseau
-            // avec un contenu différent : on ignore ce qui prétend venir de nous.
+            // An honest peer never sends back our own PeerID with different content:
+            // we ignore anything claiming to come from us.
             if u.peer == self.my_peer() {
                 continue;
             }
@@ -295,9 +293,8 @@ impl SharedPlaylist {
             }
             fresh.push(u);
         }
-        // Importer d'abord : une mise à jour qui ne s'applique pas n'est pas
-        // retenue (sinon le vecteur de version l'annoncerait, et personne ne
-        // la renverrait).
+        // Import first: an update that does not apply is not kept (otherwise the
+        // version vector would announce it, and nobody would send it again).
         if !to_import.is_empty() {
             self.doc.import_batch(&to_import)?;
         }
@@ -311,7 +308,7 @@ impl SharedPlaylist {
         self.me.user().to_z32()
     }
 
-    /// Applique une modification locale et renvoie la mise à jour signée à diffuser.
+    /// Applies a local change and returns the signed update to broadcast.
     pub fn edit(
         &mut self,
         f: impl FnOnce(&LoroDoc) -> Result<()>,
@@ -325,19 +322,19 @@ impl SharedPlaylist {
             .max()
             .unwrap_or(0);
         if stored_end != start {
-            // Certaines de nos propres opérations ne sont pas appliquées
-            // (révocation passée) : écrire réutiliserait leurs compteurs.
-            return Err(Error::Forbidden("historique local incomplet"));
+            // Some of our own operations were not applied (past revocation): writing
+            // would reuse their counters.
+            return Err(Error::Forbidden("incomplete local history"));
         }
         match self.acl.role_for_ops(&self.me.user(), peer, start) {
             Some(r) if r.can_edit() => {}
-            _ => return Err(Error::Forbidden("rôle lecteur")),
+            _ => return Err(Error::Forbidden("reader role")),
         }
         f(&self.doc)?;
         self.doc.commit();
         let end = self.doc.oplog_vv().get(&peer).copied().unwrap_or(0);
         if end == start {
-            return Err(Error::Loro("aucune opération produite".into()));
+            return Err(Error::Loro("no operation produced".into()));
         }
         let payload = self
             .doc
@@ -379,7 +376,7 @@ impl SharedPlaylist {
         })
     }
 
-    /// Note l'origine de la playlist (import), dans ses métadonnées.
+    /// Records the playlist's origin (import) in its metadata.
     pub fn set_origin(
         &mut self,
         origin: &str,
@@ -391,14 +388,14 @@ impl SharedPlaylist {
         })
     }
 
-    /// Ajoute plusieurs pistes à la fin, en une seule mise à jour signée.
-    /// Chaque piste peut garder sa référence d'origine (`spotify:ID`).
+    /// Adds several tracks at the end, in a single signed update. Each track may keep
+    /// its original reference (`spotify:ID`).
     pub fn push_tracks(
         &mut self,
         tracks: &[(TrackRef, Option<String>)],
     ) -> Result<SignedUpdate> {
         if tracks.iter().any(|(t, _)| !t.provider.is_shareable()) {
-            return Err(Error::Forbidden("un fichier local ne se partage pas"));
+            return Err(Error::Forbidden("a local file cannot be shared"));
         }
         let me = self.me.user().to_z32();
         let tracks = tracks.to_vec();
@@ -423,7 +420,7 @@ impl SharedPlaylist {
         self.insert_track(len, track)
     }
 
-    /// Vrai si cette piste est déjà dans la playlist.
+    /// Whether this track is already in the playlist.
     pub fn contains(
         &self,
         track: &TrackRef,
@@ -431,17 +428,17 @@ impl SharedPlaylist {
         self.tracks().iter().any(|t| t.track.same_track(track))
     }
 
-    /// Vérifie qu'on peut ajouter des titres (droits des éditeurs, doublons).
+    /// Checks that tracks can be added (editors' rights, duplicates).
     pub fn check_add(
         &self,
         tracks: &[TrackRef],
     ) -> Result<()> {
         let st = self.settings();
         if self.my_role() == Some(Role::Editor) && !st.editors_can_add {
-            return Err(Error::Forbidden("le propriétaire n'autorise pas les ajouts"));
+            return Err(Error::Forbidden("the owner does not allow additions"));
         }
         if !st.allow_duplicates && tracks.iter().any(|t| self.contains(t)) {
-            return Err(Error::Forbidden("titre déjà dans la playlist"));
+            return Err(Error::Forbidden("track already in the playlist"));
         }
         Ok(())
     }
@@ -452,7 +449,7 @@ impl SharedPlaylist {
         track: &TrackRef,
     ) -> Result<SignedUpdate> {
         if !track.provider.is_shareable() {
-            return Err(Error::Forbidden("un fichier local ne se partage pas"));
+            return Err(Error::Forbidden("a local file cannot be shared"));
         }
         let me = self.me.user().to_z32();
         let track = track.clone();
@@ -495,7 +492,7 @@ impl SharedPlaylist {
         })
     }
 
-    /// Émet une capacité d'invitation (propriétaire seulement).
+    /// Issues an invitation capability (owner only).
     pub fn invite(
         &self,
         role: Role,
@@ -503,7 +500,7 @@ impl SharedPlaylist {
         single_use: bool,
     ) -> Result<SignedCapability> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire peut inviter"));
+            return Err(Error::Forbidden("only the owner can invite"));
         }
         SignedCapability::issue(
             self.me.user_secret(),
@@ -514,7 +511,7 @@ impl SharedPlaylist {
         )
     }
 
-    /// Entrée `Join` que l'arrivant signe avec la capacité reçue.
+    /// `Join` entry that the arrival signs with the received capability.
     pub fn join_entry(
         me: &Identity,
         capability: SignedCapability,
@@ -533,18 +530,18 @@ impl SharedPlaylist {
         )
     }
 
-    /// Change le rôle d'un membre, ou le révoque (`None`). La coupure fige ce
-    /// que ce propriétaire a déjà vu de ses appareils : ces éditions restent.
+    /// Changes a member's role, or revokes it (`None`). The cutoff freezes what this
+    /// owner has already seen of their devices: those edits stay.
     pub fn set_role(
         &mut self,
         user: PublicKey,
         role: Option<Role>,
     ) -> Result<AclEntry> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire change les rôles"));
+            return Err(Error::Forbidden("only the owner changes roles"));
         }
         if role == Some(Role::Owner) {
-            return Err(Error::Forbidden("le rôle propriétaire ne se délègue pas"));
+            return Err(Error::Forbidden("the owner role cannot be delegated"));
         }
         let mut cutoff = BTreeMap::new();
         for u in self.updates.values().filter(|u| u.author() == &user) {
@@ -566,16 +563,16 @@ impl SharedPlaylist {
         Ok(entry)
     }
 
-    /// Transfère la propriété à un membre (propriétaire seulement).
+    /// Transfers ownership to a member (owner only).
     pub fn transfer(
         &mut self,
         to: PublicKey,
     ) -> Result<AclEntry> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire transfère la playlist"));
+            return Err(Error::Forbidden("only the owner transfers the playlist"));
         }
         if self.acl.role(&to).is_none() {
-            return Err(Error::Forbidden("le destinataire doit être membre"));
+            return Err(Error::Forbidden("the recipient must be a member"));
         }
         let entry = AclEntry::sign(
             AclBody::Transfer {
@@ -590,10 +587,10 @@ impl SharedPlaylist {
         Ok(entry)
     }
 
-    /// Révoque les liens émis jusqu'ici ; les membres actuels restent.
+    /// Revokes the links issued so far; current members remain.
     pub fn revoke_links(&mut self) -> Result<AclEntry> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire révoque les liens"));
+            return Err(Error::Forbidden("only the owner revokes links"));
         }
         let keep: Vec<PublicKey> = self.acl.members().iter().map(|m| m.user).collect();
         let now = now_ms();
@@ -611,7 +608,7 @@ impl SharedPlaylist {
         Ok(entry)
     }
 
-    /// Réglages de la playlist (métadonnées du document).
+    /// Playlist settings (document metadata).
     pub fn settings(&self) -> PlaylistSettings {
         let meta = self.doc.get_map(META);
         let s = |k: &str| match meta.get(k) {
@@ -641,13 +638,13 @@ impl SharedPlaylist {
         }
     }
 
-    /// Change les réglages (propriétaire seulement ; un éditeur les voit en lecture).
+    /// Changes the settings (owner only; an editor sees them read-only).
     pub fn set_settings(
         &mut self,
         settings: &PlaylistSettings,
     ) -> Result<SignedUpdate> {
         if self.me.user() != self.acl.owner() {
-            return Err(Error::Forbidden("seul le propriétaire change les réglages"));
+            return Err(Error::Forbidden("only the owner changes settings"));
         }
         let st = settings.clone();
         self.edit(move |doc| {
@@ -678,7 +675,7 @@ impl SharedPlaylist {
         })
     }
 
-    /// Vecteur de version des messages signés détenus : PeerID → fin du dernier intervalle.
+    /// Version vector of the signed messages held: PeerID → end of the last interval.
     pub fn version_vector(&self) -> BTreeMap<u64, i32> {
         let mut vv = BTreeMap::new();
         for u in self.updates.values() {
@@ -688,7 +685,7 @@ impl SharedPlaylist {
         vv
     }
 
-    /// Mises à jour qu'un pair au vecteur `theirs` n'a pas encore.
+    /// Updates a peer with vector `theirs` does not have yet.
     pub fn missing_for(
         &self,
         theirs: &BTreeMap<u64, i32>,
@@ -712,7 +709,7 @@ impl SharedPlaylist {
         self.updates.values()
     }
 
-    /// Mises à jour appliquées au document (selon le journal des membres).
+    /// Updates applied to the document (according to the member log).
     pub fn accepted_updates(&self) -> impl Iterator<Item = &SignedUpdate> {
         self.updates.values().filter(|u| self.reject_reason(u).is_none())
     }
@@ -721,7 +718,7 @@ impl SharedPlaylist {
         &self.doc
     }
 
-    /// Défait une modification du fil d'activité, par une nouvelle édition.
+    /// Undoes a change from the activity feed, through a new edit.
     pub fn undo(
         &mut self,
         undo: &crate::activity::Undo,
@@ -751,7 +748,7 @@ impl SharedPlaylist {
             }
             Undo::Restore(tracks) => {
                 if tracks.iter().any(|(_, t)| !t.provider.is_shareable()) {
-                    return Err(Error::Forbidden("un fichier local ne se partage pas"));
+                    return Err(Error::Forbidden("a local file cannot be shared"));
                 }
                 let me = self.me.user().to_z32();
                 let tracks = tracks.clone();
@@ -767,7 +764,7 @@ impl SharedPlaylist {
         }
     }
 
-    /// Appareils connus : (appareil, utilisateur). Ce sont les pairs à joindre.
+    /// Known devices: (device, user). These are the peers to reach.
     pub fn devices(&self) -> Vec<(PublicKey, PublicKey)> {
         let mut out: BTreeMap<[u8; 32], (PublicKey, PublicKey)> = BTreeMap::new();
         for cert in self
@@ -783,10 +780,9 @@ impl SharedPlaylist {
         out.into_values().collect()
     }
 
-    /// Valeur complète du document : deux pairs convergés ont la même.
-    /// Lire un conteneur racine le fait apparaître (vide) dans la valeur ; on
-    /// les touche donc tous avant, pour comparer le contenu et non l'historique
-    /// des lectures.
+    /// Full document value: two converged peers have the same one.
+    /// Reading a root container makes it appear (empty) in the value, so all of
+    /// them are touched first, to compare content rather than the history of reads.
     pub fn deep_value(&self) -> LoroValue {
         let _ = (
             self.doc.get_text(TITLE),
@@ -832,7 +828,7 @@ impl SharedPlaylist {
         })
     }
 
-    /// Mises à jour refusées ou en attente.
+    /// Rejected or pending updates.
     pub fn rejections(&self) -> Vec<Rejection> {
         let vv = self.doc.oplog_vv();
         let mut out = Vec::new();
@@ -874,7 +870,7 @@ impl SharedPlaylist {
         }
     }
 
-    /// Pseudo d'un utilisateur selon le journal.
+    /// A user's pseudo according to the log.
     pub fn pseudo_of(
         &self,
         user: &PublicKey,

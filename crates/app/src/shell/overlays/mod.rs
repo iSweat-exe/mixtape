@@ -1,4 +1,5 @@
-//! Modales, menu contextuel, onboarding, palette de commandes, création de playlist, glisser-déposer.
+//! Overlays: modal dialogs, the context menu, onboarding, the command palette,
+//! playlist creation and drag and drop.
 
 pub(super) mod dragdrop;
 pub(super) mod manage;

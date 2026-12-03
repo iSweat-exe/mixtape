@@ -1,5 +1,5 @@
-//! Métadonnées publiques d'une piste, sans compte : page d'intégration
-//! (`open.spotify.com/embed/track/…`), celle qu'affichent les sites tiers.
+//! Public metadata of a track, without an account: the embed page
+//! (`open.spotify.com/embed/track/...`), the one third-party sites display.
 
 use std::time::Duration;
 
@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use crate::ID;
 
-/// Identifiant d'une piste à partir d'un lien (`https://open.spotify.com/intl-fr/track/ID?si=…`)
-/// ou d'une URI (`spotify:track:ID`).
+/// Track ID from a link (`https://open.spotify.com/intl-fr/track/ID?si=...`)
+/// or a URI (`spotify:track:ID`).
 pub fn track_id(link: &str) -> Option<String> {
     let link = link.trim();
     let rest = link.strip_prefix("spotify:track:").or_else(|| link.split("/track/").nth(1))?;
@@ -17,7 +17,7 @@ pub fn track_id(link: &str) -> Option<String> {
     (id.len() == 22).then_some(id)
 }
 
-/// Lit les données de la page d'intégration (`__NEXT_DATA__`).
+/// Reads the data of the embed page (`__NEXT_DATA__`).
 pub fn parse_embed(html: &str) -> Option<TrackMeta> {
     const MARK: &str = "id=\"__NEXT_DATA__\" type=\"application/json\">";
     let start = html.find(MARK)? + MARK.len();
@@ -48,7 +48,7 @@ pub fn parse_embed(html: &str) -> Option<TrackMeta> {
     })
 }
 
-/// Identifiant d'une playlist à partir d'un lien ou d'une URI (`spotify:playlist:ID`).
+/// Playlist ID from a link or URI (`spotify:playlist:ID`).
 pub fn playlist_id(link: &str) -> Option<String> {
     let link = link.trim();
     let rest = link
@@ -58,14 +58,14 @@ pub fn playlist_id(link: &str) -> Option<String> {
     (id.len() == 22).then_some(id)
 }
 
-/// Piste d'une playlist publique : identifiant Spotify et métadonnées.
+/// Track of a public playlist: Spotify ID and metadata.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicTrack {
     pub id: Option<String>,
     pub meta: TrackMeta,
 }
 
-/// Lit le nom et les pistes d'une playlist publique dans sa page d'intégration.
+/// Reads the name and tracks of a public playlist from its embed page.
 pub fn parse_playlist_embed(html: &str) -> Option<(String, Vec<PublicTrack>)> {
     const MARK: &str = "id=\"__NEXT_DATA__\" type=\"application/json\">";
     let start = html.find(MARK)? + MARK.len();
@@ -115,12 +115,12 @@ pub fn parse_playlist_embed(html: &str) -> Option<(String, Vec<PublicTrack>)> {
     Some((name, tracks))
 }
 
-/// Nom et pistes d'une playlist publique (bloquant). La page d'intégration
-/// liste au plus une centaine de pistes : au-delà, il faut l'export officiel.
+/// Name and tracks of a public playlist (blocking). The embed page
+/// lists at most a hundred tracks: beyond that, the official export is needed.
 pub fn playlist(id: &str) -> Result<(String, Vec<PublicTrack>)> {
     let id = crate::web::check_id(id)?;
     let html = fetch(&format!("https://open.spotify.com/embed/playlist/{id}"))?;
-    parse_playlist_embed(&html).ok_or_else(|| Error::Other("page Spotify illisible".into()))
+    parse_playlist_embed(&html).ok_or_else(|| Error::Other("unreadable Spotify page".into()))
 }
 
 fn fetch(url: &str) -> Result<String> {
@@ -132,19 +132,19 @@ fn fetch(url: &str) -> Result<String> {
     match response.status().as_u16() {
         200 => {}
         404 => return Err(Error::NotFound(url.to_owned())),
-        s => return Err(Error::Network(format!("Spotify a répondu {s}"))),
+        s => return Err(Error::Network(format!("Spotify responded with {s}"))),
     }
     response.body_mut().read_to_string().map_err(|e| Error::Network(e.to_string()))
 }
 
-/// Métadonnées publiques d'une piste (bloquant).
+/// Public metadata of a track (blocking).
 pub fn track(id: &str) -> Result<TrackMeta> {
     let id = crate::web::check_id(id)?;
     let html = fetch(&format!("https://open.spotify.com/embed/track/{id}"))?;
-    parse_embed(&html).ok_or_else(|| Error::Other("page Spotify illisible".into()))
+    parse_embed(&html).ok_or_else(|| Error::Other("unreadable Spotify page".into()))
 }
 
-/// Référence complète (métadonnées copiées) pour une piste Spotify.
+/// Complete reference (metadata copied) for a Spotify track.
 pub fn track_ref(
     id: &str,
     meta: &TrackMeta,
@@ -196,9 +196,9 @@ mod tests {
             Some(id)
         );
         let html = r#"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"state":{"data":{"entity":
-          {"name":"Route","trackList":[{"uri":"spotify:track:abc","title":"Septembre","subtitle":"Clair, Obscur","duration":192000}]}}}}}}</script>"#;
+          {"name":"Road","trackList":[{"uri":"spotify:track:abc","title":"Septembre","subtitle":"Clair, Obscur","duration":192000}]}}}}}}</script>"#;
         let (name, tracks) = parse_playlist_embed(html).unwrap();
-        assert_eq!(name, "Route");
+        assert_eq!(name, "Road");
         assert_eq!(tracks[0].id.as_deref(), Some("abc"));
         assert_eq!(tracks[0].meta.artists, ["Clair", "Obscur"]);
         assert_eq!(tracks[0].meta.duration_ms, Some(192_000));

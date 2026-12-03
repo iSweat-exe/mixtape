@@ -1,16 +1,21 @@
-//! Provider Deezer : **squelette**.
+//! Deezer provider: **skeleton**.
 //!
-//! Ce crate fixe la place du service dans l'application : identifiant
-//! ([`ProviderId::Deezer`]), modes de connexion (application de l'utilisateur (officiel), cookie de session web (non officiel)), capacités et
-//! points d'entrée du trait [`Provider`]. La communication avec le service n'est
-//! pas écrite : chaque appel répond « pas encore disponible », et les pistes
-//! Deezer reçues d'un ami passent par le repli vers un service jouable.
+//! This crate fixes the service's place in the application: identifier
+//! ([`ProviderId::Deezer`]), sign-in modes (user's app (official), web session cookie
+//! (unofficial)), capabilities and entry points of the [`Provider`] trait. The
+//! communication with the service is not written: each call answers "not available
+//! yet", and Deezer tracks received from a friend go through the fallback to a playable
+//! service.
 //!
-//! Officiel : OAuth 2 avec l'application que l'utilisateur crée chez Deezer ; l'API publique ne donne que les métadonnées et des extraits de 30 s **(à vérifier : ouverture de nouvelles applications)**. Non officiel : le cookie `arl` d'une session web donne le flux complet, dans une zone grise des conditions d'utilisation, avec des flux chiffrés ; à n'ajouter qu'après décision juridique (voir `docs/legal/licences-tierces.md`).
+//! Official: OAuth 2 with the app that the user creates at Deezer; the public API only
+//! gives metadata and 30 s previews **(to verify: whether new applications can be opened)**.
+//! Unofficial: the `arl` cookie of a web session gives the full stream, in a grey zone of
+//! the terms of use, with encrypted streams; only add after a legal decision (see
+//! `docs/legal/licences-tierces.md`).
 //!
-//! Pour terminer l'intégration : remplir [`Deezer`] (recherche, métadonnées,
-//! flux), passer [`Provider::maturity`] à `Ready`, puis brancher la connexion dans
-//! la page Comptes. Voir `docs/providers-futurs.md`.
+//! To finish the integration: fill in [`Deezer`] (search, metadata, streams), set
+//! [`Provider::maturity`] to `Ready`, then wire the sign-in into the Accounts page. See
+//! `docs/providers-futurs.md`.
 
 use async_trait::async_trait;
 use mixtape_provider::{
@@ -20,27 +25,27 @@ use mixtape_provider::{
 
 pub const ID: ProviderId = ProviderId::Deezer;
 
-/// Adresse de l'API officielle.
+/// Official API address.
 pub const API_BASE: &str = "https://api.deezer.com";
 
-/// Modes de connexion, l'officiel d'abord.
+/// Sign-in modes, the official one first.
 pub const AUTH_MODES: &[AuthMode] = &[
     AuthMode::official(AuthKind::OAuthCode, "auth-deezer-app"),
     AuthMode::unofficial(AuthKind::WebviewCookies, "auth-deezer-web-session"),
 ];
 
-const NOT_READY: &str = "Deezer : pas encore disponible";
+const NOT_READY: &str = "Deezer: not available yet";
 
-/// Identifiants Deezer, fournis par l'utilisateur.
+/// Deezer credentials, provided by the user.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
-    /// Application de l'utilisateur (officiel).
+    /// The user's app (official).
     App { app_id: String, app_secret: String, access_token: Option<String> },
-    /// Cookie `arl` d'une session web (non officiel).
+    /// `arl` cookie of a web session (unofficial).
     WebSession { arl: String },
 }
 
-// Jamais de secret ni de cookie dans les journaux.
+// Never log secrets or cookies.
 impl std::fmt::Debug for Credentials {
     fn fmt(
         &self,
@@ -63,7 +68,7 @@ impl Deezer {
         Self { credentials }
     }
 
-    /// Des identifiants sont-ils enregistrés ? (Ne dit pas qu'ils sont valides.)
+    /// Are credentials stored? (Does not say whether they are valid.)
     pub fn is_configured(&self) -> bool {
         self.credentials.is_some()
     }

@@ -1,16 +1,16 @@
-//! Provider SoundCloud.
+//! SoundCloud provider.
 //!
-//! Deux façons de se connecter, choisies par l'utilisateur dans les réglages :
+//! Two ways to sign in, chosen by the user in the settings:
 //!
-//! - **API officielle** : l'utilisateur fournit sa propre application SoundCloud
-//!   (identifiant et secret, compte Artist Pro). On obtient un jeton par le flux
-//!   `client_credentials` et on appelle `api.soundcloud.com`.
-//! - **client_id saisi** : l'utilisateur colle un `client_id` qu'il fournit
-//!   lui-même ; on appelle l'API v2 utilisée par le site (`api-v2.soundcloud.com`).
-//!   Ce mode n'est pas officiel et est signalé comme tel dans les réglages.
+//! - **Official API**: the user provides their own SoundCloud application (ID and
+//!   secret, Artist Pro account). A token is obtained via the `client_credentials` flow
+//!   and `api.soundcloud.com` is called.
+//! - **Entered client_id**: the user pastes a `client_id` they provide themselves; the
+//!   API v2 used by the website (`api-v2.soundcloud.com`) is called. This mode is
+//!   unofficial and is flagged as such in the settings.
 //!
-//! Le provider n'extrait aucun identifiant tout seul : sans réglage, il répond
-//! `Error::NotAuthenticated`.
+//! The provider does not extract any credential on its own: without settings, it
+//! answers `Error::NotAuthenticated`.
 
 mod api;
 mod model;
@@ -30,12 +30,12 @@ pub use model::{StreamChoice, Track, Transcoding};
 
 pub const ID: ProviderId = ProviderId::SoundCloud;
 
-/// Identifiants fournis par l'utilisateur.
+/// Credentials provided by the user.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Credentials {
-    /// Application SoundCloud de l'utilisateur (API officielle).
+    /// The user's SoundCloud application (official API).
     Official { client_id: String, client_secret: String },
-    /// `client_id` saisi par l'utilisateur, pour l'API v2 du site (non officielle).
+    /// `client_id` entered by the user, for the website's API v2 (unofficial).
     WebClientId(String),
 }
 
@@ -44,7 +44,7 @@ impl std::fmt::Debug for Credentials {
         &self,
         f: &mut std::fmt::Formatter<'_>,
     ) -> std::fmt::Result {
-        // Jamais de secret dans les journaux.
+        // Never log secrets.
         match self {
             Self::Official { client_id, .. } => {
                 f.debug_struct("Official").field("client_id", client_id).finish_non_exhaustive()
@@ -59,8 +59,8 @@ pub struct SoundCloud {
     credentials: Option<Credentials>,
     endpoints: Endpoints,
     token: Mutex<Option<api::Token>>,
-    /// Pistes vues récemment (résultats de recherche), pour ouvrir le flux sans
-    /// redemander la piste.
+    /// Recently seen tracks (search results), to open the stream without
+    /// requesting the track again.
     seen: Mutex<HashMap<u64, Track>>,
 }
 
@@ -69,7 +69,7 @@ impl SoundCloud {
         Self::with_endpoints(credentials, Endpoints::default())
     }
 
-    /// Avec d'autres adresses d'API (tests).
+    /// With other API addresses (tests).
     pub fn with_endpoints(
         credentials: Option<Credentials>,
         endpoints: Endpoints,
@@ -90,7 +90,7 @@ impl SoundCloud {
         self.credentials.as_ref().ok_or(Error::NotAuthenticated)
     }
 
-    /// En-tête d'autorisation pour l'API officielle (jeton renouvelé au besoin).
+    /// Authorization header for the official API (token renewed when needed).
     fn bearer(
         &self,
         client_id: &str,
@@ -103,7 +103,7 @@ impl SoundCloud {
         Ok(format!("OAuth {}", token.as_ref().map(|t| t.access.as_str()).unwrap_or_default()))
     }
 
-    /// Recherche de titres (bloquant : à appeler depuis un thread d'arrière-plan).
+    /// Track search (blocking: call from a background thread).
     pub fn search_tracks(
         &self,
         query: &str,
@@ -143,8 +143,8 @@ impl SoundCloud {
         Ok(track)
     }
 
-    /// Avatar du compte qui a publié la piste, en 500×500 (bloquant).
-    /// `None` pour l'avatar par défaut de SoundCloud.
+    /// Avatar of the account that published the track, at 500×500 (blocking).
+    /// `None` for SoundCloud's default avatar.
     pub fn uploader_avatar(
         &self,
         id: u64,
@@ -157,7 +157,7 @@ impl SoundCloud {
             .map(|u| u.replace("-large.", "-t500x500.")))
     }
 
-    /// Source audio d'une piste (bloquant).
+    /// Audio source of a track (blocking).
     pub fn stream(
         &self,
         id: u64,
@@ -178,35 +178,32 @@ impl SoundCloud {
                             .iter()
                             .any(|t| t.format.protocol.contains("encrypted"))
                         {
-                            "flux chiffré (DRM) : SoundCloud ne propose pas de version lisible de ce titre"
+                            "encrypted stream (DRM): SoundCloud offers no playable version of this track"
                         } else {
-                            "aucun flux lisible pour ce titre"
+                            "no playable stream for this track"
                         },
                     ));
                 }
-                // Chaque version est essayée à son tour : SoundCloud en retire
-                // parfois une (404) alors qu'une autre répond encore.
+                // Each version is tried in turn: SoundCloud sometimes removes one (404)
+                // while another still answers.
                 let mut failures = Vec::new();
                 for choice in &candidates {
                     match api::v2_stream(client_id, &track, choice) {
                         Ok(source) => return Ok(source),
                         Err(Error::NotAuthenticated) => return Err(Error::NotAuthenticated),
-                        Err(e) => failures.push(format!("{} : {}", choice.label, short(&e))),
+                        Err(e) => failures.push(format!("{}: {}", choice.label, short(&e))),
                     }
                 }
-                Err(Error::Other(format!(
-                    "aucune version du flux n'a répondu ({})",
-                    failures.join(" ; ")
-                )))
+                Err(Error::Other(format!("no stream version responded ({})", failures.join("; "))))
             }
         }
     }
 }
 
-/// Erreur courte, sans adresse (qui contient le client_id).
+/// Short error, without address (which contains the client_id).
 fn short(e: &Error) -> String {
     match e {
-        Error::NotFound(_) => "introuvable".into(),
+        Error::NotFound(_) => "not found".into(),
         other => other.to_string(),
     }
 }
@@ -240,9 +237,7 @@ impl Provider for SoundCloud {
         kind: Kind,
     ) -> Result<Vec<Item>> {
         if kind != Kind::Track {
-            return Err(Error::Unsupported(
-                "SoundCloud : seule la recherche de titres est prise en charge",
-            ));
+            return Err(Error::Unsupported("SoundCloud: only track search is supported"));
         }
         Ok(self
             .search_tracks(query, 30)?
@@ -266,6 +261,6 @@ impl Provider for SoundCloud {
     }
 
     async fn user_playlists(&self) -> Result<Vec<PlaylistRef>> {
-        Err(Error::Unsupported("playlists SoundCloud : prévu plus tard"))
+        Err(Error::Unsupported("SoundCloud playlists: planned for later"))
     }
 }

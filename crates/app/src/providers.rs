@@ -1,13 +1,13 @@
-//! Services prévus, pas encore jouables : Apple Music, Deezer, Tidal.
+//! Planned services, not playable yet: Apple Music, Deezer, Tidal.
 //!
-//! Chacun a son crate (`crates/provider-<nom>`), activé par une feature de ce
-//! crate-ci. Leur connexion et leur lecture ne sont pas écrites ; ils déclarent
-//! déjà leurs modes de connexion (officiel d'abord, non officiel signalé), ce
-//! que les réglages affichent. Voir `docs/providers-futurs.md`.
+//! Each has its own crate (`crates/provider-<name>`), enabled by a feature of this
+//! crate. Their sign-in and playback are not written yet; they already declare their
+//! sign-in modes (official first, unofficial flagged), which the settings display.
+//! See `docs/providers-futurs.md`.
 
 use mixtape_provider::Provider;
 
-/// Un exemplaire de chaque service prévu compilé dans ce binaire, sans identifiants.
+/// One instance of each planned service compiled into this binary, without credentials.
 #[allow(unused_mut, clippy::vec_init_then_push)]
 pub fn planned() -> Vec<Box<dyn Provider>> {
     #[allow(unused_mut, clippy::vec_init_then_push)]
@@ -34,11 +34,11 @@ mod tests {
             let provider = list
                 .iter()
                 .find(|p| p.id() == id)
-                .unwrap_or_else(|| panic!("{id} : aucun provider déclaré"));
+                .unwrap_or_else(|| panic!("{id}: no provider declared"));
             assert_eq!(provider.maturity(), Maturity::Planned);
             assert!(
                 provider.auth_modes().first().is_some_and(|m| m.official),
-                "{id} : le mode officiel vient en premier"
+                "{id}: the official mode must come first"
             );
         }
     }

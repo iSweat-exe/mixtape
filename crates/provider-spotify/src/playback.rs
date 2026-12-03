@@ -1,12 +1,11 @@
-//! Lecture via librespot.
+//! Playback via librespot.
 //!
-//! librespot se connecte au point d'accès de Spotify, récupère le fichier audio de
-//! la piste (Ogg Vorbis le plus souvent) et le déchiffre à la volée. Le moteur de
-//! Mixtape le décode ensuite comme un fichier ordinaire : pause, déplacement et
-//! file d'attente fonctionnent comme pour les autres services.
+//! librespot connects to Spotify's access point, fetches the track's audio file (usually
+//! Ogg Vorbis) and decrypts it on the fly. Mixtape's engine then decodes it like an
+//! ordinary file: pause, seeking and the queue work as they do for the other services.
 //!
-//! La connexion de librespot est distincte de celle de l'API Web : OAuth avec le
-//! client de librespot, puis identifiants réutilisables gardés dans le coffre.
+//! librespot's connection is separate from the Web API's: OAuth with librespot's client,
+//! then reusable credentials kept in the keychain.
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::AtomicBool;
@@ -24,19 +23,19 @@ use tokio::runtime::Runtime;
 
 use crate::oauth;
 
-/// Client OAuth de librespot (celui de « Spotify Connect » sur ordinateur) et
-/// l'adresse de retour qu'il accepte.
+/// librespot's OAuth client (the desktop "Spotify Connect" one) and the redirect
+/// address it accepts.
 const CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 const REDIRECT_PORT: u16 = 8898;
 const REDIRECT_PATH: &str = "/login";
 const SCOPES: &[&str] = &["streaming"];
-/// Les fichiers Ogg de Spotify commencent par un en-tête maison (gain de
-/// normalisation) : le flux Ogg proprement dit commence à cet octet.
+/// Spotify's Ogg files start with a custom header (normalization gain): the actual
+/// Ogg stream starts at this byte.
 const SPOTIFY_OGG_HEADER_END: u64 = 0xa7;
-/// Temps laissé au serveur pour envoyer le type de compte après la connexion.
+/// Time given to the server to send the account type after sign-in.
 const ACCOUNT_TYPE_WAIT: Duration = Duration::from_secs(5);
 
-/// Identifiants réutilisables de librespot (JSON), à garder dans le coffre.
+/// Reusable librespot credentials (JSON), to keep in the keychain.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PlaybackCredentials(pub String);
 
@@ -55,11 +54,11 @@ impl PlaybackCredentials {
     }
 }
 
-/// Flux décodable par le moteur : fichier déchiffré, sans l'en-tête Spotify.
+/// Stream the engine can decode: decrypted file, without the Spotify header.
 pub struct Stream {
     pub reader: Box<dyn ReadSeek>,
     pub len: u64,
-    /// Extension du format (`ogg`, `mp3`), pour la détection.
+    /// Format extension (`ogg`, `mp3`), used for detection.
     pub container: &'static str,
 }
 
@@ -82,7 +81,7 @@ pub(crate) fn runtime() -> Result<Arc<Runtime>> {
         .enable_all()
         .build()
         .map(Arc::new)
-        .map_err(|e| Error::Other(format!("Spotify : {e}")))
+        .map_err(|e| Error::Other(format!("Spotify: {e}")))
 }
 
 fn map_err(e: librespot_core::Error) -> Error {
@@ -94,7 +93,7 @@ fn map_err(e: librespot_core::Error) -> Error {
         ErrorKind::Unauthenticated => Error::NotAuthenticated,
         ErrorKind::PermissionDenied => Error::PremiumRequired,
         ErrorKind::NotFound => Error::NotFound(text),
-        _ => Error::Network(format!("Spotify : {text}")),
+        _ => Error::Network(format!("Spotify: {text}")),
     }
 }
 
@@ -104,7 +103,7 @@ async fn connect(credentials: Credentials) -> Result<Session> {
     Ok(session)
 }
 
-/// Type de compte annoncé par le serveur (`premium`, `free`…), s'il arrive à temps.
+/// Account type announced by the server (`premium`, `free`...), if it arrives in time.
 async fn account_type(session: &Session) -> Option<String> {
     let deadline = tokio::time::Instant::now() + ACCOUNT_TYPE_WAIT;
     loop {
@@ -118,16 +117,15 @@ async fn account_type(session: &Session) -> Option<String> {
     }
 }
 
-/// Résultat de la connexion de librespot.
+/// Result of librespot's sign-in.
 #[derive(Debug, Clone)]
 pub struct PlaybackLogin {
     pub credentials: PlaybackCredentials,
-    /// `Some(false)` : compte gratuit, la lecture est refusée par Spotify.
+    /// `Some(false)`: free account, playback refused by Spotify.
     pub premium: Option<bool>,
 }
 
-/// Connexion de librespot : consentement dans le navigateur, puis identifiants
-/// réutilisables. Bloquant.
+/// librespot sign-in: browser consent, then reusable credentials. Blocking.
 pub(crate) fn login(
     rt: &Runtime,
     cancel: &AtomicBool,
@@ -148,12 +146,12 @@ pub(crate) fn login(
         };
         session.shutdown();
         let json = serde_json::to_string(&credentials)
-            .map_err(|e| Error::Other(format!("identifiants Spotify : {e}")))?;
+            .map_err(|e| Error::Other(format!("Spotify credentials: {e}")))?;
         Ok(PlaybackLogin { credentials: PlaybackCredentials(json), premium })
     })
 }
 
-/// Session librespot ouverte à la demande, et rouverte si elle tombe.
+/// librespot session opened on demand, and reopened if it drops.
 pub(crate) struct Streamer {
     rt: Arc<Runtime>,
     credentials: Credentials,
@@ -193,7 +191,7 @@ impl Streamer {
         Ok(session)
     }
 
-    /// Ouvre la session tout de suite (premier titre plus rapide). Bloquant.
+    /// Opens the session right away (faster first track). Blocking.
     pub fn warm_up(&self) -> Result<Option<bool>> {
         self.rt.block_on(async {
             let session = self.session().await?;
@@ -201,7 +199,7 @@ impl Streamer {
         })
     }
 
-    /// Ouvre le fichier audio d'une piste. Bloquant.
+    /// Opens a track's audio file. Blocking.
     pub fn open(
         &self,
         track_id: &str,
@@ -217,20 +215,20 @@ impl Streamer {
             let item =
                 AudioItem::get_file(&session, SpotifyUri::Track { id }).await.map_err(map_err)?;
             let item = available(&session, item).await?;
-            let (format, file_id) =
-                FORMATS.iter().find_map(|f| item.files.get(f).map(|id| (*f, *id))).ok_or_else(
-                    || Error::Other("aucun format audio lisible pour cette piste".into()),
-                )?;
+            let (format, file_id) = FORMATS
+                .iter()
+                .find_map(|f| item.files.get(f).map(|id| (*f, *id)))
+                .ok_or_else(|| Error::Other("no playable audio format for this track".into()))?;
             let (kbytes_per_second, container, offset) = format_info(format);
             let file = AudioFile::open(&session, file_id, kbytes_per_second * 1024)
                 .await
                 .map_err(map_err)?;
             let file_len = file.get_stream_loader_controller().map_err(map_err)?.len() as u64;
             let track_id = SpotifyId::try_from(&item.track_id).map_err(map_err)?;
-            // Les fichiers non chiffrés existent : sans clé, on lit tel quel.
+            // Some files are unencrypted: without a key, read them as they are.
             let key = session.audio_key().request(track_id, file_id).await.ok();
             let reader = Subfile::new(AudioDecrypt::new(key, file), offset, file_len, session, rt)
-                .map_err(|e| Error::Network(format!("Spotify : {e}")))?;
+                .map_err(|e| Error::Network(format!("Spotify: {e}")))?;
             Ok(Stream {
                 len: file_len.saturating_sub(offset),
                 reader: Box::new(reader),
@@ -240,7 +238,7 @@ impl Streamer {
     }
 }
 
-/// Formats acceptés, du meilleur au moins bon (Ogg Vorbis d'abord).
+/// Accepted formats, best first (Ogg Vorbis first).
 const FORMATS: &[AudioFileFormat] = &[
     AudioFileFormat::OGG_VORBIS_320,
     AudioFileFormat::OGG_VORBIS_160,
@@ -251,7 +249,7 @@ const FORMATS: &[AudioFileFormat] = &[
     AudioFileFormat::MP3_96,
 ];
 
-/// Débit (Ko/s), extension, et début du flux audio dans le fichier.
+/// Bitrate (KB/s), extension, and start of the audio stream in the file.
 fn format_info(format: AudioFileFormat) -> (usize, &'static str, u64) {
     match format {
         AudioFileFormat::OGG_VORBIS_320 => (40, "ogg", SPOTIFY_OGG_HEADER_END),
@@ -264,13 +262,13 @@ fn format_info(format: AudioFileFormat) -> (usize, &'static str, u64) {
     }
 }
 
-/// Piste lisible, ou sa remplaçante (même titre réédité, autre pays…).
+/// Playable track, or its replacement (same title reissued, another country...).
 async fn available(
     session: &Session,
     item: AudioItem,
 ) -> Result<AudioItem> {
     if let Err(e) = &item.availability {
-        return Err(Error::NotFound(format!("piste indisponible : {e}")));
+        return Err(Error::NotFound(format!("track unavailable: {e}")));
     }
     if !item.files.is_empty() {
         return Ok(item);
@@ -283,11 +281,11 @@ async fn available(
             return Ok(alt);
         }
     }
-    Err(Error::NotFound("piste indisponible dans ce pays".into()))
+    Err(Error::NotFound("track unavailable in this country".into()))
 }
 
-/// Fenêtre `[offset, len)` d'un flux, vue comme un flux commençant à 0. Garde la
-/// session et le runtime en vie tant que le moteur lit.
+/// Window `[offset, len)` of a stream, seen as a stream starting at 0. Keeps the session
+/// and the runtime alive while the engine reads.
 struct Subfile<T> {
     inner: T,
     offset: u64,
@@ -358,7 +356,7 @@ mod tests {
         assert_eq!(f.seek(SeekFrom::Current(-1)).unwrap(), len - 0xa7 - 1);
         f.read_exact(&mut b[..1]).unwrap();
         assert_eq!(b[0], 255);
-        assert!(f.seek(SeekFrom::End(-(len as i64))).is_err(), "avant le début");
+        assert!(f.seek(SeekFrom::End(-(len as i64))).is_err(), "before the start");
     }
 
     #[test]
@@ -370,6 +368,6 @@ mod tests {
         };
         let p = PlaybackCredentials(serde_json::to_string(&c).unwrap());
         assert_eq!(p.parse(), Some(c));
-        assert!(!format!("{p:?}").contains("ana"), "rien de sensible dans Debug");
+        assert!(!format!("{p:?}").contains("ana"), "nothing sensitive in Debug");
     }
 }

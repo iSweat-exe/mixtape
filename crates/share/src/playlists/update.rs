@@ -1,16 +1,15 @@
-//! Mise à jour Loro enveloppée dans un message signé.
+//! Loro update wrapped in a signed message.
 //!
-//! Loro ne signe pas les opérations et n'identifie leur auteur que par un
-//! PeerID numérique, choisi par le client. On fixe donc le PeerID d'un appareil
-//! à partir de sa clé ([`peer_id_of`]), et chaque mise à jour exportée :
+//! Loro does not sign operations and identifies their author only by a numeric
+//! PeerID chosen by the client. So a device's PeerID is fixed from its key
+//! ([`peer_id_of`]), and each exported update:
 //!
-//! - ne contient que les opérations de ce PeerID, sur un intervalle de compteurs ;
-//! - est signée par la clé de l'appareil, elle-même attestée par la clé
-//!   d'utilisateur ([`DeviceCert`]).
+//! - contains only the operations of that PeerID, over a range of counters;
+//! - is signed by the device key, itself attested by the user key ([`DeviceCert`]).
 //!
-//! Le message est vérifié **avant** tout import. Comme il ne contient que des
-//! opérations de son auteur, on peut le relayer tel quel : un pair transmet les
-//! messages des autres sans pouvoir les modifier.
+//! The message is verified **before** any import. Since it contains only
+//! operations of its author, it can be relayed as is: a peer passes on others'
+//! messages without being able to alter them.
 
 use iroh_base::{PublicKey, SecretKey, Signature};
 use serde::{Deserialize, Serialize};
@@ -20,13 +19,13 @@ use crate::codec;
 use crate::keys::DeviceCert;
 use crate::{Error, Result};
 
-/// PeerID Loro d'un appareil, dérivé de sa clé : un pair ne peut pas se faire
-/// passer pour un autre dans le document.
+/// A device's Loro PeerID, derived from its key: a peer cannot pass as another
+/// one in the document.
 pub fn peer_id_of(device: &PublicKey) -> u64 {
     let h = blake3::hash(device.as_bytes());
     let mut b = [0u8; 8];
     b.copy_from_slice(&h.as_bytes()[..8]);
-    // Loro réserve u64::MAX ; on reste en dessous.
+    // Loro reserves u64::MAX; stay below it.
     u64::from_le_bytes(b) % (u64::MAX - 1)
 }
 
@@ -34,12 +33,12 @@ pub fn peer_id_of(device: &PublicKey) -> u64 {
 pub struct SignedUpdate {
     pub playlist: PlaylistId,
     pub cert: DeviceCert,
-    /// PeerID Loro de l'auteur (dérivé de `cert.device`).
+    /// Loro PeerID of the author (derived from `cert.device`).
     pub peer: u64,
-    /// Intervalle de compteurs couvert, `[start, end)`.
+    /// Counter range covered, `[start, end)`.
     pub start: i32,
     pub end: i32,
-    /// Heure de l'édition chez son auteur (signée) : sert à l'écran Activité.
+    /// Time of the edit on the author's side (signed): used by the Activity screen.
     #[serde(default)]
     pub at_ms: u64,
     #[serde(with = "codec::b64")]
@@ -75,22 +74,22 @@ impl SignedUpdate {
         Self { playlist, cert, peer, start, end, at_ms, payload, signature }
     }
 
-    /// Clé de l'utilisateur auteur.
+    /// User key of the author.
     pub fn author(&self) -> &PublicKey {
         &self.cert.user
     }
 
-    /// Vérifie signature, attestation d'appareil et contenu, sans rien importer.
+    /// Checks signature, device attestation and content, without importing anything.
     pub fn verify(
         &self,
         playlist: &PlaylistId,
     ) -> Result<()> {
         if &self.playlist != playlist {
-            return Err(Error::Protocol("mise à jour d'une autre playlist".into()));
+            return Err(Error::Protocol("update for another playlist".into()));
         }
         self.cert.verify()?;
         if self.peer != peer_id_of(&self.cert.device) {
-            return Err(Error::Protocol("PeerID qui ne correspond pas à l'appareil".into()));
+            return Err(Error::Protocol("PeerID does not match the device".into()));
         }
         let msg = signing_msg(
             &self.playlist,
@@ -106,25 +105,23 @@ impl SignedUpdate {
             .verify(&msg, &self.signature)
             .map_err(|_| Error::BadSignature)?;
 
-        // Le contenu doit ne porter que les opérations annoncées.
+        // The content must only carry the announced operations.
         let meta = loro::LoroDoc::decode_import_blob_meta(&self.payload, true)
-            .map_err(|e| Error::Protocol(format!("mise à jour illisible : {e}")))?;
+            .map_err(|e| Error::Protocol(format!("unreadable update: {e}")))?;
         let only_peer = |vv: &loro::VersionVector| vv.iter().all(|(p, _)| *p == self.peer);
         let start = meta.partial_start_vv.get(&self.peer).copied().unwrap_or(0);
         let end = meta.partial_end_vv.get(&self.peer).copied().unwrap_or(0);
         if !only_peer(&meta.partial_start_vv) || !only_peer(&meta.partial_end_vv) {
-            return Err(Error::Protocol(
-                "mise à jour contenant les opérations d'un autre pair".into(),
-            ));
+            return Err(Error::Protocol("update containing another peer's operations".into()));
         }
         if start != self.start || end != self.end || end <= start {
-            return Err(Error::Protocol("intervalle de compteurs incohérent".into()));
+            return Err(Error::Protocol("inconsistent counter range".into()));
         }
         Ok(())
     }
 }
 
-#[allow(clippy::too_many_arguments, reason = "champs de la signature d'une mise à jour")]
+#[allow(clippy::too_many_arguments, reason = "fields of an update signature")]
 fn signing_msg(
     playlist: &PlaylistId,
     cert: &DeviceCert,

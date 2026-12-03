@@ -4,7 +4,7 @@ use mixtape_theme::{Color, Theme};
 use crate::ToHsla;
 use crate::assets::IconName;
 
-/// Ton sémantique des badges, bandeaux, toasts et états vides.
+/// Semantic tone of badges, banners, toasts and empty states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tone {
     #[default]
@@ -17,7 +17,7 @@ pub enum Tone {
 }
 
 pub(crate) struct ToneColors {
-    /// Texte et icône, toujours lisibles (contraste 4,5:1 sur `surface`).
+    /// Text and icon, always readable (4.5:1 contrast on `surface`).
     pub fg: Hsla,
     pub bg: Hsla,
     pub border: Hsla,
@@ -63,7 +63,7 @@ impl Tone {
     }
 }
 
-/// Couleur sémantique rendue lisible comme texte sur le fond du thème.
+/// Semantic color made readable as text on the theme background.
 pub(crate) fn readable(
     color: Color,
     theme: &Theme,

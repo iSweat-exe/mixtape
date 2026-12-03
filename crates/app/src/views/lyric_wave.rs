@@ -1,14 +1,14 @@
-//! Effet de vague des paroles mot par mot : un fondu doux qui balaie le mot
-//! chanté, et un léger soulèvement qui se propage de mot en mot.
+//! Word-by-word lyric wave effect: a soft fade sweeps across the word being sung,
+//! and a slight lift spreads from word to word.
 //!
-//! Fonctions pures : l'interface n'a qu'à lire les nombres qu'elles rendent.
+//! Pure functions: the interface only has to read the numbers they return.
 
-/// Nombre de bandes qui composent le dégradé du bord (plus il y en a, plus il est lisse).
+/// Number of bands making up the edge gradient (more bands, smoother result).
 pub const BANDS: usize = 8;
 
-/// Durée minimale de la montée d'un mot, même s'il est chanté très vite.
+/// Minimum duration of a word's rise, even if it is sung very fast.
 const RISE_MIN_MS: f32 = 260.0;
-/// Durée de la retombée, une fois le mot chanté.
+/// Duration of the fall, once the word has been sung.
 const FALL_MS: f32 = 560.0;
 
 fn smoothstep(t: f32) -> f32 {
@@ -20,8 +20,8 @@ fn out_cubic(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
 
-/// Hauteur du soulèvement d'un mot (0 à 1) : monte vite et se pose doucement
-/// pendant qu'il est chanté, reste en haut jusqu'à sa fin, puis retombe.
+/// Lift height of a word (0 to 1): rises quickly and settles gently while it is sung,
+/// stays at the top until its end, then falls.
 pub fn lift(
     start_ms: u64,
     end_ms: u64,
@@ -42,21 +42,21 @@ pub fn lift(
     1.0 - smoothstep((now - hold_end) / FALL_MS)
 }
 
-/// Une couche de clarté : le texte clair, rogné à `edge` (part de la largeur du
-/// mot, de 0 à 1), peint avec l'opacité `alpha`.
+/// A brightness layer: the bright text, clipped at `edge` (fraction of the word
+/// width, 0 to 1), painted with opacity `alpha`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layer {
     pub edge: f32,
     pub alpha: f32,
 }
 
-/// Les couches qui dessinent le bord adouci d'un mot à l'avancement `progress`
-/// (0 à 1), `feather` étant la largeur du dégradé en part de la largeur du mot.
+/// The layers that draw the soft edge of a word at progress `progress` (0 to 1),
+/// `feather` being the gradient width as a fraction of the word width.
 ///
-/// Les couches se superposent au texte terne : la clarté d'un point est le
-/// produit des transparences des couches qui le recouvrent. Les opacités sont
-/// calculées pour que cette clarté suive une courbe lisse, sans couture entre
-/// bandes (chaque couche est rognée une seule fois, sur un bord).
+/// Layers stack over the dim text: a point's brightness is the product of the
+/// transparencies of the layers covering it. Opacities are computed so that this
+/// brightness follows a smooth curve, without seams between bands (each layer is
+/// clipped once, on one edge).
 pub fn layers(
     progress: f32,
     feather: f32,
@@ -66,11 +66,11 @@ pub fn layers(
     if progress <= 0.0 {
         return Vec::new();
     }
-    // Le bord avance de 0 à 1 + feather : le mot est entièrement clair à la fin.
+    // The edge moves from 0 to 1 + feather: the word is fully bright at the end.
     let front = progress * (1.0 + feather);
-    // Clarté visée (0 terne, 1 clair) au milieu de la bande k (1..=BANDS).
+    // Target brightness (0 dim, 1 bright) at the middle of band k (1..=BANDS).
     let target = |k: usize| smoothstep(1.0 - (k as f32 - 0.5) / BANDS as f32);
-    // Part de transparence restante sous la bande k : 0 pour la zone pleine (k = 0).
+    // Remaining transparency below band k: 0 for the solid zone (k = 0).
     let rest = |k: usize| if k == 0 { 0.0 } else { 1.0 - target(k) };
     (0..=BANDS)
         .filter_map(|k| {
@@ -89,7 +89,7 @@ pub fn layers(
 mod tests {
     use super::{BANDS, layers, lift};
 
-    /// Clarté finale (0 terne, 1 clair) au point `u` du mot, pour des couches données.
+    /// Final brightness (0 dim, 1 bright) at point `u` of the word, for the given layers.
     fn brightness(
         layers: &[super::Layer],
         u: f32,
@@ -114,18 +114,18 @@ mod tests {
         for t in 900..3_200 {
             let v = lift(1_000, 1_800, t);
             assert!((0.0..=1.0).contains(&v));
-            assert!((v - last).abs() < 0.08, "saut à {t} ms : {last} -> {v}");
+            assert!((v - last).abs() < 0.08, "jump at {t} ms: {last} -> {v}");
             last = v;
         }
     }
 
     #[test]
     fn very_short_words_still_rise_smoothly() {
-        // Un mot de 40 ms ne doit pas sauter : la montée dure au moins RISE_MIN_MS.
+        // A 40 ms word must not jump: the rise lasts at least RISE_MIN_MS.
         let mut last = 0.0;
         for t in 1_000..1_400 {
             let v = lift(1_000, 1_040, t);
-            assert!((v - last).abs() < 0.1, "saut à {t} ms");
+            assert!((v - last).abs() < 0.1, "jump at {t} ms");
             last = v;
         }
     }
@@ -145,8 +145,8 @@ mod tests {
                 let u = i as f32 / 100.0;
                 let b = brightness(&l, u);
                 assert!((-1e-4..=1.0001).contains(&b));
-                // Plus on avance vers la droite, moins c'est clair.
-                assert!(b <= last + 1e-4, "non monotone à u={u} (p={step}/20)");
+                // The further right we go, the dimmer it is.
+                assert!(b <= last + 1e-4, "not monotonic at u={u} (p={step}/20)");
                 last = b;
             }
         }
@@ -159,9 +159,9 @@ mod tests {
             assert!(brightness(&l, i as f32 / 10.0) > 0.999);
         }
         let l = layers(0.6, 0.5);
-        // Loin devant le bord : aucune couche ne recouvre le point.
+        // Far ahead of the edge: no layer covers the point.
         assert_eq!(brightness(&l, 1.0), 0.0);
-        // Bien derrière le bord : plein.
+        // Well behind the edge: full.
         assert!(brightness(&l, 0.0) > 0.999);
     }
 

@@ -1,8 +1,8 @@
-//! Choix du thème par l'utilisateur, y compris « suivre le système ».
+//! The user's theme choice, including "follow the system".
 
 use crate::registry::{DEFAULT_DARK, DEFAULT_LIGHT};
 
-/// Apparence demandée par le système d'exploitation.
+/// Appearance requested by the operating system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Appearance {
     Light,
@@ -12,9 +12,9 @@ pub enum Appearance {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThemeChoice {
-    /// Prend le thème clair ou sombre désigné, selon l'apparence du système.
+    /// Takes the designated light or dark theme, depending on the system appearance.
     FollowSystem { light: String, dark: String },
-    /// Toujours le même thème.
+    /// Always the same theme.
     Fixed(String),
 }
 

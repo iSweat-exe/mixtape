@@ -1,8 +1,8 @@
-//! Sources de paroles sur le réseau et cache sur disque (bureau seulement).
+//! Network lyrics sources and on-disk cache (desktop only).
 //!
-//! Tout est bloquant : à lancer en arrière-plan. Le choix entre les deux sources
-//! ([`pick`]) et le nettoyage des requêtes ([`Query::cleaned`]) sont dans la racine
-//! du crate, portables ; ici, seulement ce qui parle à `ureq` et au disque.
+//! Everything is blocking: run it in the background. Choosing between the two
+//! sources ([`pick`]) and cleaning queries ([`Query::cleaned`]) live in the crate
+//! root and are portable; only what talks to `ureq` and the disk is here.
 
 mod cache;
 mod http;
@@ -13,8 +13,8 @@ mod unison;
 
 use crate::{Lyrics, Query, pick};
 
-/// Cherche les paroles (bloquant : à lancer en arrière-plan). `Ok(None)` : aucune
-/// parole connue pour cette piste. Hors ligne : le disque seulement.
+/// Looks up lyrics (blocking: run in the background). `Ok(None)`: no known lyrics
+/// for this track. Offline: disk cache only.
 pub fn fetch(
     query: &Query,
     offline: bool,
@@ -41,7 +41,7 @@ fn fetch_with(
         return Ok(None);
     }
     let unison = unison::fetch(unison_base, &q);
-    // Mot par mot chez Unison : on ne cherche pas mieux.
+    // Word by word from Unison: nothing better to look for.
     if let Ok(Some(found)) = &unison
         && found.word_synced()
     {
@@ -51,7 +51,7 @@ fn fetch_with(
     let lrclib = lrclib::fetch(lrclib_base, &q);
     let both_answered = unison.is_ok() && lrclib.is_ok();
     let result = pick(unison, lrclib)?;
-    // Une absence n'est mémorisée que si les deux sources ont répondu.
+    // An absence is only remembered if both sources answered.
     if result.is_some() || both_answered {
         cache::store(cache_dir, &q, result.as_ref());
     }
@@ -63,10 +63,10 @@ mod tests {
     use super::*;
     use crate::Body;
 
-    /// Contre les vrais services (réseau requis) :
+    /// Against the real services (network required):
     /// `cargo test -p mixtape-lyrics live_services -- --ignored --nocapture`.
     #[test]
-    #[ignore = "réseau"]
+    #[ignore = "network"]
     fn live_services() {
         let q = Query {
             title: "Explorer".into(),
@@ -77,14 +77,14 @@ mod tests {
             isrc: None,
         };
         let unison = unison::fetch(unison::BASE, &q)
-            .expect("Unison répond")
-            .expect("Unison a la piste");
-        println!("Unison : mot par mot = {}, crédit = {:?}", unison.word_synced(), unison.credit);
-        assert!(unison.word_synced(), "Unison doit donner du mot par mot");
+            .expect("Unison responds")
+            .expect("Unison has the track");
+        println!("Unison: word by word = {}, credit = {:?}", unison.word_synced(), unison.credit);
+        assert!(unison.word_synced(), "Unison must give word-by-word timings");
         if let Body::Synced(lines) = &unison.body {
             let first = &lines[0];
             println!(
-                "1re ligne : {:?} ({} mots) {}..{:?}",
+                "1st line: {:?} ({} words) {}..{:?}",
                 first.text,
                 first.words.len(),
                 first.start_ms,
@@ -99,20 +99,20 @@ mod tests {
             );
         }
         let lrclib = lrclib::fetch(lrclib::BASE, &q)
-            .expect("LRCLIB répond")
-            .expect("LRCLIB a la piste");
-        println!("LRCLIB : mot par mot = {}", lrclib.word_synced());
-        assert!(lrclib.word_synced(), "LRCLIB doit donner du mot par mot (Lyricsfile)");
+            .expect("LRCLIB responds")
+            .expect("LRCLIB has the track");
+        println!("LRCLIB: word by word = {}", lrclib.word_synced());
+        assert!(lrclib.word_synced(), "LRCLIB must give word-by-word timings (Lyricsfile)");
         if let Body::Synced(lines) = &lrclib.body {
-            println!("1re ligne : {:?} ({} mots)", lines[0].text, lines[0].words.len());
+            println!("1st line: {:?} ({} words)", lines[0].text, lines[0].words.len());
         }
         let none = Query {
-            title: "zzzz introuvable qqqq".into(),
+            title: "zzzz not found qqqq".into(),
             artist: "nobody".into(),
             ..Default::default()
         };
         println!(
-            "inconnue : unison={:?} lrclib={:?}",
+            "unknown: unison={:?} lrclib={:?}",
             unison::fetch(unison::BASE, &none).map(|o| o.is_some()),
             lrclib::fetch(lrclib::BASE, &none).map(|o| o.is_some())
         );

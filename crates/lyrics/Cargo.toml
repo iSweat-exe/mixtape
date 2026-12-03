@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-lyrics"
-description = "Paroles : modèle, lecteurs LRC/TTML/Lyricsfile (portables), sources Unison et LRCLIB avec cache (bureau)"
+description = "Lyrics: model, LRC/TTML/Lyricsfile readers (portable), Unison and LRCLIB sources with cache (desktop)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,16 +9,16 @@ publish = false
 [lints]
 workspace = true
 
-# Portable (bureau et navigateur) : le modèle et les lecteurs de formats.
+# Portable (desktop and browser): the model and format readers.
 [dependencies]
 mixtape-platform.workspace = true
 serde.workspace = true
-# TTML d'Unison (mot par mot) et Lyricsfile YAML de LRCLIB.
+# Unison TTML (word by word) and LRCLIB Lyricsfile YAML.
 roxmltree = "0.21"
 serde_yaml_ng = "0.10"
 
-# Bureau seulement : requêtes bloquantes (`ureq`) et cache sur disque. Le navigateur
-# les remplacera par le trait `Http` et `Storage` de `mixtape-platform`.
+# Desktop only: blocking requests (`ureq`) and on-disk cache. The browser
+# will replace them with the `Http` and `Storage` traits of `mixtape-platform`.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 mixtape-core.workspace = true
 serde_json.workspace = true

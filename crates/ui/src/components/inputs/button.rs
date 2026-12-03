@@ -14,7 +14,7 @@ pub enum ButtonVariant {
     #[default]
     Primary,
     Secondary,
-    /// « Discret » : sans fond au repos.
+    /// Subtle: no background at rest.
     Ghost,
     Danger,
 }
@@ -75,8 +75,8 @@ pub enum IconPosition {
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Bouton du design system : libellé, icône, quatre variantes, trois tailles,
-/// focus clavier (Entrée ou Espace), désactivé et chargement.
+/// Design system button: label, icon, four variants, three sizes, keyboard focus
+/// (Enter or Space), disabled and loading states.
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
@@ -185,14 +185,14 @@ impl Button {
         self
     }
 
-    /// Une ondulation part du bouton à chaque clic : pour les actions fortes
-    /// (lecture, ajout), pas pour tous les boutons.
+    /// A ripple starts from the button on each click: for key actions (play, add),
+    /// not for every button.
     pub fn ripple(mut self) -> Self {
         self.ripple = true;
         self
     }
 
-    /// Montre un état précis (atelier). Désactive l'interaction.
+    /// Shows a specific state (workshop). Disables interaction.
     pub fn forced(
         mut self,
         state: ForcedState,
@@ -287,7 +287,7 @@ impl RenderOnce for Button {
         let bg = match forced {
             Some(ForcedState::Hover) => p.hover,
             Some(ForcedState::Pressed) => p.pressed,
-            // Fond qui glisse vers le survol, puis vers l'appui (enfoncé d'un pixel).
+            // Background sliding toward hover, then toward press (pushed in by one pixel).
             _ => lerp_color(lerp_color(p.bg, p.hover, motion.hover), p.pressed, motion.press),
         };
         let icon = if loading {

@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-userdata"
-description = "Données de l'utilisateur : réglages, reprise de lecture, titres aimés, bibliothèque locale, avatars, pochettes"
+description = "User data: settings, resume playback, liked tracks, local library, avatars, cover art"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,10 +19,10 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 tracing.workspace = true
-# Image de pochette importée (recadrée, réduite, en JPEG).
+# Imported cover art (cropped, downscaled, JPEG).
 image = { workspace = true, features = ["png", "jpeg", "webp"] }
 
-# Bureau seulement : le téléchargement bloquant des pochettes (`artwork::download`).
+# Desktop only: blocking cover art download (`artwork::download`).
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 ureq.workspace = true
 

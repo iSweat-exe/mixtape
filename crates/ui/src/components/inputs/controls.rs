@@ -1,6 +1,5 @@
-//! Petits contrôles des maquettes Réglages, Bibliothèque et dialogues :
-//! onglets soulignés, pastilles de filtre, segments, case à cocher, radio,
-//! carte d'option, champ de sélection et cadre de dialogue.
+//! Small controls from the Settings, Library and dialog mockups: underlined tabs,
+//! filter chips, segments, checkbox, radio, option card, select box and dialog frame.
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -13,7 +12,7 @@ use crate::{ActiveTheme, ToHsla};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Rangée d'onglets soulignés (Réglages, Bibliothèque).
+/// Row of underlined tabs (Settings, Library).
 #[derive(IntoElement)]
 pub struct Tabs {
     id: SharedString,
@@ -81,7 +80,7 @@ impl RenderOnce for Tabs {
     }
 }
 
-/// Pastille de filtre (« Partagées 5 »). Choisie : fond clair, texte sombre.
+/// Filter chip ("Shared 5"). Selected: light background, dark text.
 #[derive(IntoElement)]
 pub struct Chip {
     id: ElementId,
@@ -180,7 +179,7 @@ impl RenderOnce for Chip {
     }
 }
 
-/// Contrôle segmenté en pilule (Paroles · File d'attente · Crédits).
+/// Pill-shaped segmented control (Lyrics · Queue · Credits).
 #[derive(IntoElement)]
 pub struct Segmented {
     id: SharedString,
@@ -215,13 +214,13 @@ impl RenderOnce for Segmented {
         let c = &cx.theme().colors;
         let id = self.id;
         let selected = self.selected;
-        // Segments de même largeur, pour que la pastille sache où aller sans mesure :
-        // estimée sur le plus long libellé (14 px, graisse moyenne) plus les marges.
+        // Segments of equal width, so the thumb knows where to go without measuring:
+        // estimated from the longest label (14 px, medium weight) plus margins.
         let longest = self.items.iter().map(|(l, _)| l.chars().count()).max().unwrap_or(1);
         let seg_w = longest as f32 * 7.8 + 40.0;
         let gap = 2.0;
-        // Position (en rangs) de la pastille : elle glisse d'un segment à l'autre, avec
-        // un très léger dépassement, et garde sa vitesse si on change d'avis en route.
+        // Thumb position (in ranks): it slides from one segment to the next, with a
+        // very slight overshoot, and keeps its velocity if the user changes their mind midway.
         let at = spring(
             ElementId::Name(format!("{id}-thumb").into()),
             selected as f32,
@@ -252,7 +251,7 @@ impl RenderOnce for Segmented {
                     .bg(c.text_primary.hsla()),
             )
             .children(self.items.into_iter().enumerate().map(|(i, (label, on_click))| {
-                // Le texte s'assombrit à mesure que la pastille arrive dessous.
+                // The text darkens as the thumb arrives beneath it.
                 let near = (1.0 - (at - i as f32).abs()).clamp(0.0, 1.0);
                 let active = i == selected;
                 div()
@@ -276,7 +275,7 @@ impl RenderOnce for Segmented {
     }
 }
 
-/// Case à cocher de 20 px, cochée en accent.
+/// 20 px checkbox, checked in accent.
 pub fn checkbox(
     checked: bool,
     cx: &App,
@@ -301,7 +300,7 @@ pub fn checkbox(
         })
 }
 
-/// Bouton radio de 18 px ; `tint` colore l'état choisi (accent ou danger).
+/// 18 px radio button; `tint` colors the selected state (accent or danger).
 pub fn radio(
     selected: bool,
     tint: Hsla,
@@ -327,7 +326,7 @@ pub fn radio(
         })
 }
 
-/// Carte d'option avec radio, titre et description (Partagée / Locale…).
+/// Option card with radio, title and description (Shared / Local…).
 #[derive(IntoElement)]
 pub struct OptionCard {
     id: ElementId,
@@ -381,13 +380,13 @@ impl OptionCard {
         self
     }
 
-    /// Sans radio (cartes « J'ai Premium » de la connexion à un service).
+    /// Without radio ("I have Premium" cards in service connection).
     pub fn without_radio(mut self) -> Self {
         self.radio = false;
         self
     }
 
-    /// Icône posée entre la radio et le texte (sortie audio).
+    /// Icon placed between the radio and the text (audio output).
     pub fn leading(
         mut self,
         el: impl IntoElement,
@@ -462,7 +461,7 @@ impl RenderOnce for OptionCard {
     }
 }
 
-/// Champ de sélection fermé (« Dans 7 jours ⌄ »).
+/// Closed select box ("In 7 days ⌄").
 pub fn select_box(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
@@ -492,7 +491,7 @@ pub fn select_box(
         )
 }
 
-/// Cadre de dialogue : surface en relief, titre, sous-titre, croix facultative.
+/// Dialog frame: raised surface, title, subtitle, optional close button.
 #[derive(IntoElement)]
 pub struct DialogFrame {
     id: ElementId,
@@ -513,7 +512,7 @@ impl DialogFrame {
             subtitle: None,
             width: None,
             on_close: None,
-            close_label: "Fermer".into(),
+            close_label: "Close".into(),
             children: Vec::new(),
             footer: Vec::new(),
         }
@@ -561,7 +560,7 @@ impl DialogFrame {
         self
     }
 
-    /// Boutons alignés à droite en bas du dialogue.
+    /// Buttons aligned right at the bottom of the dialog.
     pub fn footer(
         mut self,
         el: impl IntoElement,
@@ -571,7 +570,7 @@ impl DialogFrame {
     }
 }
 
-/// Surface des dialogues, aussi utilisée seule (aperçus de l'atelier).
+/// Dialog surface, also used on its own (workshop previews).
 pub fn dialog_surface(cx: &App) -> Div {
     let theme = cx.theme();
     let c = &theme.colors;

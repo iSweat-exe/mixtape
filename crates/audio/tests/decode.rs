@@ -1,4 +1,4 @@
-//! Décodage d'un fichier WAV généré : durée, rééchantillonnage, déplacement, HTTP.
+//! Decoding of a generated WAV file: duration, resampling, seeking, HTTP.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::{Read, Write};
@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use mixtape_audio::{Decoder, SourceSpec, probe};
 
-/// WAV PCM 16 bits, sinusoïde à 440 Hz.
+/// 16-bit PCM WAV, 440 Hz sine.
 fn wav_bytes(
     rate: u32,
     channels: u16,
@@ -56,11 +56,11 @@ fn decode_all(decoder: &mut Decoder) -> Vec<f32> {
     out
 }
 
-/// Étiquette ID3v2.4 (titre, artiste) placée devant le fichier, comme pour un MP3.
+/// ID3v2.4 tag (title, artist) placed in front of the file, as for an MP3.
 ///
-/// Note : symphonia 0.6.1 lit les blocs LIST/INFO des WAV mais les abandonne
-/// (`WavReader::try_new` ne garde que les métadonnées externes) ; on teste donc
-/// le chemin ID3, celui des MP3.
+/// Note: symphonia 0.6.1 reads WAV LIST/INFO blocks but drops them
+/// (`WavReader::try_new` only keeps external metadata), so we test the ID3 path,
+/// the one used for MP3s.
 fn with_id3(
     audio: Vec<u8>,
     title: &str,
@@ -97,14 +97,11 @@ fn with_id3(
 fn probe_reads_tags() {
     let dir = tempdir();
     let path = dir.path().join("tagged.wav");
-    std::fs::write(
-        &path,
-        with_id3(wav_bytes(44_100, 2, 0.2), "Lumière de verre", "Les Quais Bleus"),
-    )
-    .unwrap();
+    std::fs::write(&path, with_id3(wav_bytes(44_100, 2, 0.2), "Glass Light", "The Blue Docks"))
+        .unwrap();
     let info = probe(&SourceSpec::File(path)).unwrap();
-    assert_eq!(info.title.as_deref(), Some("Lumière de verre"));
-    assert_eq!(info.artist.as_deref(), Some("Les Quais Bleus"));
+    assert_eq!(info.title.as_deref(), Some("Glass Light"));
+    assert_eq!(info.artist.as_deref(), Some("The Blue Docks"));
 }
 
 #[test]
@@ -112,7 +109,7 @@ fn probe_reads_duration() {
     let dir = tempdir();
     let spec = write_wav(dir.path(), 44_100, 2, 1.0);
     let info = probe(&spec).unwrap();
-    let d = info.duration.expect("durée connue");
+    let d = info.duration.expect("known duration");
     assert!((d.as_secs_f32() - 1.0).abs() < 0.01, "{d:?}");
 }
 
@@ -123,7 +120,7 @@ fn same_rate_is_passthrough() {
     let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
     let samples = decode_all(&mut decoder);
     assert_eq!(samples.len(), 24_000 * 2);
-    // Le signal n'est pas silencieux et reste dans [-1, 1].
+    // The signal is not silent and stays within [-1, 1].
     let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak > 0.4 && peak <= 1.0, "{peak}");
 }
@@ -135,9 +132,9 @@ fn resamples_44k_to_48k_and_mono_to_stereo() {
     let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
     let samples = decode_all(&mut decoder);
     let frames = samples.len() / 2;
-    // Une seconde, à quelques blocs près (délai du rééchantillonneur).
-    assert!((frames as i64 - 48_000).abs() < 2_048, "{frames} trames");
-    // Mono copié sur les deux canaux.
+    // One second, give or take a few blocks (resampler delay).
+    assert!((frames as i64 - 48_000).abs() < 2_048, "{frames} frames");
+    // Mono copied to both channels.
     let mid = (samples.len() / 2) & !1;
     assert!((samples[mid] - samples[mid + 1]).abs() < 1e-6);
 }
@@ -150,14 +147,14 @@ fn seek_skips_audio() {
     let actual = decoder.seek(Duration::from_millis(500)).unwrap();
     assert!((actual.as_secs_f32() - 0.5).abs() < 0.02, "{actual:?}");
     let frames = decode_all(&mut decoder).len() / 2;
-    assert!((frames as i64 - 24_000).abs() < 1_200, "{frames} trames");
+    assert!((frames as i64 - 24_000).abs() < 1_200, "{frames} frames");
 }
 
 #[test]
 fn unsupported_file_is_an_error() {
     let dir = tempdir();
     let path = dir.path().join("pas-audio.wav");
-    std::fs::write(&path, b"ceci n'est pas un fichier audio").unwrap();
+    std::fs::write(&path, b"this is not an audio file").unwrap();
     assert!(Decoder::open(&SourceSpec::File(path), 48_000, 2).is_err());
     let missing = SourceSpec::File(dir.path().join("absent.mp3"));
     assert!(probe(&missing).is_err());
@@ -191,7 +188,7 @@ fn http_stream_decodes() {
 
 #[test]
 fn hls_stream_concatenates_segments() {
-    // Un WAV coupé en deux segments, servi par une liste HLS.
+    // A WAV split into two segments, served by an HLS playlist.
     let body = wav_bytes(48_000, 2, 0.5);
     let (a, b) = body.split_at(body.len() / 2);
     let (a, b) = (a.to_vec(), b.to_vec());
@@ -237,15 +234,15 @@ Connection: close
         container: Some("wav".into()),
     };
     let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
-    // Le premier segment ne dit pas la durée du flux entier : on ne la devine pas.
+    // The first segment does not tell the duration of the whole stream: we do not guess it.
     assert_eq!(decoder.info().duration, None);
     let samples = decode_all(&mut decoder);
     assert_eq!(samples.len(), 24_000 * 2);
     server.join().unwrap();
 }
 
-/// Régression : revenir en arrière dans un flux HLS (SoundCloud) était refusé,
-/// la source sans longueur annoncée se disant non repositionnable.
+/// Regression: seeking back in an HLS stream (SoundCloud) was refused, the source
+/// with no announced length claiming it was not seekable.
 #[test]
 fn hls_stream_seeks_back_once_downloaded() {
     let body = wav_bytes(48_000, 2, 0.5);
@@ -282,19 +279,19 @@ fn hls_stream_seeks_back_once_downloaded() {
         container: Some("wav".into()),
     };
     let mut decoder = Decoder::open(&spec, 48_000, 2).unwrap();
-    // Tout lu : le téléchargement est terminé.
+    // Everything read: the download is finished.
     let _ = decode_all(&mut decoder);
     server.join().unwrap();
     let reached = decoder
         .seek(Duration::from_millis(100))
-        .expect("retour en arrière permis une fois le flux reçu");
+        .expect("seeking back allowed once the stream is received");
     assert!(reached <= Duration::from_millis(110));
     let rest = decode_all(&mut decoder);
-    // Reste ≈ 0,4 s de son stéréo à 48 kHz.
-    assert!(rest.len() > 30_000, "relecture après le saut : {}", rest.len());
+    // About 0.4 s of stereo audio at 48 kHz remains.
+    assert!(rest.len() > 30_000, "playback after the jump: {}", rest.len());
 }
 
-/// Dossier temporaire minimal (évite une dépendance pour quelques tests).
+/// Minimal temporary directory (avoids a dependency for a few tests).
 struct TempDir(std::path::PathBuf);
 
 impl TempDir {

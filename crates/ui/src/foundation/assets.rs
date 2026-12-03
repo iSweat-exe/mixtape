@@ -1,7 +1,7 @@
-//! Icônes d'interface embarquées dans le binaire, servies à GPUI.
+//! Interface icons embedded in the binary, served to GPUI.
 //!
-//! À passer à `Application::with_assets`. Les icônes sont des SVG d'une seule
-//! couleur : GPUI les teint avec la couleur du texte (`Icon::color`).
+//! To be passed to `Application::with_assets`. Icons are single-color SVGs: GPUI
+//! tints them with the text color (`Icon::color`).
 
 use std::borrow::Cow;
 
@@ -9,7 +9,7 @@ use gpui::{AssetSource, Result, SharedString};
 
 macro_rules! icons {
     ($($variant:ident => $file:literal),* $(,)?) => {
-        /// Icônes d'interface, tracées dans une grille de 24 px (trait 1,8).
+        /// Interface icons, drawn on a 24 px grid (1.8 stroke).
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum IconName {
             $($variant),*
@@ -101,8 +101,8 @@ icons! {
     Video => "video",
     Volume => "volume",
     Warning => "warning",
-    // Variantes « actives » (remplies, ou trait épaissi pour les glyphes en lignes) ;
-    // voir `IconName::filled`.
+    // "Active" variants (filled, or a thicker stroke for line glyphs); see
+    // `IconName::filled`.
     BellFill => "bell-fill",
     FriendsFill => "friends-fill",
     HeartFill => "heart-fill",
@@ -117,7 +117,7 @@ icons! {
 }
 
 impl IconName {
-    /// Variante « active » de l'icône (remplie), si elle existe.
+    /// "Active" (filled) variant of the icon, if any.
     pub fn filled(self) -> Option<IconName> {
         Some(match self {
             Self::Bell => Self::BellFill,
@@ -136,7 +136,6 @@ impl IconName {
     }
 }
 
-/// Source d'assets de l'application.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Assets;
 
@@ -170,7 +169,11 @@ mod tests {
         for icon in IconName::ALL {
             if let Some(fill) = icon.filled() {
                 assert!(load_icon(fill.path()).is_some(), "{icon:?}");
-                assert_eq!(fill.filled(), None, "{icon:?} : une variante n'a pas de variante");
+                assert_eq!(
+                    fill.filled(),
+                    None,
+                    "{icon:?}: a filled variant must not have a variant"
+                );
             }
         }
     }
@@ -178,7 +181,7 @@ mod tests {
     #[test]
     fn every_icon_is_embedded() {
         for icon in IconName::ALL {
-            let bytes = load_icon(icon.path()).expect("icône embarquée");
+            let bytes = load_icon(icon.path()).expect("icon must be embedded");
             assert!(bytes.starts_with(b"<svg"), "{icon:?}");
         }
         assert!(Assets.list("icons/ui/").unwrap().len() == IconName::ALL.len());

@@ -1,15 +1,15 @@
-//! Liens d'invitation compacts (version 2), playlist et écoute à plusieurs :
-//! octets bruts au lieu de JSON.
+//! Compact invitation links (version 2) for playlists and shared listening:
+//! raw bytes instead of JSON.
 //!
-//! Le lien JSON (version 1) répétait l'identifiant de la playlist, écrivait les
-//! clés en hexadécimal ou en z32 puis encodait le tout en base64, et listait
-//! toutes les adresses IP de l'hôte : plus de 1 200 caractères. Ici, les clés
-//! et la signature sont des octets, les nombres des entiers variables, et
-//! l'hôte n'est décrit que par son relais quand il en a un (le relais suffit à
-//! le joindre ; la connexion directe se négocie ensuite). Environ 4 fois plus court.
+//! The JSON link (version 1) repeated the playlist id, wrote keys in hex or z32,
+//! base64-encoded everything, and listed all of the host's IP addresses: over
+//! 1,200 characters. Here keys and the signature are bytes, numbers are varints,
+//! and the host is described only by its relay when it has one (the relay is
+//! enough to reach it; the direct connection is negotiated afterwards). About 4
+//! times shorter.
 //!
-//! Les liens version 1 restent lisibles. La signature porte toujours sur la
-//! capacité JSON, reconstruite à l'identique avant vérification.
+//! Version 1 links stay readable. The signature still covers the JSON capability,
+//! rebuilt identically before verification.
 
 use data_encoding::BASE64URL_NOPAD;
 use iroh_base::{EndpointAddr, PublicKey, Signature};
@@ -21,8 +21,8 @@ use crate::listen::{
 };
 use crate::{Error, Result};
 
-/// Premier caractère d'un lien version 2. Un lien JSON en base64 commence
-/// toujours par `ey` (`{"`), jamais par ce chiffre.
+/// First character of a version 2 link. A base64 JSON link always starts with
+/// `ey` (`{"`), never with this digit.
 const V2: char = '2';
 
 const FLAG_SINGLE_USE: u8 = 1;
@@ -33,10 +33,8 @@ const ADDR_RELAY: u8 = 0;
 const ADDR_IP: u8 = 1;
 
 fn bad() -> Error {
-    Error::BadInvite("lien illisible".into())
+    Error::BadInvite("unreadable link".into())
 }
-
-// ── Écriture ──────────────────────────────────────────────────────────────
 
 struct Writer(Vec<u8>);
 
@@ -71,8 +69,6 @@ impl Writer {
         self.bytes(s.as_bytes());
     }
 }
-
-// ── Lecture ───────────────────────────────────────────────────────────────
 
 struct Reader<'a>(&'a [u8]);
 
@@ -114,10 +110,8 @@ impl<'a> Reader<'a> {
     }
 }
 
-// ── Hôte ──────────────────────────────────────────────────────────────────
-
-/// Adresses gardées : le relais s'il y en a un (les IP locales ou IPv6
-/// n'aident pas un ami ailleurs), sinon les IP (réseau local sans relais).
+/// Addresses kept: the relay if there is one (local or IPv6 addresses do not help
+/// a friend elsewhere), otherwise the IPs (local network without relay).
 fn host_addrs(host: &EndpointAddr) -> Vec<(u8, String)> {
     let value = serde_json::to_value(host).unwrap_or_default();
     let addrs = value["addrs"].as_array().cloned().unwrap_or_default();
@@ -151,8 +145,6 @@ fn host_from(
     serde_json::from_value(value).map_err(|_| bad())
 }
 
-// ── Invitation ────────────────────────────────────────────────────────────
-
 fn role_byte(r: Role) -> u8 {
     match r {
         Role::Reader => 0,
@@ -170,8 +162,8 @@ fn role_of(b: u8) -> Result<Role> {
     })
 }
 
-/// Corps compact d'une invitation, ou `None` si elle sort du format (nonce
-/// inhabituel, capacité d'une autre playlist) : on garde alors le JSON.
+/// Compact body of an invitation, or `None` if it does not fit the format
+/// (unusual nonce, capability for another playlist): JSON is kept then.
 pub fn encode_invite(invite: &Invite) -> Option<String> {
     let cap = &invite.capability.capability;
     if cap.playlist != invite.playlist {
@@ -216,7 +208,7 @@ pub fn encode_invite(invite: &Invite) -> Option<String> {
     Some(format!("{V2}{}", BASE64URL_NOPAD.encode(&w.0)))
 }
 
-/// Lit le corps d'un lien version 2 (`None` : ce n'en est pas un).
+/// Reads the body of a version 2 link (`None`: this is not one).
 pub fn decode_invite(body: &str) -> Option<Result<Invite>> {
     let rest = body.strip_prefix(V2)?;
     Some(decode_v2(rest))
@@ -267,8 +259,6 @@ fn decode_v2(rest: &str) -> Result<Invite> {
     })
 }
 
-// ── Écoute à plusieurs ────────────────────────────────────────────────────
-
 const LISTEN_PSEUDO: u8 = 1;
 const LISTEN_PLAYLIST: u8 = 2;
 const LISTEN_GUEST: u8 = 4;
@@ -276,7 +266,7 @@ const RIGHT_PAUSE: u8 = 1;
 const RIGHT_SKIP: u8 = 2;
 const RIGHT_ADD: u8 = 4;
 
-/// Corps compact d'une invitation à écouter, ou `None` si elle sort du format.
+/// Compact body of a listen invitation, or `None` if it does not fit the format.
 pub fn encode_listen(invite: &ListenInvite) -> Option<String> {
     let cap = &invite.capability.capability;
     if cap.session != invite.session || cap.host != invite.host_user {
@@ -328,7 +318,7 @@ pub fn encode_listen(invite: &ListenInvite) -> Option<String> {
     Some(format!("{V2}{}", BASE64URL_NOPAD.encode(&w.0)))
 }
 
-/// Lit le corps d'un lien d'écoute version 2 (`None` : ce n'en est pas un).
+/// Reads the body of a version 2 listen link (`None`: this is not one).
 pub fn decode_listen(body: &str) -> Option<Result<ListenInvite>> {
     let rest = body.strip_prefix(V2)?;
     Some(decode_listen_v2(rest))

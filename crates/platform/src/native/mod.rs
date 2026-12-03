@@ -1,4 +1,4 @@
-//! Réalisations pour le bureau.
+//! Desktop implementations.
 
 mod fs;
 mod http;

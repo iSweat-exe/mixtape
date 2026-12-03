@@ -1,5 +1,5 @@
-//! Amis, présence et bannissements, côté nœud : ce que `mixtape_share::social`
-//! calcule, branché sur les connexions iroh.
+//! Friends, presence and bans, node side: what `mixtape_share::social` computes, wired to
+//! iroh connections.
 
 use std::collections::HashMap;
 
@@ -12,7 +12,7 @@ use crate::social::build_friends;
 use crate::{AVATAR_MAX_BYTES, Friend, LinkKind, Presence, PublicKey, Result, now_ms};
 
 impl Node {
-    /// Ce que j'écoute et mes services, annoncés aux amis connectés.
+    /// What I listen to and my services, announced to connected friends.
     pub fn set_presence(
         &self,
         listening: Option<TrackRef>,
@@ -25,8 +25,8 @@ impl Node {
         });
     }
 
-    /// Photo de profil (petite image), annoncée aux amis avec la présence ;
-    /// `None` la retire.
+    /// Profile picture (small image), announced to friends with the presence; `None`
+    /// removes it.
     pub fn set_avatar(
         &self,
         avatar: Option<Vec<u8>>,
@@ -35,7 +35,7 @@ impl Node {
         self.update_presence(|p| p.avatar = avatar);
     }
 
-    /// Modifie ma présence et l'envoie aux amis connectés si elle a changé.
+    /// Updates my presence and sends it to connected friends if it changed.
     fn update_presence(
         &self,
         change: impl FnOnce(&mut Presence),
@@ -74,8 +74,8 @@ impl Node {
         )
     }
 
-    /// Exclut un membre d'une de mes playlists et l'empêche d'y être réinvité
-    /// (propriétaire seulement). Il perd l'accès comme avec `set_role(None)`.
+    /// Removes a member from one of my playlists and prevents re-invitation (owner only).
+    /// They lose access, as with `set_role(None)`.
     pub fn ban(
         &self,
         id: &PlaylistId,
@@ -93,7 +93,7 @@ impl Node {
         Ok(())
     }
 
-    /// Lève le bannissement : le membre peut de nouveau être invité.
+    /// Lifts the ban: the member can be invited again.
     pub fn unban(
         &self,
         id: &PlaylistId,
@@ -107,7 +107,6 @@ impl Node {
         self.inner.emit(Event::PlaylistsChanged);
     }
 
-    /// Membres bannis de cette playlist.
     pub fn banned(
         &self,
         id: &PlaylistId,
@@ -122,8 +121,8 @@ impl Node {
             .collect()
     }
 
-    /// Retire un ami : il perd l'accès à mes playlists (ses ajouts restent) et
-    /// n'apparaît plus dans la liste.
+    /// Removes a friend: they lose access to my playlists (their additions stay) and no
+    /// longer appear in the list.
     pub fn remove_friend(
         &self,
         user: PublicKey,

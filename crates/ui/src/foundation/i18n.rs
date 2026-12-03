@@ -1,9 +1,9 @@
-//! Changement de langue à chaud : met à jour `mixtape-i18n` puis redessine.
+//! Hot language switching: updates `mixtape-i18n` then redraws.
 
 use gpui::{App, Context, Global, Subscription};
 pub use mixtape_i18n::{LanguageIdentifier, Pseudo, t};
 
-/// Marqueur global : sa mise à jour signale aux vues que la langue a changé.
+/// Global marker: updating it tells views that the language changed.
 #[derive(Debug, Default)]
 struct LocaleState {
     generation: u64,
@@ -36,7 +36,7 @@ pub fn set_pseudo(
     changed(cx);
 }
 
-/// Redessine la vue à chaque changement de langue.
+/// Redraws the view on each language change.
 pub fn observe<V: 'static>(cx: &mut Context<V>) -> Subscription {
     cx.observe_global::<LocaleState>(|_, cx| cx.notify())
 }

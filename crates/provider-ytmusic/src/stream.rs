@@ -1,12 +1,12 @@
-//! Flux audio d'une vidéo.
+//! Audio stream of a video.
 //!
-//! On demande la description des flux (`player`) avec des clients d'applications
-//! qui renvoient des adresses directes. visionOS d'abord : en novembre 2026, c'est
-//! le seul dont googlevideo sert le fichier entier sans jeton anti-robot (même
-//! choix que ytm-rs et le client `visionos` de yt-dlp). Les clients Android VR et
-//! iOS restent en secours, avant `yt-dlp` (4 à 5 s par titre). On ne déchiffre aucune signature : quand
-//! aucun client ne donne d'adresse directe, on passe la main à `yt-dlp`, s'il est
-//! installé (secours externe facultatif, jamais embarqué).
+//! We ask for the stream description (`player`) with application clients that return
+//! direct addresses. visionOS first: in November 2026, it is the only one for which
+//! googlevideo serves the whole file without an anti-bot token (same choice as ytm-rs
+//! and yt-dlp's `visionos` client). The Android VR and iOS clients remain as fallbacks,
+//! before `yt-dlp` (4 to 5 s per track). We decrypt no signature: when no client gives a
+//! direct address, we hand over to `yt-dlp`, if it is installed (optional external
+//! fallback, never bundled).
 
 use std::process::Command;
 use std::time::Duration;
@@ -18,7 +18,7 @@ use crate::api::{Endpoints, post_json};
 
 const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 
-/// Client d'application utilisé pour la requête `player`.
+/// Application client used for the `player` request.
 #[derive(Debug, Clone, Copy)]
 struct PlayerClient {
     name: &'static str,
@@ -61,7 +61,7 @@ const CLIENTS: &[PlayerClient] = &[
     },
 ];
 
-/// Format audio retenu dans une réponse `player`.
+/// Audio format kept from a `player` response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Format {
     pub itag: u64,
@@ -70,17 +70,17 @@ pub struct Format {
     pub bitrate: u64,
 }
 
-/// Raison pour laquelle une réponse `player` n'est pas lisible.
+/// Why a `player` response is not playable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unplayable {
-    /// Le service refuse (vidéo privée, limitée par l'âge, région…).
+    /// The service refuses (private video, age-restricted, region...).
     Refused { status: String, reason: String },
-    /// Lisible, mais sans adresse directe (signature à déchiffrer).
+    /// Playable, but without a direct address (signature to decrypt).
     NoDirectUrl,
 }
 
-/// Meilleur flux audio avec adresse directe. On préfère l'AAC (`audio/mp4`), que le
-/// moteur décode partout, à l'Opus en WebM.
+/// Best audio stream with a direct address. We prefer AAC (`audio/mp4`), which the
+/// engine decodes everywhere, over Opus in WebM.
 pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> {
     let status = response
         .pointer("/playabilityStatus/status")
@@ -116,12 +116,12 @@ pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> 
         .ok_or(Unplayable::NoDirectUrl)
 }
 
-/// Durée pendant laquelle un client dont l'adresse a été refusée passe après les autres.
+/// Time during which a client whose address was refused goes after the others.
 const CLIENT_COOLDOWN: Duration = Duration::from_secs(180);
 
-/// Mémoire des clients d'application : celui qui a réussi en dernier est essayé
-/// d'abord, ceux dont l'adresse vient d'être refusée (jeton anti-robot) passent
-/// après. Évite de refaire, titre après titre, les mêmes essais voués à l'échec.
+/// Memory of application clients: the one that succeeded last is tried first, those
+/// whose address was just refused (anti-bot token) go after. Avoids repeating, track
+/// after track, the same doomed attempts.
 #[derive(Debug, Default)]
 pub struct ClientHealth {
     inner: std::sync::Mutex<Health>,
@@ -134,15 +134,15 @@ struct Health {
 }
 
 impl ClientHealth {
-    /// Clients dans l'ordre d'essai. Aucun n'est jamais exclu : en cooldown, un
-    /// client passe seulement en dernier.
+    /// Clients in trial order. None is ever excluded: while cooling down, a client only
+    /// goes last.
     fn order(&self) -> Vec<PlayerClient> {
         let health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let cooling = |c: &PlayerClient| {
             health.failed.get(c.name).is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
         };
         let mut clients: Vec<PlayerClient> = CLIENTS.to_vec();
-        // Tri stable : dernier réussi, puis ordre d'origine, puis clients en cooldown.
+        // Stable sort: last successful, then original order, then clients in cooldown.
         clients.sort_by_key(|c| (cooling(c), health.last_ok != Some(c.name)));
         clients
     }
@@ -168,7 +168,7 @@ impl ClientHealth {
     }
 }
 
-/// Flux audio d'une vidéo : clients d'application, puis `yt-dlp`.
+/// Audio stream of a video: application clients, then `yt-dlp`.
 pub fn open(
     endpoints: &Endpoints,
     video_id: &str,
@@ -205,8 +205,8 @@ pub fn open(
         }
         let url = format!("{}/youtubei/v1/player?prettyPrint=false", endpoints.player);
         match post_json(&url, &headers, &body).map(|r| pick_format(&r)) {
-            // YouTube coupe souvent ces adresses (jeton anti-robot exigé au-delà du
-            // premier mégaoctet, ou dès la première requête) : on vérifie avant.
+            // YouTube often cuts these addresses (anti-bot token required beyond the first
+            // megabyte, or from the first request): we check before.
             Ok(Ok(format)) if direct_url_works(&format.url, client.user_agent) => {
                 health.succeeded(client);
                 return Ok(AudioSource::Http {
@@ -214,52 +214,51 @@ pub fn open(
                     headers: vec![("User-Agent".into(), client.user_agent.into())],
                 });
             }
-            // Adresse refusée : ce client passe après les autres un moment.
+            // Address refused: this client goes after the others for a while.
             Ok(Ok(_)) => health.rejected(client),
-            // Vidéo refusée ou réponse en erreur : client suivant, puis `yt-dlp`.
+            // Video refused or error response: next client, then `yt-dlp`.
             Ok(Err(_)) | Err(_) => {}
         }
     }
     match yt_dlp(video_id, cookies) {
         Ok(source) => Ok(source),
-        // L'application propose alors de l'installer (voir `crate::ytdlp`).
+        // The application then offers to install it (see `crate::ytdlp`).
         Err(YtDlp::Missing) => Err(Error::ToolMissing("yt-dlp")),
-        // YouTube réclame une session pour prouver qu'on n'est pas un robot.
+        // YouTube requires a session to prove we are not a robot.
         Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") && !e.contains("your age") => {
             Err(Error::Other(if cookies.is_some() {
-                "YouTube demande une vérification : reconnectez YouTube Music dans Réglages › Comptes".into()
+                "YouTube asks for verification: sign in to YouTube Music again in Settings › Accounts".into()
             } else {
-                "YouTube demande une connexion : connectez YouTube Music dans Réglages › Comptes"
-                    .into()
+                "YouTube asks for sign-in: connect YouTube Music in Settings › Accounts".into()
             }))
         }
-        // Vidéo réservée aux adultes : seule une session de compte majeur la lit.
+        // Video reserved for adults: only an adult account session can play it.
         Err(YtDlp::Failed(e)) if e.contains("age-restricted") || e.contains("confirm your age") => {
             Err(Error::Other(if cookies.is_some() {
-                "Titre réservé aux adultes sur YouTube : le compte YouTube Music connecté \
-                 n'est pas vérifié majeur (et aucun équivalent trouvé sur SoundCloud)"
+                "Track restricted to adults on YouTube: the connected YouTube Music account \
+                 is not verified as an adult (and no equivalent found on SoundCloud)"
                     .into()
             } else {
-                "Titre réservé aux adultes sur YouTube : connectez un compte YouTube Music \
-                 majeur dans Réglages › Comptes (aucun équivalent trouvé sur SoundCloud)"
+                "Track restricted to adults on YouTube: connect an adult YouTube Music account \
+                 in Settings › Accounts (no equivalent found on SoundCloud)"
                     .into()
             }))
         }
-        // Plus aucun flux audio proposé : trop de requêtes depuis cette adresse,
-        // ou flux réservé au lecteur officiel (« SABR »). Passager, le plus souvent.
+        // No audio stream offered any more: too many requests from this address,
+        // or stream reserved for the official player ("SABR"). Usually temporary.
         Err(YtDlp::Failed(e)) if e.contains("Requested format is not available") => {
             Err(Error::Other(
-                "YouTube ne fournit aucun flux audio pour ce titre en ce moment (trop de requêtes \
-             ou flux protégé) : réessayez plus tard"
+                "YouTube provides no audio stream for this track right now (too many requests \
+             or protected stream): try again later"
                     .into(),
             ))
         }
-        Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp : {e}"))),
+        Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp: {e}"))),
     }
 }
 
-/// Vrai si l'adresse sert le fichier au-delà du premier mégaoctet. Une adresse
-/// refusée d'emblée échoue aussi : une seule requête, au lieu de deux.
+/// True if the address serves the file beyond the first megabyte. An address
+/// refused right away also fails: one request instead of two.
 fn direct_url_works(
     url: &str,
     user_agent: &str,
@@ -272,7 +271,7 @@ fn direct_url_works(
         .is_ok_and(|r| matches!(r.status().as_u16(), 206 | 416))
 }
 
-/// Délai laissé à yt-dlp pour trouver l'adresse du flux.
+/// Time given to yt-dlp to find the stream address.
 const YT_DLP_TIMEOUT: Duration = Duration::from_secs(45);
 
 #[derive(Debug)]
@@ -281,15 +280,15 @@ enum YtDlp {
     Failed(String),
 }
 
-/// Vrai si `yt-dlp` répond dans le PATH.
+/// True if `yt-dlp` responds in the PATH.
 pub fn yt_dlp_available() -> bool {
     let mut cmd = command();
     cmd.arg("--version");
     output_within(cmd, Duration::from_secs(10)).is_ok_and(|o| o.status.success())
 }
 
-/// Lance la commande et attend sa sortie, au plus `limit` : au-delà, le
-/// processus est tué (un yt-dlp bloqué ne fige pas la lecture).
+/// Launches the command and waits for its output, at most `limit`: beyond that, the
+/// process is killed (a stuck yt-dlp does not freeze playback).
 fn output_within(
     mut cmd: Command,
     limit: Duration,
@@ -298,7 +297,7 @@ fn output_within(
     use std::process::Stdio;
     let mut child =
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    // Les sorties sont lues à part : un tuyau plein bloquerait le processus.
+    // Outputs are read separately: a full pipe would block the process.
     let drain = |pipe: Option<Box<dyn Read + Send>>| {
         std::thread::spawn(move || {
             let mut buf = Vec::new();
@@ -318,7 +317,10 @@ fn output_within(
         if std::time::Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "yt-dlp ne répond plus"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "yt-dlp stopped responding",
+            ));
         }
         std::thread::sleep(Duration::from_millis(50));
     };
@@ -330,27 +332,27 @@ fn output_within(
 }
 
 fn command() -> Command {
-    // La copie installée par l'application d'abord, puis celle du PATH.
+    // The copy installed by the application first, then the one on the PATH.
     let exe = crate::ytdlp::local_path()
         .filter(|p| p.is_file())
         .unwrap_or_else(|| "yt-dlp".into());
     #[allow(unused_mut)]
     let mut cmd = Command::new(exe);
-    // Messages en UTF-8 même sur une console Windows (sinon « you�re »).
+    // UTF-8 messages even on a Windows console (otherwise "you�re").
     cmd.env("PYTHONIOENCODING", "utf-8");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // Pas de fenêtre de console qui s'ouvre et se ferme.
+        // No console window that opens and closes.
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd
 }
 
-/// Cookies de la session YouTube Music au format Netscape, que yt-dlp lit
-/// avec `--cookies` : sans eux, YouTube bloque souvent avec « Sign in to
-/// confirm you're not a bot ».
+/// YouTube Music session cookies in Netscape format, which yt-dlp reads with
+/// `--cookies`: without them, YouTube often blocks with "Sign in to
+/// confirm you're not a bot".
 fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
     let mut out = String::from("# Netscape HTTP Cookie File\n");
     for kv in cookies.0.split(';') {
@@ -360,13 +362,13 @@ fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
         if name.is_empty() || name.contains(['\t', '\n']) || value.contains(['\t', '\n']) {
             continue;
         }
-        // Domaine, sous-domaines, chemin, HTTPS seulement, expiration, nom, valeur.
+        // Domain, subdomains, path, HTTPS only, expiry, name, value.
         out.push_str(&format!(".youtube.com\tTRUE\t/\tTRUE\t2147483647\t{name}\t{value}\n"));
     }
     out
 }
 
-/// Fichier temporaire de cookies, effacé quand il sort de la portée.
+/// Temporary cookie file, deleted when it goes out of scope.
 struct CookieFile(std::path::PathBuf);
 
 impl CookieFile {
@@ -391,10 +393,10 @@ fn yt_dlp(
     video_id: &str,
     cookies: Option<&crate::api::Cookies>,
 ) -> std::result::Result<AudioSource, YtDlp> {
-    // Identifiant passé seul après `--` : jamais interprété comme une option.
+    // ID passed alone after `--`: never interpreted as an option.
     let url = format!("https://music.youtube.com/watch?v={video_id}");
     let mut cmd = command();
-    // Gardé jusqu'à la fin de yt-dlp, puis effacé.
+    // Kept until yt-dlp ends, then deleted.
     let cookie_file = cookies.and_then(CookieFile::write);
     if let Some(f) = &cookie_file {
         cmd.arg("--cookies").arg(&f.0);
@@ -415,20 +417,20 @@ fn yt_dlp(
     })?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
-        return Err(YtDlp::Failed(err.lines().last().unwrap_or("échec").trim().to_owned()));
+        return Err(YtDlp::Failed(err.lines().last().unwrap_or("failed").trim().to_owned()));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let url = stdout
         .lines()
         .map(str::trim)
         .find(|l| l.starts_with("http"))
-        .ok_or_else(|| YtDlp::Failed("aucune adresse renvoyée".into()))?;
+        .ok_or_else(|| YtDlp::Failed("no address returned".into()))?;
     Ok(AudioSource::Http { url: unthrottled(url), headers: Vec::new() })
 }
 
-/// Sans plage demandée, googlevideo bride le débit à peine au-dessus du temps
-/// réel ; le décodeur, qui parcourt tout le conteneur MP4 avant de jouer, attendrait
-/// alors des minutes. Avec `range` couvrant le fichier (`clen`), tout arrive d'un coup.
+/// Without a requested range, googlevideo limits the throughput to just above real time;
+/// the decoder, which scans the whole MP4 container before playing, would then wait for
+/// minutes. With `range` covering the file (`clen`), everything arrives at once.
 pub fn unthrottled(url: &str) -> String {
     if url.contains("&range=") || url.contains("?range=") {
         return url.to_owned();
@@ -454,7 +456,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "# Netscape HTTP Cookie File");
         assert_eq!(lines[1], ".youtube.com\tTRUE\t/\tTRUE\t2147483647\tSAPISID\tabc");
-        // La valeur garde ses « = » ; les morceaux sans nom sont ignorés.
+        // The value keeps its "="; pieces without a name are ignored.
         assert!(lines[2].ends_with("\t__Secure-3PSID\tx=y"));
         assert_eq!(lines.len(), 3);
     }
@@ -478,10 +480,10 @@ mod tests {
         let health = ClientHealth::default();
         let names = |h: &ClientHealth| h.order().iter().map(|c| c.name).collect::<Vec<_>>();
         assert_eq!(names(&health), ["VISIONOS", "ANDROID_VR", "IOS"]);
-        // Le dernier réussi passe en tête.
+        // The last successful one goes first.
         health.succeeded(&CLIENTS[1]);
         assert_eq!(names(&health), ["ANDROID_VR", "VISIONOS", "IOS"]);
-        // Un client refusé passe en dernier, sans être exclu.
+        // A rejected client goes last, without being excluded.
         health.rejected(&CLIENTS[1]);
         assert_eq!(names(&health), ["VISIONOS", "IOS", "ANDROID_VR"]);
         health.succeeded(&CLIENTS[1]);

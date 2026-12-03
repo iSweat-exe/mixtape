@@ -1,17 +1,16 @@
-//! Outil de publication de l'installeur.
+//! Installer publishing tool.
 //!
 //! ```text
-//! mixtape-pack key                                  # clé publique de MIXTAPE_SIGNING_KEY
-//! mixtape-pack build --setup <installeur> --app <mixtape.exe>
-//!                    [--include nom=chemin]... --out <Setup.exe>
+//! mixtape-pack key                                  # public key of MIXTAPE_SIGNING_KEY
+//! mixtape-pack build --setup <installer> --app <mixtape.exe>
+//!                    [--include name=path]... --out <Setup.exe>
 //! mixtape-pack feed  --releases <releases.json> --out <update.json> [--legacy <latest.json>]
 //! ```
 //!
-//! `build` assemble le zip (application + `--include`, dossiers récursifs), le
-//! signe avec la clé secrète `MIXTAPE_SIGNING_KEY` (graine ed25519 de 32 octets
-//! en hexadécimal ; sans elle, le résultat n'est pas signé) et l'accole à
-//! l'installeur. `feed` produit le flux de mises à jour depuis la réponse de
-//! `gh api repos/<dépôt>/releases --paginate`.
+//! `build` assembles the zip (application + `--include`, recursive folders), signs it with
+//! the secret key `MIXTAPE_SIGNING_KEY` (32-byte ed25519 seed in hex; without it, the result
+//! is not signed) and appends it to the installer. `feed` produces the update feed from the
+//! response of `gh api repos/<repo>/releases --paginate`.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -24,7 +23,7 @@ use mixtape_installer::release_feed::{build_feed, parse_releases};
 
 const KEY_VAR: &str = "MIXTAPE_SIGNING_KEY";
 
-/// Valeur d'une option `--nom valeur` (la dernière l'emporte).
+/// Value of a `--name value` option (the last one wins).
 fn option(
     args: &[String],
     name: &str,
@@ -32,7 +31,7 @@ fn option(
     args.windows(2).rev().find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
-/// Toutes les valeurs d'une option répétable.
+/// All the values of a repeatable option.
 fn options(
     args: &[String],
     name: &str,
@@ -44,14 +43,14 @@ fn required(
     args: &[String],
     name: &str,
 ) -> Result<String, String> {
-    option(args, name).ok_or_else(|| format!("option {name} manquante"))
+    option(args, name).ok_or_else(|| format!("option {name} missing"))
 }
 
 fn signing_key() -> Result<Option<SigningKey>, String> {
     match std::env::var(KEY_VAR) {
         Ok(hex) if !hex.trim().is_empty() => parse_hex_32(&hex)
             .map(|seed| Some(SigningKey::from_bytes(&seed)))
-            .ok_or_else(|| format!("{KEY_VAR} doit être 32 octets en hexadécimal (64 caractères)")),
+            .ok_or_else(|| format!("{KEY_VAR} must be 32 bytes in hexadecimal (64 characters)")),
         _ => Ok(None),
     }
 }
@@ -63,8 +62,8 @@ fn hex(bytes: &[u8]) -> String {
 fn run(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("key") => {
-            let key = signing_key()?.ok_or_else(|| format!("{KEY_VAR} n'est pas défini"))?;
-            // Sortie destinée à un script : ce n'est pas un log.
+            let key = signing_key()?.ok_or_else(|| format!("{KEY_VAR} is not set"))?;
+            // Output meant for a script: this is not a log.
             #[allow(clippy::print_stdout)]
             {
                 println!("{}", hex(&key.verifying_key().to_bytes()));
@@ -79,18 +78,18 @@ fn run(args: &[String]) -> Result<(), String> {
             for include in options(args, "--include") {
                 let (name, path) = include
                     .split_once('=')
-                    .ok_or_else(|| format!("--include attend nom=chemin, reçu « {include} »"))?;
+                    .ok_or_else(|| format!("--include expects name=path, got \"{include}\""))?;
                 entries.push((name.to_owned(), PathBuf::from(path)));
             }
             let zip = out.with_extension("payload.zip");
-            let count = build_zip(&entries, &zip).map_err(|e| format!("zip : {e}"))?;
+            let count = build_zip(&entries, &zip).map_err(|e| format!("zip: {e}"))?;
             let key = signing_key()?;
             let result = write_payload(&setup, &zip, key.as_ref(), &out);
             let _ = std::fs::remove_file(&zip);
-            result.map_err(|e| format!("{} : {e}", out.display()))?;
+            result.map_err(|e| format!("{}: {e}", out.display()))?;
             log(&format!(
-                "{count} fichiers, {} : {}",
-                if key.is_some() { "signé" } else { "NON signé" },
+                "{count} files, {}: {}",
+                if key.is_some() { "signed" } else { "NOT signed" },
                 out.display()
             ));
             Ok(())
@@ -99,25 +98,25 @@ fn run(args: &[String]) -> Result<(), String> {
             let releases = PathBuf::from(required(args, "--releases")?);
             let out = PathBuf::from(required(args, "--out")?);
             let json = std::fs::read_to_string(&releases)
-                .map_err(|e| format!("{} : {e}", releases.display()))?;
-            let feed = build_feed(&parse_releases(&json).map_err(|e| format!("JSON : {e}"))?);
+                .map_err(|e| format!("{}: {e}", releases.display()))?;
+            let feed = build_feed(&parse_releases(&json).map_err(|e| format!("JSON: {e}"))?);
             let text = serde_json::to_string_pretty(&feed).map_err(|e| e.to_string())?;
-            std::fs::write(&out, &text).map_err(|e| format!("{} : {e}", out.display()))?;
+            std::fs::write(&out, &text).map_err(|e| format!("{}: {e}", out.display()))?;
             if let Some(legacy) = option(args, "--legacy") {
-                // Copie pour les clients d'avant les canaux : mêmes champs de tête.
-                std::fs::write(&legacy, &text).map_err(|e| format!("{legacy} : {e}"))?;
+                // Copy for clients from before channels: same head fields.
+                std::fs::write(&legacy, &text).map_err(|e| format!("{legacy}: {e}"))?;
             }
-            log(&format!("flux écrit : {} ({} canaux)", out.display(), feed.channels.len()));
+            log(&format!("feed written: {} ({} channels)", out.display(), feed.channels.len()));
             Ok(())
         }
-        _ => Err("commande attendue : key, build ou feed (voir l'en-tête de pack.rs)".into()),
+        _ => Err("expected command: key, build or feed (see the header of pack.rs)".into()),
     }
 }
 
-/// Message de l'outil en ligne de commande.
+/// Message of the command-line tool.
 #[allow(clippy::print_stderr)]
 fn log(message: &str) {
-    eprintln!("mixtape-pack : {message}");
+    eprintln!("mixtape-pack: {message}");
 }
 
 fn main() -> ExitCode {
@@ -125,7 +124,7 @@ fn main() -> ExitCode {
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            log(&format!("erreur : {e}"));
+            log(&format!("error: {e}"));
             ExitCode::FAILURE
         }
     }
@@ -155,7 +154,7 @@ mod tests {
 
     #[test]
     fn unknown_commands_fail_cleanly() {
-        assert!(run(&args(&["nimporte-quoi"])).is_err());
+        assert!(run(&args(&["whatever"])).is_err());
         assert!(run(&[]).is_err());
     }
 
@@ -223,10 +222,10 @@ mod tests {
             "--app",
             "a",
             "--include",
-            "sans-egal",
+            "no-equal-sign",
             "--out",
             dir.path().join("o").to_str().unwrap(),
         ]);
-        assert!(run(&a).unwrap_err().contains("nom=chemin"));
+        assert!(run(&a).unwrap_err().contains("name=path"));
     }
 }

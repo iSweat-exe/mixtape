@@ -1,9 +1,9 @@
-//! Mouvement : une seule source pour l'app et l'installeur.
+//! Motion: a single source for the app and the installer.
 //!
-//! - `curves` : courbes d'accélération, `Tween`, échelonnage. Fonctions pures, testées.
-//! - `widgets` : branchement sur GPUI (`tween`, `fade`, `rise`) et durées communes
-//!   (`dur`). Avec « Réduire les animations » (`App::reduce_motion`), `tween` saute à
-//!   sa cible ; `fade` et `rise` gardent un fondu de `dur::SOFT`, sans déplacement.
+//! - `curves`: easing curves, `Tween`, staggering. Pure functions, tested.
+//! - `widgets`: hookup to GPUI (`tween`, `fade`, `rise`) and shared durations (`dur`).
+//!   With "Reduce motion" (`App::reduce_motion`), `tween` jumps to its target; `fade` and
+//!   `rise` keep a fade of `dur::SOFT`, without movement.
 
 extern crate gpui_kit as gpui;
 

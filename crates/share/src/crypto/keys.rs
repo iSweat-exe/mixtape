@@ -1,14 +1,12 @@
-//! Clé d'appareil et clé d'utilisateur.
+//! Device key and user key.
 //!
-//! - La **clé d'appareil** est l'identifiant iroh de cette machine : on la joint
-//!   par elle, et QUIC prouve qu'on parle bien à son détenteur.
-//! - La **clé d'utilisateur** désigne une personne. Elle figure dans le journal
-//!   des membres et signe les clés de ses appareils ([`DeviceCert`]), pour
-//!   qu'un même utilisateur ait plusieurs appareils.
+//! - The **device key** is this machine's iroh identifier: peers connect to it,
+//!   and QUIC proves they are talking to its holder.
+//! - The **user key** identifies a person. It appears in the member log and signs
+//!   the keys of their devices ([`DeviceCert`]), so one user can have several devices.
 //!
-//! Les deux restent dans le coffre de la plateforme : le trousseau de l'OS
-//! (Gestionnaire d'identification Windows, Trousseau macOS, Secret Service sous
-//! Linux), voir `mixtape_platform`.
+//! Both stay in the platform vault: the OS keyring (Windows Credential Manager,
+//! macOS Keychain, Linux Secret Service), see `mixtape_platform`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -23,8 +21,8 @@ use crate::{Error, Result};
 const DEVICE_ENTRY: &str = "sync-device-key";
 const USER_ENTRY: &str = "sync-user-key";
 
-/// Un coffre de secrets, par nom. Le coffre de l'OS en production, la mémoire
-/// dans les tests (deux appareils dans le même processus).
+/// A secret store, by name. The OS vault in production, memory in tests (two
+/// devices in the same process).
 pub trait KeyStore: Send + Sync {
     fn get(
         &self,
@@ -37,8 +35,8 @@ pub trait KeyStore: Send + Sync {
     ) -> Result<()>;
 }
 
-/// Coffre de la plateforme (`mixtape_platform::SecretStore`) : le trousseau de
-/// l'OS sur le bureau. Les octets y sont gardés en base64.
+/// Platform vault (`mixtape_platform::SecretStore`): the OS keyring on desktop.
+/// Bytes are kept there as base64.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OsKeyStore;
 
@@ -69,42 +67,38 @@ impl KeyStore for OsKeyStore {
     }
 }
 
-/// Coffre en mémoire, pour les tests et les démonstrations.
 #[derive(Debug, Default)]
 pub struct MemoryKeyStore(Mutex<HashMap<String, Vec<u8>>>);
 
 impl KeyStore for MemoryKeyStore {
     #[allow(
         clippy::expect_used,
-        reason = "coffre en mémoire pour tests et démos : un verrou empoisonné est un bogue"
+        reason = "in-memory store for tests and demos: a poisoned lock is a bug"
     )]
     fn get(
         &self,
         name: &str,
     ) -> Result<Option<Vec<u8>>> {
-        Ok(self.0.lock().expect("coffre empoisonné").get(name).cloned())
+        Ok(self.0.lock().expect("poisoned store").get(name).cloned())
     }
 
     #[allow(
         clippy::expect_used,
-        reason = "coffre en mémoire pour tests et démos : un verrou empoisonné est un bogue"
+        reason = "in-memory store for tests and demos: a poisoned lock is a bug"
     )]
     fn set(
         &self,
         name: &str,
         secret: &[u8],
     ) -> Result<()> {
-        self.0
-            .lock()
-            .expect("coffre empoisonné")
-            .insert(name.to_owned(), secret.to_vec());
+        self.0.lock().expect("poisoned store").insert(name.to_owned(), secret.to_vec());
         Ok(())
     }
 }
 
-/// Attestation « cet appareil appartient à cet utilisateur », signée par la
-/// clé d'utilisateur. Elle voyage avec chaque mise à jour, pour que tout pair
-/// puisse rattacher un appareil inconnu à un membre connu.
+/// Attestation that "this device belongs to this user", signed by the user key.
+/// It travels with each update so any peer can attach an unknown device to a
+/// known member.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceCert {
     pub user: PublicKey,
@@ -141,7 +135,7 @@ impl DeviceCert {
     }
 }
 
-/// L'identité de cet appareil : ses deux clés et l'attestation qui les lie.
+/// This device's identity: its two keys and the attestation linking them.
 #[derive(Clone)]
 pub struct Identity {
     device: SecretKey,
@@ -150,7 +144,7 @@ pub struct Identity {
 }
 
 impl std::fmt::Debug for Identity {
-    // Jamais les secrets dans un journal.
+    // Never log secrets.
     fn fmt(
         &self,
         f: &mut std::fmt::Formatter<'_>,
@@ -163,14 +157,14 @@ impl std::fmt::Debug for Identity {
 }
 
 impl Identity {
-    /// Lit les clés dans le coffre, ou les crée au premier lancement.
+    /// Reads the keys from the vault, or creates them on first launch.
     pub fn load_or_create(store: &dyn KeyStore) -> Result<Self> {
         let device = load_or_generate(store, DEVICE_ENTRY)?;
         let user = load_or_generate(store, USER_ENTRY)?;
         Ok(Self::from_keys(device, user))
     }
 
-    /// Identité éphémère (tests, démonstrations).
+    /// Ephemeral identity (tests, demos).
     pub fn generate() -> Self {
         Self::from_keys(SecretKey::generate(), SecretKey::generate())
     }
@@ -183,8 +177,8 @@ impl Identity {
         Self { device, user, cert }
     }
 
-    /// Rattache cet appareil à un utilisateur existant (second appareil) :
-    /// la clé d'utilisateur importée remplace celle du coffre.
+    /// Attaches this device to an existing user (second device): the imported
+    /// user key replaces the one in the vault.
     pub fn adopt_user_key(
         store: &dyn KeyStore,
         user_secret: &[u8; 32],
@@ -221,7 +215,7 @@ fn load_or_generate(
     if let Some(bytes) = store.get(name)? {
         let arr: [u8; 32] = bytes
             .try_into()
-            .map_err(|_| Error::KeyStore(format!("{name} : taille de clé incorrecte")))?;
+            .map_err(|_| Error::KeyStore(format!("{name}: wrong key size")))?;
         return Ok(SecretKey::from_bytes(&arr));
     }
     let key = SecretKey::generate();

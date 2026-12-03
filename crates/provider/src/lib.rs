@@ -1,8 +1,8 @@
-//! Contrat commun aux services audio.
+//! Common contract for audio services.
 //!
-//! Chaque service vit dans son propre crate (`mixtape-provider-spotify`, `mixtape-provider-ytmusic`,
-//! `mixtape-provider-soundcloud`) et implémente [`Provider`] : une cassure côté service ne
-//! touche qu'un module.
+//! Each service lives in its own crate (`mixtape-provider-spotify`, `mixtape-provider-ytmusic`,
+//! `mixtape-provider-soundcloud`) and implements [`Provider`]: a breaking change on a service's
+//! side only touches one module.
 
 pub mod import;
 pub mod matching;
@@ -13,8 +13,8 @@ use std::io::{Read, Seek};
 use async_trait::async_trait;
 pub use mixtape_core::{ProviderId, TrackMeta, TrackRef};
 
-/// Client HTTP des services : délai global, et les statuts d'erreur rendus
-/// comme réponses (chaque service les traduit lui-même).
+/// HTTP client for the services: global timeout, and error statuses returned
+/// as responses (each service translates them itself).
 pub fn http_agent(timeout: std::time::Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
@@ -23,8 +23,7 @@ pub fn http_agent(timeout: std::time::Duration) -> ureq::Agent {
         .into()
 }
 
-/// Encodage pour les paramètres d'une URL (RFC 3986 : seuls les caractères
-/// non réservés restent tels quels).
+/// URL parameter encoding (RFC 3986: only unreserved characters are left as-is).
 pub fn percent_encode(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for b in input.bytes() {
@@ -38,10 +37,10 @@ pub fn percent_encode(input: &str) -> String {
     out
 }
 
-/// Début du message de [`Error::ToolMissing`].
-pub const TOOL_MISSING_PREFIX: &str = "outil requis : ";
+/// Start of the message of [`Error::ToolMissing`].
+pub const TOOL_MISSING_PREFIX: &str = "required tool: ";
 
-/// Nom de l'outil manquant, si ce message vient de [`Error::ToolMissing`].
+/// Name of the missing tool, if this message comes from [`Error::ToolMissing`].
 pub fn missing_tool(message: &str) -> Option<&str> {
     message.strip_prefix(TOOL_MISSING_PREFIX)
 }
@@ -50,26 +49,26 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("connexion au service requise")]
+    #[error("sign-in to the service required")]
     NotAuthenticated,
-    #[error("un abonnement premium est requis")]
+    #[error("a premium subscription is required")]
     PremiumRequired,
-    #[error("introuvable : {0}")]
+    #[error("not found: {0}")]
     NotFound(String),
-    /// Un outil externe facultatif manque (`yt-dlp`) : l'application propose de
-    /// l'installer. Le texte commence par [`TOOL_MISSING_PREFIX`], pour que
-    /// l'interface le reconnaisse même passé en chaîne.
-    #[error("outil requis : {0}")]
+    /// An optional external tool is missing (`yt-dlp`): the app offers to install it.
+    /// The text starts with [`TOOL_MISSING_PREFIX`], so the UI recognizes it even
+    /// when passed as a string.
+    #[error("required tool: {0}")]
     ToolMissing(&'static str),
-    #[error("non pris en charge par ce provider : {0}")]
+    #[error("not supported by this provider: {0}")]
     Unsupported(&'static str),
-    #[error("erreur réseau : {0}")]
+    #[error("network error: {0}")]
     Network(String),
     #[error("{0}")]
     Other(String),
 }
 
-/// Type de résultat recherché.
+/// Kind of result to search for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Track,
@@ -78,7 +77,7 @@ pub enum Kind {
     Playlist,
 }
 
-/// Référence vers une playlist hébergée par un service.
+/// Reference to a playlist hosted by a service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistRef {
     pub provider: ProviderId,
@@ -87,7 +86,6 @@ pub struct PlaylistRef {
     pub track_count: Option<u32>,
 }
 
-/// Résultat de recherche.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Track { track: TrackRef, meta: TrackMeta },
@@ -96,41 +94,41 @@ pub enum Item {
     Artist { provider: ProviderId, id: String, name: String },
 }
 
-/// Ce qu'un provider sait faire, pour adapter l'interface.
+/// What a provider can do, used to adapt the UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Capabilities {
     pub requires_premium: bool,
     pub requires_login_for_search: bool,
     pub seek: bool,
     pub gapless: bool,
-    /// Recherche par ISRC possible (utile au repli entre services).
+    /// Search by ISRC is possible (useful for the cross-service fallback).
     pub isrc_search: bool,
 }
 
-/// Source audio renvoyée par un provider, à décoder par `mixtape-audio`.
+/// Audio source returned by a provider, to be decoded by `mixtape-audio`.
 pub enum AudioSource {
-    /// Flux HTTP(S) décodable (MP3 progressif…).
+    /// Decodable HTTP(S) stream (progressive MP3...).
     Http { url: String, headers: Vec<(String, String)> },
-    /// Liste de lecture HLS dont les segments sont mis bout à bout.
+    /// HLS playlist whose segments are concatenated end to end.
     Hls {
         url: String,
         headers: Vec<(String, String)>,
-        /// Extension du contenu des segments (`mp3`, `m4a`), pour la détection.
+        /// Extension of the segment content (`mp3`, `m4a`), used for detection.
         container: Option<String>,
     },
-    /// Flux d'octets déjà ouvert, dans un format décodable.
+    /// Already-open byte stream in a decodable format.
     Reader(Box<dyn Read + Send + Sync>),
-    /// Flux repositionnable déjà ouvert (fichier déchiffré à la volée…), de
-    /// longueur connue : le déplacement dans la piste fonctionne.
+    /// Already-open seekable stream (file decrypted on the fly...) of known length:
+    /// seeking within the track works.
     Media {
         reader: Box<dyn ReadSeek>,
         len: u64,
-        /// Extension du format (`ogg`, `mp3`), pour la détection.
+        /// Format extension (`ogg`, `mp3`), used for detection.
         container: Option<String>,
     },
 }
 
-/// Lecture avec déplacement, pour [`AudioSource::Media`].
+/// Seekable reader, for [`AudioSource::Media`].
 pub trait ReadSeek: Read + Seek + Send {}
 impl<T: Read + Seek + Send> ReadSeek for T {}
 
@@ -140,7 +138,7 @@ impl fmt::Debug for AudioSource {
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
         match self {
-            // Les en-têtes peuvent contenir des jetons : on n'en affiche que le nombre.
+            // Headers can contain tokens: only their count is shown.
             Self::Http { url, headers } => f
                 .debug_struct("Http")
                 .field("url", url)
@@ -159,43 +157,40 @@ impl fmt::Debug for AudioSource {
     }
 }
 
-/// Façon de se connecter à un service.
+/// How to sign in to a service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AuthKind {
-    /// Aucune connexion (service ouvert).
+    /// No sign-in (open service).
     None,
-    /// Clé d'API que l'utilisateur crée lui-même chez le service.
+    /// API key that the user creates on the service themselves.
     ApiKey,
-    /// OAuth 2 classique (code d'autorisation) avec l'identifiant et le secret
-    /// d'une application que l'utilisateur crée lui-même chez le service.
+    /// Classic OAuth 2 (authorization code) with the client ID and secret of an
+    /// application that the user creates on the service.
     OAuthCode,
-    /// OAuth 2 avec PKCE : navigateur, puis retour sur une adresse locale.
+    /// OAuth 2 with PKCE: browser, then redirect to a local address.
     OAuthPkce,
-    /// OAuth « code d'appareil » : l'utilisateur saisit un code sur le site du service.
+    /// OAuth device-code flow: the user enters a code on the service's website.
     DeviceCode,
-    /// Cookies d'une session web ouverte dans une fenêtre de connexion
-    /// (comme YouTube Music).
+    /// Cookies from a web session opened in a sign-in window (as with YouTube Music).
     WebviewCookies,
-    /// Identifiant public du client web du service (comme le `client_id` de SoundCloud).
+    /// Public client ID of the service's web client (like SoundCloud's `client_id`).
     WebClientId,
-    /// Adresse d'un serveur et compte (Subsonic, Jellyfin…).
+    /// Server address and account (Subsonic, Jellyfin...).
     ServerLogin,
-    /// Jeton de développeur que l'utilisateur signe avec sa propre clé privée
-    /// (Apple Music).
+    /// Developer token that the user signs with their own private key (Apple Music).
     DeveloperToken,
 }
 
-/// Un mode de connexion proposé par un service.
+/// One sign-in mode offered by a service.
 ///
-/// Chaque service en déclare un ou deux, l'officiel d'abord ; la page Comptes
-/// s'en sert pour proposer le choix et pour signaler les modes non officiels,
-/// sans code propre à chaque service.
+/// Each service declares one or two, the official one first; the Accounts page uses
+/// them to offer the choice and to flag unofficial modes, without service-specific code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AuthMode {
     pub kind: AuthKind,
-    /// `false` : signalé « non officiel » (peut cesser de marcher, CGU du service).
+    /// `false`: flagged as "unofficial" (may stop working, service terms).
     pub official: bool,
-    /// Clé de la phrase d'explication dans les fichiers de langue.
+    /// Key of the explanation sentence in the language files.
     pub label_key: &'static str,
 }
 
@@ -215,13 +210,13 @@ impl AuthMode {
     }
 }
 
-/// Où en est l'intégration d'un service.
+/// Integration status of a service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Maturity {
-    /// Recherche, lecture et connexion fonctionnent.
+    /// Search, playback and sign-in work.
     Ready,
-    /// Squelette : types, modes de connexion et points d'entrée sont en place,
-    /// pas la communication avec le service.
+    /// Skeleton: types, sign-in modes and entry points are in place, but not the
+    /// communication with the service.
     Planned,
 }
 
@@ -229,11 +224,11 @@ pub enum Maturity {
 pub trait Provider: Send + Sync {
     fn id(&self) -> ProviderId;
     fn capabilities(&self) -> Capabilities;
-    /// Modes de connexion, l'officiel d'abord. Vide : aucune connexion.
+    /// Sign-in modes, the official one first. Empty: no sign-in.
     fn auth_modes(&self) -> &'static [AuthMode] {
         &[]
     }
-    /// Avancement de l'intégration (par défaut : prête).
+    /// Integration status (default: ready).
     fn maturity(&self) -> Maturity {
         Maturity::Ready
     }

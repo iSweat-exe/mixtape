@@ -8,7 +8,7 @@ use mixtape_theme::*;
 const ACCENT_ONLY: &str = r##"
 [meta]
 id = "mon-accent"
-name = "Mon accent"
+name = "My accent"
 kind = "dark"
 extends = "bobine-dark"
 schema = 1
@@ -32,7 +32,7 @@ fn builtins_resolve_without_contrast_warnings() {
     assert_eq!(ids, ["aurora", "bobine-dark", "bobine-light"]);
     for info in registry.list() {
         let theme = registry.resolve(info.id).unwrap();
-        assert_eq!(check_contrast(&theme), vec![], "thème {}", info.id);
+        assert_eq!(check_contrast(&theme), vec![], "theme {}", info.id);
     }
     assert_eq!(registry.resolve(DEFAULT_LIGHT).unwrap().kind, ThemeKind::Light);
 }
@@ -47,7 +47,7 @@ fn extends_inherits_missing_tokens() {
     assert_eq!(child.colors.surface, parent.colors.surface);
     assert_eq!(child.shape, parent.shape);
     assert_eq!(child.typography, parent.typography);
-    assert_eq!(child.name, "Mon accent");
+    assert_eq!(child.name, "My accent");
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn grandchild_overrides_win() {
     let grandchild = r##"
 [meta]
 id = "petit-enfant"
-name = "Petit enfant"
+name = "Grandchild"
 kind = "dark"
 extends = "mon-accent"
 schema = 1
@@ -76,7 +76,7 @@ fn missing_tokens_are_listed() {
     let src = r##"
 [meta]
 id = "incomplet"
-name = "Incomplet"
+name = "Incomplete"
 kind = "light"
 schema = 1
 [colors]
@@ -84,7 +84,7 @@ surface = "#FFFFFF"
 "##;
     registry.add(src, Origin::User("x".into())).unwrap();
     let Err(ThemeError::Missing(missing)) = registry.resolve("incomplet") else {
-        panic!("jetons manquants attendus");
+        panic!("missing tokens expected");
     };
     assert!(missing.contains(&"colors.accent".to_owned()));
     assert!(missing.contains(&"type.font_ui".to_owned()));
@@ -114,9 +114,9 @@ fn parse_errors() {
     let typo = ACCENT_ONLY.replace("accent =", "acent =");
     assert!(matches!(ThemeFile::parse(&typo), Err(ThemeError::Parse(_))));
 
-    let bad_color = ACCENT_ONLY.replace("#22AAFF", "bleu");
+    let bad_color = ACCENT_ONLY.replace("#22AAFF", "blue");
     let Err(ThemeError::Parse(msg)) = ThemeFile::parse(&bad_color) else { panic!() };
-    assert!(msg.contains("couleur invalide"), "{msg}");
+    assert!(msg.contains("invalid color"), "{msg}");
 
     let future = ACCENT_ONLY.replace("schema = 1", "schema = 2");
     assert_eq!(ThemeFile::parse(&future), Err(ThemeError::UnsupportedSchema { found: 2 }));
@@ -130,10 +130,10 @@ fn load_dir_keeps_good_files_and_reports_bad_ones() {
     let reserved = ACCENT_ONLY.replace("mon-accent", "bobine-dark");
     let dir = user_dir_with(&[
         ("bon.toml", ACCENT_ONLY),
-        ("casse.toml", "ceci n'est pas du TOML ["),
+        ("casse.toml", "this is not TOML ["),
         ("reserve.toml", &reserved),
         ("doublon.toml", ACCENT_ONLY),
-        ("ignore.txt", "pas un thème"),
+        ("ignore.txt", "not a theme"),
     ]);
     let mut registry = ThemeRegistry::with_builtins();
     registry.load_dir(dir.path());
@@ -146,12 +146,12 @@ fn load_dir_keeps_good_files_and_reports_bad_ones() {
         .collect();
     errors.sort_by_key(|(name, _)| *name);
     assert_eq!(errors.len(), 3, "{errors:?}");
-    // Fichiers lus par ordre alphabétique : « bon » est chargé, « doublon » est refusé.
+    // Files are read in alphabetical order: "bon" is loaded, "doublon" is rejected.
     assert!(matches!(errors[0], ("casse.toml", ThemeError::Parse(_))));
     assert!(matches!(errors[1], ("doublon.toml", ThemeError::Duplicate { .. })));
     assert!(matches!(errors[2], ("reserve.toml", ThemeError::Reserved(_))));
 
-    // Dossier absent : pas d'erreur.
+    // Missing folder: no error.
     let mut registry = ThemeRegistry::with_builtins();
     registry.load_dir(&dir.path().join("absent"));
     assert!(registry.errors().is_empty());
@@ -179,7 +179,7 @@ fn follow_system() {
     assert_eq!(manager.current().id, DEFAULT_DARK);
     assert!(manager.set_appearance(Appearance::Light));
     assert_eq!(manager.current().id, DEFAULT_LIGHT);
-    assert!(!manager.set_appearance(Appearance::Light), "rien n'a changé");
+    assert!(!manager.set_appearance(Appearance::Light), "nothing changed");
 }
 
 #[test]
@@ -193,14 +193,14 @@ fn broken_theme_keeps_previous_one() {
     assert_eq!(manager.current().id, "mon-accent");
     assert!(manager.error().is_none());
 
-    // L'utilisateur casse son fichier en l'éditant.
+    // The user breaks their file while editing it.
     std::fs::write(dir.path().join("mien.toml"), "[meta\n").unwrap();
     assert!(!manager.reload());
-    assert_eq!(manager.current().id, "mon-accent", "le thème précédent reste affiché");
+    assert_eq!(manager.current().id, "mon-accent", "the previous theme stays displayed");
     assert_eq!(manager.error(), Some(&ThemeError::Unknown("mon-accent".into())));
     assert_eq!(manager.file_errors().len(), 1);
 
-    // Puis le répare avec un autre accent.
+    // Then fixes it with another accent.
     std::fs::write(dir.path().join("mien.toml"), ACCENT_ONLY.replace("22AAFF", "33BB00")).unwrap();
     assert!(manager.reload());
     assert!(manager.error().is_none());
@@ -217,17 +217,17 @@ fn unknown_choice_falls_back_to_default() {
 #[test]
 fn watcher_reports_toml_changes() {
     let dir = tempfile::tempdir().unwrap();
-    let themes = dir.path().join("themes"); // créé par le watcher
+    let themes = dir.path().join("themes"); // created by the watcher
     let (tx, rx) = mpsc::channel();
     let _watcher = ThemeWatcher::spawn(&themes, move || {
         let _ = tx.send(());
     })
     .unwrap();
 
-    std::fs::write(themes.join("notes.txt"), "ignoré").unwrap();
+    std::fs::write(themes.join("notes.txt"), "ignored").unwrap();
     std::fs::write(themes.join("mien.toml"), ACCENT_ONLY).unwrap();
     rx.recv_timeout(Duration::from_secs(10))
-        .expect("le watcher aurait dû signaler le nouveau thème");
+        .expect("the watcher should have reported the new theme");
 }
 
 #[test]
@@ -235,9 +235,9 @@ fn background_defaults_and_validation() {
     let registry = ThemeRegistry::with_builtins();
     let dark = registry.resolve(DEFAULT_DARK).unwrap();
     assert_eq!(dark.background.kind, BackgroundKind::Gradient);
-    assert_eq!(dark.background.dim, 0.0, "valeur par défaut");
+    assert_eq!(dark.background.dim, 0.0, "default value");
     let light = registry.resolve(DEFAULT_LIGHT).unwrap();
-    assert_eq!(light.background, dark.background, "hérité du thème sombre");
+    assert_eq!(light.background, dark.background, "inherited from the dark theme");
     assert_eq!(light.providers, dark.providers);
 
     let mut registry = ThemeRegistry::with_builtins();
@@ -253,6 +253,6 @@ fn background_defaults_and_validation() {
         format!("{ACCENT_ONLY}\n[background]\nkind = \"image\"\nfile = \"plage.jpg\"\ndim = 4.0\n");
     registry.add(&src, Origin::User("x".into())).unwrap();
     let bg = registry.resolve("mon-accent").unwrap().background;
-    assert_eq!(bg.dim, 1.0, "borné entre 0 et 1");
+    assert_eq!(bg.dim, 1.0, "clamped between 0 and 1");
     assert_eq!(bg.file.as_deref(), Some("plage.jpg"));
 }

@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-installer"
-description = "Installeur et désinstalleur de Mixtape (GPUI) : installation rapide, options, signature de la charge utile"
+description = "Mixtape installer and uninstaller (GPUI): quick install, options, payload signature"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,13 +13,13 @@ workspace = true
 name = "mixtape_installer"
 path = "src/lib.rs"
 
-# L'installeur lui-même. La charge utile (zip signé) lui est accolée après la
-# compilation par `mixtape-pack` ; sans elle, il tourne en mode démonstration.
+# The installer itself. The signed payload (zip) is appended after building
+# with `mixtape-pack`; without it, the installer runs in demo mode.
 [[bin]]
 name = "mixtape-setup"
 path = "src/main.rs"
 
-# Outil de publication : fabrique le zip, le signe et l'accole à l'installeur.
+# Release tool: builds the zip, signs it and appends it to the installer.
 [[bin]]
 name = "mixtape-pack"
 path = "src/bin/pack.rs"
@@ -28,11 +28,11 @@ path = "src/bin/pack.rs"
 mixtape-core.workspace = true
 mixtape-i18n.workspace = true
 mixtape-motion.workspace = true
-# Interface : GPUI seul, sans le design system de l'app (l'installeur a sa palette).
+# UI: GPUI only, without the app's design system (the installer has its own palette).
 gpui-kit.workspace = true
 futures.workspace = true
 dirs.workspace = true
-# `RenderImage` du halo de la barre latérale (pas de codec : un tampon de pixels).
+# `RenderImage` for the sidebar glow (no codec: a pixel buffer).
 image.workspace = true
 zip.workspace = true
 serde.workspace = true
@@ -45,7 +45,7 @@ fs4.workspace = true
 winreg.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
-# Icône et version dans les ressources de l'exécutable.
+# Icon and version in the executable resources.
 winresource = "0.1"
 
 [dev-dependencies]

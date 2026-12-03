@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-provider-tidal"
-description = "Provider Tidal (squelette) : types, modes de connexion et points d'entrée ; pas encore de communication avec le service"
+description = "Tidal provider (stub): types, login modes and entry points; no communication with the service yet"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
