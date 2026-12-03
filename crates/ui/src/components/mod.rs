@@ -8,7 +8,7 @@ mod media;
 
 use common::{focus, icon};
 use feedback::{badge, banner, empty_state, toast, tone};
-use inputs::{button, controls, icon_button, menu, slider, switch, text_field};
+use inputs::{button, controls, icon_button, menu, slider, surface, switch, text_field};
 use media::{ambient, avatar, cover, equalizer, logo, track_row};
 
 pub use ambient::Ambient;
@@ -27,6 +27,7 @@ pub use icon_button::IconButton;
 pub use logo::Logo;
 pub use menu::{Menu, MenuItem, menu_surface};
 pub use slider::Slider;
+pub use surface::Surface;
 pub use switch::{Switch, SwitchSize};
 pub use text_field::{FieldSize, TextField};
 pub use toast::Toast;

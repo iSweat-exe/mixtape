@@ -7,6 +7,7 @@ use crate::assets::IconName;
 use crate::components::focus::{focus_state, ring};
 use crate::components::{ForcedState, Icon, tone::readable};
 use crate::{ActiveTheme, ToHsla};
+use mixtape_motion::{Interact, interact, lerp_color};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonVariant {
@@ -256,6 +257,7 @@ impl RenderOnce for Button {
         let d = self.size.dims();
         let p = palette(self.variant, &theme);
         let (focus, focused) = focus_state(&self.id, window, cx);
+        let motion = interact(&self.id, window, cx);
         let forced = self.forced;
         let loading = self.loading || forced == Some(ForcedState::Loading);
         let disabled = self.disabled || forced == Some(ForcedState::Disabled);
@@ -265,7 +267,8 @@ impl RenderOnce for Button {
         let bg = match forced {
             Some(ForcedState::Hover) => p.hover,
             Some(ForcedState::Pressed) => p.pressed,
-            _ => p.bg,
+            // Fond qui glisse vers le survol, puis vers l'appui (enfoncé d'un pixel).
+            _ => lerp_color(lerp_color(p.bg, p.hover, motion.hover), p.pressed, motion.press),
         };
         let icon = if loading {
             Some(Icon::new(IconName::Spinner).size(px(d.icon)).spinning())
@@ -277,9 +280,11 @@ impl RenderOnce for Button {
             IconPosition::End => (None, icon),
         };
 
+        let sink = px(motion.press);
         div()
             .id(self.id)
             .relative()
+            .top(sink)
             .flex()
             .flex_row()
             .flex_none()
@@ -308,10 +313,7 @@ impl RenderOnce for Button {
             })
             .when(disabled, |b| b.opacity(0.45).cursor_not_allowed())
             .when(interactive, |b| {
-                b.cursor_pointer()
-                    .track_focus(&focus)
-                    .hover(move |s| s.bg(p.hover))
-                    .active(move |s| s.bg(p.pressed))
+                Interact::attach(&motion, b.cursor_pointer().track_focus(&focus))
                     .when_some(self.on_click, |b, handler| b.on_click(handler))
             })
             .children(start)

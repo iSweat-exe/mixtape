@@ -1,9 +1,13 @@
 //! Branchement des courbes sur GPUI.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::*;
-use gpui::{Animation, AnimationExt, AnyElement, App, ElementId, Window, div, px};
+use gpui::{
+    Animation, AnimationExt, AnyElement, App, ElementId, Entity, Hsla,
+    MouseButton, Rgba, StatefulInteractiveElement, Window, div, px,
+};
 
 use crate::curves::{Tween, out_quint, staggered};
 
@@ -181,4 +185,144 @@ pub fn rise_with(
             },
         )
         .into_any_element()
+}
+
+/// Interpole deux couleurs (alpha prémultiplié : un fond transparent ne
+/// « traverse » pas le noir en route).
+pub fn lerp_color(
+    a: Hsla,
+    b: Hsla,
+    t: f32,
+) -> Hsla {
+    let t = t.clamp(0.0, 1.0);
+    if t <= 0.0 {
+        return a;
+    }
+    if t >= 1.0 {
+        return b;
+    }
+    let (a, b) = (Rgba::from(a), Rgba::from(b));
+    let alpha = a.a + (b.a - a.a) * t;
+    if alpha <= f32::EPSILON {
+        return gpui::transparent_black();
+    }
+    let mix = |x: f32, y: f32| (x * a.a + (y * b.a - x * a.a) * t) / alpha;
+    Rgba { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b), a: alpha }.into()
+}
+
+/// Indicateurs d'interaction d'un élément (souris dessus, bouton enfoncé).
+#[derive(Debug, Default)]
+struct Flags {
+    hover: bool,
+    press: bool,
+}
+
+/// Survol et appui d'un élément, lissés dans le temps : `hover` et `press` vont
+/// de 0 à 1 (instantanés avec « Réduire les animations » pour `press`, fondu court
+/// pour `hover`). À brancher sur l'élément avec `attach`.
+#[derive(Debug, Clone)]
+pub struct Interact {
+    pub hover: f32,
+    pub press: f32,
+    flags: Entity<Flags>,
+}
+
+/// Durée du fondu de survol, et de l'enfoncement puis du relâchement d'un appui.
+const HOVER_MS: u64 = dur::FAST;
+const PRESS_MS: u64 = 80;
+
+/// État de survol/appui de `id`, à lire dans `render` puis à brancher sur
+/// l'élément avec `Interact::attach`.
+pub fn interact(
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Interact {
+    let key = |name: &'static str| ElementId::NamedChild(Arc::new(id.clone()), name.into());
+    let flags = window.use_keyed_state(key("flags"), cx, |_, _| Flags::default());
+    let (hovered, pressed) = {
+        let f = flags.read(cx);
+        (f.hover, f.press)
+    };
+    let hover = fade(key("hover"), f32::from(u8::from(hovered)), HOVER_MS, window, cx);
+    let press = tween(key("press"), f32::from(u8::from(pressed)), PRESS_MS, window, cx);
+    Interact { hover, press, flags }
+}
+
+impl Interact {
+    /// Relie l'élément au suivi du survol et de l'appui.
+    pub fn attach<E: StatefulInteractiveElement>(
+        &self,
+        element: E,
+    ) -> E {
+        let set = |flags: &Entity<Flags>, hover: Option<bool>, press: Option<bool>, cx: &mut App| {
+            flags.update(cx, |f, cx| {
+                let before = (f.hover, f.press);
+                f.hover = hover.unwrap_or(f.hover);
+                f.press = press.unwrap_or(f.press);
+                if before != (f.hover, f.press) {
+                    cx.notify();
+                }
+            });
+        };
+        let (a, b, c, d) = (self.flags.clone(), self.flags.clone(), self.flags.clone(), self.flags.clone());
+        element
+            .on_hover(move |hovered, _, cx| {
+                // Quitter l'élément annule l'appui en cours.
+                set(&a, Some(*hovered), (!*hovered).then_some(false), cx);
+            })
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| set(&b, None, Some(true), cx))
+            .on_mouse_up(MouseButton::Left, move |_, _, cx| set(&c, None, Some(false), cx))
+            .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set(&d, None, Some(false), cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rgba(
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    ) -> Hsla {
+        Rgba { r, g, b, a }.into()
+    }
+
+    fn close(
+        a: Hsla,
+        b: Hsla,
+    ) -> bool {
+        let (a, b) = (Rgba::from(a), Rgba::from(b));
+        (a.r - b.r).abs() < 1e-3
+            && (a.g - b.g).abs() < 1e-3
+            && (a.b - b.b).abs() < 1e-3
+            && (a.a - b.a).abs() < 1e-3
+    }
+
+    #[test]
+    fn lerp_color_reaches_both_ends() {
+        let (a, b) = (rgba(1.0, 0.0, 0.0, 1.0), rgba(0.0, 0.0, 1.0, 1.0));
+        assert!(close(lerp_color(a, b, 0.0), a));
+        assert!(close(lerp_color(a, b, 1.0), b));
+        assert!(close(lerp_color(a, b, 0.5), rgba(0.5, 0.0, 0.5, 1.0)));
+    }
+
+    #[test]
+    fn lerp_color_from_transparent_keeps_the_target_hue() {
+        let target = rgba(1.0, 1.0, 1.0, 0.1);
+        let mid = Rgba::from(lerp_color(gpui::transparent_black(), target, 0.5));
+        assert!(mid.r > 0.99 && mid.g > 0.99 && mid.b > 0.99, "pas de passage par le noir");
+        assert!((mid.a - 0.05).abs() < 1e-3);
+    }
+
+    #[test]
+    fn page_entrances_stay_short() {
+        // Le dernier bloc animé d'une page entre en moins d'une demi-seconde.
+        let last = RiseSpec::PAGE.base_ms
+            + RiseSpec::PAGE.step_ms * (MAX_STAGGER - 1) as f32
+            + RiseSpec::PAGE.duration_ms;
+        assert!(last < 700.0, "{last} ms");
+    }
 }

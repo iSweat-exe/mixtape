@@ -7,6 +7,7 @@ use crate::assets::IconName;
 use crate::components::Icon;
 use crate::components::focus::{focus_state, ring};
 use crate::{ActiveTheme, ToHsla};
+use mixtape_motion::{Interact, interact, lerp_color};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -117,6 +118,7 @@ impl RenderOnce for IconButton {
         let theme = cx.theme();
         let c = &theme.colors;
         let (focus, focused) = focus_state(&self.id, window, cx);
+        let motion = interact(&self.id, window, cx);
         let radius = if self.round { self.size / 2.0 } else { px(8.0) };
         let base = if self.active {
             c.accent.hsla()
@@ -128,6 +130,12 @@ impl RenderOnce for IconButton {
         let label = self.label.clone();
         let disabled = self.disabled;
         let on_click = self.on_click.filter(|_| !disabled);
+        // Survol : teinte et fond en fondu. Appui : l'icône se rétracte de 12 %.
+        let hover = if disabled { 0.0 } else { motion.hover };
+        let press = if disabled { 0.0 } else { motion.press };
+        let fg = lerp_color(base, hover_fg, hover);
+        let bg = lerp_color(gpui::transparent_black(), hover_bg, hover);
+        let icon_size = self.icon_size * (1.0 - 0.12 * press);
 
         div()
             .id(self.id)
@@ -138,17 +146,14 @@ impl RenderOnce for IconButton {
             .justify_center()
             .size(self.size)
             .rounded(radius)
-            .text_color(base)
+            .text_color(fg)
+            .bg(bg)
             .track_focus(&focus)
             .when(disabled, |b| b.opacity(0.35).cursor_default())
-            .when(!disabled, |b| {
-                b.cursor_pointer()
-                    .hover(move |s| s.text_color(hover_fg).bg(hover_bg))
-                    .active(|s| s.opacity(0.8))
-            })
+            .when(!disabled, |b| Interact::attach(&motion, b.cursor_pointer()))
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
             .when_some(on_click, |b, h| b.on_click(h))
-            .child(Icon::new(self.icon).size(self.icon_size))
+            .child(Icon::new(self.icon).size(icon_size))
             .when(focused, |b| b.child(ring(radius, cx)))
     }
 }
