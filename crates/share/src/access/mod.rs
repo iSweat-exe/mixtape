@@ -2,4 +2,4 @@
 
 pub mod acl;
 pub mod invite;
-pub(crate) mod link;
+pub mod link;

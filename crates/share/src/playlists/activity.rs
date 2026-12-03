@@ -9,7 +9,7 @@
 //! Le journal des membres ajoute la création, les arrivées et les changements
 //! de rôle.
 
-use iroh::PublicKey;
+use iroh_base::PublicKey;
 use loro::{ContainerTrait, LoroDoc, LoroValue, ValueOrContainer};
 use mixtape_core::{ProviderId, TrackRef};
 
@@ -103,7 +103,7 @@ fn snapshot(doc: &LoroDoc) -> Snapshot {
 }
 
 /// Piste décrite par une carte Loro (sans l'auteur de l'ajout).
-pub(crate) fn track_ref_from_value(v: &LoroValue) -> Option<TrackRef> {
+pub fn track_ref_from_value(v: &LoroValue) -> Option<TrackRef> {
     let LoroValue::Map(map) = v else { return None };
     let s = |k: &str| match map.get(k) {
         Some(LoroValue::String(s)) => Some(s.to_string()),
@@ -259,7 +259,7 @@ impl SharedPlaylist {
     }
 
     /// Position actuelle d'un élément de la liste, par sa clé Loro.
-    pub(crate) fn position_of_key(
+    pub fn position_of_key(
         &self,
         key: &str,
     ) -> Option<usize> {
@@ -284,7 +284,7 @@ pub struct Version {
 
 /// Piste d'une version, avec la clé de son élément et qui l'avait ajoutée.
 #[derive(Debug, Clone)]
-pub(crate) struct VersionTrack {
+pub struct VersionTrack {
     pub key: String,
     pub track: TrackRef,
     pub added_by: Option<String>,
@@ -341,7 +341,7 @@ impl SharedPlaylist {
     }
 
     /// Titre et pistes d'une version.
-    pub(crate) fn version_state(
+    pub fn version_state(
         &self,
         id: &str,
     ) -> Option<(String, Vec<VersionTrack>)> {
@@ -403,59 +403,6 @@ impl SharedPlaylist {
             }
             Ok(())
         })
-    }
-}
-
-// ── Fil d'activité, côté nœud ─────────────────────────────────────────────
-
-use crate::acl::PlaylistId;
-use crate::{Error, Result as SyncResult};
-
-impl crate::node::Node {
-    /// Fil d'activité d'une playlist, écoutes faites ensemble comprises.
-    pub fn activity(
-        &self,
-        id: &PlaylistId,
-    ) -> Vec<Activity> {
-        let st = self.inner.lock();
-        let Some(e) = st.playlists.get(id) else {
-            return Vec::new();
-        };
-        let mut out = e.pl.activity();
-        for (n, l) in
-            st.social.listens.iter().filter(|l| l.playlist.as_ref() == Some(id)).enumerate()
-        {
-            for user in &l.users {
-                out.push(Activity {
-                    id: format!("listen-{n}-{user}"),
-                    author: *user,
-                    author_pseudo: e.pl.pseudo_of(user),
-                    at_ms: l.started_ms,
-                    kind: ActivityKind::ListenedTogether {
-                        title: l.title.clone(),
-                        minutes: l.minutes,
-                    },
-                    undo: None,
-                });
-            }
-        }
-        out.sort_by(|a, b| b.at_ms.cmp(&a.at_ms).then(b.id.cmp(&a.id)));
-        out
-    }
-
-    /// Annule une modification du fil d'activité.
-    pub fn undo(
-        &self,
-        id: &PlaylistId,
-        activity: &str,
-    ) -> SyncResult<()> {
-        let undo = self
-            .activity(id)
-            .into_iter()
-            .find(|a| a.id == activity)
-            .and_then(|a| a.undo)
-            .ok_or(Error::OutOfRange)?;
-        self.edit(id, |pl| pl.undo(&undo))
     }
 }
 

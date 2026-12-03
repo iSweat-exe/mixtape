@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use mixtape_core::TrackRef;
-use mixtape_sync::Track;
+use mixtape_share::Track;
 
 #[derive(Debug, Default)]
 pub struct Likes {

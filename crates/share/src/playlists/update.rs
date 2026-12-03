@@ -12,7 +12,7 @@
 //! opérations de son auteur, on peut le relayer tel quel : un pair transmet les
 //! messages des autres sans pouvoir les modifier.
 
-use iroh::{PublicKey, SecretKey, Signature};
+use iroh_base::{PublicKey, SecretKey, Signature};
 use serde::{Deserialize, Serialize};
 
 use crate::acl::PlaylistId;

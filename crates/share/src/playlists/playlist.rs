@@ -22,7 +22,7 @@
 
 use std::collections::BTreeMap;
 
-use iroh::PublicKey;
+use iroh_base::PublicKey;
 use loro::{ExportMode, IdSpan, LoroDoc, LoroMap, LoroValue, ValueOrContainer};
 use mixtape_core::TrackRef;
 
@@ -31,9 +31,9 @@ use crate::keys::Identity;
 use crate::update::{SignedUpdate, peer_id_of};
 use crate::{Error, Result, now_ms};
 
-pub(crate) const TRACKS: &str = "tracks";
-pub(crate) const TITLE: &str = "title";
-pub(crate) const DESCRIPTION: &str = "description";
+pub const TRACKS: &str = "tracks";
+pub const TITLE: &str = "title";
+pub const DESCRIPTION: &str = "description";
 const META: &str = "meta";
 
 /// Une piste de la playlist, avec qui l'a ajoutée.
@@ -307,12 +307,12 @@ impl SharedPlaylist {
         Ok(fresh)
     }
 
-    pub(crate) fn me_z32(&self) -> String {
+    pub fn me_z32(&self) -> String {
         self.me.user().to_z32()
     }
 
     /// Applique une modification locale et renvoie la mise à jour signée à diffuser.
-    pub(crate) fn edit(
+    pub fn edit(
         &mut self,
         f: impl FnOnce(&LoroDoc) -> Result<()>,
     ) -> Result<SignedUpdate> {
@@ -713,11 +713,11 @@ impl SharedPlaylist {
     }
 
     /// Mises à jour appliquées au document (selon le journal des membres).
-    pub(crate) fn accepted_updates(&self) -> impl Iterator<Item = &SignedUpdate> {
+    pub fn accepted_updates(&self) -> impl Iterator<Item = &SignedUpdate> {
         self.updates.values().filter(|u| self.reject_reason(u).is_none())
     }
 
-    pub(crate) fn doc(&self) -> &LoroDoc {
+    pub fn doc(&self) -> &LoroDoc {
         &self.doc
     }
 
@@ -883,7 +883,7 @@ impl SharedPlaylist {
     }
 }
 
-pub(crate) fn write_track(
+pub fn write_track(
     map: &LoroMap,
     track: &TrackRef,
     me: &str,

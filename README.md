@@ -117,7 +117,8 @@ Le projet est jeune et change vite. La feuille de route est dans [`docs/roadmap/
 | `crates/ui` | le système de composants (GPUI) |
 | `crates/audio` | le moteur de lecture |
 | `crates/providers` | les services musicaux |
-| `crates/sync` | la synchronisation pair à pair |
+| `crates/share` | le modèle du partage, sans réseau : clés, rôles, invitations, documents, écoute |
+| `crates/sync` | la synchronisation pair à pair (transport iroh) |
 | `crates/web` | prototype navigateur (WebAssembly) |
 
 Pour explorer les composants sans lancer l'application : `mixtape --atelier`.

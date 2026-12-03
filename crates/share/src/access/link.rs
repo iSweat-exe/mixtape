@@ -12,7 +12,7 @@
 //! capacité JSON, reconstruite à l'identique avant vérification.
 
 use data_encoding::BASE64URL_NOPAD;
-use iroh::{EndpointAddr, PublicKey, Signature};
+use iroh_base::{EndpointAddr, PublicKey, Signature};
 
 use crate::acl::{Capability, PlaylistId, Role, SignedCapability};
 use crate::invite::Invite;
@@ -172,7 +172,7 @@ fn role_of(b: u8) -> Result<Role> {
 
 /// Corps compact d'une invitation, ou `None` si elle sort du format (nonce
 /// inhabituel, capacité d'une autre playlist) : on garde alors le JSON.
-pub(crate) fn encode_invite(invite: &Invite) -> Option<String> {
+pub fn encode_invite(invite: &Invite) -> Option<String> {
     let cap = &invite.capability.capability;
     if cap.playlist != invite.playlist {
         return None;
@@ -217,7 +217,7 @@ pub(crate) fn encode_invite(invite: &Invite) -> Option<String> {
 }
 
 /// Lit le corps d'un lien version 2 (`None` : ce n'en est pas un).
-pub(crate) fn decode_invite(body: &str) -> Option<Result<Invite>> {
+pub fn decode_invite(body: &str) -> Option<Result<Invite>> {
     let rest = body.strip_prefix(V2)?;
     Some(decode_v2(rest))
 }
@@ -277,7 +277,7 @@ const RIGHT_SKIP: u8 = 2;
 const RIGHT_ADD: u8 = 4;
 
 /// Corps compact d'une invitation à écouter, ou `None` si elle sort du format.
-pub(crate) fn encode_listen(invite: &ListenInvite) -> Option<String> {
+pub fn encode_listen(invite: &ListenInvite) -> Option<String> {
     let cap = &invite.capability.capability;
     if cap.session != invite.session || cap.host != invite.host_user {
         return None;
@@ -329,7 +329,7 @@ pub(crate) fn encode_listen(invite: &ListenInvite) -> Option<String> {
 }
 
 /// Lit le corps d'un lien d'écoute version 2 (`None` : ce n'en est pas un).
-pub(crate) fn decode_listen(body: &str) -> Option<Result<ListenInvite>> {
+pub fn decode_listen(body: &str) -> Option<Result<ListenInvite>> {
     let rest = body.strip_prefix(V2)?;
     Some(decode_listen_v2(rest))
 }

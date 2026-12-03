@@ -3,9 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_core::{ProviderId, TrackRef};
-use mixtape_sync::acl::AclBody;
-use mixtape_sync::update::peer_id_of;
-use mixtape_sync::{Identity, RejectReason, Role, SharedPlaylist, SignedUpdate};
+use mixtape_share::acl::AclBody;
+use mixtape_share::update::peer_id_of;
+use mixtape_share::{Identity, RejectReason, Role, SharedPlaylist, SignedUpdate};
 
 fn track(id: &str) -> TrackRef {
     let mut t = TrackRef::new(ProviderId::YtMusic, id);

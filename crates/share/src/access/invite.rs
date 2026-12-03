@@ -5,7 +5,7 @@
 //! adresses directes) et la capacité signée par le propriétaire. Comme le
 //! relais de l'hôte y figure, rejoindre ne dépend pas de l'annuaire DNS.
 
-use iroh::EndpointAddr;
+use iroh_base::EndpointAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;
@@ -59,7 +59,7 @@ impl Invite {
 mod tests {
     use super::*;
     use crate::acl::Role;
-    use iroh::SecretKey;
+    use iroh_base::SecretKey;
 
     #[test]
     fn link_round_trips_and_rejects_tampering() {

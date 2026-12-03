@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use iroh::EndpointAddr;
+use iroh_base::EndpointAddr;
 use serde::{Deserialize, Serialize};
 
 use crate::Result;

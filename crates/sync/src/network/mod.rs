@@ -1,5 +1,8 @@
-//! Transport iroh : configuration réseau, nœud, et service avec son propre runtime.
+//! Transport iroh : nœud, service avec son propre runtime, et les méthodes du nœud
+//! qui branchent le modèle de `mixtape-share` sur les connexions.
 
-pub mod config;
+mod activity_feed;
+mod config;
 pub mod node;
+mod presence;
 pub(crate) mod service;

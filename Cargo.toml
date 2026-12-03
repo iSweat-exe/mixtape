@@ -9,6 +9,7 @@ members = [
     "crates/i18n",
     "crates/core",
     "crates/audio",
+    "crates/share",
     "crates/sync",
     "crates/lyrics",
     "crates/data",
@@ -40,6 +41,7 @@ mixtape-i18n = { path = "crates/i18n" }
 mixtape-ui = { path = "crates/ui" }
 mixtape-motion = { path = "crates/motion" }
 mixtape-audio = { path = "crates/audio" }
+mixtape-share = { path = "crates/share" }
 mixtape-sync = { path = "crates/sync" }
 mixtape-lyrics = { path = "crates/lyrics" }
 mixtape-data = { path = "crates/data" }

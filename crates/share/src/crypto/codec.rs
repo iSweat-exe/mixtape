@@ -45,7 +45,7 @@ pub mod b64_opt {
 /// `#[serde(with = "codec::sig")]` pour une signature ed25519.
 pub mod sig {
     use super::*;
-    use iroh::Signature;
+    use iroh_base::Signature;
 
     pub fn serialize<S: Serializer>(
         sig: &Signature,

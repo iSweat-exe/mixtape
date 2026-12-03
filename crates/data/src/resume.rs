@@ -2,7 +2,7 @@
 //! piste et volume, gardés sur cet appareil.
 
 use mixtape_platform::{Location, Storage};
-use mixtape_sync::Track;
+use mixtape_share::Track;
 use serde::{Deserialize, Serialize};
 
 /// Volume d'un premier lancement.

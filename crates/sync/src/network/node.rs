@@ -35,6 +35,7 @@ use mixtape_core::TrackRef;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
+use super::config::NetworkConfigExt;
 use crate::acl::{AclBody, AclEntry, PlaylistId, Role};
 use crate::config::{NetworkConfig, RelayChoice};
 use crate::invite::Invite;
@@ -45,7 +46,7 @@ use crate::session::ListenState;
 use crate::social::{Presence, SocialLog};
 use crate::store::Store;
 use crate::update::SignedUpdate;
-use crate::{Error, Result, now_ms};
+use crate::{Error, LinkKind, Result, now_ms};
 
 pub const ALPN: &[u8] = b"mixtape/sync/1";
 const MAX_FRAME: usize = 16 * 1024 * 1024;
@@ -164,19 +165,6 @@ pub enum Event {
     ListenEnded,
     /// Un ami propose une playlist.
     Offered(Invite),
-}
-
-/// Comment on joint un pair.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinkKind {
-    /// Connexion directe (hole punching réussi ou réseau local).
-    Direct,
-    /// Par un relais.
-    Relay,
-    /// Connexion en cours d'établissement.
-    Connecting,
-    /// Pas joignable pour l'instant.
-    Offline,
 }
 
 #[derive(Debug, Clone, PartialEq)]

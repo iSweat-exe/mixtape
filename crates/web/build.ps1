@@ -6,6 +6,8 @@ $root = Resolve-Path "$PSScriptRoot\..\.."
 $profile = if ($Release) { "release" } else { "debug" }
 $flag = if ($Release) { @("--release") } else { @() }
 Push-Location $root
+# `getrandom` n'a pas de source d'aléa par défaut en wasm (clés ed25519 de `mixtape-share`).
+$env:RUSTFLAGS = '--cfg getrandom_backend="wasm_js"'
 cargo build -p mixtape-web --target wasm32-unknown-unknown @flag
 wasm-bindgen --target web --no-typescript --out-dir "$PSScriptRoot\www\pkg" "target\wasm32-unknown-unknown\$profile\mixtape_web.wasm"
 Pop-Location

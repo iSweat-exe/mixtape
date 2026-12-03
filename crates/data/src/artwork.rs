@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use mixtape_core::ProviderId;
 
 /// Taille maximale acceptée pour une pochette.
+#[cfg(not(target_family = "wasm"))]
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 /// Au-delà, les pochettes les moins récemment vues sont effacées au démarrage.
 const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
@@ -331,7 +332,26 @@ pub fn hires_url(url: &str) -> Option<String> {
     None
 }
 
+/// Pas de requête bloquante dans le navigateur : il faudra passer par le trait `Http`
+/// de `mixtape-platform` (asynchrone) quand l'interface web téléchargera des pochettes.
+#[cfg(target_family = "wasm")]
+const NO_BLOCKING_HTTP: &str = "téléchargement indisponible dans le navigateur";
+
+#[cfg(target_family = "wasm")]
+pub fn fetch_bytes(_url: &str) -> Result<Vec<u8>, String> {
+    Err(NO_BLOCKING_HTTP.into())
+}
+
+#[cfg(target_family = "wasm")]
+pub fn download(
+    _url: &str,
+    _path: &PathBuf,
+) -> Result<(), String> {
+    Err(NO_BLOCKING_HTTP.into())
+}
+
 /// Octets d'une image en ligne (bloquant), taille bornée.
+#[cfg(not(target_family = "wasm"))]
 pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     if !url.starts_with("https://") {
         return Err("adresse non sécurisée".into());
@@ -355,6 +375,7 @@ pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
 
 /// Télécharge une pochette vers `path` (bloquant). Écrit d'abord un fichier
 /// temporaire, pour ne jamais laisser d'image à moitié écrite.
+#[cfg(not(target_family = "wasm"))]
 pub fn download(
     url: &str,
     path: &PathBuf,

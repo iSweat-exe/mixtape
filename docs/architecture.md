@@ -332,12 +332,13 @@ providers/
  ├─ spotify/     librespot + API Web
  ├─ ytmusic/     API web interne + extraction des flux
  └─ soundcloud/  API officielle ou client_id web
-sync/           iroh, documents Loro, invitations, rôles
+share/          modèle du partage, portable : clés, rôles, invitations, documents Loro, écoute, amis
+sync/           transport : nœud iroh, gossip, session d'écoute (réexporte share)
 locales/        fichiers .ftl (en, fr-FR)
 themes/         thèmes livrés avec l'app
 ```
 
-Les dépendances vont toujours vers le bas : `app` dépend de `shell` (et, par lui, de `desktop`, `data`, `lyrics`, `ui`, `sync` et `providers`), et `core` ne dépend de rien d'externe. `shell` est la partie que le web partagera avec le bureau ; `app` et `desktop` n'existent que sur un poste. Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `app` et `shell`.
+Les dépendances vont toujours vers le bas : `app` dépend de `shell` (et, par lui, de `desktop`, `data`, `lyrics`, `ui`, `sync` et `providers`) ; `sync` dépend de `share`, jamais l'inverse, et `core` ne dépend de rien d'externe. `shell` est la partie que le web partagera avec le bureau ; `app` et `desktop` n'existent que sur un poste. Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `app` et `shell`.
 
 ### Risques et parades
 

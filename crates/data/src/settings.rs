@@ -105,9 +105,9 @@ impl Default for AppearanceSettings {
 #[serde(default)]
 pub struct NetworkSettings {
     /// Relais iroh : ceux de n0 par défaut, ou auto-hébergés.
-    pub relay: mixtape_sync::RelayChoice,
+    pub relay: mixtape_share::RelayChoice,
     /// Annuaire DNS : `dns.iroh.link` par défaut, ou auto-hébergé.
-    pub dns: mixtape_sync::DnsChoice,
+    pub dns: mixtape_share::DnsChoice,
     /// Pseudo montré aux membres des playlists partagées.
     pub pseudo: String,
     /// « Travailler hors ligne » : aucune connexion aux pairs.
@@ -115,8 +115,8 @@ pub struct NetworkSettings {
 }
 
 impl NetworkSettings {
-    pub fn config(&self) -> mixtape_sync::NetworkConfig {
-        mixtape_sync::NetworkConfig { relay: self.relay.clone(), dns: self.dns.clone(), bind: None }
+    pub fn config(&self) -> mixtape_share::NetworkConfig {
+        mixtape_share::NetworkConfig { relay: self.relay.clone(), dns: self.dns.clone(), bind: None }
     }
 
     pub fn pseudo(&self) -> Option<String> {
@@ -373,8 +373,8 @@ mod tests {
                 ..Default::default()
             },
             network: NetworkSettings {
-                relay: mixtape_sync::RelayChoice::Custom(vec!["https://relay.example.org".into()]),
-                dns: mixtape_sync::DnsChoice::Custom("dns.example.org".into()),
+                relay: mixtape_share::RelayChoice::Custom(vec!["https://relay.example.org".into()]),
+                dns: mixtape_share::DnsChoice::Custom("dns.example.org".into()),
                 pseudo: "Inès".into(),
                 offline: true,
             },

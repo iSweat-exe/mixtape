@@ -1,4 +1,4 @@
-//! Écoute synchronisée : droits des invités, commandes et état d'une session.
+//! Écoute synchronisée, côté transport : la session sur iroh-gossip.
+//! Le modèle (droits, commandes, vue) est dans `mixtape_share::listen` et `view`.
 
-pub mod listen;
 pub(crate) mod session;

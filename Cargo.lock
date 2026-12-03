@@ -5919,7 +5919,7 @@ dependencies = [
  "mixtape-audio",
  "mixtape-core",
  "mixtape-platform",
- "mixtape-sync",
+ "mixtape-share",
  "mixtape-theme",
  "serde",
  "serde_json",
@@ -6039,6 +6039,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "mixtape-share"
+version = "1.0.0-rc.1"
+dependencies = [
+ "blake3",
+ "data-encoding",
+ "getrandom 0.2.17",
+ "getrandom 0.3.4",
+ "getrandom 0.4.3",
+ "iroh-base",
+ "loro",
+ "mixtape-core",
+ "mixtape-platform",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "mixtape-shell"
 version = "1.0.0-rc.1"
 dependencies = [
@@ -6102,20 +6121,16 @@ dependencies = [
 name = "mixtape-sync"
 version = "1.0.0-rc.1"
 dependencies = [
- "blake3",
  "bytes",
- "data-encoding",
- "getrandom 0.3.4",
  "iroh",
  "iroh-gossip",
  "loro",
  "mixtape-core",
- "mixtape-platform",
+ "mixtape-share",
  "n0-future",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.21",
  "tokio",
  "url",
 ]

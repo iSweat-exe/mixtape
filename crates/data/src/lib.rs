@@ -10,8 +10,8 @@
 //! `localStorage` dans le navigateur. Les autres modules lisent encore le disque
 //! (`std::fs`) et, pour [`artwork`], le réseau (`ureq`) : c'est la liste exacte de ce
 //! qu'il reste à migrer vers `Storage` et `Http` (voir `crates/web/README.md`).
-//! Le crate dépend aussi de `mixtape-sync` (types `Track`, `PublicKey`, réglages
-//! réseau) : tant que `iroh` ne compile pas en wasm, `mixtape-data` non plus.
+//! Il dépend de `mixtape-share` (types `Track`, `PublicKey`, réglages réseau), le
+//! modèle portable du partage, et non du transport `iroh` de `mixtape-sync`.
 
 pub mod artwork;
 pub mod avatars;

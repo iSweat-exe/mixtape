@@ -14,7 +14,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use iroh::{EndpointAddr, PublicKey, SecretKey, Signature};
+use iroh_base::{EndpointAddr, PublicKey, SecretKey, Signature};
 use mixtape_core::{ProviderId, TrackRef};
 use serde::{Deserialize, Serialize};
 
@@ -356,7 +356,7 @@ pub struct Upcoming {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum Msg {
+pub enum Msg {
     /// État complet de la session, par l'hôte (aussi en battement régulier).
     State {
         seq: u64,
@@ -404,7 +404,7 @@ pub(crate) enum Msg {
 
 /// Message gossip signé par l'appareil de son auteur.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Envelope {
+pub struct Envelope {
     pub session: SessionId,
     pub cert: DeviceCert,
     pub sent_ms: u64,

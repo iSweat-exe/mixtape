@@ -40,11 +40,15 @@ jobs:
 
   # Les crates déjà portables doivent le rester : une dépendance native ajoutée par
   # mégarde (ureq, cpal, std::fs…) casse la cible navigateur sans que rien ne le dise.
-  # `mixtape-desktop` est vide en wasm. `mixtape-data`, `mixtape-shell`, `sync` et les
-  # providers n'y compilent pas encore (voir crates/web/README.md).
+  # `mixtape-desktop` est vide en wasm. `mixtape-shell`, `mixtape-sync` (transport iroh)
+  # et les providers n'y compilent pas encore (voir crates/web/README.md).
   wasm:
     name: Cible wasm
     runs-on: ubuntu-latest
+    env:
+      # `getrandom` (clés ed25519 de `mixtape-share`) n'a pas de source d'aléa par
+      # défaut en wasm : on choisit `crypto.getRandomValues`.
+      RUSTFLAGS: -D warnings --cfg getrandom_backend="wasm_js"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -56,4 +60,4 @@ jobs:
           cargo check --target wasm32-unknown-unknown \
             -p mixtape-core -p mixtape-theme -p mixtape-i18n -p mixtape-motion \
             -p mixtape-ui -p mixtape-platform -p mixtape-audio -p mixtape-lyrics \
-            -p mixtape-desktop
+            -p mixtape-share -p mixtape-data -p mixtape-desktop

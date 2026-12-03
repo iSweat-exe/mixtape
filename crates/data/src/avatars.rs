@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use mixtape_sync::{AVATAR_MAX_BYTES, PublicKey};
+use mixtape_share::{AVATAR_MAX_BYTES, PublicKey};
 
 /// Côté de la photo envoyée.
 const SIDE: u32 = 256;

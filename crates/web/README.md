@@ -35,14 +35,20 @@ alors écrite noir sur blanc, et une CI le vérifie sur les navigateurs visés.
 | Audio Web Audio (`mixtape-audio`) : lecture, pause, reprise, fin de piste | Fait, vérifié (compteurs du contexte audio) |
 | `resume.rs`, secrets de `settings.rs`, `OsKeyStore` via la couche plateforme | Fait |
 | Providers (`soundcloud`, `ytmusic`, `spotify`) en wasm | **Ne compile pas** |
-| `sync` (P2P) en wasm | **Ne compile pas** |
+| `mixtape-share` (modèle du partage : clés, ACL, invitations, documents Loro, écoute, amis) | Compile en wasm |
+| `mixtape-sync` (transport iroh, gossip, tokio) | **Ne compile pas** |
 | `mixtape-lyrics` (modèle, lecteurs LRC/TTML/Lyricsfile) | Compile en wasm ; le réseau et le cache disque restent au bureau |
 | `crates/app` découpé en `shell`, `data`, `lyrics`, `desktop` et un binaire | Fait |
-| `mixtape-data`, `mixtape-shell` en wasm | **Ne compile pas** (dépendent de `sync` et des providers) |
+| `mixtape-data` (réglages, reprise, titres aimés, pochettes) | Compile en wasm ; le téléchargement de pochettes est un repli « indisponible » |
+| `mixtape-shell` en wasm | **Ne compile pas** (dépend de `sync` et des providers) |
 
 Crates qui compilent pour `wasm32-unknown-unknown` : `core`, `theme`, `i18n`, `ui`,
-`platform`, `audio`, `lyrics`, `motion` (et `desktop`, vide en wasm). La CI le vérifie
-(job « Cible wasm »).
+`platform`, `audio`, `lyrics`, `motion`, `share`, `data` (et `desktop`, vide en wasm).
+La CI le vérifie (job « Cible wasm »).
+
+`mixtape-share` exige `RUSTFLAGS='--cfg getrandom_backend="wasm_js"'` : `getrandom` 0.3 et
+0.4 n'ont pas de source d'aléa par défaut en wasm. `build.ps1` et la CI le fixent. Pas de
+`.cargo/config.toml` versionné : il entrerait en conflit avec les configs locales.
 
 ## Lancer le spike
 
@@ -100,8 +106,10 @@ l'audio). `build.ps1 -Release` fait un build optimisé. Le build de debug pèse 
 
 - [ ] Passer les appels HTTP de `ureq` (synchrone) au trait `Http` (async), dans les
       providers, `lyrics`, `artwork`, `update`. Le trait `Provider` devient `?Send` en wasm.
-- [ ] Activer `getrandom/js` (bloque `provider` et `ytmusic`).
-- [ ] Remplacer ou isoler `ring` (TLS d'`ureq`, bloque `soundcloud` et `sync`).
+- [ ] Activer `getrandom` pour wasm dans `provider` et `ytmusic` (fait pour `mixtape-share`,
+      voir plus haut).
+- [ ] Remplacer ou isoler `ring` (TLS d'`ureq`, bloque `soundcloud` et `mixtape-sync`).
+      `mixtape-data` l'évite : `ureq` y est réservé au bureau.
 - [ ] **Un backend** pour YouTube Music, SoundCloud et Spotify : leurs API n'autorisent
       pas le CORS, un navigateur ne peut pas les appeler directement.
 - [ ] Décider ce qui sort du web : `librespot` (TCP brut), `yt-dlp`, `ffmpeg`, la webview
@@ -125,9 +133,15 @@ dans des crates séparés (voir « Où on en est »). Reste à les rendre portab
 - [x] Sortir les données (`mixtape-data`) et séparer les réglages des identifiants de
       providers (`shell/integrations/credentials.rs`) : les réglages ne dépendent plus
       de `soundcloud`, `spotify` ni `ytmusic`.
-- [ ] `mixtape-data` et `mixtape-shell` ne compilent pas en wasm : `mixtape-sync`
-      (`iroh`, types `Track` et `PublicKey`) et les providers les bloquent. Séparer le
-      modèle de `mixtape-sync` du transport `iroh` débloque `mixtape-data`.
+- [x] Séparer le modèle du partage (`mixtape-share`) du transport (`mixtape-sync`) :
+      les types `Track`, `PublicKey` (ceux d'`iroh-base`), les clés, ACL, invitations,
+      documents Loro, amis et droits d'écoute ne tirent plus ni `iroh`, ni `tokio`.
+      `mixtape-sync` réexporte `mixtape-share` en bloc. `mixtape-data` en dépend : il
+      compile en wasm.
+- [ ] `mixtape-shell` ne compile pas en wasm : `mixtape-sync` (iroh, tokio) et les
+      providers le bloquent. Il lui faudra un point d'accès au partage qui ne passe que
+      par `mixtape-share` (état local, sans nœud) tant que le transport n'est pas
+      décidé pour le web.
 - [ ] Dans `mixtape-shell`, remplacer `std::fs`, `std::thread`, `std::process` et
       `Command::new` par la couche plateforme, ou les placer sous `cfg`.
 - [ ] Le `Player` web n'est ni `Send` ni `Sync` : adapter `shell/mod.rs`
@@ -146,8 +160,11 @@ dans des crates séparés (voir « Où on en est »). Reste à les rendre portab
 
 ### 6. Écoute partagée (P2P)
 
-- [ ] Vérifier le support navigateur d'`iroh` 1.5 (limité, via relais). Sinon, sortir
-      l'écoute partagée du premier périmètre web.
+- [x] Séparer le modèle du transport : `mixtape-share` compile en wasm, `mixtape-sync`
+      (le transport) est la seule partie à décider.
+- [ ] Vérifier le support navigateur d'`iroh` 1.5 (limité, via relais) pour `mixtape-sync`.
+      Sinon, sortir l'écoute partagée du premier périmètre web : l'interface lirait et
+      éditerait les playlists localement avec `mixtape-share`, sans nœud.
 
 ### 7. Industrialisation
 
