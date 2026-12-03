@@ -173,6 +173,7 @@ impl AppShell {
         self.sync_visuals(cx);
         self.sync_presence();
         self.sharing_tick(cx);
+        self.profile_tick(cx);
         self.ytdlp_tick(cx);
         // Liked tracks: catalog entries to read and display them.
         if !self.likes_cataloged {

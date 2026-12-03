@@ -5,6 +5,7 @@ pub(super) mod credentials;
 pub(super) mod discord;
 pub(super) mod import_page;
 pub(super) mod os_controls;
+pub(super) mod profile;
 pub(super) mod spotify;
 pub(super) mod system;
 pub(super) mod ytdlp;

@@ -15,8 +15,11 @@
 
 pub mod artwork;
 pub mod avatars;
+pub mod backup;
+pub mod cloud;
 pub mod history;
 pub mod library;
 pub mod likes;
+pub mod profiles;
 pub mod resume;
 pub mod settings;

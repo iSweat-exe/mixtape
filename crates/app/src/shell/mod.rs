@@ -12,7 +12,7 @@ mod state;
 mod widgets;
 
 use chrome::{mini, player_bar};
-use integrations::{credentials, import_page, spotify, ytdlp, ytmusic};
+use integrations::{credentials, import_page, profile, spotify, ytdlp, ytmusic};
 use overlays::{dragdrop, manage, notices, overlay, polish};
 use p2p::{sharing, social};
 use player::{playback, visuals};
@@ -119,6 +119,8 @@ pub struct AppShell {
     services: ProviderState,
     layer: LayerState,
     sys: SystemState,
+    /// The profile in use, and its settings page (switching, export, cloud backup).
+    profile: profile::ProfileState,
     screen: Screen,
     /// Changes on each page change: replays the entrance animation.
     nav_gen: u64,
@@ -199,6 +201,8 @@ impl AppShell {
         // On quit: write the resume state now (exact position).
         subscriptions.push(cx.on_app_quit(|shell, _| {
             shell.save_resume(true);
+            // The cloud folder gets the last state of the profile.
+            shell.backup_on_quit();
             // Clear the Discord activity now (otherwise Discord clears it on disconnect).
             shell.sys.presence.shutdown(Duration::from_millis(500));
             async {}
@@ -249,6 +253,7 @@ impl AppShell {
         })
         .detach();
         let inputs = Inputs::new(window, cx);
+        let profile = profile::ProfileState::new(window, cx);
 
         let restore = crate::resume::load();
         // Own avatar shown at launch, before the sharing node is up.
@@ -338,6 +343,7 @@ impl AppShell {
                 presence: crate::discord::Presence::start(),
                 presence_armed: false,
             },
+            profile,
             screen: Screen::Home,
             nav_gen: 0,
             queue: Queue::new(),

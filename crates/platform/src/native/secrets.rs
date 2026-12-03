@@ -1,14 +1,15 @@
-use mixtape_core::layout::KEYRING_SERVICE;
+use mixtape_core::layout::keyring_service;
 
 use crate::{Error, Result, SecretStore};
 
 /// OS keychain (Windows Credential Manager, macOS Keychain, Secret Service on
-/// Linux), under the `mixtape` service.
+/// Linux), under the `mixtape` service (`mixtape.<profile>` for the profiles other
+/// than the default one: each profile has its own sessions and identity).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeyringSecrets;
 
 fn entry(name: &str) -> Result<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, name).map_err(|e| Error::Secrets(e.to_string()))
+    keyring::Entry::new(&keyring_service(), name).map_err(|e| Error::Secrets(e.to_string()))
 }
 
 impl SecretStore for KeyringSecrets {

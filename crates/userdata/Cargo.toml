@@ -17,6 +17,8 @@ mixtape-audio.workspace = true
 mixtape-share.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Profile backups: binary files (the picture) travel as text.
+data-encoding = "2"
 toml.workspace = true
 tracing.workspace = true
 # Imported cover art (cropped, downscaled, JPEG).

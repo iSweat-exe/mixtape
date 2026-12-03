@@ -499,7 +499,12 @@ impl AppShell {
 impl AppShell {
     /// Name shown to friends (Settings › Network), otherwise "You".
     pub(super) fn my_name(&self) -> String {
-        self.settings.network.pseudo().unwrap_or_else(|| t!("you-capital"))
+        // The display name chosen for sharing, otherwise the name of the profile.
+        self.settings
+            .network
+            .pseudo()
+            .or_else(|| self.profile.active.name.clone())
+            .unwrap_or_else(|| t!("you-capital"))
     }
 
     /// The user's avatar, coloured from their key.

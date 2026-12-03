@@ -30,6 +30,7 @@
 mod demo;
 mod dev;
 mod native;
+mod profile_picker;
 mod providers;
 mod shell;
 mod views;
