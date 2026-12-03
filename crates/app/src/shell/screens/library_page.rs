@@ -122,6 +122,20 @@ impl AppShell {
         // Bannière : la pochette du dernier titre aimé, agrandie ; à défaut, le
         // dégradé violet du cœur.
         let art = self.likes.tracks().last().and_then(|t| self.row_artwork(t));
+        // Les trois derniers titres aimés dont la pochette est là (le plus récent en tête).
+        let covers: Vec<(String, mixtape_theme::Color, std::path::PathBuf)> = self
+            .likes
+            .tracks()
+            .iter()
+            .rev()
+            .filter_map(|t| {
+                let path = self.row_artwork(t)?;
+                let (mono, color) =
+                    crate::library::placeholder(t.title.as_deref().unwrap_or_default(), &t.id);
+                Some((mono, color, path))
+            })
+            .take(3)
+            .collect();
         playlist_banner(art, mixtape_theme::Color::rgb(0xB9, 0xA6, 0xE0), px(12.0))
             .id("pinned-liked")
             .flex()
@@ -129,7 +143,8 @@ impl AppShell {
             .gap(px(18.0))
             .col_span(2)
             .h_full()
-            .p(px(16.0))
+            .px(px(20.0))
+            .py(px(18.0))
             .text_color(white())
             .border_1()
             .border_color(c.text_primary.alpha(0.07))
@@ -138,47 +153,72 @@ impl AppShell {
                 this.library_tab = LibraryTab::Liked;
                 cx.notify();
             }))
+            // Un cœur plein sur du verre dépoli, en haut à gauche, à la place de l'ancien carré.
             .child(
                 div()
+                    .absolute()
+                    .top(px(14.0))
+                    .left(px(14.0))
                     .flex()
-                    .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(121.0))
-                    .rounded(px(10.0))
-                    .bg(linear_gradient(
-                        135.0,
-                        linear_color_stop(rgb(0xB9A6E0), 0.0),
-                        linear_color_stop(rgb(0xE77B6B), 1.0),
-                    ))
-                    .text_color(c.on_accent.hsla())
-                    .child(Icon::new(IconName::Heart).size(px(34.0))),
+                    .size(px(34.0))
+                    .rounded_full()
+                    .bg(white().opacity(0.16))
+                    .border_1()
+                    .border_color(white().opacity(0.24))
+                    .text_color(white())
+                    .child(Icon::new(IconName::Heart.filled().unwrap_or(IconName::Heart)).size(px(17.0))),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.0))
-                    .pb(px(6.0))
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.0))
                     .child(
                         div()
                             .text_size(px(11.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(white().opacity(0.75))
+                            .text_color(white().opacity(0.72))
                             .child(t!("lib-pinned").to_uppercase()),
                     )
                     .child(
                         div()
-                            .text_size(px(26.0))
+                            .truncate()
+                            .text_size(px(30.0))
+                            .line_height(relative(1.1))
                             .font_weight(FontWeight::BOLD)
                             .child(t!("ytm-library-liked")),
                     )
-                    .child(div().text_size(px(14.0)).text_color(white().opacity(0.85)).child(t!(
+                    .child(div().text_size(px(13.5)).text_color(white().opacity(0.82)).child(t!(
                         "lib-liked-meta",
                         tracks = total,
                         services = services
                     ))),
             )
+            // Les dernières pochettes aimées, qui se chevauchent à droite.
+            .when(!covers.is_empty(), |d| {
+                d.child(div().flex().flex_none().items_end().pr(px(6.0)).children(
+                    covers.into_iter().rev().enumerate().map(|(i, (mono, color, path))| {
+                        div()
+                            .flex_none()
+                            .ml(px(if i == 0 { 0.0 } else { -16.0 }))
+                            .rounded(px(10.0))
+                            .border_2()
+                            .border_color(black().opacity(0.35))
+                            .shadow(vec![BoxShadow {
+                                color: black().opacity(0.35),
+                                offset: point(px(0.0), px(6.0)),
+                                blur_radius: px(14.0),
+                                spread_radius: px(0.0),
+                                inset: false,
+                            }])
+                            .child(Cover::new(mono, color).image(Some(path)).size(px(58.0)).radius(px(8.0)))
+                    }),
+                ))
+            })
             .into_any_element()
     }
 

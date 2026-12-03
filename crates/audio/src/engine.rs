@@ -593,7 +593,6 @@ mod tests {
     #[test]
     fn output_list_is_consistent() {
         let devices = output_devices();
-        println!("{devices:#?}");
         assert!(devices.iter().filter(|d| d.is_default).count() <= 1);
         if let Some(default) = devices.iter().position(|d| d.is_default) {
             assert_eq!(default, 0);
