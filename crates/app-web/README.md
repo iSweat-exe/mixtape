@@ -38,16 +38,16 @@ alors écrite noir sur blanc, et une CI le vérifie sur les navigateurs visés.
 | `mixtape-share` (modèle du partage : clés, ACL, invitations, documents Loro, écoute, amis) | Compile en wasm |
 | `mixtape-p2p` (transport iroh, gossip, tokio) | **Ne compile pas** |
 | `mixtape-lyrics` (modèle, lecteurs LRC/TTML/Lyricsfile) | Compile en wasm ; le réseau et le cache disque restent au bureau |
-| `crates/app-desktop` découpé en `shell`, `data`, `lyrics`, `desktop` et un binaire | Fait |
+| `crates/app-desktop` découpé en `app`, `userdata`, `lyrics`, `desktop` et un binaire | Fait |
 | `mixtape-userdata` (réglages, reprise, titres aimés, pochettes) | Compile en wasm ; le téléchargement de pochettes est un repli « indisponible » |
-| `mixtape-app` en wasm | **Ne compile pas** (dépend de `sync` et des providers) |
+| `mixtape-app` en wasm | **Ne compile pas** (dépend de `p2p` et des providers) |
 
 Crates qui compilent pour `wasm32-unknown-unknown` : `core`, `theme`, `i18n`, `ui`,
-`platform`, `audio`, `lyrics`, `motion`, `share`, `data` (et `desktop`, vide en wasm).
+`platform`, `audio`, `lyrics`, `motion`, `share`, `userdata` (et `desktop`, vide en wasm).
 La CI le vérifie (job « Cible wasm »).
 
 `mixtape-share` exige `RUSTFLAGS='--cfg getrandom_backend="wasm_js"'` : `getrandom` 0.3 et
-0.4 n'ont pas de source d'aléa par défaut en wasm. `build.ps1` et la CI le fixent. Pas de
+0.4 n'ont pas de source d'aléa par défaut en wasm. `cargo run -p xtask -- web` et la CI le fixent. Pas de
 `.cargo/config.toml` versionné : il entrerait en conflit avec les configs locales.
 
 ## Lancer le spike
@@ -65,13 +65,13 @@ La version de `wasm-bindgen-cli` doit être celle de la crate `wasm-bindgen` du
 Puis :
 
 ```powershell
-.\crates\web\build.ps1
+cargo run -p xtask -- web
 python -m http.server 8080 --directory crates/app-web/www
 ```
 
 Ouvrir <http://localhost:8080/> dans un navigateur avec WebGPU ou WebGL2. Le bouton
 « Lecture » joue un son généré en mémoire (le navigateur exige un geste pour démarrer
-l'audio). `build.ps1 -Release` fait un build optimisé. Le build de debug pèse environ
+l'audio). `cargo run -p xtask -- web --release` fait un build optimisé. Le build de debug pèse environ
 22 Mo.
 
 ## Reste à faire
@@ -169,7 +169,7 @@ dans des crates séparés (voir « Où on en est »). Reste à les rendre portab
 ### 7. Industrialisation
 
 - [ ] Build release optimisé (`wasm-opt`), mesure du poids final et chargement progressif.
-- [ ] Un vrai outil de build (`trunk` ou équivalent) à la place de `build.ps1` et du
+- [ ] Un vrai outil de build (`trunk` ou équivalent) à la place de `cargo run -p xtask -- web` et du
       serveur `python`.
 - [x] CI : compiler la cible wasm (`cargo check` sur les crates portables).
 - [ ] CI : lancer des tests navigateur, et ajouter `mixtape-userdata` puis `mixtape-app` au

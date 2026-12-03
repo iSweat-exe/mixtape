@@ -24,6 +24,7 @@ members = [
     "crates/provider-tidal",
     "crates/platform",
     "crates/app-web",
+    "xtask",
 ]
 default-members = ["crates/app-desktop"]
 

@@ -199,10 +199,10 @@ mod tests {
         }
     }
 
-    /// L'exécutable annoncé ici est bien celui que Cargo produit pour `app`.
+    /// L'exécutable annoncé ici est bien celui que Cargo produit pour `app-desktop`.
     #[test]
     fn app_exe_matches_the_app_binary() {
-        let manifest = include_str!("../../app/Cargo.toml");
+        let manifest = include_str!("../../app-desktop/Cargo.toml");
         let bin = manifest
             .lines()
             .skip_while(|l| l.trim() != "[[bin]]")

@@ -153,7 +153,7 @@ C'est une seconde fonction, plus tard dans la feuille de route : une session « 
 
 ### Pourquoi Loro
 
-Loro est une bibliothèque CRDT en Rust, également disponible en JavaScript et Swift, conçue pour les applications local-first : elle fonctionne hors ligne, fusionne automatiquement les conflits et offre annuler/rétablir et voyage dans le temps. Ses conteneurs couvrent notre besoin : `LoroMovableList` pour une liste réordonnable (glisser-déposer sans dupliquer ni perdre de piste), `LoroMap` pour les métadonnées, et `LoroText` pour le titre et la description. Les alternatives valables sont Automerge et yrs ; Loro nous convient notamment pour sa liste déplaçable et son historique navigable. Le choix reste réversible tant que Loro reste confiné au crate sync et que l'on ne manipule que nos propres types dans le crate `core`.
+Loro est une bibliothèque CRDT en Rust, également disponible en JavaScript et Swift, conçue pour les applications local-first : elle fonctionne hors ligne, fusionne automatiquement les conflits et offre annuler/rétablir et voyage dans le temps. Ses conteneurs couvrent notre besoin : `LoroMovableList` pour une liste réordonnable (glisser-déposer sans dupliquer ni perdre de piste), `LoroMap` pour les métadonnées, et `LoroText` pour le titre et la description. Les alternatives valables sont Automerge et yrs ; Loro nous convient notamment pour sa liste déplaçable et son historique navigable. Le choix reste réversible tant que Loro reste confiné au crate `share` et que l'on ne manipule que nos propres types dans le crate `core`.
 
 ### Modèle de données
 
@@ -188,7 +188,7 @@ Un ami n'a peut-être pas Spotify Premium, ou n'a pas de compte SoundCloud. Une 
 ### Cas limites à gérer
 
 - **Deux amis déplacent la même piste en même temps** : le conteneur de liste déplaçable choisit une position finale déterministe, identique pour tous.
-- **Une piste est supprimée chez l'un et réordonnée chez l'autre** : le déplacement l'emporte. La piste réapparaît à sa nouvelle place, chez tout le monde, sans doublon (règle de `LoroMovableList`, vérifiée par le test `concurrent_delete_and_move_converge_to_moved` du crate sync, qui casse si Loro la change).
+- **Une piste est supprimée chez l'un et réordonnée chez l'autre** : le déplacement l'emporte. La piste réapparaît à sa nouvelle place, chez tout le monde, sans doublon (règle de `LoroMovableList`, vérifiée par le test `concurrent_delete_and_move_converge_to_moved` du crate `share`, qui casse si Loro la change).
 - **Piste devenue indisponible sur le service** : elle reste dans la liste, marquée comme indisponible, avec proposition de repli.
 - **Croissance de l'historique** : on compacte périodiquement les documents en instantanés.
 
@@ -200,7 +200,7 @@ Un ami n'a peut-être pas Spotify Premium, ou n'a pas de compte SoundCloud. Une 
 
 GPUI est le framework d'interface de l'éditeur Zed, en Rust, rendu sur GPU. On utilise les crates gpui-pre publiés sur crates.io, des instantanés du GPUI de Zed, plutôt qu'une dépendance git. GPUI reste avant la 1.0 et les versions successives apportent souvent des changements cassants. **On verrouille donc une version précise dans `Cargo.lock` et on isole l'usage de GPUI dans un crate `ui`**, pour que les mises à jour soient un travail localisé.
 
-Les crates de la famille `gpui-pre-*` avancent ensemble : on les épingle toutes à la même version exacte (`=`), jamais avec une version flottante.
+Les crates de la famille `gpui-pre-*` avancent ensemble : on les épingle toutes à la même version exacte (`=`), jamais avec une version flottante. Trois copies locales dans `third_party/`, branchées par `[patch.crates-io]`, remplacent `gpui-pre-web`, `gpui-pre-platform` et `gpui-pre-windows` (voir `third_party/README.md`).
 
 ```toml
 [dependencies]
@@ -317,28 +317,9 @@ share-invite = { $friend } vous a invité à « { $playlist } »
 
 ### Workspace Cargo
 
-```
-app/            binaire du bureau : ligne de commande, journal, sous-processus de connexion
-shell/          l'application : écrans, navigation, dialogues, atelier (GPUI)
-data/           réglages, reprise de lecture, titres aimés, pochettes, avatars
-lyrics/         paroles : modèle, lecteurs de formats, sources Unison et LRCLIB
-desktop/        services du bureau : Discord, notifications système, mises à jour
-ui/             composants du design system (lisent le thème)
-theme/          jetons, chargement TOML, rechargement à chaud
-i18n/           chargement Fluent, macro t!, détection de langue
-core/           modèle Track/Playlist/Queue, état du lecteur
-audio/          cpal + symphonia, volume, crossfade, file de lecture
-providers/
- ├─ spotify/     librespot + API Web
- ├─ ytmusic/     API web interne + extraction des flux
- └─ soundcloud/  API officielle ou client_id web
-share/          modèle du partage, portable : clés, rôles, invitations, documents Loro, écoute, amis
-sync/           transport : nœud iroh, gossip, session d'écoute (réexporte share)
-locales/        fichiers .ftl (en, fr-FR)
-themes/         thèmes livrés avec l'app
-```
+La liste des crates, leurs couches (L0 à L6), ce qui compile en wasm et les règles de dépendances sont dans [docs/crates.md](crates.md). Ce document n'en donne pas de copie.
 
-Les dépendances vont toujours vers le bas : `app` dépend de `shell` (et, par lui, de `desktop`, `data`, `lyrics`, `ui`, `sync` et `providers`) ; `sync` dépend de `share`, jamais l'inverse, et `core` ne dépend de rien d'externe. `shell` est la partie que le web partagera avec le bureau ; `app` et `desktop` n'existent que sur un poste. Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `app` et `shell`.
+Les services prévus (Apple Music, Deezer, Tidal) sont des **features Cargo** de `mixtape-app` (`applemusic`, `deezer`, `tidal`), relayées par `mixtape-app-desktop`.
 
 ### Risques et parades
 
@@ -374,7 +355,7 @@ Relecture et validation le 27 novembre 2026 par Claude Opus 5.5 (effort high). T
 | 3 | Pas besoin de l'annuaire pour rejoindre | Le ticket embarque le relais de l'hôte, pour ne pas dépendre du DNS à la première connexion |
 | 4 | Chaque opération Loro est signée | Loro ne signe rien et ses PeerID sont falsifiables ; signature à l'enveloppe, vérifiée avant import, filtre identique chez tous les pairs |
 | 4 | L'ISRC retrouve une piste partout | Seulement si le service cible accepte la recherche par ISRC ; pas YouTube Music ni SoundCloud |
-| 4 | Loro isolé dans `core` | Loro confiné à `sync`, cohérent avec le workspace |
+| 4 | Loro isolé dans `core` | Loro confiné à `share`, cohérent avec le workspace |
 | 2 | librespot lit avec le Client ID de l'utilisateur | librespot a son propre flux de connexion ; le Client ID ne sert qu'à l'API Web |
 | 2 | L'API SoundCloud est utilisable telle quelle | Elle exige un secret client, impossible à embarquer dans une app open source |
 | 2 | L'import « contourne » Spotify Premium | Il ne copie que des métadonnées ; l'écoute se fait sur YouTube Music |

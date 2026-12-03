@@ -88,7 +88,7 @@ cargo build --release -p mixtape-app-desktop
 .\target\release\mixtape.exe
 ```
 
-Le script [`scripts/build-installer.ps1`](scripts/build-installer.ps1) produit un installeur Windows en local.
+La commande `cargo run -p xtask -- installer` produit un installeur Windows en local.
 
 > [!TIP]
 > Si la compilation échoue sur `sccache`, c'est qu'un `.cargo/config.toml` local le réclame sans que l'outil soit installé : supprimez ce fichier ou installez `sccache`.

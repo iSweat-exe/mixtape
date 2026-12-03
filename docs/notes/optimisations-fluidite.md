@@ -19,22 +19,22 @@ animés par le GPU, dépendances optimisées en développement (`Cargo.toml`).
 ## Priorité 1 : gros gain, simple
 
 1. **Version de l'historique rejouée à chaque rendu** —
-   `shell/sync_view.rs:343` (`changes_page`) appelle `node().versions()`, qui
+   `shell/p2p/sync_view.rs:343` (`changes_page`) appelle `node().versions()`, qui
    reconstruit un document Loro et réimporte toute l'histoire. Idem
    `changes_since` / `conflicts_of` (`node().activity()`, rejeu complet).
    → calculer à l'ouverture de l'écran et au changement de la playlist, garder en cache.
-2. **Bandeau hors ligne** — `shell/states.rs:215-240` est évalué à chaque rendu
+2. **Bandeau hors ligne** — `shell/screens/states.rs:215-240` est évalué à chaque rendu
    de toute l'app ; hors ligne avec des modifications en attente, il rejoue
    `node().activity()` de **chaque** playlist.
    → calculer dans `sharing_tick` quand l'état change, stocker le résultat.
-3. **Rendu complet 5×/s pendant la lecture** — `shell/playback.rs:181-185` :
+3. **Rendu complet 5×/s pendant la lecture** — `shell/player/playback.rs:181-185` :
    le statut contient la position, donc change à chaque tick (200 ms).
    → ne notifier que si quelque chose de visible change (seconde affichée,
    état), ou isoler la barre de lecture dans sa propre vue.
-4. **Fond vidéo : rendu complet à 15 Hz** — `shell/visuals.rs:266-295`, plus
+4. **Fond vidéo : rendu complet à 15 Hz** — `shell/player/visuals.rs:266-295`, plus
    une copie de 518 Ko par image (`:255`).
    → vue séparée pour le fond, ou cadence réduite ; éviter la copie.
-5. **Recherche : catalogue copié deux fois par rendu** — `shell/search.rs:782-793`
+5. **Recherche : catalogue copié deux fois par rendu** — `shell/screens/search.rs:782-793`
    (`.cloned()` de tous les résultats). → travailler sur des références.
 6. **Pochettes : un appel système par ligne et par rendu** — `artwork.rs:38-40`
    (`is_file()`), appelé pour chaque ligne de résultat. → mémoriser les URL

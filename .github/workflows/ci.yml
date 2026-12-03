@@ -38,6 +38,18 @@ jobs:
       - name: Textes en dur dans le crate ui
         run: cargo test -p mixtape-ui --test no_hardcoded_text
 
+  # Couches de dépendances (docs/crates.md). Sur Linux seul, sans dépendances système :
+  # un crate mal placé fait échouer ce job rapidement, sans attendre clippy ni les tests.
+  layers:
+    name: Couches de dépendances
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Couches de dépendances
+        run: cargo run -p xtask --locked -- check-layers
+
   # Les crates déjà portables doivent le rester : une dépendance native ajoutée par
   # mégarde (ureq, cpal, std::fs…) casse la cible navigateur sans que rien ne le dise.
   # `mixtape-desktop` est vide en wasm. `mixtape-app`, `mixtape-p2p` (transport iroh)

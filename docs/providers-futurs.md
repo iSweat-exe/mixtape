@@ -28,13 +28,13 @@ Ce qui existe déjà :
 - Un crate par service (types d'identifiants sans secret dans les journaux,
   capacités, points d'entrée du trait qui répondent « pas encore disponible »),
   derrière une feature du crate `app` (`applemusic`, `deezer`, `tidal`).
-- `crates/app-desktop/src/providers.rs` (`planned()`), et la carte « Bientôt disponibles »
+- `crates/app/src/providers.rs` (`planned()`), et la carte « Bientôt disponibles »
   de Réglages › Comptes, qui affiche les modes de connexion, le non officiel signalé.
 - Icônes et noms d'affichage.
 
 Pour terminer un service : écrire recherche, métadonnées et flux dans son crate,
 passer `maturity()` à `Ready`, ajouter son cas dans `provider_usable`
-(`shell/ytmusic.rs`) et dans `load_current` (`shell/playback.rs`), remplacer la
+(`shell/integrations/ytmusic.rs`) et dans `load_current` (`shell/player/playback.rs`), remplacer la
 ligne de la carte « Bientôt » par une vraie carte de connexion, et stocker les
 secrets dans le coffre du système (`keyring`).
 
@@ -69,8 +69,8 @@ binaire (une app open source ne peut pas en cacher un).
 `AuthKind` / `AuthMode` existent déjà dans `mixtape-provider` (voir plus haut). Par nouveau
 service : une variante de `ProviderId` (`crates/core/src/track.rs`, y compris `ALL` et
 `SERVICES`), un crate `crates/provider-<nom>` derrière une feature du crate `app`, une
-icône dans `assets/icons/` et dans `crates/ui/src/icons.rs`, le nom dans
-`shell/player_bar.rs`, les chaînes i18n, et une carte dans la page Comptes. Les secrets
+icône dans `assets/icons/` et dans `crates/ui/src/foundation/icons.rs`, le nom dans
+`shell/chrome/player_bar.rs`, les chaînes i18n, et une carte dans la page Comptes. Les secrets
 vont dans le coffre du système (`keyring`), jamais dans `settings.toml`.
 
 ## Candidats, par ordre d'intérêt
