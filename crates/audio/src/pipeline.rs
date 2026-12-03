@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::Duration;
 
-use crate::dsp::{Normalizer, RateShifter, TimeStretch, Tuning, equal_power};
+use crate::dsp::{Normalizer, RateShifter, TimeStretch, Tuning, crossfade_gains};
 use crate::{Decoder, Error, SourceSpec, TrackInfo};
 
 /// Source frames handled per step.
@@ -529,7 +529,7 @@ impl Pipeline {
                 self.b.resize(n * self.channels, 0.0);
                 for i in 0..n {
                     let (going, coming) =
-                        equal_power((fade.done + i as u64) as f32 / fade.total as f32);
+                        crossfade_gains((fade.done + i as u64) as f32 / fade.total as f32);
                     for c in 0..self.channels {
                         let k = i * self.channels + c;
                         self.a[k] = self.a[k] * going + self.b[k] * coming;
@@ -667,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn crossfade_overlaps_the_tracks_at_constant_power() {
+    fn crossfade_lowers_one_track_while_the_next_one_rises() {
         let mut pipe = Pipeline::new(RATE, CH);
         pipe.set_crossfade(Duration::from_secs(1));
         pipe.load(track(440.0, 3.0, 1));
@@ -684,12 +684,16 @@ mod tests {
         assert!((base - 1.0).abs() < 0.05, "base {base}");
         let start = advance.segment.start_frame as f32 / RATE as f32;
         assert!((start - 3.0).abs() < 0.05, "start {start}");
-        // Level: steady before, during and after the fade.
+        // Level: steady before and after the fade, and never both tracks loud together: the
+        // first goes down, the second comes up, and the middle of the fade is quiet.
         let before = rms(&out, 1.0, 1.8);
-        let during = rms(&out, 2.2, 2.8);
+        let middle = rms(&out, 2.45, 2.55);
         let after = rms(&out, 3.3, 4.0);
-        assert!((during / before - 1.0).abs() < 0.2, "before {before}, during {during}");
+        assert!(middle < before * 0.4, "before {before}, middle {middle}");
         assert!((after / before - 1.0).abs() < 0.2, "before {before}, after {after}");
+        // The first track already fades out before the second one is heard.
+        let going = rms(&out, 2.2, 2.3);
+        assert!(going < before, "before {before}, going {going}");
     }
 
     #[test]
