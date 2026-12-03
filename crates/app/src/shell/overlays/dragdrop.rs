@@ -20,7 +20,8 @@ use crate::shell::{AppShell, Screen};
 /// Pistes en cours de glissement (lignes de playlist sélectionnées).
 #[derive(Debug, Clone)]
 pub struct DraggedTracks {
-    pub tracks: Vec<TrackRef>,
+    /// Partagées : chaque ligne sélectionnée porte la même charge sans la copier.
+    pub tracks: std::sync::Arc<[TrackRef]>,
     pub label: SharedString,
 }
 

@@ -739,7 +739,7 @@ impl AppShell {
     }
 
     /// Artistes des résultats, dans l'ordre d'apparition, avec leur nombre de titres.
-    fn result_artists(tracks: &[RemoteTrack]) -> Vec<(String, usize, Color)> {
+    fn result_artists(tracks: &[&RemoteTrack]) -> Vec<(String, usize, Color)> {
         let mut artists: Vec<(String, usize, Color)> = Vec::new();
         for t in tracks {
             if t.artist.is_empty() {
@@ -877,17 +877,14 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let width = self.main_width;
-        let all: Vec<RemoteTrack> = self
-            .search
-            .results
-            .iter()
-            .filter_map(|id| self.catalog.get(id).cloned())
-            .collect();
+        // Des références : le catalogue n'est plus copié à chaque rendu.
+        let all: Vec<&RemoteTrack> =
+            self.search.results.iter().filter_map(|id| self.catalog.get(id)).collect();
         let count_for = |p: ProviderId| all.iter().filter(|t| t.provider == p).count();
-        let tracks: Vec<RemoteTrack> = all
+        let tracks: Vec<&RemoteTrack> = all
             .iter()
+            .copied()
             .filter(|t| self.search.filter.is_none_or(|f| t.provider == f))
-            .cloned()
             .collect();
 
         let field = div().max_w(px(640.0)).child(
@@ -1051,8 +1048,9 @@ impl AppShell {
                 let artist_cards =
                     if yt_artist_cards.is_empty() { artist_cards } else { yt_artist_cards };
                 let mut seen_albums: Vec<String> = Vec::new();
-                let album_tracks: Vec<RemoteTrack> = tracks
+                let album_tracks: Vec<&RemoteTrack> = tracks
                     .iter()
+                    .copied()
                     .filter(|t| match &t.album {
                         Some(a) if !seen_albums.contains(a) => {
                             seen_albums.push(a.clone());
@@ -1060,7 +1058,6 @@ impl AppShell {
                         }
                         _ => false,
                     })
-                    .cloned()
                     .collect();
                 let album_cards: Vec<AnyElement> = if yt_album_cards.is_empty() {
                     album_tracks

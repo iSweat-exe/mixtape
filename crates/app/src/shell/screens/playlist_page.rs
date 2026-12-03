@@ -328,6 +328,19 @@ impl AppShell {
                     .flex()
                     .justify_end(),
             );
+        // Glisser une sélection multiple : pistes et libellé calculés une fois par rendu,
+        // partagés ensuite (Arc) entre les lignes sélectionnées.
+        let selection: Option<(std::sync::Arc<[_]>, SharedString)> =
+            (self.selected_rows.len() > 1).then(|| {
+                let tracks: std::sync::Arc<[_]> = self
+                    .selected_rows
+                    .iter()
+                    .filter_map(|r| self.playlist_rows.get(*r))
+                    .map(|r| r.track.clone())
+                    .collect();
+                let label: SharedString = t!("drag-tracks", count = tracks.len()).into();
+                (tracks, label)
+            });
         let rows = self
             .playlist_rows
             .iter()
@@ -453,24 +466,16 @@ impl AppShell {
                                 ),
                         )
                     });
-                let dragged = {
-                    let rows: Vec<usize> =
-                        if self.selected_rows.contains(&i) && self.selected_rows.len() > 1 {
-                            self.selected_rows.iter().copied().collect()
-                        } else {
-                            vec![i]
-                        };
-                    let tracks: Vec<_> = rows
-                        .iter()
-                        .filter_map(|r| self.playlist_rows.get(*r))
-                        .map(|r| r.track.clone())
-                        .collect();
-                    let label: SharedString = if tracks.len() == 1 {
-                        r.title.clone().into()
-                    } else {
-                        t!("drag-tracks", count = tracks.len()).into()
-                    };
-                    crate::shell::dragdrop::DraggedTracks { tracks, label }
+                // Sélection multiple : la charge utile est construite une seule fois (plus haut).
+                let dragged = match &selection {
+                    Some((tracks, label)) if selected => crate::shell::dragdrop::DraggedTracks {
+                        tracks: tracks.clone(),
+                        label: label.clone(),
+                    },
+                    _ => crate::shell::dragdrop::DraggedTracks {
+                        tracks: std::sync::Arc::from(vec![r.track.clone()]),
+                        label: r.title.clone().into(),
+                    },
                 };
                 div()
                     .id(("pl-row", i))
