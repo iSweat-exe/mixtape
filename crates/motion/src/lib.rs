@@ -11,4 +11,4 @@ mod curves;
 mod widgets;
 
 pub use curves::{Tween, approach, out_back, out_cubic, out_quint, shake, staggered};
-pub use widgets::{dur, fade, rise, tween};
+pub use widgets::{MAX_STAGGER, RiseSpec, dur, enter, fade, rise, rise_with, tween};

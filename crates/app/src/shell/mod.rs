@@ -111,6 +111,8 @@ impl Layout {
 
 pub struct AppShell {
     screen: Screen,
+    /// Change à chaque changement de page : rejoue l'entrée animée.
+    nav_gen: u64,
     /// Fichiers ajoutés par l'utilisateur ; la file y renvoie par index.
     library: Vec<LocalTrack>,
     queue: Queue,
@@ -315,6 +317,7 @@ impl AppShell {
 
         Self {
             screen: Screen::Home,
+            nav_gen: 0,
             library: Vec::new(),
             queue: Queue::new(),
             player: None,
@@ -415,6 +418,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         if self.screen != screen {
+            self.nav_gen = self.nav_gen.wrapping_add(1);
             self.selected_rows.clear();
             self.banner_seed = mixtape_core::now_ms();
             // Visite terminée : « depuis votre dernière visite » part de maintenant.

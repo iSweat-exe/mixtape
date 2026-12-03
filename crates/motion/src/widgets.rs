@@ -66,9 +66,33 @@ pub fn fade(
     value
 }
 
-/// Entrée d'un élément d'écran : monte de 12 px en apparaissant, à son tour
-/// (`index`) dans l'écran identifié par `key`. Change de `key` à chaque changement
-/// d'écran pour rejouer l'entrée.
+/// Réglage d'une entrée échelonnée.
+#[derive(Debug, Clone, Copy)]
+pub struct RiseSpec {
+    /// Retard du premier élément (ms).
+    pub base_ms: f32,
+    /// Retard supplémentaire par rang (ms).
+    pub step_ms: f32,
+    /// Durée de l'entrée d'un élément (ms).
+    pub duration_ms: f32,
+    /// Distance de montée ou de glissement (px).
+    pub distance: f32,
+}
+
+impl RiseSpec {
+    /// Écrans de l'installeur : lent, expressif.
+    pub const SCREEN: Self = Self { base_ms: 60.0, step_ms: 45.0, duration_ms: 380.0, distance: 18.0 };
+    /// Pages de l'app : court, pour ne jamais faire attendre un clic.
+    pub const PAGE: Self = Self { base_ms: 0.0, step_ms: 32.0, duration_ms: 260.0, distance: 12.0 };
+}
+
+/// Au-delà de ce rang, une entrée de page n'est plus animée : une longue liste
+/// ne doit pas s'étirer en cascade.
+pub const MAX_STAGGER: usize = 12;
+
+/// Entrée d'un élément d'écran de l'installeur : monte de 18 px en apparaissant, à
+/// son tour (`index`) dans l'écran identifié par `key`. Change de `key` à chaque
+/// changement d'écran pour rejouer l'entrée.
 pub fn rise(
     child: impl IntoElement,
     index: usize,
@@ -76,28 +100,61 @@ pub fn rise(
     sign: f32,
     cx: &App,
 ) -> AnyElement {
+    rise_with(RiseSpec::SCREEN, child, index, key, sign, cx)
+}
+
+/// Entrée d'un bloc de page de l'app, du haut vers le bas. Les rangs au-delà de
+/// `MAX_STAGGER` apparaissent tout de suite.
+pub fn enter(
+    child: impl IntoElement,
+    index: usize,
+    key: u64,
+    cx: &App,
+) -> AnyElement {
+    if index >= MAX_STAGGER {
+        return div().child(child).into_any_element();
+    }
+    rise_with(RiseSpec::PAGE, child, index, key, 0.0, cx)
+}
+
+/// Entrée échelonnée avec un réglage donné. `sign` oriente un glissement
+/// horizontal ; à 0, l'élément monte seulement.
+pub fn rise_with(
+    spec: RiseSpec,
+    child: impl IntoElement,
+    index: usize,
+    key: u64,
+    sign: f32,
+    cx: &App,
+) -> AnyElement {
+    let id = ElementId::Name(format!("rise-{key}-{index}").into());
     if cx.reduce_motion() {
         return div()
             .child(child)
             .with_animation(
-                ElementId::Name(format!("rise-{key}-{index}").into()),
+                id,
                 Animation::new(Duration::from_millis(dur::SOFT)),
                 |el, t| el.opacity(t),
             )
             .into_any_element();
     }
-    const STEP_MS: f32 = 45.0;
-    const DURATION_MS: f32 = 380.0;
-    let delay = 60.0 + STEP_MS * index as f32;
+    let delay = spec.base_ms + spec.step_ms * index as f32;
+    let duration = spec.duration_ms;
+    let distance = spec.distance;
     div()
         .relative()
         .child(child)
         .with_animation(
-            ElementId::Name(format!("rise-{key}-{index}").into()),
-            Animation::new(Duration::from_millis((delay + DURATION_MS) as u64)),
+            id,
+            Animation::new(Duration::from_millis((delay + duration) as u64)),
             move |el, t| {
-                let p = out_quint(staggered(t, delay, DURATION_MS));
-                el.opacity(p).left(px((1.0 - p) * 18.0 * sign))
+                let p = out_quint(staggered(t, delay, duration));
+                let el = el.opacity(p);
+                if sign == 0.0 {
+                    el.top(px((1.0 - p) * distance))
+                } else {
+                    el.left(px((1.0 - p) * distance * sign))
+                }
             },
         )
         .into_any_element()

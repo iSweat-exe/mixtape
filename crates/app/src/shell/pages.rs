@@ -3,6 +3,7 @@
 use mixtape_ui::components::{Button, ButtonSize, ButtonVariant};
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
+use mixtape_ui::motion;
 use mixtape_ui::{ActiveTheme, IconName, ToHsla};
 
 use super::{AppShell, Screen};
@@ -15,7 +16,17 @@ pub(super) struct DraggedRow {
 }
 
 impl AppShell {
+    /// La page courante, avec son entrée animée (fondu et montée), rejouée à chaque
+    /// changement de page.
     pub(super) fn page(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let page = self.page_content(cx);
+        motion::enter(page, 0, self.nav_gen, cx)
+    }
+
+    fn page_content(
         &self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
