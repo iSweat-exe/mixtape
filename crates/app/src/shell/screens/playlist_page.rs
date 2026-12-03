@@ -572,7 +572,9 @@ impl AppShell {
             .min_w_0()
             .gap(px(4.0))
             .child(header)
-            .children(rows)
+            .children(rows.into_iter().enumerate().map(|(i, row)| {
+                mixtape_ui::motion::enter("rows", row, i, self.nav_gen, cx)
+            }))
     }
 
     /// Pochette de la bannière : celle d'un titre tiré au hasard (parmi ceux dont

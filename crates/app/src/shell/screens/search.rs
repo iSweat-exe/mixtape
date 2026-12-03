@@ -1101,7 +1101,7 @@ impl AppShell {
                             .child(t!("search-tracks")),
                     )
                     .when(no_rows, |d| d.child(empty))
-                    .children(rows);
+                    .children(self.cascade("results", rows, cx));
                 let section = |title: String, cols: usize, cards: Vec<AnyElement>| {
                     div()
                         .flex()

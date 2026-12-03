@@ -82,8 +82,11 @@ pub struct RiseSpec {
 impl RiseSpec {
     /// Écrans de l'installeur : lent, expressif.
     pub const SCREEN: Self = Self { base_ms: 60.0, step_ms: 45.0, duration_ms: 380.0, distance: 18.0 };
-    /// Pages de l'app : court, pour ne jamais faire attendre un clic.
+    /// Blocs et lignes d'une page de l'app : court, pour ne jamais faire attendre un clic.
     pub const PAGE: Self = Self { base_ms: 0.0, step_ms: 32.0, duration_ms: 260.0, distance: 12.0 };
+    /// La page entière, sous ses propres blocs : un simple souffle (fondu, 6 px).
+    pub const PAGE_SHELL: Self =
+        Self { base_ms: 0.0, step_ms: 0.0, duration_ms: 220.0, distance: 6.0 };
 }
 
 /// Au-delà de ce rang, une entrée de page n'est plus animée : une longue liste
@@ -100,26 +103,38 @@ pub fn rise(
     sign: f32,
     cx: &App,
 ) -> AnyElement {
-    rise_with(RiseSpec::SCREEN, child, index, key, sign, cx)
+    rise_with("screen", RiseSpec::SCREEN, child, index, key, sign, cx)
 }
 
-/// Entrée d'un bloc de page de l'app, du haut vers le bas. Les rangs au-delà de
-/// `MAX_STAGGER` apparaissent tout de suite.
+/// Entrée de la page entière : fondu et léger souffle, sous l'entrée de ses blocs.
+pub fn enter_page(
+    child: impl IntoElement,
+    key: u64,
+    cx: &App,
+) -> AnyElement {
+    rise_with("page", RiseSpec::PAGE_SHELL, child, 0, key, 0.0, cx)
+}
+
+/// Entrée d'un bloc de page de l'app, du haut vers le bas. `scope` distingue les
+/// groupes d'une même page (page, lignes, cartes…). Les rangs au-delà de
+/// `MAX_STAGGER` apparaissent tout de suite, sans enveloppe.
 pub fn enter(
+    scope: &'static str,
     child: impl IntoElement,
     index: usize,
     key: u64,
     cx: &App,
 ) -> AnyElement {
     if index >= MAX_STAGGER {
-        return div().child(child).into_any_element();
+        return child.into_any_element();
     }
-    rise_with(RiseSpec::PAGE, child, index, key, 0.0, cx)
+    rise_with(scope, RiseSpec::PAGE, child, index, key, 0.0, cx)
 }
 
 /// Entrée échelonnée avec un réglage donné. `sign` oriente un glissement
 /// horizontal ; à 0, l'élément monte seulement.
 pub fn rise_with(
+    scope: &'static str,
     spec: RiseSpec,
     child: impl IntoElement,
     index: usize,
@@ -127,7 +142,7 @@ pub fn rise_with(
     sign: f32,
     cx: &App,
 ) -> AnyElement {
-    let id = ElementId::Name(format!("rise-{key}-{index}").into());
+    let id = ElementId::Name(format!("rise-{scope}-{key}-{index}").into());
     if cx.reduce_motion() {
         return div()
             .child(child)

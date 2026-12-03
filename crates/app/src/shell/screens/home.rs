@@ -447,12 +447,14 @@ impl AppShell {
         let cards: Vec<AnyElement> = (0..self.playlists.len().min(6))
             .map(|i| self.playlist_card(i, cell, cx).into_any_element())
             .collect();
+        let cards = self.cascade("cards", cards, cx);
         let adds = self.friend_adds();
         let rows: Vec<AnyElement> = adds
             .iter()
             .enumerate()
             .map(|(i, a)| self.friend_add_row(i, a, cx).into_any_element())
             .collect();
+        let rows = self.cascade("adds", rows, cx);
         let no_adds = rows.is_empty();
         let no_playlists = self.playlists.is_empty();
         let peers = if self.social.friends.is_empty() && !self.settings.app.hide_no_friends {

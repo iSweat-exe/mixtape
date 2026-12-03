@@ -622,7 +622,7 @@ impl AppShell {
                     .flex_col()
                     .gap(px(2.0))
                     .child(section_head(t!("queue-added-title"), Some(meta), cx))
-                    .children(rows),
+                    .children(self.cascade("added", rows, cx)),
             );
         }
 
@@ -661,7 +661,7 @@ impl AppShell {
                     .flex_col()
                     .gap(px(2.0))
                     .child(section_head(title, link, cx))
-                    .children(rows),
+                    .children(self.cascade("next", rows, cx)),
             );
         }
 

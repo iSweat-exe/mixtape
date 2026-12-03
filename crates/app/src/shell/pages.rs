@@ -23,7 +23,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let page = self.page_content(cx);
-        motion::enter(page, 0, self.nav_gen, cx)
+        motion::enter_page(page, self.nav_gen, cx)
     }
 
     fn page_content(
@@ -48,6 +48,21 @@ impl AppShell {
             Screen::PlaylistEdit(id) => self.playlist_edit_page(id, cx),
             Screen::Friend(user) => self.friend_page(user, cx),
         }
+    }
+
+    /// Entrée en cascade des premiers éléments d'un groupe (lignes, cartes) ; les
+    /// suivants apparaissent tout de suite. `scope` distingue les groupes d'une page.
+    pub(in crate::shell) fn cascade(
+        &self,
+        scope: &'static str,
+        items: Vec<AnyElement>,
+        cx: &App,
+    ) -> Vec<AnyElement> {
+        items
+            .into_iter()
+            .enumerate()
+            .map(|(i, item)| motion::enter(scope, item, i, self.nav_gen, cx))
+            .collect()
     }
 
     pub(super) fn add_files_button(

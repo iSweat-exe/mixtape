@@ -432,6 +432,7 @@ impl AppShell {
         }
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
+        let cards = self.cascade("cards", cards, cx);
         let mut body = div()
             .flex()
             .flex_col()
@@ -512,7 +513,12 @@ impl AppShell {
                     .into_any_element()
             })
             .collect();
-        div().flex().flex_col().gap(px(2.0)).children(rows).into_any_element()
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .children(self.cascade("rows", rows, cx))
+            .into_any_element()
     }
 
     fn local_files(
@@ -733,7 +739,9 @@ impl AppShell {
                         })),
                 ),
             )
-            .child(div().flex().flex_col().gap(px(2.0)).children(rows))
+            .child(
+                div().flex().flex_col().gap(px(2.0)).children(self.cascade("rows", rows, cx)),
+            )
             .into_any_element()
     }
 
