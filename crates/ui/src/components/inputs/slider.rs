@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use mixtape_motion::{interact, lerp_color, tween};
+use mixtape_motion::{interact, lerp_color, spring};
 
 use crate::components::focus::{focus_state, ring};
 use crate::{ActiveTheme, ToHsla};
@@ -135,8 +135,8 @@ impl RenderOnce for Slider {
         // grossit, le remplissage prend l'accent, tout en douceur.
         let motion = interact(&self.id, window, cx);
         let drag_key = ElementId::NamedChild(Arc::new(self.id.clone()), "drag".into());
-        let drag_t = tween(drag_key, f32::from(u8::from(dragging)), 120, window, cx);
-        let engaged = if disabled { drag_t } else { motion.hover.max(drag_t) };
+        let drag_t = spring(drag_key, f32::from(u8::from(dragging)), 180, 0.7, window, cx);
+        let engaged = (if disabled { drag_t } else { motion.hover.max(drag_t) }).clamp(0.0, 1.0);
         let value = self.value;
         // Maquette : remplissage accent pour la lecture, gris secondaire pour le volume.
         let rest_fill = if self.emphasized { c.accent.hsla() } else { c.text_secondary.hsla() };
@@ -145,7 +145,7 @@ impl RenderOnce for Slider {
         let on_change = self.on_change.filter(|_| !disabled);
 
         let track_h = px(4.0 + 2.0 * engaged);
-        let thumb = px((12.0 + 4.0 * drag_t) * (0.7 + 0.3 * thumb_vis));
+        let thumb = px((12.0 + 4.0 * drag_t) * (0.7 + 0.3 * thumb_vis.clamp(0.0, 1.0)));
         let pct = |v: f32| relative(v);
 
         motion

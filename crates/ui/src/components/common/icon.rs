@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui::*;
 
-use mixtape_motion::{dur, fade, out_back};
+use mixtape_motion::spring_full;
 
 use crate::assets::IconName;
 
@@ -85,8 +85,9 @@ impl RenderOnce for Icon {
     }
 }
 
-/// Icône qui passe du contour à sa variante remplie : les deux se fondent, et la
-/// remplie arrive en rebondissant (sans rebond avec « Réduire les animations »).
+/// Icône qui passe du contour à sa variante remplie : un ressort léger les fond
+/// l'une dans l'autre, et la remplie se pose en dépassant à peine sa taille avant
+/// de s'y fixer (sans rebond avec « Réduire les animations »).
 fn active_icon(
     outline: IconName,
     filled: IconName,
@@ -96,15 +97,14 @@ fn active_icon(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let t = fade(id, f32::from(u8::from(on)), dur::BASE, window, cx);
-    let glyph = |name: IconName, size: Pixels| svg().path(name.path()).size(size).flex_none().text_color(color);
-    if t <= 0.0 {
-        return glyph(outline, size).into_any_element();
+    let (t, settled) = spring_full(id, f32::from(u8::from(on)), 300, 0.7, window, cx);
+    let glyph =
+        |name: IconName, size: Pixels| svg().path(name.path()).size(size).flex_none().text_color(color);
+    if settled {
+        return glyph(if on { filled } else { outline }, size).into_any_element();
     }
-    if t >= 1.0 {
-        return glyph(filled, size).into_any_element();
-    }
-    let scale = if cx.reduce_motion() { 1.0 } else { 0.82 + 0.18 * out_back(t) };
+    // `t` dépasse 1 pendant le rebond : l'opacité reste bornée, l'échelle non.
+    let shown = t.clamp(0.0, 1.0);
     div()
         .relative()
         .flex()
@@ -112,7 +112,7 @@ fn active_icon(
         .items_center()
         .justify_center()
         .size(size)
-        .child(glyph(outline, size).opacity(1.0 - t))
+        .child(glyph(outline, size).opacity(1.0 - shown))
         .child(
             div()
                 .absolute()
@@ -122,7 +122,7 @@ fn active_icon(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(glyph(filled, size * scale).opacity(t)),
+                .child(glyph(filled, size * (0.78 + 0.22 * t.max(0.0))).opacity(shown)),
         )
         .into_any_element()
 }

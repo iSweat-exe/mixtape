@@ -9,7 +9,7 @@ use gpui::{
     MouseButton, Rgba, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use crate::curves::{Tween, out_cubic, out_quint, staggered};
+use crate::curves::{Spring, Tween, out_cubic, out_quint, staggered};
 
 /// Durées communes (ms). Courtes pour l'usage quotidien ; les moments clés
 /// (réussite, premier lancement) prennent leurs propres durées plus longues.
@@ -47,9 +47,48 @@ pub fn tween(
     value
 }
 
-/// Comme `tween`, pour les valeurs qui ne bougent pas dans l'espace (opacité,
-/// teinte, remplissage) : avec « Réduire les animations », garde un fondu court
-/// (`dur::SOFT`) au lieu de sauter.
+/// Valeur de `id` qui rejoint `target` comme un ressort : interrompue, elle garde sa
+/// vitesse (pas de saccade). `response_ms` : vivacité (plus petit, plus vif) ;
+/// `damping` : 1 sans rebond, 0,6 à 0,8 pour un rebond léger. Avec « Réduire les
+/// animations » : fondu court, sans rebond. Renvoie la valeur et `true` une fois
+/// arrivée et immobile (la valeur peut dépasser la cible pendant un rebond).
+pub fn spring_full(
+    id: impl Into<ElementId>,
+    target: f32,
+    response_ms: u64,
+    damping: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, bool) {
+    let state = window.use_keyed_state(id, cx, |_, _| Spring::new(target));
+    let (response, damping) =
+        if cx.reduce_motion() { (response_ms.min(dur::SOFT), 1.0) } else { (response_ms, damping) };
+    let now = Instant::now();
+    let (value, settled) = state.update(cx, |s, _| {
+        s.set_target(target);
+        s.advance(now, response as f32 / 1000.0, damping);
+        (s.value(), s.settled())
+    });
+    if !settled {
+        window.request_animation_frame();
+    }
+    (value, settled)
+}
+
+/// `spring_full` sans l'indicateur d'arrivée.
+pub fn spring(
+    id: impl Into<ElementId>,
+    target: f32,
+    response_ms: u64,
+    damping: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    spring_full(id, target, response_ms, damping, window, cx).0
+}
+
+/// Pour les valeurs qui ne bougent pas dans l'espace (opacité, teinte, remplissage) :
+/// un ressort sans rebond. `ms` est la durée à peu près visible du fondu.
 pub fn fade(
     id: impl Into<ElementId>,
     target: f32,
@@ -57,17 +96,8 @@ pub fn fade(
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
-    let state = window.use_keyed_state(id, cx, |_, _| Tween::new(target));
-    let now = Instant::now();
-    let ms = if cx.reduce_motion() { ms.min(dur::SOFT) } else { ms };
-    let (value, animating) = state.update(cx, |t, _| {
-        t.retarget(target, now, Duration::from_millis(ms));
-        (t.value(now), t.is_animating(now))
-    });
-    if animating {
-        window.request_animation_frame();
-    }
-    value
+    // Un ressort critique atteint ~95 % en 0,75 × sa réponse.
+    spring(id, target, ms * 4 / 3, 1.0, window, cx).clamp(0.0, 1.0)
 }
 
 /// Réglage d'une entrée échelonnée.
@@ -265,9 +295,11 @@ pub struct Interact {
     flags: Entity<Flags>,
 }
 
-/// Durée du fondu de survol, et de l'enfoncement puis du relâchement d'un appui.
-const HOVER_MS: u64 = dur::FAST;
-const PRESS_MS: u64 = 80;
+/// Vivacité du survol (ressort sans rebond) et de l'appui (rebond léger au
+/// relâchement : le bouton « revient » avec un petit élan).
+const HOVER_MS: u64 = 160;
+const PRESS_MS: u64 = 150;
+const PRESS_DAMPING: f32 = 0.62;
 
 /// État de survol/appui de `id`, à lire dans `render` puis à brancher sur
 /// l'élément avec `Interact::attach`.
@@ -282,8 +314,10 @@ pub fn interact(
         let f = flags.read(cx);
         (f.hover, f.press)
     };
-    let hover = fade(key("hover"), f32::from(u8::from(hovered)), HOVER_MS, window, cx);
-    let press = tween(key("press"), f32::from(u8::from(pressed)), PRESS_MS, window, cx);
+    let hover = spring(key("hover"), f32::from(u8::from(hovered)), HOVER_MS, 1.0, window, cx)
+        .clamp(0.0, 1.0);
+    let press =
+        spring(key("press"), f32::from(u8::from(pressed)), PRESS_MS, PRESS_DAMPING, window, cx);
     Interact { hover, press, flags }
 }
 

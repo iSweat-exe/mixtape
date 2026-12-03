@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use mixtape_motion::{Interact, dur, fade, interact, lerp_color, out_back};
+use mixtape_motion::{Interact, interact, lerp_color, spring};
 
 use crate::assets::IconName;
 use crate::components::inputs::icon_button::TooltipText;
@@ -87,10 +87,12 @@ impl RenderOnce for PlayToggle {
         let theme = cx.theme();
         let c = &theme.colors;
         let motion = interact(&self.id, window, cx);
-        let t = fade(
+        // Ressort léger : le nouveau glyphe se pose en dépassant à peine sa taille.
+        let t = spring(
             ElementId::NamedChild(Arc::new(self.id.clone()), "glyph".into()),
             f32::from(u8::from(self.playing)),
-            dur::BASE,
+            320,
+            0.72,
             window,
             cx,
         );
@@ -100,8 +102,8 @@ impl RenderOnce for PlayToggle {
         let glyph_size = self.size * 0.41;
         let reduced = cx.reduce_motion();
         // Le glyphe qui arrive grossit en rebondissant ; celui qui part rétrécit.
-        let scale_in = |p: f32| if reduced { 1.0 } else { 0.6 + 0.4 * out_back(p) };
-        let scale_out = |p: f32| if reduced { 1.0 } else { 1.0 - 0.3 * p };
+        let scale_in = |p: f32| if reduced { 1.0 } else { 0.6 + 0.4 * p.max(0.0) };
+        let scale_out = |p: f32| if reduced { 1.0 } else { 1.0 - 0.3 * p.clamp(0.0, 1.0) };
         let glyph = |name: IconName, opacity: f32, scale: f32| {
             div()
                 .absolute()
@@ -137,8 +139,8 @@ impl RenderOnce for PlayToggle {
             .when(self.enabled, |d| Interact::attach(&motion, d.cursor_pointer()))
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
             .when_some(self.on_click.filter(|_| self.enabled), |d, handler| d.on_click(handler))
-            .child(glyph(IconName::Play, 1.0 - t, scale_out(t)))
-            .child(glyph(IconName::Pause, t, scale_in(t)));
+            .child(glyph(IconName::Play, 1.0 - t.clamp(0.0, 1.0), scale_out(t)))
+            .child(glyph(IconName::Pause, t.clamp(0.0, 1.0), scale_in(t)));
         button
     }
 }
