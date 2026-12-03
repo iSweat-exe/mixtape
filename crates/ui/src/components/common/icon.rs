@@ -98,8 +98,9 @@ fn active_icon(
     cx: &mut App,
 ) -> AnyElement {
     let (t, settled) = spring_full(id, f32::from(u8::from(on)), 300, 0.7, window, cx);
-    let glyph =
-        |name: IconName, size: Pixels| svg().path(name.path()).size(size).flex_none().text_color(color);
+    let glyph = |name: IconName, size: Pixels| {
+        svg().path(name.path()).size(size).flex_none().text_color(color)
+    };
     if settled {
         return glyph(if on { filled } else { outline }, size).into_any_element();
     }

@@ -532,9 +532,7 @@ impl AppShell {
                 let generation = self.overlay.modal_gen;
                 self.overlay.exit = Some((previous, generation));
                 cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(MODAL_OUT_MS + 40))
-                        .await;
+                    cx.background_executor().timer(Duration::from_millis(MODAL_OUT_MS + 40)).await;
                     let _ = this.update(cx, |shell, cx| {
                         if shell.overlay.exit.as_ref().is_some_and(|(_, g)| *g == generation) {
                             shell.overlay.exit = None;
@@ -581,8 +579,7 @@ impl AppShell {
             }
             Modal::Palette { selected } => self.palette_dialog(*selected, &emit, cx),
             Modal::Output => {
-                let choices: Vec<_> =
-                    self.outputs.iter().map(dialogs::OutputChoice::of).collect();
+                let choices: Vec<_> = self.outputs.iter().map(dialogs::OutputChoice::of).collect();
                 dialogs::audio_output(&choices, self.selected_output(), &emit).into_any_element()
             }
             Modal::Delete { playlist, for_all } => {
@@ -674,9 +671,11 @@ impl AppShell {
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| this.close_overlays(window, cx)),
                 )
-                .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                    this.modal_key(ev, window, cx)
-                }))
+                .capture_key_down(
+                    cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                        this.modal_key(ev, window, cx)
+                    }),
+                )
             })
             .child(dialog)
             // En partance : un calque arrête les clics qui atteindraient le dialogue.
@@ -1549,7 +1548,11 @@ impl AppShell {
                                 })),
                                 move |el, t| {
                                     let p = out_quint(t);
-                                    el.opacity(p).top(px(if reduced_menu { 0.0 } else { (1.0 - p) * 6.0 }))
+                                    el.opacity(p).top(px(if reduced_menu {
+                                        0.0
+                                    } else {
+                                        (1.0 - p) * 6.0
+                                    }))
                                 },
                             )),
                     ),

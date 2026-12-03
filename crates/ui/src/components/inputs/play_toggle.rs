@@ -30,7 +30,10 @@ impl fmt::Debug for PlayToggle {
         &self,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        f.debug_struct("PlayToggle").field("id", &self.id).field("playing", &self.playing).finish()
+        f.debug_struct("PlayToggle")
+            .field("id", &self.id)
+            .field("playing", &self.playing)
+            .finish()
     }
 }
 
@@ -98,7 +101,11 @@ impl RenderOnce for PlayToggle {
         );
         let hover = if self.enabled { motion.hover } else { 0.0 };
         let press = if self.enabled { motion.press } else { 0.0 };
-        let bg = lerp_color(c.accent.hsla(), c.accent.mix(mixtape_theme::Color::WHITE, 0.14).hsla(), hover);
+        let bg = lerp_color(
+            c.accent.hsla(),
+            c.accent.mix(mixtape_theme::Color::WHITE, 0.14).hsla(),
+            hover,
+        );
         let glyph_size = self.size * 0.41;
         let reduced = cx.reduce_motion();
         // Le glyphe qui arrive grossit en rebondissant ; celui qui part rétrécit.
@@ -114,7 +121,13 @@ impl RenderOnce for PlayToggle {
                 .items_center()
                 .justify_center()
                 .opacity(opacity)
-                .child(svg().path(name.path()).size(px(glyph_size * scale)).flex_none().text_color(c.on_accent.hsla()))
+                .child(
+                    svg()
+                        .path(name.path())
+                        .size(px(glyph_size * scale))
+                        .flex_none()
+                        .text_color(c.on_accent.hsla()),
+                )
         };
         let label = self.label;
 

@@ -130,7 +130,13 @@ impl RenderOnce for IconButton {
         let clicks = (self.ripple && !self.disabled).then(|| ripple_clicks(&self.id, window, cx));
         let wave = clicks.as_ref().and_then(|c| {
             let size = f32::from(self.size);
-            ripple_ring(&self.id, *c.read(cx), (size * 0.7, size * 1.4), theme.colors.accent.alpha(0.8), cx)
+            ripple_ring(
+                &self.id,
+                *c.read(cx),
+                (size * 0.7, size * 1.4),
+                theme.colors.accent.alpha(0.8),
+                cx,
+            )
         });
         let radius = if self.round { self.size / 2.0 } else { px(8.0) };
         let base = if self.active {

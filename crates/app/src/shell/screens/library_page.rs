@@ -168,7 +168,10 @@ impl AppShell {
                     .border_1()
                     .border_color(white().opacity(0.24))
                     .text_color(white())
-                    .child(Icon::new(IconName::Heart.filled().unwrap_or(IconName::Heart)).size(px(17.0))),
+                    .child(
+                        Icon::new(IconName::Heart.filled().unwrap_or(IconName::Heart))
+                            .size(px(17.0)),
+                    ),
             )
             .child(
                 div()
@@ -215,7 +218,12 @@ impl AppShell {
                                 spread_radius: px(0.0),
                                 inset: false,
                             }])
-                            .child(Cover::new(mono, color).image(Some(path)).size(px(58.0)).radius(px(8.0)))
+                            .child(
+                                Cover::new(mono, color)
+                                    .image(Some(path))
+                                    .size(px(58.0))
+                                    .radius(px(8.0)),
+                            )
                     }),
                 ))
             })
@@ -275,43 +283,41 @@ impl AppShell {
         let p = &self.playlists[index];
         let side = (cell - 24.0).max(40.0);
         let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
-        let text = div()
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(14.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(p.title.clone()),
-                    )
-                    .when(self.pinned.contains(&index), |d| {
-                        d.child(
+        let text =
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
                             div()
-                                .text_color(c.accent.hsla())
-                                .child(Icon::new(IconName::Pin).size(px(12.0))),
+                                .truncate()
+                                .text_size(px(14.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(p.title.clone()),
                         )
-                    }),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(12.0))
-                    .text_color(c.text_secondary.hsla())
-                    .child(t!("lib-card-meta", tracks = p.track_count, duration = hours(p.minutes))),
-            )
-            .into_any_element();
+                        .when(self.pinned.contains(&index), |d| {
+                            d.child(
+                                div()
+                                    .text_color(c.accent.hsla())
+                                    .child(Icon::new(IconName::Pin).size(px(12.0))),
+                            )
+                        }),
+                )
+                .child(
+                    div().truncate().text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(
+                        t!("lib-card-meta", tracks = p.track_count, duration = hours(p.minutes)),
+                    ),
+                )
+                .into_any_element();
         let footer = footer.pt(px(2.0)).into_any_element();
-        let context_menu =
-            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                this.open_menu(MenuTarget::Playlist(index), ev.position, Anchor::TopLeft, window, cx)
-            });
+        let context_menu = cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+            this.open_menu(MenuTarget::Playlist(index), ev.position, Anchor::TopLeft, window, cx)
+        });
         card_surface(("libcard", index), 8.0, c)
             .on_click(cx.listener(move |this, _, _, cx| this.open_lib_playlist(index, cx)))
             .decorate(move |d| d.on_mouse_down(MouseButton::Right, context_menu))
@@ -390,8 +396,8 @@ impl AppShell {
         }
         // La carte épinglée couvre deux colonnes de la grille : elle doit en rester un
         // enfant direct (une enveloppe d'animation lui ferait perdre sa largeur).
-        let pinned = (self.library_filter == LibraryFilter::All && cols >= 3)
-            .then(|| self.pinned_card(cx));
+        let pinned =
+            (self.library_filter == LibraryFilter::All && cols >= 3).then(|| self.pinned_card(cx));
         let mut cards: Vec<AnyElement> = Vec::new();
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
@@ -703,9 +709,7 @@ impl AppShell {
                         })),
                 ),
             )
-            .child(
-                div().flex().flex_col().gap(px(2.0)).children(self.cascade("rows", rows, cx)),
-            )
+            .child(div().flex().flex_col().gap(px(2.0)).children(self.cascade("rows", rows, cx)))
             .into_any_element()
     }
 

@@ -270,7 +270,13 @@ impl RenderOnce for Button {
         let clicks = self.ripple.then(|| ripple_clicks(&self.id, window, cx));
         let wave = clicks.as_ref().and_then(|c| {
             let size = f32::from(d.height);
-            ripple_ring(&self.id, *c.read(cx), (size * 0.8, size * 1.5), theme.colors.accent.alpha(0.8), cx)
+            ripple_ring(
+                &self.id,
+                *c.read(cx),
+                (size * 0.8, size * 1.5),
+                theme.colors.accent.alpha(0.8),
+                cx,
+            )
         });
         let forced = self.forced;
         let loading = self.loading || forced == Some(ForcedState::Loading);
@@ -327,15 +333,17 @@ impl RenderOnce for Button {
             })
             .when(disabled, |b| b.opacity(0.45).cursor_not_allowed())
             .when(interactive, |b| {
-                Interact::attach(&motion, b.cursor_pointer().track_focus(&focus))
-                    .when_some(self.on_click, |b, handler| {
+                Interact::attach(&motion, b.cursor_pointer().track_focus(&focus)).when_some(
+                    self.on_click,
+                    |b, handler| {
                         b.on_click(move |ev, window, cx| {
                             if let Some(clicks) = &clicks {
                                 ripple_click(clicks, cx);
                             }
                             handler(ev, window, cx);
                         })
-                    })
+                    },
+                )
             })
             .children(start)
             .children(self.label)

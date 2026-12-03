@@ -13,5 +13,7 @@ mod widgets;
 pub use curves::{
     Spring, Tween, approach, out_back, out_back_soft, out_cubic, out_quint, shake, staggered,
 };
-pub use widgets::{MAX_STAGGER, Interact, RiseSpec, Slot, dur, enter, enter_page, fade, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring, rise, rise_on, rise_with, spring,
-    spring_full, tween};
+pub use widgets::{
+    Interact, MAX_STAGGER, RiseSpec, Slot, dur, enter, enter_page, fade, interact, lerp_color,
+    ripple_click, ripple_clicks, ripple_ring, rise, rise_on, rise_with, spring, spring_full, tween,
+};

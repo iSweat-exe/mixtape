@@ -38,7 +38,11 @@ impl Demo {
             .and_then(|t| t.trim().parse::<u32>().ok())
             .unwrap_or(0)
             + 1;
-        if let Err(e) = platform.storage.write(Location::Data, LAUNCHES_FILE, launches.to_string().as_bytes()) {
+        if let Err(e) =
+            platform
+                .storage
+                .write(Location::Data, LAUNCHES_FILE, launches.to_string().as_bytes())
+        {
             log::warn!("stockage : {e}");
         }
 
@@ -148,10 +152,8 @@ impl Render for Demo {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let playing = self
-            .player
-            .as_ref()
-            .is_some_and(|p| p.status().state == PlaybackState::Playing);
+        let playing =
+            self.player.as_ref().is_some_and(|p| p.status().state == PlaybackState::Playing);
         let audio_line = self.audio_line();
         let theme = cx.theme();
         let colors = &theme.colors;
@@ -184,25 +186,19 @@ impl Render for Demo {
                             .flex()
                             .flex_col()
                             .child(div().text_xl().child("Mixtape sur le web"))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(colors.text_secondary.hsla())
-                                    .child(format!(
-                                        "GPUI dans le navigateur · {} titres factices · {}",
-                                        TRACKS.len(),
-                                        format_duration(TRACKS.iter().map(|t| t.2).sum())
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(colors.text_secondary.hsla())
-                                    .child(format!(
-                                        "Storage : ouverture n°{} · Http : {}",
-                                        self.launches, self.http
-                                    )),
-                            )
+                            .child(div().text_sm().text_color(colors.text_secondary.hsla()).child(
+                                format!(
+                                    "GPUI dans le navigateur · {} titres factices · {}",
+                                    TRACKS.len(),
+                                    format_duration(TRACKS.iter().map(|t| t.2).sum())
+                                ),
+                            ))
+                            .child(div().text_sm().text_color(colors.text_secondary.hsla()).child(
+                                format!(
+                                    "Storage : ouverture n°{} · Http : {}",
+                                    self.launches, self.http
+                                ),
+                            ))
                             .child(
                                 div()
                                     .text_sm()
@@ -221,9 +217,7 @@ impl Render for Demo {
                             .on_click(cx.listener(|this, _, _, cx| this.toggle(cx))),
                     )
                     .child(
-                        Button::new("shuffle")
-                            .label("Aléatoire")
-                            .variant(ButtonVariant::Secondary),
+                        Button::new("shuffle").label("Aléatoire").variant(ButtonVariant::Secondary),
                     )
                     .child(Button::new("more").label("Plus").variant(ButtonVariant::Ghost)),
             )

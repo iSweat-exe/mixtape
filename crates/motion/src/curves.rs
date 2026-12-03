@@ -195,7 +195,8 @@ impl Spring {
         let steps = ((dt * 240.0).ceil() as usize).clamp(1, 16);
         let h = dt / steps as f32;
         for _ in 0..steps {
-            let accel = omega * omega * (self.target - self.value) - 2.0 * damping * omega * self.velocity;
+            let accel =
+                omega * omega * (self.target - self.value) - 2.0 * damping * omega * self.velocity;
             self.velocity += accel * h;
             self.value += self.velocity * h;
         }
@@ -427,7 +428,8 @@ mod tests {
 
     #[test]
     fn soft_back_overshoots_less_than_back() {
-        let peak = |f: fn(f32) -> f32| (0..=100).map(|i| f(i as f32 / 100.0)).fold(0.0_f32, f32::max);
+        let peak =
+            |f: fn(f32) -> f32| (0..=100).map(|i| f(i as f32 / 100.0)).fold(0.0_f32, f32::max);
         let soft = peak(out_back_soft);
         assert!(soft > 1.01 && soft < peak(out_back), "pic : {soft}");
         assert!(close(out_back_soft(0.0), 0.0) && close(out_back_soft(1.0), 1.0));

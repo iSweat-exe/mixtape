@@ -40,7 +40,10 @@ impl fmt::Debug for Surface {
         &self,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        f.debug_struct("Surface").field("id", &self.id).field("active", &self.active).finish()
+        f.debug_struct("Surface")
+            .field("id", &self.id)
+            .field("active", &self.active)
+            .finish()
     }
 }
 

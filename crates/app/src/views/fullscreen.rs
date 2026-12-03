@@ -180,7 +180,12 @@ pub fn full_player(
         h.finish()
     };
     let slot = |index| Slot { scope: "full-track", key: track_key, index };
-    let spec = RiseSpec { base_ms: 0.0, step_ms: 70.0, duration_ms: 460.0, distance: 22.0 };
+    let spec = RiseSpec {
+        base_ms: 0.0,
+        step_ms: 70.0,
+        duration_ms: 460.0,
+        distance: 22.0,
+    };
     let left = div()
         .flex()
         .flex_col()
@@ -241,7 +246,8 @@ pub fn full_player(
                 ))
                 .child(
                     div().pt(px(26.0)).child(
-                        IconButton::new("full-like", IconName::Heart, t!("player-like")).ripple()
+                        IconButton::new("full-like", IconName::Heart, t!("player-like"))
+                            .ripple()
                             .active(view.liked)
                             .on_click(on(emit, PlayerEvent::Like)),
                     ),
@@ -634,7 +640,10 @@ fn word_el(
         (progress, lyric_wave::lift(word.start_ms, word.end(), position_ms))
     };
     let spacer = |text: &str| {
-        div().flex_none().whitespace_nowrap().when(!text.is_empty(), |d| d.child(text.to_owned()))
+        div()
+            .flex_none()
+            .whitespace_nowrap()
+            .when(!text.is_empty(), |d| d.child(text.to_owned()))
     };
     let text = SharedString::from(body.to_owned());
     let base = div().flex_none().whitespace_nowrap().relative();

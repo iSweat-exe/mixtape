@@ -5,9 +5,9 @@
 
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 #[cfg(not(target_family = "wasm"))]
 use std::sync::Condvar;
+use std::sync::{Arc, Mutex};
 #[cfg(not(target_family = "wasm"))]
 use std::thread;
 #[cfg(not(target_family = "wasm"))]
@@ -142,9 +142,9 @@ impl SourceSpec {
                     .map_err(|e| Error::Open(format!("{}: {e}", path.display())))?;
                 Ok(Box::new(file))
             }
-#[cfg(not(target_family = "wasm"))]
+            #[cfg(not(target_family = "wasm"))]
             SourceSpec::Http { url, headers } => Ok(Box::new(StreamSource::http(url, headers)?)),
-#[cfg(not(target_family = "wasm"))]
+            #[cfg(not(target_family = "wasm"))]
             SourceSpec::Hls { url, headers, .. } => Ok(Box::new(StreamSource::hls(url, headers)?)),
             // Le navigateur ne sait ni bloquer ni ouvrir de socket : le flux doit être
             // récupéré avant (fetch), puis confié sous forme de `Media`.

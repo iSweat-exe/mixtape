@@ -13,13 +13,13 @@ use gpui::{
 };
 
 use super::app::Installer;
-use mixtape_motion::{out_back, out_cubic, out_quint, shake, tween};
 use super::palette::{self as p, c, ca, mix, veil};
 use super::view::CONTENT_W;
 use super::widgets::{Button, ButtonKind, Service, badge, checkbox, link, service_icon};
 use mixtape_installer::engine::{FailureKind, TaskState};
 use mixtape_installer::flow::{Kind, Mode, Step};
 use mixtape_installer::paths::Remaining;
+use mixtape_motion::{out_back, out_cubic, out_quint, shake, tween};
 
 /// Ce qu'un écran fournit à la coque : blocs du corps (entrée échelonnée) et pied de page.
 pub struct Screen {
