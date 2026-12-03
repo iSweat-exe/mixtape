@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// What the cards of the edit page share: the playlist, the colors and who is looking.
+struct EditCtx<'a> {
+    view: &'a mixtape_p2p::PlaylistView,
+    c: &'a mixtape_theme::tokens::Colors,
+    me: Option<mixtape_p2p::PublicKey>,
+    owner: bool,
+    id: PlaylistId,
+}
+
 impl AppShell {
     pub(in crate::shell) fn playlist_edit_page(
         &self,
@@ -21,10 +30,161 @@ impl AppShell {
         let desc_v = desc_in.read(cx).value().to_string();
         let s = &self.edit.settings;
         let lib = self.lib.playlists.iter().find(|p| p.id == id).cloned();
+        let e = EditCtx { view: &view, c: &c, me, owner, id };
+        let details = self.edit_details_card(&e, cx);
+        let participants = self.edit_participants_card(&e, &lib, cx);
+
+        let switch = |idv: &'static str,
+                      on: bool,
+                      label: String,
+                      desc: Option<String>,
+                      which: u8,
+                      cx: &mut Context<Self>| {
+            let mut sw = Switch::new(idv, on).label(label).disabled(!owner && which != 1);
+            if let Some(d) = desc {
+                sw = sw.description(d);
+            }
+            sw.on_click(cx.listener(move |this, _, _, cx| {
+                match which {
+                    0 => this.edit.settings.editors_can_add = !this.edit.settings.editors_can_add,
+                    1 => {
+                        let key = id.to_string();
+                        let n = &mut this.settings.notifications;
+                        if !n.muted_playlists.remove(&key) {
+                            n.muted_playlists.insert(key);
+                        }
+                        this.persist_settings();
+                    }
+                    _ => this.edit.settings.allow_duplicates = !this.edit.settings.allow_duplicates,
+                }
+                cx.notify();
+            }))
+        };
+        let notify_on = !self.settings.notifications.muted_playlists.contains(&id.to_string());
+        let rights = card(cx)
+            .child(heading(t!("pe-rights")))
+            .child(note(t!("pe-rights-note"), cx))
+            .child(switch(
+                "pe-can-add",
+                s.editors_can_add,
+                t!("pe-editors-add"),
+                Some(t!("pe-editors-add-note")),
+                0,
+                cx,
+            ))
+            .child(switch("pe-notify", notify_on, t!("pe-notify"), None, 1, cx))
+            .child(switch(
+                "pe-dupes",
+                s.allow_duplicates,
+                t!("pe-duplicates"),
+                Some(t!("pe-duplicates-note")),
+                2,
+                cx,
+            ));
+
+        let danger = self.edit_danger_card(&e, cx);
+
+        let mut dirty = Vec::new();
+        if title_v.trim() != view.title {
+            dirty.push(t!("np-name").to_lowercase());
+        }
+        if desc_v.trim() != view.description {
+            dirty.push(t!("np-desc").to_lowercase());
+        }
+        if s.visibility != view.settings.visibility {
+            dirty.push(t!("np-visibility").to_lowercase());
+        }
+        if s.color != view.settings.color || s.cover != view.settings.cover {
+            dirty.push(t!("np-color").to_lowercase());
+        }
+        if s.editors_can_add != view.settings.editors_can_add
+            || s.allow_duplicates != view.settings.allow_duplicates
+        {
+            dirty.push(t!("pe-rights").to_lowercase());
+        }
+        let bar = div()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .p(px(14.0))
+            .rounded(px(12.0))
+            .bg(c.surface_raised.hsla())
+            .border_1()
+            .border_color(c.accent.alpha(0.3))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(13.0))
+                    .child(t!("pe-unsaved", fields = dirty.join(", "))),
+            )
+            .child(
+                Button::new("pe-cancel")
+                    .label(t!("dialog-cancel"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_playlist_edit(id, window, cx)
+                    })),
+            )
+            .child(
+                Button::new("pe-save")
+                    .label(t!("edit-save"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.save_playlist_edit(id, cx))),
+            );
+        let _ = editor;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(20.0))
+            .max_w(px(900.0))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(c.text_secondary.hsla())
+                            .child(t!("pe-eyebrow").to_uppercase()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(28.0))
+                            .font_weight(FontWeight::BOLD)
+                            .child(t!("edit-title")),
+                    )
+                    .child(note(t!("pe-intro"), cx)),
+            )
+            .children(
+                self.edit.message.clone().map(|(ok, text)| {
+                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
+                }),
+            )
+            .child(details)
+            .child(participants)
+            .child(rights)
+            .child(danger)
+            .when(!dirty.is_empty() && owner, |d| d.child(bar))
+            .into_any_element()
+    }
+
+    /// "Details" card: cover, title, description and visibility.
+    fn edit_details_card(
+        &self,
+        e: &EditCtx<'_>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let &EditCtx { view, c, owner, .. } = e;
+        let (title_in, desc_in) = self.sharing.edit_inputs();
+        let title_v = title_in.read(cx).value().to_string();
+        let desc_v = desc_in.read(cx).value().to_string();
+        let s = &self.edit.settings;
+        let lib = self.lib.playlists.iter().find(|p| p.id == view.id).cloned();
         let (monogram, color) = lib
             .as_ref()
             .map(|p| (p.monogram.clone(), p.color))
-            .unwrap_or_else(|| crate::shell::widgets::playlist_cover(&view));
+            .unwrap_or_else(|| crate::shell::widgets::playlist_cover(view));
         let cover = s.cover.as_deref().and_then(cover_path);
         let entity = cx.entity().downgrade();
 
@@ -37,7 +197,7 @@ impl AppShell {
                 });
             }
         };
-        let details = card(cx)
+        card(cx)
             .child(heading(t!("pe-details")))
             .child(note(t!("pe-details-note"), cx))
             .when(!owner, |d| d.child(Banner::new(Tone::Info, t!("pe-read-only"))))
@@ -111,8 +271,17 @@ impl AppShell {
                                 }),
                             )),
                     ),
-            );
+            )
+    }
 
+    /// "Participants" card: members with their role and link status.
+    fn edit_participants_card(
+        &self,
+        e: &EditCtx<'_>,
+        lib: &Option<crate::shell::LibPlaylist>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let &EditCtx { view, c, me, owner, id } = e;
         let online = lib.as_ref().map(|p| p.online).unwrap_or(0);
         let rows = view.members.iter().enumerate().map(|(i, m)| {
             let name = person(m.pseudo.as_deref(), &m.user);
@@ -222,7 +391,7 @@ impl AppShell {
                     )
                 })
         });
-        let participants = card(cx)
+        card(cx)
             .child(heading(t!("pe-participants")))
             .child(note(
                 t!("pe-participants-note", count = view.members.len(), online = online),
@@ -255,60 +424,20 @@ impl AppShell {
                                 })),
                         ),
                 )
-            });
+            })
+    }
 
-        let switch = |idv: &'static str,
-                      on: bool,
-                      label: String,
-                      desc: Option<String>,
-                      which: u8,
-                      cx: &mut Context<Self>| {
-            let mut sw = Switch::new(idv, on).label(label).disabled(!owner && which != 1);
-            if let Some(d) = desc {
-                sw = sw.description(d);
-            }
-            sw.on_click(cx.listener(move |this, _, _, cx| {
-                match which {
-                    0 => this.edit.settings.editors_can_add = !this.edit.settings.editors_can_add,
-                    1 => {
-                        let key = id.to_string();
-                        let n = &mut this.settings.notifications;
-                        if !n.muted_playlists.remove(&key) {
-                            n.muted_playlists.insert(key);
-                        }
-                        this.persist_settings();
-                    }
-                    _ => this.edit.settings.allow_duplicates = !this.edit.settings.allow_duplicates,
-                }
-                cx.notify();
-            }))
-        };
-        let notify_on = !self.settings.notifications.muted_playlists.contains(&id.to_string());
-        let rights = card(cx)
-            .child(heading(t!("pe-rights")))
-            .child(note(t!("pe-rights-note"), cx))
-            .child(switch(
-                "pe-can-add",
-                s.editors_can_add,
-                t!("pe-editors-add"),
-                Some(t!("pe-editors-add-note")),
-                0,
-                cx,
-            ))
-            .child(switch("pe-notify", notify_on, t!("pe-notify"), None, 1, cx))
-            .child(switch(
-                "pe-dupes",
-                s.allow_duplicates,
-                t!("pe-duplicates"),
-                Some(t!("pe-duplicates-note")),
-                2,
-                cx,
-            ));
-
+    /// "Danger zone" card: transfer ownership, leave, delete.
+    fn edit_danger_card(
+        &self,
+        e: &EditCtx<'_>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let &EditCtx { view, c, me, owner, id } = e;
         let confirm_ok = self.edit.confirm.read(cx).value().trim() == view.title;
         let candidates: Vec<_> =
             view.members.iter().filter(|m| Some(m.user) != me).cloned().collect();
-        let danger = card(cx)
+        card(cx)
             .border_color(c.danger.alpha(0.3))
             .child(heading(t!("pe-danger")))
             .child(note(t!("pe-danger-note"), cx))
@@ -406,90 +535,6 @@ impl AppShell {
                                 this.navigate(Screen::Library, cx);
                             })),
                     ),
-            );
-
-        let mut dirty = Vec::new();
-        if title_v.trim() != view.title {
-            dirty.push(t!("np-name").to_lowercase());
-        }
-        if desc_v.trim() != view.description {
-            dirty.push(t!("np-desc").to_lowercase());
-        }
-        if s.visibility != view.settings.visibility {
-            dirty.push(t!("np-visibility").to_lowercase());
-        }
-        if s.color != view.settings.color || s.cover != view.settings.cover {
-            dirty.push(t!("np-color").to_lowercase());
-        }
-        if s.editors_can_add != view.settings.editors_can_add
-            || s.allow_duplicates != view.settings.allow_duplicates
-        {
-            dirty.push(t!("pe-rights").to_lowercase());
-        }
-        let bar = div()
-            .flex()
-            .items_center()
-            .gap(px(12.0))
-            .p(px(14.0))
-            .rounded(px(12.0))
-            .bg(c.surface_raised.hsla())
-            .border_1()
-            .border_color(c.accent.alpha(0.3))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(px(13.0))
-                    .child(t!("pe-unsaved", fields = dirty.join(", "))),
             )
-            .child(
-                Button::new("pe-cancel")
-                    .label(t!("dialog-cancel"))
-                    .variant(ButtonVariant::Secondary)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_playlist_edit(id, window, cx)
-                    })),
-            )
-            .child(
-                Button::new("pe-save")
-                    .label(t!("edit-save"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_playlist_edit(id, cx))),
-            );
-        let _ = editor;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(20.0))
-            .max_w(px(900.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c.text_secondary.hsla())
-                            .child(t!("pe-eyebrow").to_uppercase()),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(28.0))
-                            .font_weight(FontWeight::BOLD)
-                            .child(t!("edit-title")),
-                    )
-                    .child(note(t!("pe-intro"), cx)),
-            )
-            .children(
-                self.edit.message.clone().map(|(ok, text)| {
-                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-                }),
-            )
-            .child(details)
-            .child(participants)
-            .child(rights)
-            .child(danger)
-            .when(!dirty.is_empty() && owner, |d| d.child(bar))
-            .into_any_element()
     }
 }

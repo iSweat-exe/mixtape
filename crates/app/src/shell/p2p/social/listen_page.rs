@@ -57,77 +57,7 @@ impl AppShell {
                     .child(div().h_full().rounded(px(3.0)).bg(c.accent.hsla()).w(relative(ratio))),
             )
             .child(mono(format_duration(duration), cx));
-        let controls = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(10.0))
-            .child(
-                div()
-                    .id("listen-play")
-                    .size(px(52.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(c.text_primary.hsla())
-                    .text_color(c.surface.hsla())
-                    .when(!can_pause, |d| d.opacity(0.4))
-                    .when(can_pause, |d| d.cursor_pointer())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if this.social.listen.as_ref().is_some_and(|v| v.am_host) {
-                            this.toggle_play(cx);
-                        } else {
-                            let cmd = if playing { Command::Pause } else { Command::Resume };
-                            this.listen_intercept(cmd, cx);
-                        }
-                    }))
-                    .child(
-                        mixtape_ui::components::Icon::new(if playing {
-                            IconName::Pause
-                        } else {
-                            IconName::Play
-                        })
-                        .size(px(22.0))
-                        .color(c.surface.hsla()),
-                    ),
-            )
-            .child(
-                div()
-                    .id("listen-skip")
-                    .size(px(40.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(c.text_primary.alpha(0.12))
-                    .when(!can_skip, |d| d.opacity(0.4))
-                    .when(can_skip, |d| d.cursor_pointer())
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.social.listen.as_ref().is_some_and(|v| v.am_host) {
-                            this.next(cx);
-                        } else {
-                            this.listen_intercept(Command::Skip, cx);
-                        }
-                    }))
-                    .child(
-                        mixtape_ui::components::Icon::new(IconName::Next)
-                            .size(px(16.0))
-                            .color(c.text_primary.hsla()),
-                    ),
-            )
-            .child(
-                div().ml(px(6.0)).text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(
-                    if view.am_host {
-                        t!("listen-you-host")
-                    } else if view.my_rights.pause || view.my_rights.skip {
-                        t!("listen-shared-control")
-                    } else {
-                        t!("listen-host-drives")
-                    },
-                ),
-            );
+        let controls = self.listen_page_controls(can_pause, can_skip, playing, &view, cx);
         let hero = card(cx)
             .flex_row()
             .flex_wrap()
@@ -190,6 +120,187 @@ impl AppShell {
                     .child(controls),
             );
 
+        let participants = self.listen_page_participants(&view, cx);
+
+        let can_vote = view.am_host || view.my_rights.add;
+        let upcoming = self.listen_page_upcoming(can_vote, &view, cx);
+
+        let setting_row = |label: String, value: String, cx: &App| {
+            div()
+                .flex()
+                .justify_between()
+                .text_size(px(13.0))
+                .text_color(cx.theme().colors.text_secondary.hsla())
+                .child(label)
+                .child(div().text_color(cx.theme().colors.text_secondary.hsla()).child(value))
+        };
+        let shared = view.rights.pause && view.rights.skip;
+        let settings_card = card(cx)
+            .gap(px(10.0))
+            .p(px(18.0))
+            .child(heading(t!("listen-settings")).text_size(px(14.0)))
+            .child(if view.am_host {
+                div()
+                    .id("listen-control")
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(s) = this.node_service() {
+                            s.node().set_listen_rights(if shared {
+                                GuestRights::HOST_ONLY
+                            } else {
+                                GuestRights::ALL
+                            });
+                        }
+                        cx.notify();
+                    }))
+                    .child(setting_row(
+                        t!("listen-who-controls"),
+                        if shared { t!("listen-control-all") } else { t!("listen-control-host") },
+                        cx,
+                    ))
+                    .into_any_element()
+            } else {
+                setting_row(
+                    t!("listen-who-controls"),
+                    if shared { t!("listen-control-all") } else { t!("listen-control-host") },
+                    cx,
+                )
+                .into_any_element()
+            })
+            .child(setting_row(t!("listen-missing"), t!("listen-missing-equivalent"), cx))
+            .child(
+                Button::new("listen-leave")
+                    .label(if view.am_host { t!("listen-end") } else { t!("listen-leave") })
+                    .variant(ButtonVariant::Danger)
+                    .full_width()
+                    .on_click(cx.listener(|this, _, _, cx| this.leave_listening(cx))),
+            );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .child(crumbs(vec![t!("crumb-playlists"), playlist_title, t!("listen-title")], cx))
+            .children(message)
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(px(20.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(20.0))
+                            .flex_grow(1.0)
+                            .flex_basis(px(520.0))
+                            .min_w_0()
+                            .child(hero)
+                            .child(participants),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(16.0))
+                            .flex_basis(px(300.0))
+                            .min_w(px(280.0))
+                            .child(upcoming)
+                            .child(settings_card),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn listen_page_controls(
+        &self,
+        can_pause: bool,
+        can_skip: bool,
+        playing: bool,
+        view: &ListenView,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(10.0))
+            .child(
+                div()
+                    .id("listen-play")
+                    .size(px(52.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(c.text_primary.hsla())
+                    .text_color(c.surface.hsla())
+                    .when(!can_pause, |d| d.opacity(0.4))
+                    .when(can_pause, |d| d.cursor_pointer())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.social.listen.as_ref().is_some_and(|v| v.am_host) {
+                            this.toggle_play(cx);
+                        } else {
+                            let cmd = if playing { Command::Pause } else { Command::Resume };
+                            this.listen_intercept(cmd, cx);
+                        }
+                    }))
+                    .child(
+                        mixtape_ui::components::Icon::new(if playing {
+                            IconName::Pause
+                        } else {
+                            IconName::Play
+                        })
+                        .size(px(22.0))
+                        .color(c.surface.hsla()),
+                    ),
+            )
+            .child(
+                div()
+                    .id("listen-skip")
+                    .size(px(40.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(c.text_primary.alpha(0.12))
+                    .when(!can_skip, |d| d.opacity(0.4))
+                    .when(can_skip, |d| d.cursor_pointer())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.social.listen.as_ref().is_some_and(|v| v.am_host) {
+                            this.next(cx);
+                        } else {
+                            this.listen_intercept(Command::Skip, cx);
+                        }
+                    }))
+                    .child(
+                        mixtape_ui::components::Icon::new(IconName::Next)
+                            .size(px(16.0))
+                            .color(c.text_primary.hsla()),
+                    ),
+            )
+            .child(div().ml(px(6.0)).text_size(px(12.0)).text_color(c.text_secondary.hsla()).child(
+                if view.am_host {
+                    t!("listen-you-host")
+                } else if view.my_rights.pause || view.my_rights.skip {
+                    t!("listen-shared-control")
+                } else {
+                    t!("listen-host-drives")
+                },
+            ))
+    }
+
+    fn listen_page_participants(
+        &self,
+        view: &ListenView,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
         let rows = view.participants.iter().map(|p| {
             let name = person(p.pseudo.as_deref(), &p.user);
             let (status, tone) = status_text(p.status);
@@ -282,7 +393,7 @@ impl AppShell {
                         .child(mono(offset_text(p.offset_ms), cx).w(px(56.0)).text_right()),
                 )
         });
-        let participants = card(cx)
+        card(cx)
             .gap(px(10.0))
             .p(px(18.0))
             .child(
@@ -305,10 +416,18 @@ impl AppShell {
                         )
                     }),
             )
-            .children(rows);
+            .children(rows)
+    }
 
-        let can_vote = view.am_host || view.my_rights.add;
-        let upcoming = card(cx)
+    fn listen_page_upcoming(
+        &self,
+        can_vote: bool,
+        view: &ListenView,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        card(cx)
             .gap(px(6.0))
             .p(px(18.0))
             .child(
@@ -384,94 +503,7 @@ impl AppShell {
                             )
                             .child(u.votes.to_string()),
                     )
-            }));
-
-        let setting_row = |label: String, value: String, cx: &App| {
-            div()
-                .flex()
-                .justify_between()
-                .text_size(px(13.0))
-                .text_color(cx.theme().colors.text_secondary.hsla())
-                .child(label)
-                .child(div().text_color(cx.theme().colors.text_secondary.hsla()).child(value))
-        };
-        let shared = view.rights.pause && view.rights.skip;
-        let settings_card = card(cx)
-            .gap(px(10.0))
-            .p(px(18.0))
-            .child(heading(t!("listen-settings")).text_size(px(14.0)))
-            .child(if view.am_host {
-                div()
-                    .id("listen-control")
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(s) = this.node_service() {
-                            s.node().set_listen_rights(if shared {
-                                GuestRights::HOST_ONLY
-                            } else {
-                                GuestRights::ALL
-                            });
-                        }
-                        cx.notify();
-                    }))
-                    .child(setting_row(
-                        t!("listen-who-controls"),
-                        if shared { t!("listen-control-all") } else { t!("listen-control-host") },
-                        cx,
-                    ))
-                    .into_any_element()
-            } else {
-                setting_row(
-                    t!("listen-who-controls"),
-                    if shared { t!("listen-control-all") } else { t!("listen-control-host") },
-                    cx,
-                )
-                .into_any_element()
-            })
-            .child(setting_row(t!("listen-missing"), t!("listen-missing-equivalent"), cx))
-            .child(
-                Button::new("listen-leave")
-                    .label(if view.am_host { t!("listen-end") } else { t!("listen-leave") })
-                    .variant(ButtonVariant::Danger)
-                    .full_width()
-                    .on_click(cx.listener(|this, _, _, cx| this.leave_listening(cx))),
-            );
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(crumbs(vec![t!("crumb-playlists"), playlist_title, t!("listen-title")], cx))
-            .children(message)
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_start()
-                    .gap(px(20.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(20.0))
-                            .flex_grow(1.0)
-                            .flex_basis(px(520.0))
-                            .min_w_0()
-                            .child(hero)
-                            .child(participants),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(16.0))
-                            .flex_basis(px(300.0))
-                            .min_w(px(280.0))
-                            .child(upcoming)
-                            .child(settings_card),
-                    ),
-            )
-            .into_any_element()
+            }))
     }
 
     pub(super) fn listen_empty(

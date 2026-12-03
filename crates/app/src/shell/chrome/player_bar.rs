@@ -74,7 +74,53 @@ impl AppShell {
         // shuffle and repeat are greyed out.
         let deny_skip = self.guest_denied(&Command::Skip);
 
-        let left = match &now {
+        let left = self.player_bar_left(&now, show_extras, cx);
+
+        let (position, duration) = now
+            .as_ref()
+            .map_or((0, 0), |n| (n.position_ms.min(n.duration_ms), n.duration_ms));
+        let controls = self.player_bar_controls(deny_skip, duration, &mono, position, cx);
+
+        let extras = self.player_bar_extras(show_extras, cx);
+
+        div()
+            .flex()
+            .flex_row()
+            .flex_none()
+            .items_center()
+            .gap(px(24.0))
+            .h(px(84.0))
+            .px(px(20.0))
+            .map(|d| {
+                if self.visuals.current.is_some() {
+                    // Image background: the veil thickens downward, without a line.
+                    d.bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.18), 0.0),
+                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.5), 1.0),
+                    ))
+                    .border_t_1()
+                    .border_color(c.text_primary.alpha(0.04))
+                } else {
+                    d.bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.8))
+                        .border_t_1()
+                        .border_color(sage.alpha(0.25))
+                }
+            })
+            .child(left)
+            .child(controls)
+            .child(extras)
+    }
+
+    fn player_bar_left(
+        &self,
+        now: &Option<crate::shell::playback::NowPlaying>,
+        show_extras: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        match &now {
             Some(now) => {
                 // New track: cover, then title slide in place, one after the other.
                 let track_key = {
@@ -191,12 +237,20 @@ impl AppShell {
                             .on_click(cx.listener(|this, _, _, cx| this.open_files(cx))),
                     )
                 }),
-        };
+        }
+    }
 
-        let (position, duration) = now
-            .as_ref()
-            .map_or((0, 0), |n| (n.position_ms.min(n.duration_ms), n.duration_ms));
-        let controls = div()
+    fn player_bar_controls(
+        &self,
+        deny_skip: bool,
+        duration: u64,
+        mono: &str,
+        position: u64,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        div()
             .flex()
             .flex_col()
             .items_center()
@@ -260,7 +314,7 @@ impl AppShell {
                     .gap(px(10.0))
                     .w_full()
                     .max_w(px(520.0))
-                    .font_family(mono.clone())
+                    .font_family(mono.to_owned())
                     .text_size(px(11.0))
                     .text_color(c.text_secondary.hsla())
                     .child(format_duration(position))
@@ -277,9 +331,17 @@ impl AppShell {
                         ),
                     )
                     .child(format_duration(duration)),
-            );
+            )
+    }
 
-        let extras = div()
+    fn player_bar_extras(
+        &self,
+        show_extras: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        div()
             .flex()
             .flex_row()
             .flex_1()
@@ -366,35 +428,7 @@ impl AppShell {
                     Slider::new("volume", self.playback.volume)
                         .on_change(cx.listener(|this, v: &f32, _, cx| this.set_volume(*v, cx))),
                 ),
-            );
-
-        div()
-            .flex()
-            .flex_row()
-            .flex_none()
-            .items_center()
-            .gap(px(24.0))
-            .h(px(84.0))
-            .px(px(20.0))
-            .map(|d| {
-                if self.visuals.current.is_some() {
-                    // Image background: the veil thickens downward, without a line.
-                    d.bg(linear_gradient(
-                        180.0,
-                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.18), 0.0),
-                        linear_color_stop(c.surface.mix(Color::BLACK, 0.3).alpha(0.5), 1.0),
-                    ))
-                    .border_t_1()
-                    .border_color(c.text_primary.alpha(0.04))
-                } else {
-                    d.bg(c.surface.mix(Color::BLACK, 0.3).alpha(0.8))
-                        .border_t_1()
-                        .border_color(sage.alpha(0.25))
-                }
-            })
-            .child(left)
-            .child(controls)
-            .child(extras)
+            )
     }
 
     /// Floating mini player (narrow layout): cover, title, play, next.

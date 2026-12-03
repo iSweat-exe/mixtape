@@ -110,8 +110,6 @@ impl AppShell {
                 .child(EmptyState::new(IconName::Friends, t!("friend-missing")))
                 .into_any_element();
         };
-        let theme = cx.theme();
-        let c = theme.colors.clone();
         let name = person(f.pseudo.as_deref(), &f.user);
         let me = self.node_service().map(|s| s.node().identity().user());
         let online = f.online();
@@ -133,12 +131,82 @@ impl AppShell {
             theirs.intersection(&mine).count() * 100 / theirs.len()
         };
 
-        let header = div()
+        let header = self.friend_page_header(&f, &name, online, user, cx);
+
+        let stat = |value: String, label: String, cx: &App| {
+            card(cx)
+                .gap(px(4.0))
+                .p(px(18.0))
+                .flex_1()
+                .min_w(px(160.0))
+                .child(div().text_size(px(26.0)).font_weight(FontWeight::BOLD).child(value))
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .text_color(cx.theme().colors.text_secondary.hsla())
+                        .child(label),
+                )
+        };
+        let stats = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(14.0))
+            .child(stat(f.playlists.len().to_string(), t!("friend-stat-playlists"), cx))
+            .child(stat(
+                f.added.len().to_string(),
+                t!("friend-stat-added", name = name.clone()),
+                cx,
+            ))
+            .child(stat(format!("{common_pct} %"), t!("friend-stat-common"), cx))
+            .child(stat(f.listens_this_week.to_string(), t!("friend-stat-listens"), cx));
+
+        let playlists = self.friend_page_playlists(&f, cx);
+
+        let recent: Vec<_> = f
+            .added
+            .iter()
+            .filter(|a| now.saturating_sub(a.at_ms) < week_ms)
+            .take(8)
+            .cloned()
+            .collect();
+        let adds = self.friend_page_adds(&name, &recent, cx);
+
+        let danger = self.friend_page_danger(&name, user, cx);
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .child(crumbs(vec![t!("nav-friends"), name], cx))
+            .children(
+                self.social.message.clone().map(|(ok, text)| {
+                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
+                }),
+            )
+            .child(header)
+            .child(stats)
+            .child(playlists)
+            .child(adds)
+            .child(danger)
+            .into_any_element()
+    }
+
+    fn friend_page_header(
+        &self,
+        f: &Friend,
+        name: &str,
+        online: bool,
+        user: PublicKey,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(24.0))
-            .child(Avatar::new(peer_for(&name, &f.user, Some(online))).diameter(112.0))
+            .child(Avatar::new(peer_for(name, &f.user, Some(online))).diameter(112.0))
             .child(
                 div()
                     .flex()
@@ -155,7 +223,7 @@ impl AppShell {
                                 div()
                                     .text_size(px(30.0))
                                     .font_weight(FontWeight::BOLD)
-                                    .child(name.clone()),
+                                    .child(name.to_owned()),
                             )
                             .child(dot_label(
                                 if online { t!("net-online") } else { t!("net-offline") },
@@ -204,7 +272,7 @@ impl AppShell {
                             .pt(px(4.0))
                             .child(
                                 Button::new("friend-listen")
-                                    .label(t!("friend-listen-with", name = name.clone()))
+                                    .label(t!("friend-listen-with", name = name.to_owned()))
                                     .icon(IconName::Headphones)
                                     .disabled(!online)
                                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -225,36 +293,17 @@ impl AppShell {
                                     })),
                             ),
                     ),
-            );
+            )
+    }
 
-        let stat = |value: String, label: String, cx: &App| {
-            card(cx)
-                .gap(px(4.0))
-                .p(px(18.0))
-                .flex_1()
-                .min_w(px(160.0))
-                .child(div().text_size(px(26.0)).font_weight(FontWeight::BOLD).child(value))
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(cx.theme().colors.text_secondary.hsla())
-                        .child(label),
-                )
-        };
-        let stats = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(14.0))
-            .child(stat(f.playlists.len().to_string(), t!("friend-stat-playlists"), cx))
-            .child(stat(
-                f.added.len().to_string(),
-                t!("friend-stat-added", name = name.clone()),
-                cx,
-            ))
-            .child(stat(format!("{common_pct} %"), t!("friend-stat-common"), cx))
-            .child(stat(f.listens_this_week.to_string(), t!("friend-stat-listens"), cx));
-
-        let playlists = card(cx)
+    fn friend_page_playlists(
+        &self,
+        f: &Friend,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        card(cx)
             .gap(px(12.0))
             .p(px(18.0))
             .child(heading(t!("friend-playlists")).text_size(px(14.0)))
@@ -321,16 +370,18 @@ impl AppShell {
                                 ),
                         )
                 }),
-            ));
+            ))
+    }
 
-        let recent: Vec<_> = f
-            .added
-            .iter()
-            .filter(|a| now.saturating_sub(a.at_ms) < week_ms)
-            .take(8)
-            .cloned()
-            .collect();
-        let adds = card(cx)
+    fn friend_page_adds(
+        &self,
+        name: &str,
+        recent: &[mixtape_p2p::AddedTrack],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        card(cx)
             .gap(px(4.0))
             .p(px(18.0))
             .child(
@@ -339,7 +390,7 @@ impl AppShell {
                     .justify_between()
                     .items_center()
                     .pb(px(6.0))
-                    .child(heading(t!("friend-recent", name = name.clone())).text_size(px(14.0)))
+                    .child(heading(t!("friend-recent", name = name.to_owned())).text_size(px(14.0)))
                     .child(note(t!("friend-recent-window"), cx)),
             )
             .when(recent.is_empty(), |d| d.child(note(t!("friend-recent-empty"), cx)))
@@ -389,9 +440,18 @@ impl AppShell {
                             .unwrap_or_default(),
                         cx,
                     ))
-            }));
+            }))
+    }
 
-        let danger = card(cx)
+    fn friend_page_danger(
+        &self,
+        name: &str,
+        user: PublicKey,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = theme.colors.clone();
+        card(cx)
             .flex_row()
             .flex_wrap()
             .items_center()
@@ -409,7 +469,7 @@ impl AppShell {
                         div()
                             .text_size(px(14.0))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("friend-remove-title", name = name.clone())),
+                            .child(t!("friend-remove-title", name = name.to_owned())),
                     )
                     .child(note(t!("friend-remove-body"), cx)),
             )
@@ -418,23 +478,6 @@ impl AppShell {
                     .label(t!("friend-remove"))
                     .variant(ButtonVariant::Danger)
                     .on_click(cx.listener(move |this, _, _, cx| this.remove_friend(user, cx))),
-            );
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(crumbs(vec![t!("nav-friends"), name], cx))
-            .children(
-                self.social.message.clone().map(|(ok, text)| {
-                    Banner::new(if ok { Tone::Success } else { Tone::Danger }, text)
-                }),
             )
-            .child(header)
-            .child(stats)
-            .child(playlists)
-            .child(adds)
-            .child(danger)
-            .into_any_element()
     }
 }
