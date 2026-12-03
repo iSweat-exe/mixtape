@@ -92,6 +92,8 @@ winreg = "0.56"
 [patch.crates-io]
 gpui-pre-web = { path = "third_party/gpui-pre-web" }
 gpui-pre-platform = { path = "third_party/gpui-pre-platform" }
+# Le thread de vsync ignore les fenêtres déjà détruites (voir le commentaire « Mixtape »).
+gpui-pre-windows = { path = "third_party/gpui-pre-windows" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
