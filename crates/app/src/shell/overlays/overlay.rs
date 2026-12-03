@@ -17,7 +17,6 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::motion::{out_cubic, out_quint, staggered};
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
-use crate::demo::OUTPUTS;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 use crate::shell::collection::{PlaylistKind, RowState};
 use crate::shell::{AppShell, Screen};
@@ -483,8 +482,7 @@ impl AppShell {
                     self.run_palette(it.action.clone(), window, cx);
                 }
             }
-            (Modal::Output, Event::Pick(i)) => self.output = i,
-            (Modal::Output, Event::Set(on)) => self.normalize = on,
+            (Modal::Output, Event::Pick(i)) => self.pick_output(i, cx),
             (Modal::Delete { playlist, .. }, Event::Set(for_all)) => {
                 self.modal = Some(Modal::Delete { playlist, for_all });
             }
@@ -583,8 +581,9 @@ impl AppShell {
             }
             Modal::Palette { selected } => self.palette_dialog(*selected, &emit, cx),
             Modal::Output => {
-                dialogs::audio_output(&OUTPUTS, self.output, self.normalize, &emit, cx)
-                    .into_any_element()
+                let choices: Vec<_> =
+                    self.outputs.iter().map(dialogs::OutputChoice::of).collect();
+                dialogs::audio_output(&choices, self.selected_output(), &emit).into_any_element()
             }
             Modal::Delete { playlist, for_all } => {
                 let p = self.playlists.get(*playlist)?;

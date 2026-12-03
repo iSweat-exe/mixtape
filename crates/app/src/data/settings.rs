@@ -125,6 +125,14 @@ impl NetworkSettings {
     }
 }
 
+/// Réglages › Sortie audio.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSettings {
+    /// Nom de la sortie choisie ; `None` : la sortie par défaut du système.
+    pub output: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -132,6 +140,7 @@ pub struct Settings {
     pub spotify: SpotifySettings,
     pub appearance: AppearanceSettings,
     pub network: NetworkSettings,
+    pub audio: AudioSettings,
     pub notifications: NotificationSettings,
     pub app: AppSettings,
 }
@@ -396,6 +405,7 @@ mod tests {
                 pseudo: "Inès".into(),
                 offline: true,
             },
+            audio: AudioSettings { output: Some("Haut-parleurs".into()) },
             notifications: NotificationSettings {
                 new_tracks: false,
                 quiet_while_playing: true,

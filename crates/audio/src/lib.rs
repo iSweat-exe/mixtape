@@ -21,7 +21,7 @@ mod engine;
 mod engine;
 
 pub use decode::{Decoder, TrackInfo, probe};
-pub use engine::Player;
+pub use engine::{OutputDevice, Player, output_devices};
 pub use source::{HlsPlaylist, MediaHandle, ReadSeek, SourceSpec};
 pub use status::{PlaybackState, PlayerEvent, Status};
 pub use tone::tone_wav;

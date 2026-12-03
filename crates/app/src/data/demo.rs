@@ -268,17 +268,6 @@ pub fn playlist_tracks() -> Vec<PlaylistTrack> {
     ]
 }
 
-/// Sortie audio de démo (le moteur n'énumère pas encore les périphériques).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutputKind {
-    Speakers,
-    Headphones,
-    Hdmi,
-}
-
-pub const OUTPUTS: [OutputKind; 3] =
-    [OutputKind::Speakers, OutputKind::Headphones, OutputKind::Hdmi];
-
 /// Les paroles d'exemple, mot par mot : chaque ligne est chantée sur toute sa durée
 /// (moins un silence avant la suivante), les mots à égale distance.
 pub fn lyric_lines() -> Vec<crate::lyrics::Line> {

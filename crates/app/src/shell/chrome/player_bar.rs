@@ -352,6 +352,7 @@ impl AppShell {
             )
             .child(IconButton::new("output", IconName::Volume, t!("out-title")).on_click(
                 cx.listener(|this, _, window, cx| {
+                    this.refresh_outputs();
                     this.open_modal(crate::shell::overlay::Modal::Output, window, cx)
                 }),
             ))

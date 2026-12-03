@@ -16,7 +16,6 @@ use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputState, ToHsla, icons};
 
-use crate::demo::OutputKind;
 
 /// Ce que l'utilisateur a fait dans un dialogue.
 #[derive(Debug, Clone, PartialEq)]
@@ -517,68 +516,59 @@ pub fn palette(
 
 // ── Sortie audio ──────────────────────────────────────────────────────────
 
-pub fn audio_output(
-    outputs: &[OutputKind],
-    selected: usize,
-    normalize: bool,
-    emit: &Emit,
-    cx: &App,
-) -> impl IntoElement {
-    DialogFrame::new("dlg-output")
-        .title(t!("out-title"))
-        .on_close(t!("dialog-close"), on(emit, Event::Close))
-        .children_rows(outputs, selected, emit)
-        .child(
-            div()
-                .id("out-normalize")
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .cursor_pointer()
-                .on_click(on(emit, Event::Set(!normalize)))
-                .child(checkbox(normalize, cx))
-                .child(div().text_size(px(14.0)).child(t!("out-normalize"))),
-        )
+/// Une sortie audio proposée dans le dialogue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputChoice {
+    pub icon: IconName,
+    pub title: String,
+    pub sub: String,
 }
 
-trait OutputRows {
-    fn children_rows(
-        self,
-        outputs: &[OutputKind],
-        selected: usize,
-        emit: &Emit,
-    ) -> Self;
-}
-
-impl OutputRows for DialogFrame {
-    fn children_rows(
-        mut self,
-        outputs: &[OutputKind],
-        selected: usize,
-        emit: &Emit,
-    ) -> Self {
-        for (i, k) in outputs.iter().enumerate() {
-            let (icon, title, sub) = match k {
-                OutputKind::Speakers => {
-                    (IconName::Monitor, t!("out-speakers"), t!("out-speakers-sub"))
-                }
-                OutputKind::Headphones => (
-                    IconName::Headphones,
-                    t!("out-headphones"),
-                    t!("out-headphones-sub", battery = 80),
-                ),
-                OutputKind::Hdmi => (IconName::Speaker, t!("out-hdmi"), t!("out-hdmi-sub")),
-            };
-            self = self.child(
-                OptionCard::new(("out", i), title)
-                    .description(sub)
-                    .leading(Icon::new(icon).size(px(16.0)))
-                    .selected(i == selected)
-                    .on_click(on(emit, Event::Pick(i))),
-            );
-        }
-        self
+impl OutputChoice {
+    /// La ligne d'une sortie réelle : son nom, et « Par défaut du système » ou son format.
+    pub fn of(device: &mixtape_audio::OutputDevice) -> Self {
+        let lower = device.name.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
+        let icon = if has(&["headphone", "headset", "casque", "airpods", "buds", "écouteur"]) {
+            IconName::Headphones
+        } else if has(&["hdmi", "displayport", "display", "écran", "monitor", "tv"]) {
+            IconName::Monitor
+        } else {
+            IconName::Speaker
+        };
+        let khz = f64::from(device.sample_rate) / 1000.0;
+        let khz = if khz.fract() == 0.0 { format!("{khz:.0}") } else { format!("{khz:.1}") };
+        let format = t!("out-format", khz = khz, channels = u32::from(device.channels));
+        let sub = if device.is_default {
+            format!("{} · {format}", t!("out-default"))
+        } else {
+            format
+        };
+        Self { icon, title: device.name.clone(), sub }
     }
+}
+
+pub fn audio_output(
+    outputs: &[OutputChoice],
+    selected: Option<usize>,
+    emit: &Emit,
+) -> impl IntoElement {
+    let mut frame = DialogFrame::new("dlg-output")
+        .title(t!("out-title"))
+        .on_close(t!("dialog-close"), on(emit, Event::Close));
+    if outputs.is_empty() {
+        frame = frame.child(div().text_size(px(14.0)).child(t!("out-none")));
+    }
+    for (i, o) in outputs.iter().enumerate() {
+        frame = frame.child(
+            OptionCard::new(("out", i), o.title.clone())
+                .description(o.sub.clone())
+                .leading(Icon::new(o.icon).size(px(16.0)))
+                .selected(Some(i) == selected)
+                .on_click(on(emit, Event::Pick(i))),
+        );
+    }
+    frame
 }
 
 // ── Invitation reçue ──────────────────────────────────────────────────────

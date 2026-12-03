@@ -231,8 +231,8 @@ pub struct AppShell {
     /// Playlists épinglées en haut de la bibliothèque.
     pinned: BTreeSet<usize>,
     /// Sortie audio choisie (démo : le moteur n'énumère pas les périphériques).
-    output: usize,
-    normalize: bool,
+    /// Sorties audio du système, relues à l'ouverture du dialogue.
+    outputs: Vec<mixtape_audio::OutputDevice>,
     lang_open: bool,
     /// La langue suit celle du système.
     lang_system: bool,
@@ -313,7 +313,8 @@ impl AppShell {
         // La sortie audio s'ouvre en arrière-plan : WASAPI fait tourner une boucle de
         // messages Windows qui rejouait un dessin de la fenêtre pendant son ouverture,
         // alors que GPUI tenait déjà l'application (« RefCell already borrowed »).
-        let audio = cx.background_executor().spawn(async { Player::new() });
+        let output = settings.audio.output.clone();
+        let audio = cx.background_executor().spawn(async move { Player::open(output.as_deref()) });
         cx.spawn(async move |this, cx| {
             let result = audio.await;
             let _ = this.update(cx, |shell, cx| shell.audio_opened(result, cx));
@@ -394,8 +395,7 @@ impl AppShell {
             history_hidden: Default::default(),
             history_cleared: HashMap::new(),
             pinned: BTreeSet::new(),
-            output: 0,
-            normalize: true,
+            outputs: Vec::new(),
             lang_open: false,
             lang_system: true,
             visuals: visuals::Visuals::default(),

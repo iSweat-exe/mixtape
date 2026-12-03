@@ -206,6 +206,77 @@ impl AppShell {
         cx.notify();
     }
 
+    /// Relit les sorties audio du système (à l'ouverture du dialogue).
+    pub(in crate::shell) fn refresh_outputs(&mut self) {
+        self.outputs = mixtape_audio::output_devices();
+    }
+
+    /// Rang de la sortie en service dans `outputs` : celle choisie, sinon celle par défaut.
+    pub(in crate::shell) fn selected_output(&self) -> Option<usize> {
+        let wanted = self.settings.audio.output.as_deref();
+        self.outputs
+            .iter()
+            .position(|d| Some(d.name.as_str()) == wanted)
+            .or_else(|| self.outputs.iter().position(|d| d.is_default))
+    }
+
+    /// Bascule la lecture sur la sortie `index` de `outputs` : le moteur est rouvert sur ce
+    /// périphérique (en arrière-plan, comme au lancement), puis la piste en cours reprend
+    /// à la même position, en lecture ou en pause comme avant.
+    pub(in crate::shell) fn pick_output(
+        &mut self,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(device) = self.outputs.get(index).cloned() else {
+            return;
+        };
+        if self.selected_output() == Some(index) {
+            return;
+        }
+        self.settings.audio.output = (!device.is_default).then(|| device.name.clone());
+        self.persist_settings();
+        let was_playing = self.is_playing();
+        let position_ms = self.status.as_ref().map_or(0, |s| s.position.as_millis() as u64);
+        let name = device.name;
+        let open = cx.background_executor().spawn(async move { Player::open(Some(&name)) });
+        cx.spawn(async move |this, cx| {
+            let result = open.await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.output_switched(result, was_playing, position_ms, cx)
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn output_switched(
+        &mut self,
+        result: Result<Player, mixtape_audio::Error>,
+        was_playing: bool,
+        position_ms: u64,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(player) => {
+                player.set_volume(self.volume);
+                if let Some(old) = self.player.replace(player) {
+                    old.stop();
+                }
+                self.audio_error = None;
+                if let Some(track) = self.queue.current().cloned() {
+                    self.resume_at = (position_ms > 0).then_some((track, position_ms));
+                    self.load_current(was_playing, cx);
+                }
+            }
+            Err(e) => {
+                tracing::error!("sortie audio : {e}");
+                self.audio_error = Some(e.to_string());
+            }
+        }
+        cx.notify();
+    }
+
     /// Lit l'état du moteur et traite la fin de piste.
     pub(in crate::shell) fn tick(
         &mut self,

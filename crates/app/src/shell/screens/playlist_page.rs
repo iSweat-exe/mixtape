@@ -187,6 +187,17 @@ impl AppShell {
             )
     }
 
+    /// Le titre en cours de la file fait-il partie de cette playlist ?
+    pub(in crate::shell) fn playlist_has_current(
+        &self,
+        id: &mixtape_sync::PlaylistId,
+    ) -> bool {
+        let Some(current) = self.queue.current() else {
+            return false;
+        };
+        self.sharing.view(id).is_some_and(|v| v.tracks.iter().any(|e| e.track.id == current.id))
+    }
+
     fn playlist_actions(
         &self,
         index: usize,
@@ -195,7 +206,15 @@ impl AppShell {
         let id = self.playlists[index].id;
         let owner = self.playlists[index].owner();
         let shared = self.playlists[index].kind == PlaylistKind::Shared;
-        let play = self.pill("pl-play", IconName::Play, t!("pl-play"), true, cx);
+        // Un titre de cette playlist est en cours : le bouton le reflète (Pause / Reprendre).
+        let current = self.playlist_has_current(&id);
+        let playing = current && self.is_playing();
+        let (icon, label) = match (current, playing) {
+            (true, true) => (IconName::Pause, t!("pl-pause")),
+            (true, false) => (IconName::Play, t!("pl-resume")),
+            _ => (IconName::Play, t!("pl-play")),
+        };
+        let play = self.pill("pl-play", icon, label, true, cx);
         let shuffle = self.pill("pl-shuffle", IconName::Shuffle, t!("pl-shuffle"), false, cx);
         let invite = self.pill("pl-invite", IconName::UserPlus, t!("pl-invite"), false, cx);
         let together = self.pill("pl-together", IconName::Headphones, t!("pl-together"), false, cx);
@@ -204,7 +223,13 @@ impl AppShell {
             .flex()
             .items_center()
             .gap(px(10.0))
-            .child(play.on_click(cx.listener(move |this, _, _, cx| this.play_shared(id, 0, cx))))
+            .child(play.on_click(cx.listener(move |this, _, _, cx| {
+                if this.playlist_has_current(&id) {
+                    this.toggle_play(cx);
+                } else {
+                    this.play_shared(id, 0, cx);
+                }
+            })))
             .child(shuffle.on_click(cx.listener(move |this, _, _, cx| {
                 if !this.queue.shuffle() {
                     this.toggle_shuffle(cx);
