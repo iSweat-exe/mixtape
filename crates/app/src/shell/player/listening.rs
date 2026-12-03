@@ -163,8 +163,8 @@ mod tests {
         t.advance(false, start + Duration::from_secs(601));
         t.advance(false, start + Duration::from_secs(602));
         assert_eq!(t.played_ms, 0, "paused");
-        t.advance(true, start + Duration::from_secs(603));
-        t.advance(true, start + Duration::from_millis(603_500));
+        t.advance(true, start + Duration::from_secs(602));
+        t.advance(true, start + Duration::from_millis(602_500));
         assert_eq!(t.played_ms, 500);
     }
 
