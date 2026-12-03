@@ -1462,3 +1462,22 @@ tray-quit = Quit
 system-media-failed = Media keys are not available
 system-tray-failed = Could not show the notification-area icon
 system-shortcuts-failed = Global shortcuts are not available
+
+## About
+settings-tab-about = About
+about-tagline = Listen together, with your own accounts.
+about-version = Version
+about-channel = Release channel
+about-platform = Platform
+about-build = Build
+about-update-title = Updates
+about-check = Check for updates
+about-checking = Checking for updates…
+about-up-to-date = You are up to date.
+about-no-feed = Updates are not available in this build.
+about-check-failed = The check failed: { $error }
+about-links = Project
+about-github = GitHub
+about-releases = Release notes
+about-issues = Report an issue
+about-license = License

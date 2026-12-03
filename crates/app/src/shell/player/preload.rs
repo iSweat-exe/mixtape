@@ -119,11 +119,20 @@ impl AppShell {
         result: Result<SourceSpec, String>,
         player: &mixtape_audio::Player,
     ) {
-        let Some(p) = self.preload.as_mut().filter(|p| p.generation == generation) else {
+        let Some(track) = self
+            .preload
+            .as_ref()
+            .filter(|p| p.generation == generation)
+            .map(|p| p.track.clone())
+        else {
+            return;
+        };
+        let hint = self.track_duration_hint(&track);
+        let Some(p) = self.preload.as_mut() else {
             return;
         };
         match result {
-            Ok(spec) => p.load_id = Some(player.preload(spec)),
+            Ok(spec) => p.load_id = Some(player.preload_with_duration(spec, hint)),
             Err(e) => {
                 tracing::debug!("next track not opened ahead: {e}");
                 p.failed = true;
@@ -149,6 +158,13 @@ impl AppShell {
                 let sc = self.soundcloud.clone();
                 let id = track.id.parse::<u64>().ok()?;
                 Some(Resolved::Stream(Box::new(move || sc.stream(id).map_err(|e| e.to_string()))))
+            }
+            ProviderId::Spotify if self.spotify.can_stream() => {
+                let spotify = self.spotify.clone();
+                let id = track.id.clone();
+                Some(Resolved::Stream(Box::new(move || {
+                    spotify.stream(&id).map_err(|e| e.to_string())
+                })))
             }
             _ => None,
         }

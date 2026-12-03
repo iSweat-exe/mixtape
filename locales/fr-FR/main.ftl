@@ -1462,3 +1462,22 @@ tray-quit = Quitter
 system-media-failed = Les touches multimédia sont indisponibles
 system-tray-failed = Impossible d'afficher l'icône de la zone de notification
 system-shortcuts-failed = Les raccourcis globaux sont indisponibles
+
+## À propos
+settings-tab-about = À propos
+about-tagline = Écoutez ensemble, avec vos propres comptes.
+about-version = Version
+about-channel = Canal de publication
+about-platform = Plateforme
+about-build = Build
+about-update-title = Mises à jour
+about-check = Rechercher des mises à jour
+about-checking = Recherche de mises à jour…
+about-up-to-date = Vous êtes à jour.
+about-no-feed = Les mises à jour ne sont pas disponibles dans cette version.
+about-check-failed = La recherche a échoué : { $error }
+about-links = Projet
+about-github = GitHub
+about-releases = Notes de version
+about-issues = Signaler un problème
+about-license = Licence

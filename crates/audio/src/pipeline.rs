@@ -63,6 +63,16 @@ impl Track {
         &self.info
     }
 
+    /// Duration announced by the service, used only when the stream does not tell its own.
+    pub(crate) fn hint_duration(
+        &mut self,
+        hint: Option<Duration>,
+    ) {
+        if self.info.duration.is_none() {
+            self.info.duration = hint.filter(|d| !d.is_zero());
+        }
+    }
+
     pub(crate) fn load_id(&self) -> u64 {
         self.load_id
     }
@@ -369,10 +379,21 @@ impl Pipeline {
     }
 
     /// Opens a track in the background, to follow the current one.
+    #[cfg(test)]
     pub(crate) fn preload(
         &mut self,
         spec: SourceSpec,
         load_id: u64,
+    ) {
+        self.preload_with_duration(spec, load_id, None);
+    }
+
+    /// Like `preload`, with the duration announced by the service (see `Track::hint_duration`).
+    pub(crate) fn preload_with_duration(
+        &mut self,
+        spec: SourceSpec,
+        load_id: u64,
+        hint: Option<Duration>,
     ) {
         if self.fade.is_some() {
             return;
@@ -381,7 +402,10 @@ impl Pipeline {
         let (tx, rx) = mpsc::channel();
         let (rate, channels) = (self.rate, self.channels);
         let spawned = thread::Builder::new().name("mixtape-preload".into()).spawn(move || {
-            let _ = tx.send(Track::open(&spec, rate, channels, load_id));
+            let _ = tx.send(Track::open(&spec, rate, channels, load_id).map(|mut track| {
+                track.hint_duration(hint);
+                track
+            }));
         });
         self.opening = spawned.is_ok().then_some((load_id, rx));
     }

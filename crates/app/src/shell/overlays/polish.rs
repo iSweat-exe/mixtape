@@ -65,6 +65,10 @@ pub struct PaletteItem {
 #[derive(Default)]
 pub struct Polish {
     pub update: UpdateState,
+    /// An update check is running.
+    pub checking: bool,
+    /// Outcome of the last manual check that found nothing (or failed).
+    pub last_check: Option<Result<(), String>>,
     /// Onboarding step (0 to 2).
     pub onboarding_step: usize,
     /// G was pressed: the next key picks the screen (G H, G L, G Q).
@@ -140,20 +144,44 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
+        self.run_update_check(false, cx);
+    }
+
+    /// Check asked from Settings › About: its outcome is shown there, errors included.
+    pub(in crate::shell) fn check_update_now(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        self.run_update_check(true, cx);
+    }
+
+    fn run_update_check(
+        &mut self,
+        manual: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(url) = update::feed_url() else {
             return;
         };
-        if !matches!(self.polish.update, UpdateState::Idle | UpdateState::Failed(_)) {
+        if self.polish.checking
+            || !matches!(self.polish.update, UpdateState::Idle | UpdateState::Failed(_))
+        {
             return;
         }
+        self.polish.checking = true;
+        self.polish.last_check = None;
         let task = cx.background_executor().spawn(async move { update::check(url) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                if let Ok(Some(release)) = result {
-                    shell.polish.update = UpdateState::Available(release);
-                    cx.notify();
+                shell.polish.checking = false;
+                match result {
+                    Ok(Some(release)) => shell.polish.update = UpdateState::Available(release),
+                    Ok(None) => shell.polish.last_check = Some(Ok(())),
+                    Err(e) if manual => shell.polish.last_check = Some(Err(e)),
+                    Err(_) => {}
                 }
+                cx.notify();
             });
         })
         .detach();
