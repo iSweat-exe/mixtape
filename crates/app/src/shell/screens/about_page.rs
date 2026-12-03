@@ -1,6 +1,7 @@
 //! Settings › About: version, release channel, update status and project links.
 
 use mixtape_ui::components::{Button, ButtonSize, ButtonVariant};
+use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, ToHsla};
