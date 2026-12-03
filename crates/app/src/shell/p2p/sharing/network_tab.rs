@@ -91,95 +91,8 @@ impl AppShell {
     ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let s = &self.sharing;
-        let field = |label: String, input: &Entity<InputState>| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .gap(px(6.0))
-                .child(field_label(label, cx))
-                .child(TextField::new(input))
-        };
-        let has_photo = crate::avatars::mine().is_some();
-        let profile =
-            card(cx).child(heading(t!("profile-section"))).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(16.0))
-                    .child(Avatar::new(self.me_peer()).diameter(64.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(px(8.0))
-                                    .child(
-                                        Button::new("profile-photo-pick")
-                                            .label(if has_photo {
-                                                t!("profile-photo-change")
-                                            } else {
-                                                t!("profile-photo-pick")
-                                            })
-                                            .icon(IconName::Import)
-                                            .size(ButtonSize::Small)
-                                            .on_click(
-                                                cx.listener(|this, _, _, cx| this.pick_avatar(cx)),
-                                            ),
-                                    )
-                                    .when(has_photo, |d| {
-                                        d.child(
-                                            Button::new("profile-photo-remove")
-                                                .label(t!("profile-photo-remove"))
-                                                .size(ButtonSize::Small)
-                                                .variant(ButtonVariant::Secondary)
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.remove_avatar(cx)
-                                                })),
-                                        )
-                                    }),
-                            )
-                            .child(note(t!("profile-photo-note"), cx)),
-                    ),
-            );
-        let network = card(cx)
-            .child(heading(t!("net-section")))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(16.0))
-                    .child(field(t!("net-relay"), &s.relay))
-                    .child(field(t!("net-dns"), &s.dns)),
-            )
-            .child(note(t!("net-relay-note"), cx))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(16.0))
-                    .child(field(t!("net-pseudo"), &s.pseudo))
-                    .child(div().flex_1()),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        Button::new("net-apply")
-                            .label(t!("net-apply"))
-                            .loading(s.state == ServiceState::Starting)
-                            .on_click(cx.listener(|this, _, _, cx| this.apply_network(cx))),
-                    )
-                    .children(s.message.clone().map(|(ok, text)| {
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(if ok { c.success.hsla() } else { c.danger.hsla() })
-                            .child(text)
-                    })),
-            );
+        let profile = self.network_tab_profile(cx);
+        let network = self.network_tab_network(s, cx);
 
         let state_badge = match &s.state {
             ServiceState::Starting => Badge::new(t!("net-starting")).tone(Tone::Info).dot(),
@@ -382,5 +295,109 @@ impl AppShell {
             .child(self.services_card(cx))
             .child(self.journal_card(cx))
             .into_any_element()
+    }
+
+    fn network_tab_network(
+        &self,
+        s: &Sharing,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let c = cx.theme().colors.clone();
+        let field = |label: String, input: &Entity<InputState>| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap(px(6.0))
+                .child(field_label(label, cx))
+                .child(TextField::new(input))
+        };
+        card(cx)
+            .child(heading(t!("net-section")))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(16.0))
+                    .child(field(t!("net-relay"), &s.relay))
+                    .child(field(t!("net-dns"), &s.dns)),
+            )
+            .child(note(t!("net-relay-note"), cx))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(16.0))
+                    .child(field(t!("net-pseudo"), &s.pseudo))
+                    .child(div().flex_1()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .child(
+                        Button::new("net-apply")
+                            .label(t!("net-apply"))
+                            .loading(s.state == ServiceState::Starting)
+                            .on_click(cx.listener(|this, _, _, cx| this.apply_network(cx))),
+                    )
+                    .children(s.message.clone().map(|(ok, text)| {
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(if ok { c.success.hsla() } else { c.danger.hsla() })
+                            .child(text)
+                    })),
+            )
+    }
+
+    fn network_tab_profile(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let has_photo = crate::avatars::mine().is_some();
+        card(cx).child(heading(t!("profile-section"))).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.0))
+                .child(Avatar::new(self.me_peer()).diameter(64.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .flex()
+                                .gap(px(8.0))
+                                .child(
+                                    Button::new("profile-photo-pick")
+                                        .label(if has_photo {
+                                            t!("profile-photo-change")
+                                        } else {
+                                            t!("profile-photo-pick")
+                                        })
+                                        .icon(IconName::Import)
+                                        .size(ButtonSize::Small)
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.pick_avatar(cx)),
+                                        ),
+                                )
+                                .when(has_photo, |d| {
+                                    d.child(
+                                        Button::new("profile-photo-remove")
+                                            .label(t!("profile-photo-remove"))
+                                            .size(ButtonSize::Small)
+                                            .variant(ButtonVariant::Secondary)
+                                            .on_click(
+                                                cx.listener(|this, _, _, cx| {
+                                                    this.remove_avatar(cx)
+                                                }),
+                                            ),
+                                    )
+                                }),
+                        )
+                        .child(note(t!("profile-photo-note"), cx)),
+                ),
+        )
     }
 }

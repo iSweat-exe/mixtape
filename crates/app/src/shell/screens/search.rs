@@ -576,7 +576,32 @@ impl AppShell {
             count_for(ProviderId::YtMusic),
             count_for(ProviderId::SoundCloud),
         );
-        let chips = div()
+        let chips = self.search_page_chips(&all, n_sc, n_sp, n_yt, cx);
+
+        // SoundCloud filter without a configured account: explain how to configure it.
+        let sc_missing = self.search.filter == Some(ProviderId::SoundCloud)
+            && !self.services.soundcloud.is_configured();
+        let status =
+            if sc_missing { SearchStatus::NotConfigured } else { self.search.status.clone() };
+        let body = self.search_page_body(&status, &tracks, width, cx);
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.0))
+            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips))
+            .child(body)
+    }
+
+    fn search_page_chips(
+        &self,
+        all: &[&RemoteTrack],
+        n_sc: usize,
+        n_sp: usize,
+        n_yt: usize,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
             .flex()
             .flex_wrap()
             .items_center()
@@ -602,14 +627,17 @@ impl AppShell {
                 Some(ProviderId::SoundCloud),
                 n_sc,
                 cx,
-            ));
+            ))
+    }
 
-        // SoundCloud filter without a configured account: explain how to configure it.
-        let sc_missing = self.search.filter == Some(ProviderId::SoundCloud)
-            && !self.services.soundcloud.is_configured();
-        let status =
-            if sc_missing { SearchStatus::NotConfigured } else { self.search.status.clone() };
-        let body: AnyElement = match &status {
+    fn search_page_body(
+        &self,
+        status: &SearchStatus,
+        tracks: &[&RemoteTrack],
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match &status {
             SearchStatus::NotConfigured => div()
                 .flex()
                 .justify_center()
@@ -659,7 +687,7 @@ impl AppShell {
                     .map(|(i, t)| self.result_row(i, t, cx).into_any_element())
                     .collect();
 
-                let artists = Self::result_artists(&tracks);
+                let artists = Self::result_artists(tracks);
                 let (a_cols, a_cell) = crate::shell::home::auto_fill(width, 150.0, 16.0);
                 let (b_cols, b_cell) = crate::shell::home::auto_fill(width, 180.0, 16.0);
                 // YouTube Music returns real artists and albums, which open their page.
@@ -812,13 +840,6 @@ impl AppShell {
                     })
                     .into_any_element()
             }
-        };
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(24.0))
-            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips))
-            .child(body)
+        }
     }
 }

@@ -13,70 +13,7 @@ impl AppShell {
             .and_then(|i| self.lib.playlists.get(i))
             .is_some_and(|p| p.can_edit());
         match target {
-            MenuTarget::PlaylistRow(row) => {
-                let Some(r) = self.lib.playlist_rows.get(row) else {
-                    return Vec::new();
-                };
-                if matches!(r.state, RowState::NeedsPremium { .. })
-                    && !self.services.spotify.can_stream()
-                {
-                    let adder = r.added_by.clone().unwrap_or_else(|| t!("you"));
-                    return vec![
-                        Spec::Notice(t!("menu-unavailable-notice")),
-                        item(
-                            IconName::Play,
-                            t!("menu-play-on", service = "YouTube Music"),
-                            PlayOn(ProviderId::YtMusic),
-                        )
-                        .shortcut(t!("key-enter")),
-                        item(
-                            IconName::Play,
-                            t!("menu-play-on", service = "SoundCloud"),
-                            PlayOn(ProviderId::SoundCloud),
-                        ),
-                        item(IconName::PlayNext, t!("menu-add-queue"), AddToQueue).disabled(true),
-                        Spec::Separator,
-                        item(IconName::Search, t!("menu-find-equivalent"), SearchEquivalent),
-                        item(IconName::Bell, t!("menu-notify", name = adder), Notify),
-                        item(IconName::Link, t!("menu-copy-link"), CopyLink)
-                            .shortcut(t!("key-ctrl-c")),
-                        Spec::Separator,
-                        item(IconName::Trash, t!("menu-remove-playlist"), Remove)
-                            .shortcut(t!("key-delete"))
-                            .danger()
-                            .disabled(!can_edit),
-                    ];
-                }
-                let mut v = vec![
-                    item(IconName::Play, t!("menu-play-now"), PlayNow).shortcut(t!("key-enter")),
-                    item(IconName::PlayNext, t!("menu-play-next"), PlayNext)
-                        .shortcut(t!("key-alt-enter")),
-                    item(IconName::Queue, t!("menu-add-queue"), AddToQueue).shortcut("Q".into()),
-                    Spec::Separator,
-                    item(IconName::Plus, t!("menu-add-playlist"), Open(Submenu::Playlists)),
-                ];
-                if r.provider == ProviderId::Spotify {
-                    v.push(
-                        item(IconName::Heart, t!("menu-save-spotify"), SaveSpotify)
-                            .detail(t!("menu-save-spotify-detail")),
-                    );
-                }
-                v.extend([
-                    Spec::Separator,
-                    item(IconName::External, t!("menu-listen-on"), Open(Submenu::Services)),
-                    item(IconName::User, t!("menu-view-artist"), ViewArtist),
-                    item(IconName::Album, t!("menu-view-album"), ViewAlbum),
-                    Spec::Separator,
-                    item(IconName::Share, t!("menu-share"), Open(Submenu::Share)),
-                    item(IconName::Link, t!("menu-copy-link"), CopyLink).shortcut(t!("key-ctrl-c")),
-                    Spec::Separator,
-                    item(IconName::Trash, t!("menu-remove-playlist"), Remove)
-                        .shortcut(t!("key-delete"))
-                        .danger()
-                        .disabled(!can_edit),
-                ]);
-                v
-            }
+            MenuTarget::PlaylistRow(row) => self.menu_specs_playlist_row(row, can_edit),
             MenuTarget::Selection => {
                 let n = self.lib.selected_rows.len();
                 vec![
@@ -131,150 +68,221 @@ impl AppShell {
                     .shortcut(t!("key-delete"))
                     .danger(),
             ],
-            MenuTarget::Playlist(index) => {
-                let Some(p) = self.lib.playlists.get(index) else {
-                    return Vec::new();
-                };
-                let owner = p.owner();
-                let online: Vec<&str> = p
-                    .members
-                    .iter()
-                    .filter(|m| !m.me && m.online())
-                    .map(|m| m.name.as_str())
-                    .collect();
-                let mut v = vec![
-                    item(IconName::Play, t!("menu-play"), Play),
-                    item(IconName::Shuffle, t!("menu-shuffle"), Shuffle),
-                ];
-                if p.kind == PlaylistKind::Shared {
-                    let sync = item(IconName::Sync, t!("menu-sync"), SyncListen);
-                    v.push(if online.is_empty() {
-                        sync
-                    } else {
-                        sync.detail(t!("menu-sync-with", names = online.join(", ")))
-                    });
-                }
-                v.push(Spec::Separator);
-                if owner {
-                    v.push(item(IconName::Edit, t!("menu-edit"), EditDetails));
-                    v.push(item(IconName::UserPlus, t!("menu-invite"), Invite));
-                    v.push(item(IconName::Link, t!("menu-copy-invite"), CopyInvite));
-                } else {
-                    v.push(item(IconName::Users, t!("menu-members"), ViewMembers));
-                    v.push(
-                        item(IconName::Link, t!("menu-copy-invite"), CopyInvite)
-                            .detail(t!("menu-owner-only"))
-                            .disabled(true),
-                    );
-                }
-                v.push(item(IconName::List, t!("activity-title"), Activity));
-                let conflicts = self
-                    .sharing
-                    .playlists()
-                    .iter()
-                    .find(|v| v.id == p.id)
-                    .map_or(0, |v| v.rejections.len());
-                v.push(item(
-                    if conflicts > 0 { IconName::Warning } else { IconName::Check },
-                    t!("conflicts-button", count = conflicts),
-                    Conflicts,
-                ));
-                v.push(Spec::Separator);
-                v.push(
-                    item(IconName::Pin, t!("menu-pin"), Pin)
-                        .checked(self.lib.pinned.contains(&index)),
-                );
-                v.push(Spec::Separator);
-                v.push(if owner {
-                    item(IconName::Trash, t!("menu-delete-playlist"), Delete)
-                        .shortcut(t!("key-delete"))
-                        .danger()
-                } else {
-                    item(IconName::LogOut, t!("menu-leave"), Leave).danger()
-                });
-                v
-            }
-            MenuTarget::Friend(index) => {
-                let Some(m) = self
-                    .open_playlist_index()
-                    .and_then(|i| self.lib.playlists.get(i))
-                    .and_then(|p| p.members.get(index))
-                    .cloned()
-                else {
-                    return Vec::new();
-                };
-                let peer = crate::shell::widgets::peer_for(&m.name, &m.user, None);
-                let name = m.name.clone();
-                let online = m.online();
-                let friend = self.social.friends.iter().find(|f| f.user == m.user);
-                let service = friend
-                    .and_then(|f| f.providers.first())
-                    .and_then(|p| p.parse::<ProviderId>().ok())
-                    .map(crate::shell::player_bar::provider_name);
-                let status = match (online, service) {
-                    (true, Some(s)) => t!("friend-online-on", service = s),
-                    (true, None) => t!("net-online"),
-                    _ => t!("presence-offline"),
-                };
-                let playlist = self
-                    .open_playlist_index()
-                    .and_then(|i| self.lib.playlists.get(i))
-                    .map(|p| p.title.clone())
-                    .unwrap_or_default();
-                let muted = self.social.muted.contains(&m.user);
-                // The owner manages the members of their playlist (not themselves).
-                let manage = self
-                    .open_playlist_index()
-                    .and_then(|i| self.lib.playlists.get(i))
-                    .is_some_and(|p| p.owner())
-                    && !m.me
-                    && m.role != mixtape_p2p::Role::Owner;
-                let mut v = vec![
-                    Spec::Identity(peer.online(online), status),
-                    item(IconName::User, t!("menu-profile"), ViewProfile),
-                    item(IconName::Sync, t!("menu-listen-with", name = name.clone()), SyncListen)
-                        .detail(t!("menu-listen-with-detail", playlist = playlist))
-                        .disabled(!online),
-                    item(IconName::Mail, t!("menu-send-playlist"), SendPlaylist),
-                    item(IconName::Plus, t!("menu-invite-to"), Open(Submenu::Playlists)),
-                    Spec::Separator,
-                ];
-                if manage {
-                    v.push(Spec::Header(t!("menu-role-header")));
-                    v.push(
-                        item(
-                            IconName::Edit,
-                            crate::shell::widgets::role_name(mixtape_p2p::Role::Editor),
-                            SetEditor,
-                        )
-                        .detail(t!("invite-role-editor"))
-                        .checked(m.role == mixtape_p2p::Role::Editor),
-                    );
-                    v.push(
-                        item(
-                            IconName::Headphones,
-                            crate::shell::widgets::role_name(mixtape_p2p::Role::Reader),
-                            SetReader,
-                        )
-                        .detail(t!("invite-role-reader"))
-                        .checked(m.role == mixtape_p2p::Role::Reader),
-                    );
-                    v.push(Spec::Separator);
-                    v.push(item(IconName::LogOut, t!("menu-kick"), Kick).danger());
-                    v.push(
-                        item(IconName::Ban, t!("menu-ban"), Ban)
-                            .detail(t!("menu-ban-detail"))
-                            .danger(),
-                    );
-                    v.push(Spec::Separator);
-                }
-                v.push(item(IconName::Mute, t!("menu-mute"), Mute).checked(muted));
-                v.push(Spec::Separator);
-                v.push(item(IconName::Close, t!("menu-unfriend"), Unfriend).danger());
-                v.push(item(IconName::Ban, t!("menu-block"), Block).danger());
-                v
-            }
+            MenuTarget::Playlist(index) => self.menu_specs_playlist(index),
+            MenuTarget::Friend(index) => self.menu_specs_friend(index),
         }
+    }
+
+    fn menu_specs_playlist_row(
+        &self,
+        row: usize,
+        can_edit: bool,
+    ) -> Vec<Spec> {
+        use MenuAction::*;
+        let Some(r) = self.lib.playlist_rows.get(row) else {
+            return Vec::new();
+        };
+        if matches!(r.state, RowState::NeedsPremium { .. }) && !self.services.spotify.can_stream() {
+            let adder = r.added_by.clone().unwrap_or_else(|| t!("you"));
+            return vec![
+                Spec::Notice(t!("menu-unavailable-notice")),
+                item(
+                    IconName::Play,
+                    t!("menu-play-on", service = "YouTube Music"),
+                    PlayOn(ProviderId::YtMusic),
+                )
+                .shortcut(t!("key-enter")),
+                item(
+                    IconName::Play,
+                    t!("menu-play-on", service = "SoundCloud"),
+                    PlayOn(ProviderId::SoundCloud),
+                ),
+                item(IconName::PlayNext, t!("menu-add-queue"), AddToQueue).disabled(true),
+                Spec::Separator,
+                item(IconName::Search, t!("menu-find-equivalent"), SearchEquivalent),
+                item(IconName::Bell, t!("menu-notify", name = adder), Notify),
+                item(IconName::Link, t!("menu-copy-link"), CopyLink).shortcut(t!("key-ctrl-c")),
+                Spec::Separator,
+                item(IconName::Trash, t!("menu-remove-playlist"), Remove)
+                    .shortcut(t!("key-delete"))
+                    .danger()
+                    .disabled(!can_edit),
+            ];
+        }
+        let mut v = vec![
+            item(IconName::Play, t!("menu-play-now"), PlayNow).shortcut(t!("key-enter")),
+            item(IconName::PlayNext, t!("menu-play-next"), PlayNext).shortcut(t!("key-alt-enter")),
+            item(IconName::Queue, t!("menu-add-queue"), AddToQueue).shortcut("Q".into()),
+            Spec::Separator,
+            item(IconName::Plus, t!("menu-add-playlist"), Open(Submenu::Playlists)),
+        ];
+        if r.provider == ProviderId::Spotify {
+            v.push(
+                item(IconName::Heart, t!("menu-save-spotify"), SaveSpotify)
+                    .detail(t!("menu-save-spotify-detail")),
+            );
+        }
+        v.extend([
+            Spec::Separator,
+            item(IconName::External, t!("menu-listen-on"), Open(Submenu::Services)),
+            item(IconName::User, t!("menu-view-artist"), ViewArtist),
+            item(IconName::Album, t!("menu-view-album"), ViewAlbum),
+            Spec::Separator,
+            item(IconName::Share, t!("menu-share"), Open(Submenu::Share)),
+            item(IconName::Link, t!("menu-copy-link"), CopyLink).shortcut(t!("key-ctrl-c")),
+            Spec::Separator,
+            item(IconName::Trash, t!("menu-remove-playlist"), Remove)
+                .shortcut(t!("key-delete"))
+                .danger()
+                .disabled(!can_edit),
+        ]);
+        v
+    }
+
+    fn menu_specs_playlist(
+        &self,
+        index: usize,
+    ) -> Vec<Spec> {
+        use MenuAction::*;
+        let Some(p) = self.lib.playlists.get(index) else {
+            return Vec::new();
+        };
+        let owner = p.owner();
+        let online: Vec<&str> = p
+            .members
+            .iter()
+            .filter(|m| !m.me && m.online())
+            .map(|m| m.name.as_str())
+            .collect();
+        let mut v = vec![
+            item(IconName::Play, t!("menu-play"), Play),
+            item(IconName::Shuffle, t!("menu-shuffle"), Shuffle),
+        ];
+        if p.kind == PlaylistKind::Shared {
+            let sync = item(IconName::Sync, t!("menu-sync"), SyncListen);
+            v.push(if online.is_empty() {
+                sync
+            } else {
+                sync.detail(t!("menu-sync-with", names = online.join(", ")))
+            });
+        }
+        v.push(Spec::Separator);
+        if owner {
+            v.push(item(IconName::Edit, t!("menu-edit"), EditDetails));
+            v.push(item(IconName::UserPlus, t!("menu-invite"), Invite));
+            v.push(item(IconName::Link, t!("menu-copy-invite"), CopyInvite));
+        } else {
+            v.push(item(IconName::Users, t!("menu-members"), ViewMembers));
+            v.push(
+                item(IconName::Link, t!("menu-copy-invite"), CopyInvite)
+                    .detail(t!("menu-owner-only"))
+                    .disabled(true),
+            );
+        }
+        v.push(item(IconName::List, t!("activity-title"), Activity));
+        let conflicts = self
+            .sharing
+            .playlists()
+            .iter()
+            .find(|v| v.id == p.id)
+            .map_or(0, |v| v.rejections.len());
+        v.push(item(
+            if conflicts > 0 { IconName::Warning } else { IconName::Check },
+            t!("conflicts-button", count = conflicts),
+            Conflicts,
+        ));
+        v.push(Spec::Separator);
+        v.push(item(IconName::Pin, t!("menu-pin"), Pin).checked(self.lib.pinned.contains(&index)));
+        v.push(Spec::Separator);
+        v.push(if owner {
+            item(IconName::Trash, t!("menu-delete-playlist"), Delete)
+                .shortcut(t!("key-delete"))
+                .danger()
+        } else {
+            item(IconName::LogOut, t!("menu-leave"), Leave).danger()
+        });
+        v
+    }
+
+    fn menu_specs_friend(
+        &self,
+        index: usize,
+    ) -> Vec<Spec> {
+        use MenuAction::*;
+        let Some(m) = self
+            .open_playlist_index()
+            .and_then(|i| self.lib.playlists.get(i))
+            .and_then(|p| p.members.get(index))
+            .cloned()
+        else {
+            return Vec::new();
+        };
+        let peer = crate::shell::widgets::peer_for(&m.name, &m.user, None);
+        let name = m.name.clone();
+        let online = m.online();
+        let friend = self.social.friends.iter().find(|f| f.user == m.user);
+        let service = friend
+            .and_then(|f| f.providers.first())
+            .and_then(|p| p.parse::<ProviderId>().ok())
+            .map(crate::shell::player_bar::provider_name);
+        let status = match (online, service) {
+            (true, Some(s)) => t!("friend-online-on", service = s),
+            (true, None) => t!("net-online"),
+            _ => t!("presence-offline"),
+        };
+        let playlist = self
+            .open_playlist_index()
+            .and_then(|i| self.lib.playlists.get(i))
+            .map(|p| p.title.clone())
+            .unwrap_or_default();
+        let muted = self.social.muted.contains(&m.user);
+        // The owner manages the members of their playlist (not themselves).
+        let manage = self
+            .open_playlist_index()
+            .and_then(|i| self.lib.playlists.get(i))
+            .is_some_and(|p| p.owner())
+            && !m.me
+            && m.role != mixtape_p2p::Role::Owner;
+        let mut v = vec![
+            Spec::Identity(peer.online(online), status),
+            item(IconName::User, t!("menu-profile"), ViewProfile),
+            item(IconName::Sync, t!("menu-listen-with", name = name.clone()), SyncListen)
+                .detail(t!("menu-listen-with-detail", playlist = playlist))
+                .disabled(!online),
+            item(IconName::Mail, t!("menu-send-playlist"), SendPlaylist),
+            item(IconName::Plus, t!("menu-invite-to"), Open(Submenu::Playlists)),
+            Spec::Separator,
+        ];
+        if manage {
+            v.push(Spec::Header(t!("menu-role-header")));
+            v.push(
+                item(
+                    IconName::Edit,
+                    crate::shell::widgets::role_name(mixtape_p2p::Role::Editor),
+                    SetEditor,
+                )
+                .detail(t!("invite-role-editor"))
+                .checked(m.role == mixtape_p2p::Role::Editor),
+            );
+            v.push(
+                item(
+                    IconName::Headphones,
+                    crate::shell::widgets::role_name(mixtape_p2p::Role::Reader),
+                    SetReader,
+                )
+                .detail(t!("invite-role-reader"))
+                .checked(m.role == mixtape_p2p::Role::Reader),
+            );
+            v.push(Spec::Separator);
+            v.push(item(IconName::LogOut, t!("menu-kick"), Kick).danger());
+            v.push(item(IconName::Ban, t!("menu-ban"), Ban).detail(t!("menu-ban-detail")).danger());
+            v.push(Spec::Separator);
+        }
+        v.push(item(IconName::Mute, t!("menu-mute"), Mute).checked(muted));
+        v.push(Spec::Separator);
+        v.push(item(IconName::Close, t!("menu-unfriend"), Unfriend).danger());
+        v.push(item(IconName::Ban, t!("menu-block"), Block).danger());
+        v
     }
 
     pub(super) fn submenu_specs(

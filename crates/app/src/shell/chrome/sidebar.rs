@@ -97,7 +97,50 @@ impl AppShell {
             },
         ));
 
-        let playlists = div()
+        let playlists = self.sidebar_full_playlists(active_bg, current, hover_bg, cx);
+
+        let import = Surface::new("import")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.0))
+            .px(px(12.0))
+            .py(px(10.0))
+            .rounded(px(10.0))
+            .border_1()
+            .border_dashed()
+            .border_color(c.text_primary.alpha(0.18))
+            .text_size(px(13.0))
+            .rest_fg(c.text_secondary.hsla())
+            .hover_fg(c.text_primary.hsla())
+            .cursor_pointer()
+            .hover_bg(hover_bg)
+            .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
+            .child(Icon::new(IconName::Import).size(px(16.0)))
+            .child(t!("nav-import"));
+
+        let me = self.me_peer();
+        let footer = self.sidebar_full_footer(current, divider, me, cx);
+
+        vec![
+            div().px(px(8.0)).child(Logo::new().wordmark("mixtape")).into_any_element(),
+            nav.into_any_element(),
+            playlists.into_any_element(),
+            import.into_any_element(),
+            footer.into_any_element(),
+        ]
+    }
+
+    fn sidebar_full_playlists(
+        &self,
+        active_bg: Hsla,
+        current: Screen,
+        hover_bg: Hsla,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        div()
             .flex()
             .flex_col()
             .flex_1()
@@ -269,30 +312,19 @@ impl AppShell {
                                     ),
                             )
                     })),
-            );
+            )
+    }
 
-        let import = Surface::new("import")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(10.0))
-            .px(px(12.0))
-            .py(px(10.0))
-            .rounded(px(10.0))
-            .border_1()
-            .border_dashed()
-            .border_color(c.text_primary.alpha(0.18))
-            .text_size(px(13.0))
-            .rest_fg(c.text_secondary.hsla())
-            .hover_fg(c.text_primary.hsla())
-            .cursor_pointer()
-            .hover_bg(hover_bg)
-            .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Import, cx)))
-            .child(Icon::new(IconName::Import).size(px(16.0)))
-            .child(t!("nav-import"));
-
-        let me = self.me_peer();
-        let footer = div()
+    fn sidebar_full_footer(
+        &self,
+        current: Screen,
+        divider: Hsla,
+        me: mixtape_ui::components::Peer,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        div()
             .flex()
             .flex_none()
             .items_center()
@@ -331,15 +363,7 @@ impl AppShell {
                     .size(px(32.0), px(18.0))
                     .active(current == Screen::Settings)
                     .on_click(cx.listener(|this, _, _, cx| this.navigate(Screen::Settings, cx))),
-            );
-
-        vec![
-            div().px(px(8.0)).child(Logo::new().wordmark("mixtape")).into_any_element(),
-            nav.into_any_element(),
-            playlists.into_any_element(),
-            import.into_any_element(),
-            footer.into_any_element(),
-        ]
+            )
     }
 
     fn sidebar_collapsed(
