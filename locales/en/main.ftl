@@ -1462,3 +1462,26 @@ tray-quit = Quit
 system-media-failed = Media keys are not available
 system-tray-failed = Could not show the notification-area icon
 system-shortcuts-failed = Global shortcuts are not available
+
+## Settings › About
+settings-tab-about = About
+about-title = About Mixtape
+about-intro = The version you are running, whether an update is available, and where Mixtape keeps its files.
+about-updates = Updates
+about-app = Application
+about-version = Version
+about-channel = Channel
+about-platform = Platform
+about-config = Settings folder
+about-data = Data folder
+about-cache = Cache folder
+about-logs = Logs folder
+about-license = License
+about-check = Check for updates
+about-checking = Checking…
+about-up-to-date = Mixtape is up to date.
+about-not-checked = Updates are checked at launch, then every six hours.
+about-check-failed = Could not check for updates: { $error }
+about-no-feed = This build has no update feed.
+about-copy = Copy details
+about-source = Source code

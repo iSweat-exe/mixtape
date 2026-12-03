@@ -1,5 +1,6 @@
 //! External services: Spotify, YouTube Music, yt-dlp and the import assistant.
 
+pub(super) mod about;
 pub(super) mod credentials;
 pub(super) mod discord;
 pub(super) mod import_page;

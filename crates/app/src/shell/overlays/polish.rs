@@ -159,7 +159,7 @@ impl AppShell {
         .detach();
     }
 
-    fn download_update(
+    pub(in crate::shell) fn download_update(
         &mut self,
         cx: &mut Context<Self>,
     ) {

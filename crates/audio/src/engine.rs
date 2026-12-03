@@ -22,8 +22,8 @@ use crate::status::{PlaybackState, PlayerEvent, Status};
 use crate::{Error, SourceSpec, TrackInfo};
 
 enum Command {
-    Load { spec: SourceSpec, load_id: u64, paused: bool },
-    Preload { spec: SourceSpec, load_id: u64 },
+    Load { spec: SourceSpec, load_id: u64, paused: bool, hint: Option<Duration> },
+    Preload { spec: SourceSpec, load_id: u64, hint: Option<Duration> },
     CancelPreload,
     Seek(Duration),
     Stop,
@@ -270,8 +270,19 @@ impl Player {
         spec: SourceSpec,
         paused: bool,
     ) -> u64 {
+        self.load_hinted(spec, paused, None)
+    }
+
+    /// Like `load`, with the track's length as the service gives it, used if the stream itself
+    /// does not tell (the crossfade needs to know when the track ends).
+    pub fn load_hinted(
+        &self,
+        spec: SourceSpec,
+        paused: bool,
+        hint: Option<Duration>,
+    ) -> u64 {
         let load_id = self.inner.next_load.fetch_add(1, Ordering::Relaxed);
-        let _ = self.inner.commands.send(Command::Load { spec, load_id, paused });
+        let _ = self.inner.commands.send(Command::Load { spec, load_id, paused, hint });
         load_id
     }
 
@@ -311,8 +322,17 @@ impl Player {
         &self,
         spec: SourceSpec,
     ) -> u64 {
+        self.preload_hinted(spec, None)
+    }
+
+    /// Like `preload`, with the track's length as a fallback (see `load_hinted`).
+    pub fn preload_hinted(
+        &self,
+        spec: SourceSpec,
+        hint: Option<Duration>,
+    ) -> u64 {
         let load_id = self.inner.next_load.fetch_add(1, Ordering::Relaxed);
-        let _ = self.inner.commands.send(Command::Preload { spec, load_id });
+        let _ = self.inner.commands.send(Command::Preload { spec, load_id, hint });
         load_id
     }
 
@@ -670,13 +690,13 @@ fn decoder_loop(
         };
 
         match command {
-            Some(Command::Load { spec, load_id, paused }) => {
+            Some(Command::Load { spec, load_id, paused, hint }) => {
                 deferred_seek = None;
                 shared.paused.store(true, Ordering::Relaxed);
                 reset_output(&shared);
                 pipe.clear();
                 shared.set_state(PlaybackState::Loading);
-                match Track::open(&spec, shared.rate, channels, load_id) {
+                match Track::open_hinted(&spec, shared.rate, channels, load_id, hint) {
                     Ok(track) => {
                         {
                             let mut st = shared.status.lock().unwrap_or_else(|e| e.into_inner());
@@ -724,9 +744,9 @@ fn decoder_loop(
                 };
                 continue;
             }
-            Some(Command::Preload { spec, load_id }) => {
+            Some(Command::Preload { spec, load_id, hint }) => {
                 if !pipe.is_idle() && !pipe.is_finished() {
-                    pipe.preload(spec, load_id);
+                    pipe.preload_hinted(spec, load_id, hint);
                 }
                 continue;
             }

@@ -1,15 +1,16 @@
 //! Opens the next queue track ahead of time, so the engine can chain it without a gap (or with a
 //! crossfade, see `AudioSettings::crossfade`).
 //!
-//! Only tracks that resolve to a plain stream are opened ahead (local files, SoundCloud, YouTube
-//! Music). The others (Spotify through librespot, tracks that need a fallback search) take the
-//! usual path: loaded when the previous track ends.
+//! Local files, SoundCloud, YouTube Music and Spotify (librespot) are opened as they are played;
+//! any other track is looked up on YouTube Music (only a certain match is used), like the
+//! fallback does when playing.
 
 use std::time::Duration;
 
 use mixtape_audio::{PlaybackState, SourceSpec};
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::AudioSource;
+use mixtape_provider::matching::{self, Match};
 use mixtape_ui::gpui::*;
 
 use crate::shell::AppShell;
@@ -90,10 +91,12 @@ impl AppShell {
         };
         self.preload_generation += 1;
         let generation = self.preload_generation;
+        let hint = self.display(&next).map(|d| d.duration_ms).filter(|ms| *ms > 0);
+        let hint = hint.map(Duration::from_millis);
         self.preload = Some(Preload { track: next, load_id: None, failed: false, generation });
         let task = match resolve {
             Resolved::Spec(spec) => {
-                self.preload_opened(generation, Ok(spec), &player);
+                self.preload_opened(generation, Ok(spec), hint, &player);
                 return;
             }
             Resolved::Stream(resolve) => {
@@ -104,7 +107,7 @@ impl AppShell {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 if let Some(player) = shell.player.clone() {
-                    shell.preload_opened(generation, result, &player);
+                    shell.preload_opened(generation, result, hint, &player);
                 }
                 cx.notify();
             });
@@ -117,13 +120,14 @@ impl AppShell {
         &mut self,
         generation: u64,
         result: Result<SourceSpec, String>,
+        hint: Option<Duration>,
         player: &mixtape_audio::Player,
     ) {
         let Some(p) = self.preload.as_mut().filter(|p| p.generation == generation) else {
             return;
         };
         match result {
-            Ok(spec) => p.load_id = Some(player.preload(spec)),
+            Ok(spec) => p.load_id = Some(player.preload_hinted(spec, hint)),
             Err(e) => {
                 tracing::debug!("next track not opened ahead: {e}");
                 p.failed = true;
@@ -150,8 +154,51 @@ impl AppShell {
                 let id = track.id.parse::<u64>().ok()?;
                 Some(Resolved::Stream(Box::new(move || sc.stream(id).map_err(|e| e.to_string()))))
             }
-            _ => None,
+            ProviderId::Spotify if self.spotify.can_stream() => {
+                let spotify = self.spotify.clone();
+                let id = track.id.clone();
+                Some(Resolved::Stream(Box::new(move || {
+                    spotify.stream(&id).map_err(|e| e.to_string())
+                })))
+            }
+            // Spotify without playback, or another service: the same track on YouTube Music,
+            // as when it is played.
+            _ => {
+                let yt = self.ytmusic.clone();
+                let known = self.matches.get(&track.to_string()).map(|m| m.id.clone());
+                let want = self.equivalent_query(track);
+                Some(Resolved::Stream(Box::new(move || {
+                    let id = match known {
+                        Some(id) => id,
+                        None => match futures::executor::block_on(matching::find_equivalent(
+                            yt.as_ref(),
+                            &want,
+                        )) {
+                            Ok(Match::Certain(c)) => c.track.id.clone(),
+                            _ => return Err("no safe equivalent".into()),
+                        },
+                    };
+                    yt.stream(&id).map_err(|e| e.to_string())
+                })))
+            }
         }
+    }
+
+    /// The track with the most complete metadata known, to look for its equivalent.
+    fn equivalent_query(
+        &self,
+        track: &TrackRef,
+    ) -> TrackRef {
+        let mut want = track.clone();
+        if let Some(r) = self.catalog.get(&track.id).filter(|r| r.provider == track.provider) {
+            want.title.get_or_insert_with(|| r.title.clone());
+            want.artist.get_or_insert_with(|| r.artist.clone());
+            if want.duration_ms.is_none() && r.duration_ms > 0 {
+                want.duration_ms = u32::try_from(r.duration_ms).ok();
+            }
+            want.isrc = want.isrc.or_else(|| r.isrc.clone());
+        }
+        want
     }
 
     /// The engine chained the track opened ahead: the queue follows.

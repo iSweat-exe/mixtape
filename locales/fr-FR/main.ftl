@@ -1462,3 +1462,26 @@ tray-quit = Quitter
 system-media-failed = Les touches multimédia sont indisponibles
 system-tray-failed = Impossible d'afficher l'icône de la zone de notification
 system-shortcuts-failed = Les raccourcis globaux sont indisponibles
+
+## Réglages › À propos
+settings-tab-about = À propos
+about-title = À propos de Mixtape
+about-intro = La version que vous utilisez, la disponibilité d'une mise à jour et l'emplacement des fichiers de Mixtape.
+about-updates = Mises à jour
+about-app = Application
+about-version = Version
+about-channel = Canal
+about-platform = Plateforme
+about-config = Dossier des réglages
+about-data = Dossier des données
+about-cache = Dossier du cache
+about-logs = Dossier des journaux
+about-license = Licence
+about-check = Rechercher des mises à jour
+about-checking = Recherche en cours…
+about-up-to-date = Mixtape est à jour.
+about-not-checked = Les mises à jour sont recherchées au lancement, puis toutes les six heures.
+about-check-failed = Impossible de rechercher les mises à jour : { $error }
+about-no-feed = Cette version n'a pas de flux de mises à jour.
+about-copy = Copier les détails
+about-source = Code source

@@ -130,6 +130,8 @@ pub struct AppShell {
     drawn_position: Duration,
     /// ID of the last load sent to the engine.
     current_load: u64,
+    /// Outcome of the last check for updates asked from Settings › About.
+    about_check: integrations::about::AboutCheck,
     /// Media keys, notification-area icon and global shortcuts.
     os: integrations::os_controls::OsControls,
     /// Last.fm account form, scrobbling thread, and whether an account is connected.
@@ -360,6 +362,7 @@ impl AppShell {
             clock: player::clock::PlayClock::new(std::time::Instant::now()),
             drawn_position: Duration::ZERO,
             current_load: 0,
+            about_check: integrations::about::AboutCheck::default(),
             os: integrations::os_controls::OsControls::default(),
             lastfm_form,
             scrobbler: None,

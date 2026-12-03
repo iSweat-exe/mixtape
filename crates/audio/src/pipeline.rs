@@ -37,14 +37,28 @@ pub(crate) struct Track {
 }
 
 impl Track {
+    #[cfg(test)]
     pub(crate) fn open(
         spec: &SourceSpec,
         rate: u32,
         channels: usize,
         load_id: u64,
     ) -> Result<Self, Error> {
+        Self::open_hinted(spec, rate, channels, load_id, None)
+    }
+
+    /// Like `open`; `hint` stands in for the duration when the stream does not tell it (the
+    /// crossfade needs to know when the track ends).
+    pub(crate) fn open_hinted(
+        spec: &SourceSpec,
+        rate: u32,
+        channels: usize,
+        load_id: u64,
+        hint: Option<Duration>,
+    ) -> Result<Self, Error> {
         let decoder = Decoder::open(spec, rate, channels)?;
-        let info = decoder.info().clone();
+        let mut info = decoder.info().clone();
+        info.duration = info.duration.or(hint);
         Ok(Self {
             decoder,
             load_id,
@@ -369,10 +383,20 @@ impl Pipeline {
     }
 
     /// Opens a track in the background, to follow the current one.
+    #[cfg(test)]
     pub(crate) fn preload(
         &mut self,
         spec: SourceSpec,
         load_id: u64,
+    ) {
+        self.preload_hinted(spec, load_id, None);
+    }
+
+    pub(crate) fn preload_hinted(
+        &mut self,
+        spec: SourceSpec,
+        load_id: u64,
+        hint: Option<Duration>,
     ) {
         if self.fade.is_some() {
             return;
@@ -381,7 +405,7 @@ impl Pipeline {
         let (tx, rx) = mpsc::channel();
         let (rate, channels) = (self.rate, self.channels);
         let spawned = thread::Builder::new().name("mixtape-preload".into()).spawn(move || {
-            let _ = tx.send(Track::open(&spec, rate, channels, load_id));
+            let _ = tx.send(Track::open_hinted(&spec, rate, channels, load_id, hint));
         });
         self.opening = spawned.is_ok().then_some((load_id, rx));
     }
