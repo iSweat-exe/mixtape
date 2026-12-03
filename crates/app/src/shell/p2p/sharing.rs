@@ -773,7 +773,7 @@ impl AppShell {
                 let (mono_text, placeholder_color) = playlist_cover(view);
                 let entry = self.playlists.iter().find(|p| p.id == *id);
                 let color = entry.map_or(placeholder_color, |p| p.color);
-                let cover = entry.and_then(|p| p.cover.clone());
+                let cover = entry.and_then(|p| self.playlist_image(p));
                 // Amis de l'application : ceux en ligne d'abord, invitables en un clic.
                 let mut friends: Vec<(usize, _)> = self.social.friends.iter().enumerate().collect();
                 friends.sort_by_key(|(_, f)| !f.online());

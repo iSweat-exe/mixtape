@@ -247,7 +247,7 @@ impl AppShell {
                             .child(
                                 Cover::new(p.monogram.clone(), p.color)
                                     .size(px(32.0))
-                                    .image(p.cover.clone()),
+                                    .image(self.playlist_image(p)),
                             )
                             .child(
                                 div()
@@ -411,7 +411,7 @@ impl AppShell {
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
                             .size(px(32.0))
-                            .image(p.cover.clone()),
+                            .image(self.playlist_image(p)),
                     )
             }));
 

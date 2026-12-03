@@ -246,7 +246,7 @@ impl AppShell {
         let c = &theme.colors;
         let p = &self.playlists[index];
         let side = (cell - 24.0).max(40.0);
-        let tile = CardTile::new(p.cover.clone(), p.color, p.monogram.clone(), side, c);
+        let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
         let text = div()
             .flex()
             .flex_col()

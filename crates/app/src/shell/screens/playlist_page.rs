@@ -84,7 +84,8 @@ impl AppShell {
         };
         // Bannière : une pochette tirée au hasard parmi les titres, agrandie et
         // voilée derrière le titre ; à défaut, celle de la playlist ; sinon rien.
-        let image = self.banner_image(p.cover.clone());
+        let cover = self.playlist_image(p);
+        let image = self.banner_image(cover.clone());
         let banner = image.is_some();
         let soft = move |alpha: f32| {
             if banner { white().opacity(alpha + 0.05) } else { c.text_primary.alpha(alpha) }
@@ -113,7 +114,7 @@ impl AppShell {
                     .rounded(px(10.0))
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
-                            .image(p.cover.clone())
+                            .image(cover)
                             .size(px(168.0))
                             .radius(px(10.0)),
                     ),
@@ -605,16 +606,35 @@ impl AppShell {
             .or(cover)
     }
 
+    /// Image de la playlist : sa pochette choisie, sinon celle du titre le plus haut
+    /// de la liste qui en a une. Tant qu'elle n'est pas téléchargée, le monogramme
+    /// tient la place (et on ne passe pas au titre suivant, pour ne pas changer d'image).
+    pub(in crate::shell) fn playlist_image(
+        &self,
+        p: &crate::shell::collection::LibPlaylist,
+    ) -> Option<std::path::PathBuf> {
+        if p.cover.is_some() {
+            return p.cover.clone();
+        }
+        p.lead.iter().find_map(|t| self.track_artwork_url(t)).and_then(|url| self.artwork.lookup(&url))
+    }
+
+    fn track_artwork_url(
+        &self,
+        track: &mixtape_core::TrackRef,
+    ) -> Option<String> {
+        self.artwork
+            .url_for(track.provider, &track.id, track.artwork_url.as_deref())
+            .or_else(|| self.catalog.get(&track.id).and_then(|r| r.artwork_url.clone()))
+    }
+
     /// Pochette d'un titre de la playlist, si elle est déjà en cache (sinon
     /// elle est notée pour être téléchargée, et le monogramme tient la place).
     pub(in crate::shell) fn row_artwork(
         &self,
         track: &mixtape_core::TrackRef,
     ) -> Option<std::path::PathBuf> {
-        let url = self
-            .artwork
-            .url_for(track.provider, &track.id, track.artwork_url.as_deref())
-            .or_else(|| self.catalog.get(&track.id).and_then(|r| r.artwork_url.clone()))?;
+        let url = self.track_artwork_url(track)?;
         self.artwork.lookup(&url)
     }
 
@@ -688,21 +708,13 @@ impl AppShell {
                         )
                 }))
         });
+        // À plat, sans cadre : un titre de section discret et des lignes serrées.
         div()
             .flex()
             .flex_col()
-            .gap(px(12.0))
-            .p(px(18.0))
-            .rounded(px(14.0))
-            .bg(c.surface_raised.alpha(0.72))
-            .border_1()
-            .border_color(c.text_primary.alpha(0.06))
-            .child(
-                div()
-                    .text_size(px(16.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(t!("pl-members", count = members.len())),
-            )
+            .gap(px(2.0))
+            .px(px(4.0))
+            .child(section_title(t!("pl-members", count = members.len()), c.text_secondary.hsla()))
             .children(members.into_iter().enumerate().map(|(i, m)| {
                 let peer = crate::shell::widgets::peer_for(&m.name, &m.user, None);
                 let (ring, sub) = match m.link {
@@ -721,7 +733,8 @@ impl AppShell {
                     .flex()
                     .items_center()
                     .gap(px(10.0))
-                    .p(px(4.0))
+                    .px(px(6.0))
+                    .py(px(5.0))
                     .rounded(px(8.0))
                     .when(!is_me, |d| d.cursor_pointer().hover(move |s| s.bg(hover)))
                     .when(!is_me, |d| {
@@ -742,15 +755,23 @@ impl AppShell {
                         )
                     })
                     .child(
+                        // La présence est un petit point sur l'avatar, plus un anneau.
                         div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(px(38.0))
-                            .rounded_full()
-                            .border_2()
-                            .border_color(ring)
-                            .child(Avatar::new(peer).diameter(30.0)),
+                            .relative()
+                            .flex_none()
+                            .size(px(30.0))
+                            .child(Avatar::new(peer).diameter(30.0))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .bottom(px(-1.0))
+                                    .right(px(-1.0))
+                                    .size(px(10.0))
+                                    .rounded_full()
+                                    .border_2()
+                                    .border_color(c.surface_raised.hsla())
+                                    .bg(ring),
+                            ),
                     )
                     .child(
                         div()
@@ -761,14 +782,14 @@ impl AppShell {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(14.5))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(px(13.5))
+                                    .font_weight(FontWeight::MEDIUM)
                                     .child(m.name.clone()),
                             )
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(px(12.0))
+                                    .text_size(px(11.5))
                                     .text_color(c.text_secondary.hsla())
                                     .child(sub),
                             ),
@@ -779,17 +800,15 @@ impl AppShell {
                             .flex()
                             .flex_none()
                             .items_center()
-                            .gap(px(4.0))
-                            .px(px(10.0))
-                            .py(px(3.0))
+                            .gap(px(3.0))
+                            .px(px(7.0))
+                            .py(px(2.0))
                             .rounded_full()
-                            .border_1()
-                            .border_color(c.text_primary.alpha(0.15))
-                            .text_size(px(12.0))
-                            .text_color(c.text_primary.alpha(0.85))
+                            .text_size(px(11.5))
+                            .text_color(c.text_secondary.hsla())
                             .when(manage, |d| {
                                 d.cursor_pointer()
-                                    .hover(move |s| s.bg(hover).border_color(white().opacity(0.3)))
+                                    .hover(move |s| s.bg(hover).text_color(white().opacity(0.9)))
                                     .on_mouse_down(
                                         MouseButton::Left,
                                         cx.listener(
@@ -808,7 +827,7 @@ impl AppShell {
                             })
                             .child(role)
                             .when(manage, |d| {
-                                d.child(Icon::new(IconName::ChevronDown).size(px(12.0)))
+                                d.child(Icon::new(IconName::ChevronDown).size(px(11.0)))
                             }),
                     )
             }))
@@ -821,34 +840,30 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
+        let secondary = c.text_secondary.hsla();
+        // À plat, sans cadre : un fil discret. Le retrait n'apparaît qu'au survol.
         div()
             .flex()
             .flex_col()
-            .gap(px(14.0))
-            .p(px(18.0))
-            .rounded(px(14.0))
-            .bg(c.surface_raised.alpha(0.72))
-            .border_1()
-            .border_color(c.text_primary.alpha(0.06))
+            .gap(px(2.0))
+            .px(px(4.0))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(16.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t!("pl-history")),
-                    )
+                    .child(section_title(t!("pl-history"), secondary))
                     .when(!self.history.is_empty(), |d| {
                         d.child(
                             div()
                                 .id("history-clear")
-                                .text_size(px(13.0))
-                                .text_color(c.text_primary.alpha(0.8))
-                                .underline()
+                                .mb(px(6.0))
+                                .px(px(6.0))
+                                .rounded(px(6.0))
+                                .text_size(px(11.5))
+                                .text_color(secondary)
                                 .cursor_pointer()
+                                .hover(|s| s.text_color(white().opacity(0.9)))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     if let crate::shell::Screen::Shared(id) = this.screen {
                                         let now = std::time::SystemTime::now()
@@ -867,33 +882,28 @@ impl AppShell {
             .when(self.history.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(13.0))
-                        .text_color(c.text_secondary.hsla())
+                        .px(px(6.0))
+                        .text_size(px(12.5))
+                        .text_color(secondary)
                         .child(t!("pl-history-empty")),
                 )
             })
             .children(self.history.iter().enumerate().map(|(i, e)| {
                 let peer = crate::shell::widgets::peer_for(&e.who, &e.who_key, None);
-                let who = e.who.clone();
-                // Nom puis action en colonne : l'action se replie sur la largeur
-                // restante au lieu de déborder sous le bouton de retrait.
+                let group = SharedString::from(format!("history-{i}"));
+                // Une ligne : avatar, puis « nom · quand » et l'action en dessous, qui se
+                // replie sur la largeur restante.
                 div()
+                    .group(group.clone())
                     .flex()
                     .items_start()
                     .gap(px(10.0))
                     .w_full()
                     .min_w_0()
-                    .child(
-                        div()
-                            .w(px(38.0))
-                            .flex_none()
-                            .pt(px(2.0))
-                            .font_family(theme.typography.font_mono.clone())
-                            .text_size(px(11.5))
-                            .text_color(c.text_secondary.hsla())
-                            .child(e.when.clone()),
-                    )
-                    .child(div().flex_none().child(Avatar::new(peer).diameter(24.0)))
+                    .px(px(6.0))
+                    .py(px(6.0))
+                    .rounded(px(8.0))
+                    .child(div().flex_none().pt(px(1.0)).child(Avatar::new(peer).diameter(22.0)))
                     .child(
                         div()
                             .flex()
@@ -901,30 +911,51 @@ impl AppShell {
                             .gap(px(1.0))
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.0))
                             .line_height(relative(1.35))
-                            .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(who))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_baseline()
+                                    .gap(px(6.0))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(12.5))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(e.who.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_size(px(11.0))
+                                            .text_color(secondary)
+                                            .child(e.when.clone()),
+                                    ),
+                            )
                             .child(
                                 div()
                                     .w_full()
-                                    .text_color(c.text_primary.alpha(0.78))
+                                    .text_size(px(12.5))
+                                    .text_color(c.text_primary.alpha(0.7))
                                     .child(e.action.clone()),
                             ),
                     )
                     .child(
-                        IconButton::new(
-                            ("history-remove", i),
-                            IconName::Close,
-                            t!("pl-history-remove"),
-                        )
-                        .size(px(24.0), px(14.0))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(e) = this.history.get(i) {
-                                this.history_hidden.insert(e.activity.clone());
-                            }
-                            this.rebuild_rows();
-                            cx.notify();
-                        })),
+                        div().flex_none().invisible().group_hover(group, |s| s.visible()).child(
+                            IconButton::new(
+                                ("history-remove", i),
+                                IconName::Close,
+                                t!("pl-history-remove"),
+                            )
+                            .size(px(22.0), px(12.0))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(e) = this.history.get(i) {
+                                    this.history_hidden.insert(e.activity.clone());
+                                }
+                                this.rebuild_rows();
+                                cx.notify();
+                            })),
+                        ),
                     )
             }))
     }
@@ -992,4 +1023,18 @@ impl AppShell {
             )
             .into_any_element()
     }
+}
+
+/// Titre de section discret : petites capitales, couleur secondaire.
+fn section_title(
+    text: String,
+    color: Hsla,
+) -> Div {
+    div()
+        .px(px(6.0))
+        .pb(px(6.0))
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(text.to_uppercase())
 }

@@ -42,6 +42,9 @@ impl LibMember {
     }
 }
 
+/// Nombre de titres examinés pour trouver la pochette par défaut d'une playlist.
+const LEAD_TRACKS: usize = 6;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibPlaylist {
     pub id: PlaylistId,
@@ -54,6 +57,8 @@ pub struct LibPlaylist {
     pub color: Color,
     /// Image de pochette (copie locale), si la playlist en a une.
     pub cover: Option<std::path::PathBuf>,
+    /// Premiers titres de la liste : leur pochette sert d'image par défaut.
+    pub lead: Vec<mixtape_core::TrackRef>,
     pub kind: PlaylistKind,
     pub track_count: u32,
     pub minutes: u32,
@@ -237,6 +242,7 @@ impl AppShell {
                 monogram,
                 color,
                 cover,
+                lead: v.tracks.iter().take(LEAD_TRACKS).map(|t| t.track.clone()).collect(),
                 kind,
                 track_count: v.tracks.len() as u32,
                 minutes: (total_ms / 60_000) as u32,

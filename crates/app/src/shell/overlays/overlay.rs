@@ -626,6 +626,8 @@ impl AppShell {
         let width = match modal {
             Modal::Palette { .. } => 560.0,
             Modal::Output | Modal::Delete { .. } => 520.0,
+            // La même largeur que le cadre du dialogue : sinon il déborde et paraît décentré.
+            Modal::Shortcuts => 860.0,
             _ => 580.0,
         };
         let top = matches!(modal, Modal::Palette { .. });
