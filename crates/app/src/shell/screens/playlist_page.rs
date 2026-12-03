@@ -74,7 +74,7 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let p = &self.playlists[index];
+        let p = &self.lib.playlists[index];
         let owner = p.owner();
         let eyebrow = match (p.kind, owner) {
             (PlaylistKind::Shared, true) => t!("pl-eyebrow-owner"),
@@ -205,9 +205,9 @@ impl AppShell {
         index: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let id = self.playlists[index].id;
-        let owner = self.playlists[index].owner();
-        let shared = self.playlists[index].kind == PlaylistKind::Shared;
+        let id = self.lib.playlists[index].id;
+        let owner = self.lib.playlists[index].owner();
+        let shared = self.lib.playlists[index].kind == PlaylistKind::Shared;
         // A track from this playlist is playing: the button reflects it (Pause / Resume).
         let current = self.playlist_has_current(&id);
         let playing = current && self.is_playing();
@@ -306,16 +306,16 @@ impl AppShell {
     ) {
         let m = ev.modifiers();
         if m.control || m.platform {
-            if !self.selected_rows.remove(&row) {
-                self.selected_rows.insert(row);
+            if !self.lib.selected_rows.remove(&row) {
+                self.lib.selected_rows.insert(row);
             }
         } else if m.shift {
-            let anchor = self.selected_rows.iter().next().copied().unwrap_or(row);
+            let anchor = self.lib.selected_rows.iter().next().copied().unwrap_or(row);
             let (a, b) = (anchor.min(row), anchor.max(row));
-            self.selected_rows = (a..=b).collect();
+            self.lib.selected_rows = (a..=b).collect();
         } else {
             // Single click: play the playlist from this track.
-            self.selected_rows.clear();
+            self.lib.selected_rows.clear();
             if let crate::shell::Screen::Shared(id) = self.screen {
                 self.play_shared(id, row, cx);
             }
@@ -330,8 +330,8 @@ impl AppShell {
         let filter = self.inputs.playlist_filter.read(cx).value().to_lowercase();
         let now_title = self.now_playing().map(|n| n.title);
         let playing = self.is_playing();
-        let premium = self.spotify.can_stream();
-        let selecting = !self.selected_rows.is_empty();
+        let premium = self.services.spotify.can_stream();
+        let selecting = !self.lib.selected_rows.is_empty();
         let theme = cx.theme();
         let c = &theme.colors;
         let mono = theme.typography.font_mono.clone();
@@ -358,18 +358,20 @@ impl AppShell {
             );
         // Multi-selection drag: tracks and label computed once per render, then
         // shared (Arc) across the selected rows.
-        let selection: Option<(std::sync::Arc<[_]>, SharedString)> = (self.selected_rows.len() > 1)
-            .then(|| {
+        let selection: Option<(std::sync::Arc<[_]>, SharedString)> =
+            (self.lib.selected_rows.len() > 1).then(|| {
                 let tracks: std::sync::Arc<[_]> = self
+                    .lib
                     .selected_rows
                     .iter()
-                    .filter_map(|r| self.playlist_rows.get(*r))
+                    .filter_map(|r| self.lib.playlist_rows.get(*r))
                     .map(|r| r.track.clone())
                     .collect();
                 let label: SharedString = t!("drag-tracks", count = tracks.len()).into();
                 (tracks, label)
             });
         let rows = self
+            .lib
             .playlist_rows
             .iter()
             .enumerate()
@@ -382,7 +384,7 @@ impl AppShell {
                 let current = now_title.as_deref() == Some(r.title.as_str());
                 let unavailable = matches!(r.state, RowState::NeedsPremium { .. }) && !premium;
                 let pending = r.state == RowState::PendingOffline;
-                let selected = self.selected_rows.contains(&i);
+                let selected = self.lib.selected_rows.contains(&i);
                 let added = r.added_by.clone().unwrap_or_else(|| you.clone());
                 // Spotify track played elsewhere for lack of Premium.
                 let read_via = r.provider == ProviderId::Spotify && !premium && !unavailable;
@@ -538,12 +540,12 @@ impl AppShell {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                            let target = if this.selected_rows.len() > 1
-                                && this.selected_rows.contains(&i)
+                            let target = if this.lib.selected_rows.len() > 1
+                                && this.lib.selected_rows.contains(&i)
                             {
                                 MenuTarget::Selection
                             } else {
-                                this.selected_rows.clear();
+                                this.lib.selected_rows.clear();
                                 MenuTarget::PlaylistRow(i)
                             };
                             this.open_menu(target, ev.position, Anchor::TopLeft, window, cx)
@@ -627,12 +629,13 @@ impl AppShell {
     ) -> Option<std::path::PathBuf> {
         let rank = |id: &str| {
             id.bytes()
-                .chain(self.banner_seed.to_le_bytes())
+                .chain(self.lib.banner_seed.to_le_bytes())
                 .fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
                     (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
                 })
         };
-        self.playlist_rows
+        self.lib
+            .playlist_rows
             .iter()
             .filter_map(|r| self.row_artwork(&r.track).map(|path| (rank(&r.track.id), path)))
             .min_by_key(|(h, _)| *h)
@@ -662,7 +665,7 @@ impl AppShell {
     ) -> Option<String> {
         self.artwork
             .url_for(track.provider, &track.id, track.artwork_url.as_deref())
-            .or_else(|| self.catalog.get(&track.id).and_then(|r| r.artwork_url.clone()))
+            .or_else(|| self.services.catalog.get(&track.id).and_then(|r| r.artwork_url.clone()))
     }
 
     /// Cover of a playlist track, if already cached (otherwise it is queued for
@@ -682,9 +685,9 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let members = self.playlists[index].members.clone();
-        let owner = self.playlists[index].owner();
-        let playlist_id = self.playlists[index].id;
+        let members = self.lib.playlists[index].members.clone();
+        let owner = self.lib.playlists[index].owner();
+        let playlist_id = self.lib.playlists[index].id;
         let hover = c.text_primary.alpha(0.05);
         // Banned members (owner only): the ban can be lifted.
         let banned: Vec<mixtape_p2p::PublicKey> = if owner {
@@ -890,7 +893,7 @@ impl AppShell {
                     .items_center()
                     .justify_between()
                     .child(section_title(t!("pl-history"), secondary))
-                    .when(!self.history.is_empty(), |d| {
+                    .when(!self.listens.history.is_empty(), |d| {
                         d.child(
                             div()
                                 .id("history-clear")
@@ -907,7 +910,7 @@ impl AppShell {
                                             .duration_since(std::time::UNIX_EPOCH)
                                             .map(|d| d.as_millis() as u64)
                                             .unwrap_or(0);
-                                        this.history_cleared.insert(id, now);
+                                        this.listens.history_cleared.insert(id, now);
                                     }
                                     this.rebuild_rows();
                                     cx.notify();
@@ -916,7 +919,7 @@ impl AppShell {
                         )
                     }),
             )
-            .when(self.history.is_empty(), |d| {
+            .when(self.listens.history.is_empty(), |d| {
                 d.child(
                     div()
                         .px(px(6.0))
@@ -925,7 +928,7 @@ impl AppShell {
                         .child(t!("pl-history-empty")),
                 )
             })
-            .children(self.history.iter().enumerate().map(|(i, e)| {
+            .children(self.listens.history.iter().enumerate().map(|(i, e)| {
                 let peer = crate::shell::widgets::peer_for(&e.who, &e.who_key, None);
                 let group = SharedString::from(format!("history-{i}"));
                 // One row: avatar, then "name · when" and the action below, wrapping
@@ -987,8 +990,8 @@ impl AppShell {
                             .size(px(22.0), px(12.0))
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
-                                    if let Some(e) = this.history.get(i) {
-                                        this.history_hidden.insert(e.activity.clone());
+                                    if let Some(e) = this.listens.history.get(i) {
+                                        this.listens.history_hidden.insert(e.activity.clone());
                                     }
                                     this.rebuild_rows();
                                     cx.notify();
@@ -1004,15 +1007,15 @@ impl AppShell {
         id: mixtape_p2p::PlaylistId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some(index) = self.playlists.iter().position(|p| p.id == id) else {
+        let Some(index) = self.lib.playlists.iter().position(|p| p.id == id) else {
             return mixtape_ui::components::EmptyState::new(IconName::Users, t!("shared-missing"))
                 .into_any_element();
         };
-        let color = self.playlists[index].color;
-        let shared = self.playlists[index].kind == PlaylistKind::Shared;
+        let color = self.lib.playlists[index].color;
+        let shared = self.lib.playlists[index].kind == PlaylistKind::Shared;
         let header = self.playlist_header(index, cx).into_any_element();
         let actions = self.playlist_actions(index, cx).into_any_element();
-        let table = if self.playlist_rows.is_empty() {
+        let table = if self.lib.playlist_rows.is_empty() {
             self.empty_playlist(id, cx)
         } else {
             self.track_table(cx).into_any_element()
@@ -1034,7 +1037,7 @@ impl AppShell {
             .child(glow::halo(color, 0.30, 1500.0, 860.0).top(px(-420.0)).left(px(-300.0)))
             .children(self.sharing_status_banner())
             .children(self.sharing_message())
-            .when(self.playlists[index].my_role.is_none(), |d| {
+            .when(self.lib.playlists[index].my_role.is_none(), |d| {
                 d.child(mixtape_ui::components::Banner::new(
                     mixtape_ui::components::Tone::Warning,
                     t!("shared-revoked"),

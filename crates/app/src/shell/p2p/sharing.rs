@@ -571,7 +571,7 @@ impl AppShell {
                 shell.sharing.busy = false;
                 match result {
                     Ok(id) => {
-                        shell.modal = None;
+                        shell.layer.modal = None;
                         shell.sharing.queued_link = None;
                         shell.refresh_sharing();
                         shell.navigate(Screen::Shared(id), cx);
@@ -656,7 +656,7 @@ impl AppShell {
             .service
             .as_ref()
             .and_then(|s| s.node().invite(&id, role, ttl, single_use).ok());
-        self.modal = Some(Modal::ShareLink { id, role, single_use, link, expiry });
+        self.layer.modal = Some(Modal::ShareLink { id, role, single_use, link, expiry });
         cx.notify();
     }
 
@@ -764,7 +764,7 @@ impl AppShell {
                 let active =
                     self.sharing.service.as_ref().map(|s| s.node().active_links(id)).unwrap_or(0);
                 let (mono_text, placeholder_color) = playlist_cover(view);
-                let entry = self.playlists.iter().find(|p| p.id == *id);
+                let entry = self.lib.playlists.iter().find(|p| p.id == *id);
                 let color = entry.map_or(placeholder_color, |p| p.color);
                 let cover = entry.and_then(|p| self.playlist_image(p));
                 // App friends: those online first, invitable in one click.
@@ -1559,8 +1559,8 @@ impl AppShell {
         }
         self.sharing.queued_link = Some(link);
         self.sharing.message = None;
-        self.menu = None;
-        self.modal = Some(Modal::JoinLink);
+        self.layer.menu = None;
+        self.layer.modal = Some(Modal::JoinLink);
         cx.notify();
     }
 

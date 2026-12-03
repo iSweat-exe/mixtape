@@ -42,8 +42,9 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let playing = self.is_playing();
-        let enabled =
-            self.player.is_some() && !self.queue.is_empty() && !self.guest_denied(&Command::Pause);
+        let enabled = self.playback.player.is_some()
+            && !self.queue.is_empty()
+            && !self.guest_denied(&Command::Pause);
         let label = if playing { t!("player-pause") } else { t!("player-play") };
         PlayToggle::new(if size > 42.0 { "play" } else { "play-mini" }, size, playing, label)
             .enabled(enabled)
@@ -180,7 +181,7 @@ impl AppShell {
                         .text_color(c.text_secondary.hsla())
                         .child(t!("player-nothing")),
                 )
-                .when(self.player.is_some(), |d| {
+                .when(self.playback.player.is_some(), |d| {
                     d.child(
                         Button::new("add-files-bar")
                             .label(t!("player-add-files"))
@@ -286,13 +287,13 @@ impl AppShell {
             .items_center()
             .justify_end()
             .gap(px(6.0))
-            .when(show_extras && self.analyzing > 0, |d| {
+            .when(show_extras && self.lib.analyzing > 0, |d| {
                 d.child(
                     div()
                         .mr(px(6.0))
                         .text_size(px(12.0))
                         .text_color(c.text_secondary.hsla())
-                        .child(t!("files-analyzing", count = self.analyzing)),
+                        .child(t!("files-analyzing", count = self.lib.analyzing)),
                 )
             })
             .when(show_extras, |d| {
@@ -362,7 +363,7 @@ impl AppShell {
             ))
             .child(
                 div().w(px(96.0)).child(
-                    Slider::new("volume", self.volume)
+                    Slider::new("volume", self.playback.volume)
                         .on_change(cx.listener(|this, v: &f32, _, cx| this.set_volume(*v, cx))),
                 ),
             );

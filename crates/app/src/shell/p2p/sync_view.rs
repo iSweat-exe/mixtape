@@ -177,7 +177,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.modal.is_some() {
+        if self.layer.modal.is_some() {
             return;
         }
         let ids: Vec<PlaylistId> = self.sharing.playlists().iter().map(|p| p.id).collect();
@@ -597,9 +597,9 @@ impl AppShell {
         let rows = [
             (
                 ProviderId::Spotify,
-                if self.spotify.can_stream() {
+                if self.services.spotify.can_stream() {
                     (t!("diag-svc-ready"), Tone::Success)
-                } else if self.spotify.is_connected() {
+                } else if self.services.spotify.is_connected() {
                     (t!("diag-svc-no-premium"), Tone::Warning)
                 } else {
                     (t!("diag-svc-off"), Tone::Neutral)
@@ -607,7 +607,7 @@ impl AppShell {
             ),
             (
                 ProviderId::YtMusic,
-                if self.ytmusic.is_signed_in() {
+                if self.services.ytmusic.is_signed_in() {
                     (t!("diag-svc-ready"), Tone::Success)
                 } else {
                     (t!("diag-svc-guest"), Tone::Info)
@@ -615,7 +615,7 @@ impl AppShell {
             ),
             (
                 ProviderId::SoundCloud,
-                if self.soundcloud.is_configured() {
+                if self.services.soundcloud.is_configured() {
                     (t!("diag-svc-ready"), Tone::Success)
                 } else {
                     (t!("diag-svc-off"), Tone::Neutral)

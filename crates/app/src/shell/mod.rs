@@ -8,6 +8,7 @@ mod p2p;
 mod pages;
 mod player;
 mod screens;
+mod state;
 mod widgets;
 
 use chrome::{mini, player_bar};
@@ -52,6 +53,9 @@ use overlay::{Inputs, MenuState, Modal};
 use search::SearchState;
 use settings_page::{SettingsForm, SettingsTab};
 use spotify::SpotifyState;
+use state::{
+    LayerState, LibraryState, ListenState, PlaybackState, ResumeState, ServiceState, SystemState,
+};
 use ytmusic::{BrowseState, PendingMatch, QueueContext};
 
 /// Screen shown in the central area.
@@ -108,88 +112,30 @@ impl Layout {
 }
 
 pub struct AppShell {
+    playback: PlaybackState,
+    resume: ResumeState,
+    lib: LibraryState,
+    listens: ListenState,
+    services: ServiceState,
+    layer: LayerState,
+    sys: SystemState,
     screen: Screen,
     /// Changes on each page change: replays the entrance animation.
     nav_gen: u64,
-    /// Files added by the user; the queue refers to them by index.
-    library: Vec<LocalTrack>,
     queue: Queue,
-    player: Option<mixtape_audio::Player>,
-    /// Why the audio output could not be opened.
-    audio_error: Option<String>,
-    /// Last playback error, shown as a banner.
-    playback_error: Option<String>,
     /// Settings that could not be saved.
     settings_error: Option<String>,
-    status: Option<Status>,
-    /// When `status` was read.
-    status_at: std::time::Instant,
-    /// Smoothed playback clock: word-by-word lyrics interpolate the position.
-    clock: player::clock::PlayClock,
-    /// Position shown at the last draw (see `needs_redraw`).
-    drawn_position: Duration,
-    /// ID of the last load sent to the engine.
-    current_load: u64,
-    /// Outcome of the last check for updates asked from Settings › About.
-    about_check: integrations::about::AboutCheck,
-    /// Media keys, notification-area icon and global shortcuts.
-    os: integrations::os_controls::OsControls,
-    /// Last.fm account form, scrobbling thread, and whether an account is connected.
-    lastfm_form: integrations::system::LastfmForm,
-    scrobbler: Option<crate::lastfm::Scrobbler>,
-    lastfm_connected: bool,
-    /// Autoplay: a search is running, and the track it was started for.
-    radio_busy: bool,
-    radio_seed: Option<TrackRef>,
-    /// What was listened to: history and statistics.
-    history_period: mixtape_userdata::history::Period,
-    listen_history: mixtape_userdata::history::History,
-    /// The listen being counted (history, scrobbles).
-    listening: Option<player::listening::ListenTracker>,
     /// Short messages (four seconds), top right.
     notices: Vec<notices::Notice>,
-    /// Next track opened ahead in the engine (gapless / crossfade).
-    preload: Option<player::preload::Preload>,
-    /// Incremented for each preload request: a stale answer is dropped.
-    preload_generation: u64,
-    volume: f32,
     /// Tracks liked in Mixtape (the player's heart button).
     likes: crate::likes::Likes,
     /// Catalog entries created for liked tracks (once, at startup).
     likes_cataloged: bool,
-    /// Resume state read at launch, applied on the first tick.
-    restore: Option<crate::resume::Resume>,
-    /// Position to restart from once the resumed track is loaded.
-    resume_at: Option<(mixtape_core::TrackRef, u64)>,
-    /// Last resume state written to disk, and ticks since.
-    resume_saved: Option<crate::resume::Resume>,
-    resume_ticks: u32,
-    /// Files being analyzed (tags, duration).
-    analyzing: usize,
     demo_tracks: Vec<DemoTrack>,
-    /// User playlists (all held by the sharing node).
-    playlists: Vec<LibPlaylist>,
     settings: Settings,
-    /// Discord Rich Presence: connection thread, and whether a track has played since launch.
-    presence: crate::discord::Presence,
-    presence_armed: bool,
-    soundcloud: Arc<SoundCloud>,
-    ytmusic: Arc<YtMusic>,
-    spotify: Arc<Spotify>,
-    spotify_state: SpotifyState,
-    /// `yt-dlp` found in PATH (fallback for YouTube streams).
-    yt_dlp: bool,
-    /// Offer to install `yt-dlp` when a track needs it.
-    ytdlp_install: ytdlp::YtDlpInstall,
-    /// Fallback: track from another service (`provider:id`) → YouTube Music equivalent.
-    matches: HashMap<String, TrackRef>,
-    /// Uncertain match to confirm.
-    pending_match: Option<PendingMatch>,
     /// Where the rest of the queue comes from (album, artist, liked tracks).
     queue_context: Option<QueueContext>,
     browse: BrowseState,
-    /// Service tracks seen in search, by ID.
-    catalog: HashMap<String, RemoteTrack>,
     artwork: ArtworkCache,
     search: SearchState,
     settings_tab: SettingsTab,
@@ -221,40 +167,11 @@ pub struct AppShell {
     /// Checks done on first render (What's new, pending installer).
     started: bool,
     ticks: u64,
-    /// Stream resolution in progress (service track): request number.
-    resolving: Option<u64>,
-    resolve_generation: u64,
     /// Usable width of the central area (without margins), for grids.
     main_width: f32,
-    /// Open dialog.
-    modal: Option<Modal>,
-    overlay: overlay::OverlayMotion,
-    /// Open context menu.
-    menu: Option<MenuState>,
-    /// Service track targeted by the `MenuTarget::Remote` menu (catalog key).
-    menu_remote: Option<String>,
-    /// Keyboard focus for overlays (menus, dialogs without a field).
-    overlay_focus: FocusHandle,
     inputs: Inputs,
     /// Full-screen player open, on this tab.
     full_player: Option<FullTab>,
-    library_tab: LibraryTab,
-    library_filter: LibraryFilter,
-    library_list: bool,
-    library_sort: usize,
-    playlist_rows: Vec<PlaylistRow>,
-    /// Seed for the banner cover draw: changes on each playlist open, stays fixed while viewing it.
-    banner_seed: u64,
-    selected_rows: BTreeSet<usize>,
-    history: Vec<HistoryEvent>,
-    /// History: hidden entries and per-playlist clearing.
-    history_hidden: std::collections::HashSet<String>,
-    history_cleared: HashMap<mixtape_p2p::PlaylistId, u64>,
-    /// Playlists pinned to the top of the library.
-    pinned: BTreeSet<usize>,
-    /// Chosen audio output (demo: the engine does not enumerate devices).
-    /// System audio outputs, re-read when the dialog opens.
-    outputs: Vec<mixtape_audio::OutputDevice>,
     lang_open: bool,
     /// Language follows the system's.
     lang_system: bool,
@@ -283,7 +200,7 @@ impl AppShell {
         subscriptions.push(cx.on_app_quit(|shell, _| {
             shell.save_resume(true);
             // Clear the Discord activity now (otherwise Discord clears it on disconnect).
-            shell.presence.shutdown(Duration::from_millis(500));
+            shell.sys.presence.shutdown(Duration::from_millis(500));
             async {}
         }));
 
@@ -314,7 +231,7 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let found = check.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.yt_dlp = found;
+                shell.services.yt_dlp = found;
                 cx.notify();
             });
         })
@@ -349,56 +266,89 @@ impl AppShell {
         .detach();
 
         Self {
+            playback: PlaybackState {
+                player: None,
+                audio_error: None,
+                playback_error: None,
+                status: None,
+                status_at: std::time::Instant::now(),
+                clock: player::clock::PlayClock::new(std::time::Instant::now()),
+                drawn_position: Duration::ZERO,
+                current_load: 0,
+                radio_busy: false,
+                radio_seed: None,
+                preload: None,
+                preload_generation: 0,
+                volume,
+                resolving: None,
+                resolve_generation: 0,
+                outputs: Vec::new(),
+            },
+            resume: ResumeState {
+                restore: Some(restore),
+                resume_at: None,
+                resume_saved: None,
+                resume_ticks: 0,
+            },
+            lib: LibraryState {
+                library: Vec::new(),
+                analyzing: 0,
+                playlists: Vec::new(),
+                library_tab: LibraryTab::default(),
+                library_filter: LibraryFilter::default(),
+                library_list: false,
+                library_sort: 0,
+                playlist_rows: Vec::new(),
+                banner_seed: mixtape_core::now_ms(),
+                selected_rows: BTreeSet::new(),
+                pinned: BTreeSet::new(),
+            },
+            listens: ListenState {
+                history_period: mixtape_userdata::history::Period::default(),
+                listen_history: mixtape_userdata::history::History::load(),
+                listening: None,
+                history: Vec::new(),
+                history_hidden: Default::default(),
+                history_cleared: HashMap::new(),
+            },
+            services: ServiceState {
+                soundcloud,
+                ytmusic,
+                spotify,
+                spotify_state,
+                yt_dlp: false,
+                ytdlp_install: ytdlp::YtDlpInstall::default(),
+                matches: HashMap::new(),
+                pending_match: None,
+                catalog: HashMap::new(),
+            },
+            layer: LayerState {
+                modal: None,
+                overlay: overlay::OverlayMotion::default(),
+                menu: None,
+                menu_remote: None,
+                overlay_focus: cx.focus_handle(),
+            },
+            sys: SystemState {
+                about_check: integrations::about::AboutCheck::default(),
+                os: integrations::os_controls::OsControls::default(),
+                lastfm_form,
+                scrobbler: None,
+                lastfm_connected: false,
+                presence: crate::discord::Presence::start(),
+                presence_armed: false,
+            },
             screen: Screen::Home,
             nav_gen: 0,
-            library: Vec::new(),
             queue: Queue::new(),
-            player: None,
-            audio_error: None,
-            playback_error: None,
             settings_error: None,
-            status: None,
-            status_at: std::time::Instant::now(),
-            clock: player::clock::PlayClock::new(std::time::Instant::now()),
-            drawn_position: Duration::ZERO,
-            current_load: 0,
-            about_check: integrations::about::AboutCheck::default(),
-            os: integrations::os_controls::OsControls::default(),
-            lastfm_form,
-            scrobbler: None,
-            lastfm_connected: false,
-            radio_busy: false,
-            radio_seed: None,
-            history_period: mixtape_userdata::history::Period::default(),
-            listen_history: mixtape_userdata::history::History::load(),
-            listening: None,
             notices: Vec::new(),
-            preload: None,
-            preload_generation: 0,
-            volume,
             likes: crate::likes::Likes::load(),
             likes_cataloged: false,
-            restore: Some(restore),
-            resume_at: None,
-            resume_saved: None,
-            resume_ticks: 0,
-            analyzing: 0,
             demo_tracks: demo::tracks(),
-            playlists: Vec::new(),
             settings,
-            presence: crate::discord::Presence::start(),
-            presence_armed: false,
-            soundcloud,
-            ytmusic,
-            spotify,
-            spotify_state,
-            yt_dlp: false,
-            ytdlp_install: ytdlp::YtDlpInstall::default(),
-            matches: HashMap::new(),
-            pending_match: None,
             queue_context: None,
             browse: BrowseState::default(),
-            catalog: HashMap::new(),
             artwork: ArtworkCache::new(),
             banner_fade: Default::default(),
             search,
@@ -417,28 +367,9 @@ impl AppShell {
             sidebar_collapsed: false,
             started: false,
             ticks: 0,
-            resolving: None,
-            resolve_generation: 0,
             main_width: 1136.0,
-            modal: None,
-            overlay: overlay::OverlayMotion::default(),
-            menu: None,
-            menu_remote: None,
-            overlay_focus: cx.focus_handle(),
             inputs,
             full_player: None,
-            library_tab: LibraryTab::default(),
-            library_filter: LibraryFilter::default(),
-            library_list: false,
-            library_sort: 0,
-            playlist_rows: Vec::new(),
-            banner_seed: mixtape_core::now_ms(),
-            selected_rows: BTreeSet::new(),
-            history: Vec::new(),
-            history_hidden: Default::default(),
-            history_cleared: HashMap::new(),
-            pinned: BTreeSet::new(),
-            outputs: Vec::new(),
             lang_open: false,
             lang_system: true,
             visuals: visuals::Visuals::default(),
@@ -470,8 +401,8 @@ impl AppShell {
     ) {
         if self.screen != screen {
             self.nav_gen = self.nav_gen.wrapping_add(1);
-            self.selected_rows.clear();
-            self.banner_seed = mixtape_core::now_ms();
+            self.lib.selected_rows.clear();
+            self.lib.banner_seed = mixtape_core::now_ms();
             // Visit ended: "since your last visit" now starts from here.
             if let Screen::Shared(id) = self.screen {
                 self.mark_seen(id);
@@ -505,7 +436,7 @@ impl AppShell {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        if let Some(id) = self.playlists.get(index).map(|p| p.id) {
+        if let Some(id) = self.lib.playlists.get(index).map(|p| p.id) {
             self.navigate(Screen::Shared(id), cx);
         }
     }
@@ -560,7 +491,7 @@ impl AppShell {
                     position_ms,
                     duration_ms: n.duration_ms,
                     playing: n.playing,
-                    volume: self.volume,
+                    volume: self.playback.volume,
                     liked: self.is_liked(),
                     shuffle: self.queue.shuffle(),
                     repeat: self.queue.repeat() != mixtape_core::RepeatMode::Off,
@@ -590,7 +521,7 @@ impl AppShell {
                 position_ms: 0,
                 duration_ms: 0,
                 playing: false,
-                volume: self.volume,
+                volume: self.playback.volume,
                 liked: false,
                 shuffle: self.queue.shuffle(),
                 repeat: false,
@@ -612,15 +543,15 @@ impl AppShell {
         &self,
         n: &playback::NowPlaying,
     ) -> u64 {
-        let playing = self.resolving.is_none()
+        let playing = self.playback.resolving.is_none()
             && matches!(
-                self.status.as_ref().map(|s| &s.state),
+                self.playback.status.as_ref().map(|s| &s.state),
                 Some(mixtape_audio::PlaybackState::Playing)
             );
         if !playing {
             return n.position_ms;
         }
-        let position = self.clock.position_ms(std::time::Instant::now());
+        let position = self.playback.clock.position_ms(std::time::Instant::now());
         if n.duration_ms > 0 { position.min(n.duration_ms) } else { position }
     }
 
@@ -653,7 +584,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         self.full_player = Some(tab);
-        self.menu = None;
+        self.layer.menu = None;
         self.sync_visuals(cx);
         cx.notify();
     }
@@ -697,13 +628,13 @@ impl AppShell {
             // Import review first, then global shortcuts.
             cx.stop_propagation();
         } else if k.key == "escape" {
-            if self.modal.is_some() || self.menu.is_some() {
+            if self.layer.modal.is_some() || self.layer.menu.is_some() {
                 self.close_overlays(window, cx);
             } else if self.full_player.is_some() {
                 self.full_player = None;
                 cx.notify();
-            } else if !self.selected_rows.is_empty() {
-                self.selected_rows.clear();
+            } else if !self.lib.selected_rows.is_empty() {
+                self.lib.selected_rows.clear();
                 cx.notify();
             }
         }
@@ -760,9 +691,9 @@ impl Render for AppShell {
             self.maybe_whats_new(window, cx);
             self.check_update(cx);
             self.start_lastfm();
-            self.os.attach(window, window.window_handle());
+            self.sys.os.attach(window, window.window_handle());
         }
-        if self.modal.is_none()
+        if self.layer.modal.is_none()
             && let Some(playlist) = self.pending_offer.take()
         {
             self.open_modal(overlay::Modal::Offer { playlist }, window, cx);
@@ -801,7 +732,7 @@ impl Render for AppShell {
                 this.drag.file_over = None;
                 this.add_paths(paths.paths().to_vec(), cx);
             }))
-            .track_focus(&self.overlay_focus)
+            .track_focus(&self.layer.overlay_focus)
             .on_key_down(cx.listener(Self::on_root_key));
         let root = match self.backdrop_layer(window, cx) {
             Some(layer) => root.child(layer),

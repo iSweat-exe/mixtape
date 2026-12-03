@@ -73,31 +73,32 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let Some(track) = self.queue.current().cloned() else {
-            self.listening = None;
+            self.listens.listening = None;
             return;
         };
-        let Some(status) = self.status.as_ref() else {
+        let Some(status) = self.playback.status.as_ref() else {
             return;
         };
-        let playing = status.state == PlaybackState::Playing && self.resolving.is_none();
+        let playing = status.state == PlaybackState::Playing && self.playback.resolving.is_none();
         let position_ms = status.position.as_millis() as u64;
         let duration_ms = status.duration.map(|d| d.as_millis() as u64);
         // Another track, or the same one starting over (repeat): a new listen.
-        let restarted = self.listening.as_ref().is_some_and(|l| {
+        let restarted = self.listens.listening.as_ref().is_some_and(|l| {
             l.counted && position_ms < 3_000 && l.played_ms > position_ms + 20_000
         });
-        if restarted || self.listening.as_ref().is_none_or(|l| !l.track.same_track(&track)) {
+        if restarted || self.listens.listening.as_ref().is_none_or(|l| !l.track.same_track(&track))
+        {
             // A track resumed at launch, while paused, is not a listen yet.
             if !playing {
-                self.listening = None;
+                self.listens.listening = None;
                 return;
             }
             let display = self.display(&track);
             let duration = duration_ms.or_else(|| display.as_ref().map(|d| d.duration_ms));
-            self.listening = Some(ListenTracker::new(track.clone(), unix_now(), duration));
+            self.listens.listening = Some(ListenTracker::new(track.clone(), unix_now(), duration));
             self.now_playing_started(&track, cx);
         }
-        let Some(tracker) = self.listening.as_mut() else {
+        let Some(tracker) = self.listens.listening.as_mut() else {
             return;
         };
         if !tracker.advance(playing, Instant::now()) {
@@ -116,7 +117,7 @@ impl AppShell {
         );
         self.track_listened(&listen, cx);
         if self.settings.system.history
-            && let Err(e) = self.listen_history.record(listen)
+            && let Err(e) = self.listens.listen_history.record(listen)
         {
             tracing::warn!("history not saved: {e}");
         }

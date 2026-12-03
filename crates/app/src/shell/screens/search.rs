@@ -185,7 +185,7 @@ impl AppShell {
                                 shell.ensure_artwork(&u, cx);
                             }
                             shell.search.results = vec![track.id.clone()];
-                            shell.catalog.insert(track.id.clone(), track);
+                            shell.services.catalog.insert(track.id.clone(), track);
                             shell.search.status = SearchStatus::Done;
                         }
                         Err(e) => shell.search.status = SearchStatus::Error(e.to_string()),
@@ -198,16 +198,16 @@ impl AppShell {
         }
 
         // YouTube Music (no account needed) and SoundCloud (if configured), in parallel.
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let q = query.clone();
         let yt_task = cx.background_executor().spawn(async move { yt.search_all(&q) });
         // Spotify, if an account is connected (Web API).
-        let spotify = self.spotify.clone();
+        let spotify = self.services.spotify.clone();
         let q = query.clone();
         let sp_task = cx
             .background_executor()
             .spawn(async move { spotify.is_connected().then(|| spotify.search_tracks(&q, 10)) });
-        let soundcloud = self.soundcloud.clone();
+        let soundcloud = self.services.soundcloud.clone();
         let sc_task = cx.background_executor().spawn(async move {
             soundcloud.is_configured().then(|| soundcloud.search_tracks(&query, 30))
         });
@@ -252,7 +252,10 @@ impl AppShell {
                         let urls: Vec<String> = tracks.iter().filter_map(|t| t.artwork()).collect();
                         for t in &tracks {
                             results.push(t.id.to_string());
-                            shell.catalog.insert(t.id.to_string(), RemoteTrack::from_soundcloud(t));
+                            shell
+                                .services
+                                .catalog
+                                .insert(t.id.to_string(), RemoteTrack::from_soundcloud(t));
                         }
                         for url in urls {
                             shell.ensure_artwork(&url, cx);
@@ -314,9 +317,10 @@ impl AppShell {
         query: crate::artwork::ArtistQuery,
         cx: &mut Context<Self>,
     ) {
-        let yt = self.ytmusic.clone();
-        let soundcloud =
-            self.provider_usable(ProviderId::SoundCloud).then(|| self.soundcloud.clone());
+        let yt = self.services.ytmusic.clone();
+        let soundcloud = self
+            .provider_usable(ProviderId::SoundCloud)
+            .then(|| self.services.soundcloud.clone());
         let name = query.name.clone();
         let task = cx.background_executor().spawn(async move {
             if let (Some(sc), Some((ProviderId::SoundCloud, id))) = (soundcloud, &query.track)
@@ -351,8 +355,10 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let service: Arc<dyn mixtape_provider::Provider> = match provider {
-            ProviderId::SoundCloud if self.soundcloud.is_configured() => self.soundcloud.clone(),
-            ProviderId::Spotify => self.spotify.clone(),
+            ProviderId::SoundCloud if self.services.soundcloud.is_configured() => {
+                self.services.soundcloud.clone()
+            }
+            ProviderId::Spotify => self.services.spotify.clone(),
             _ => return,
         };
         let track = TrackRef::new(provider, id.clone());
@@ -366,6 +372,7 @@ impl AppShell {
             let _ = this.update(cx, |shell, cx| {
                 shell.artwork.remember(provider, &id, &url);
                 if let Some(r) = shell
+                    .services
                     .catalog
                     .get_mut(&id)
                     .filter(|r| r.provider == provider && r.artwork_url.is_none())
@@ -388,7 +395,7 @@ impl AppShell {
         if !self.can_pick_tracks() {
             return;
         }
-        let Some(track) = self.catalog.get(id).cloned() else {
+        let Some(track) = self.services.catalog.get(id).cloned() else {
             return;
         };
         let existing = self
@@ -411,7 +418,7 @@ impl AppShell {
         id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(track) = self.catalog.get(id).map(RemoteTrack::track_ref) {
+        if let Some(track) = self.services.catalog.get(id).map(RemoteTrack::track_ref) {
             self.queue_tracks(vec![track], false, cx);
         }
     }
@@ -881,8 +888,12 @@ impl AppShell {
     ) -> impl IntoElement {
         let width = self.main_width;
         // References: the catalog is no longer copied on each render.
-        let all: Vec<&RemoteTrack> =
-            self.search.results.iter().filter_map(|id| self.catalog.get(id)).collect();
+        let all: Vec<&RemoteTrack> = self
+            .search
+            .results
+            .iter()
+            .filter_map(|id| self.services.catalog.get(id))
+            .collect();
         let count_for = |p: ProviderId| all.iter().filter(|t| t.provider == p).count();
         let tracks: Vec<&RemoteTrack> = all
             .iter()
@@ -930,8 +941,8 @@ impl AppShell {
             ));
 
         // SoundCloud filter without a configured account: explain how to configure it.
-        let sc_missing =
-            self.search.filter == Some(ProviderId::SoundCloud) && !self.soundcloud.is_configured();
+        let sc_missing = self.search.filter == Some(ProviderId::SoundCloud)
+            && !self.services.soundcloud.is_configured();
         let status =
             if sc_missing { SearchStatus::NotConfigured } else { self.search.status.clone() };
         let body: AnyElement = match &status {

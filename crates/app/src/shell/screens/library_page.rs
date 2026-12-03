@@ -76,7 +76,7 @@ impl AppShell {
                 id: p.id.clone(),
             }));
         }
-        if let Some(View::Ready(lib)) = &self.spotify_state.library {
+        if let Some(View::Ready(lib)) = &self.services.spotify_state.library {
             cards.extend(lib.playlists.iter().enumerate().map(|(index, p)| Card::Service {
                 provider: ProviderId::Spotify,
                 index,
@@ -103,7 +103,7 @@ impl AppShell {
             total += lib.liked.len();
             services += 1;
         }
-        if let Some(View::Ready(lib)) = &self.spotify_state.library
+        if let Some(View::Ready(lib)) = &self.services.spotify_state.library
             && !lib.liked.is_empty()
         {
             total += lib.liked.len();
@@ -149,7 +149,7 @@ impl AppShell {
             .border_color(c.text_primary.alpha(0.07))
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
-                this.library_tab = LibraryTab::Liked;
+                this.lib.library_tab = LibraryTab::Liked;
                 cx.notify();
             }))
             .child(
@@ -235,7 +235,7 @@ impl AppShell {
         cx: &App,
     ) -> Div {
         let c = &cx.theme().colors;
-        let p = &self.playlists[index];
+        let p = &self.lib.playlists[index];
         let row = div()
             .flex()
             .items_center()
@@ -278,7 +278,7 @@ impl AppShell {
         let footer = self.card_footer(index, cx);
         let theme = cx.theme();
         let c = &theme.colors;
-        let p = &self.playlists[index];
+        let p = &self.lib.playlists[index];
         let side = (cell - 24.0).max(40.0);
         let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
         let text =
@@ -298,7 +298,7 @@ impl AppShell {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(p.title.clone()),
                         )
-                        .when(self.pinned.contains(&index), |d| {
+                        .when(self.lib.pinned.contains(&index), |d| {
                             d.child(
                                 div()
                                     .text_color(c.accent.hsla())
@@ -348,10 +348,10 @@ impl AppShell {
     }
 
     fn visible_playlists(&self) -> Vec<usize> {
-        let mut v: Vec<usize> = (0..self.playlists.len())
+        let mut v: Vec<usize> = (0..self.lib.playlists.len())
             .filter(|&i| {
-                let k = self.playlists[i].kind;
-                match self.library_filter {
+                let k = self.lib.playlists[i].kind;
+                match self.lib.library_filter {
                     LibraryFilter::All => true,
                     LibraryFilter::Shared => k == PlaylistKind::Shared,
                     LibraryFilter::Local => k == PlaylistKind::Local,
@@ -360,12 +360,12 @@ impl AppShell {
                 }
             })
             .collect();
-        match self.library_sort {
-            1 => v.sort_by_key(|&i| self.playlists[i].title.to_lowercase()),
-            2 => v.sort_by_key(|&i| std::cmp::Reverse(self.playlists[i].track_count)),
+        match self.lib.library_sort {
+            1 => v.sort_by_key(|&i| self.lib.playlists[i].title.to_lowercase()),
+            2 => v.sort_by_key(|&i| std::cmp::Reverse(self.lib.playlists[i].track_count)),
             _ => {}
         }
-        v.sort_by_key(|i| !self.pinned.contains(i));
+        v.sort_by_key(|i| !self.lib.pinned.contains(i));
         v
     }
 
@@ -378,23 +378,23 @@ impl AppShell {
         let services: Vec<Card> = self
             .service_cards()
             .into_iter()
-            .filter(|c| match (self.library_filter, c) {
+            .filter(|c| match (self.lib.library_filter, c) {
                 (LibraryFilter::All, _) => true,
                 (LibraryFilter::Service(p), Card::Service { provider, .. }) => p == *provider,
                 (_, Card::Service { .. }) => false,
             })
             .collect();
         let visible = self.visible_playlists();
-        if self.playlists.is_empty() && services.is_empty() {
+        if self.lib.playlists.is_empty() && services.is_empty() {
             return self.library_empty(cx);
         }
-        if self.library_list {
+        if self.lib.library_list {
             return self.playlists_list(&visible, cx);
         }
         // The pinned card spans two grid columns: it must stay a direct child
         // (an animation wrapper would lose its width).
-        let pinned =
-            (self.library_filter == LibraryFilter::All && cols >= 3).then(|| self.pinned_card(cx));
+        let pinned = (self.lib.library_filter == LibraryFilter::All && cols >= 3)
+            .then(|| self.pinned_card(cx));
         let mut cards: Vec<AnyElement> = Vec::new();
         cards.extend(visible.iter().map(|&i| self.demo_card(i, cell, cx)));
         cards.extend(services.iter().map(|c| self.service_card(c, cell, cx)));
@@ -405,7 +405,7 @@ impl AppShell {
             .flex_col()
             .gap(px(28.0))
             .child(div().grid().grid_cols(cols as u16).gap(px(16.0)).children(cards));
-        if !self.library.is_empty() && self.library_filter == LibraryFilter::All {
+        if !self.lib.library.is_empty() && self.lib.library_filter == LibraryFilter::All {
             body = body.child(self.local_files(cx));
         }
         body.into_any_element()
@@ -422,7 +422,7 @@ impl AppShell {
                 let footer = self.card_footer(i, cx);
                 let theme = cx.theme();
                 let c = &theme.colors;
-                let p = &self.playlists[i];
+                let p = &self.lib.playlists[i];
                 let hover = c.text_primary.alpha(0.05);
                 div()
                     .id(("librow", i))
@@ -507,7 +507,7 @@ impl AppShell {
                     .child(Self::section_title(t!("lib-files")).text_size(px(15.0)))
                     .child(self.add_files_button("add-files-library", cx)),
             )
-            .children(self.library.iter().enumerate().map(|(i, track)| {
+            .children(self.lib.library.iter().enumerate().map(|(i, track)| {
                 let state = match (current_path.as_ref() == Some(&track.path), playing) {
                     (true, true) => TrackState::Playing,
                     (true, false) => TrackState::Selected,
@@ -529,7 +529,10 @@ impl AppShell {
 
     /// Known liked tracks (YouTube Music then Spotify), from the catalog.
     fn liked_remote(&self) -> Vec<crate::shell::search::RemoteTrack> {
-        self.liked_ids().iter().filter_map(|id| self.catalog.get(id).cloned()).collect()
+        self.liked_ids()
+            .iter()
+            .filter_map(|id| self.services.catalog.get(id).cloned())
+            .collect()
     }
 
     /// Albums and Artists tabs: liked tracks grouped by album or artist.
@@ -657,11 +660,12 @@ impl AppShell {
         let rows: Vec<AnyElement> = ids
             .iter()
             .enumerate()
-            .filter_map(|(i, id)| self.catalog.get(id).map(|t| (i, t.clone())))
+            .filter_map(|(i, id)| self.services.catalog.get(id).map(|t| (i, t.clone())))
             .map(|(i, t)| self.result_row(i, &t, cx).into_any_element())
             .collect();
         if rows.is_empty() {
-            let connected = self.ytmusic.is_signed_in() || self.spotify.is_connected();
+            let connected =
+                self.services.ytmusic.is_signed_in() || self.services.spotify.is_connected();
             return div()
                 .flex()
                 .justify_center()
@@ -714,7 +718,7 @@ impl AppShell {
         &self,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let body = match self.library_tab {
+        let body = match self.lib.library_tab {
             LibraryTab::Playlists => self.playlists_tab(cx),
             LibraryTab::Liked => self.liked_tab(cx),
             LibraryTab::Albums => self.collections_tab(true, cx),
@@ -723,7 +727,7 @@ impl AppShell {
         };
         let theme = cx.theme();
         let c = &theme.colors;
-        let count = |k: PlaylistKind| self.playlists.iter().filter(|p| p.kind == k).count();
+        let count = |k: PlaylistKind| self.lib.playlists.iter().filter(|p| p.kind == k).count();
         let services: Vec<(ProviderId, usize)> = [ProviderId::YtMusic, ProviderId::Spotify]
             .into_iter()
             .map(|p| {
@@ -739,7 +743,7 @@ impl AppShell {
             })
             .filter(|(_, n)| *n > 0)
             .collect();
-        let tab_index = match self.library_tab {
+        let tab_index = match self.lib.library_tab {
             LibraryTab::Playlists => 0,
             LibraryTab::Liked => 1,
             LibraryTab::Albums => 2,
@@ -748,20 +752,20 @@ impl AppShell {
         };
         let tab = |value: LibraryTab| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
-                this.library_tab = value;
+                this.lib.library_tab = value;
                 cx.notify();
             })
         };
-        let filter = self.library_filter;
+        let filter = self.lib.library_filter;
         let chip = |id: &'static str, label: String, n: usize, value: LibraryFilter| {
             Chip::new(id, label).count(n).selected(filter == value).on_click(cx.listener(
                 move |this, _, _, cx| {
-                    this.library_filter = value;
+                    this.lib.library_filter = value;
                     cx.notify();
                 },
             ))
         };
-        let sort_label = match self.library_sort {
+        let sort_label = match self.lib.library_sort {
             1 => t!("lib-sort-name"),
             2 => t!("lib-sort-size"),
             _ => t!("lib-sort-recent"),
@@ -781,7 +785,7 @@ impl AppShell {
                     d.text_color(c.text_secondary.hsla()).hover(move |s| s.text_color(hover))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.library_list = list;
+                    this.lib.library_list = list;
                     cx.notify();
                 }))
                 .child(Icon::new(icon).size(px(16.0)))
@@ -793,7 +797,7 @@ impl AppShell {
             .child(chip(
                 "lib-all",
                 t!("lib-filter-all"),
-                self.playlists.len() + self.service_cards().len(),
+                self.lib.playlists.len() + self.service_cards().len(),
                 LibraryFilter::All,
             ))
             .child(chip(
@@ -823,7 +827,7 @@ impl AppShell {
                 .count(n)
                 .selected(filter == LibraryFilter::Service(p))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.library_filter = LibraryFilter::Service(p);
+                    this.lib.library_filter = LibraryFilter::Service(p);
                     cx.notify();
                 })),
             );
@@ -864,7 +868,7 @@ impl AppShell {
                     .tab(t!("lib-tab-artists"), tab(LibraryTab::Artists))
                     .tab(t!("lib-tab-history"), tab(LibraryTab::History)),
             )
-            .when(self.library_tab == LibraryTab::Playlists, |d| {
+            .when(self.lib.library_tab == LibraryTab::Playlists, |d| {
                 d.child(
                     div().flex().items_center().justify_between().gap(px(12.0)).child(chips).child(
                         div()
@@ -876,7 +880,7 @@ impl AppShell {
                                     .w(px(196.0))
                                     .text_size(px(13.0))
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.library_sort = (this.library_sort + 1) % SORTS;
+                                        this.lib.library_sort = (this.lib.library_sort + 1) % SORTS;
                                         cx.notify();
                                     })),
                             )
@@ -891,13 +895,13 @@ impl AppShell {
                                     .child(toggle(
                                         "lib-grid",
                                         IconName::Grid,
-                                        !self.library_list,
+                                        !self.lib.library_list,
                                         false,
                                     ))
                                     .child(toggle(
                                         "lib-list",
                                         IconName::List,
-                                        self.library_list,
+                                        self.lib.library_list,
                                         true,
                                     )),
                             ),

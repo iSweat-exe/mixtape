@@ -120,7 +120,7 @@ impl AppShell {
                         self.refresh_sharing();
                         self.navigate(Screen::Shared(id), cx);
                     }
-                    Err(e) => self.playback_error = Some(e.to_string()),
+                    Err(e) => self.playback.playback_error = Some(e.to_string()),
                 }
             }
         }

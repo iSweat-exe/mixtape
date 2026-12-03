@@ -234,7 +234,7 @@ impl AppShell {
             return None;
         }
         let mut t = track.clone();
-        if let Some(r) = self.catalog.get(&t.id).filter(|r| r.provider == t.provider) {
+        if let Some(r) = self.services.catalog.get(&t.id).filter(|r| r.provider == t.provider) {
             t.title = Some(r.title.clone());
             t.artist = Some(r.artist.clone());
             t.duration_ms = Some(r.duration_ms as u32);
@@ -259,7 +259,7 @@ impl AppShell {
         let url = t
             .artwork_url
             .clone()
-            .or_else(|| self.catalog.get(&t.id).and_then(|r| r.artwork_url.clone()))
+            .or_else(|| self.services.catalog.get(&t.id).and_then(|r| r.artwork_url.clone()))
             .or_else(|| self.artwork.url_for(t.provider, &t.id, None));
         Cover::new(monogram, color)
             .size(px(size))
@@ -285,7 +285,7 @@ impl AppShell {
         &mut self,
         t: &TrackRef,
     ) {
-        if let Some(known) = self.catalog.get_mut(&t.id) {
+        if let Some(known) = self.services.catalog.get_mut(&t.id) {
             // Known entry without a cover: the peer's one completes it.
             if known.artwork_url.is_none() {
                 known.artwork_url =
@@ -301,7 +301,7 @@ impl AppShell {
             isrc: t.isrc.clone(),
             artwork_url: self.artwork.url_for(t.provider, &t.id, t.artwork_url.as_deref()),
         };
-        self.catalog.insert(t.id.clone(), RemoteTrack::from_meta(t, &meta));
+        self.services.catalog.insert(t.id.clone(), RemoteTrack::from_meta(t, &meta));
     }
 
     fn connected_providers(&self) -> Vec<String> {
@@ -1944,10 +1944,10 @@ impl AppShell {
                         None => selected.push(f.user),
                     }
                 }
-                self.modal = Some(Modal::StartListen { selected, shared_control, playlist });
+                self.layer.modal = Some(Modal::StartListen { selected, shared_control, playlist });
             }
             (Modal::StartListen { selected, playlist, .. }, Event::Set(shared_control)) => {
-                self.modal = Some(Modal::StartListen { selected, shared_control, playlist });
+                self.layer.modal = Some(Modal::StartListen { selected, shared_control, playlist });
             }
             (Modal::StartListen { selected, shared_control, playlist }, Event::Confirm) => {
                 self.close_overlays(window, cx);

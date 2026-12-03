@@ -76,7 +76,7 @@ impl AppShell {
         (track.provider == ProviderId::Local)
             .then(|| track.id.parse::<usize>().ok())
             .flatten()
-            .and_then(|i| self.library.get(i))
+            .and_then(|i| self.lib.library.get(i))
     }
 
     pub(in crate::shell) fn display(
@@ -95,7 +95,8 @@ impl AppShell {
                 duration_ms: local.duration_ms,
             });
         }
-        let remote = self.catalog.get(&track.id).filter(|r| r.provider == track.provider)?;
+        let remote =
+            self.services.catalog.get(&track.id).filter(|r| r.provider == track.provider)?;
         Some(TrackDisplay {
             title: remote.title.clone(),
             artist: remote.artist.clone(),
@@ -122,7 +123,7 @@ impl AppShell {
             return;
         };
         let Some(track) = self.enrich(&current) else {
-            self.playback_error = Some(t!("like-local-unsupported"));
+            self.playback.playback_error = Some(t!("like-local-unsupported"));
             cx.notify();
             return;
         };
@@ -139,7 +140,8 @@ impl AppShell {
         if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.browse.library {
             ids.extend(lib.liked.iter().map(|s| s.video_id.clone()));
         }
-        if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.spotify_state.library {
+        if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.services.spotify_state.library
+        {
             ids.extend(lib.liked.iter().cloned());
         }
         let mut seen = std::collections::HashSet::new();
@@ -148,9 +150,9 @@ impl AppShell {
     }
 
     pub(in crate::shell) fn is_playing(&self) -> bool {
-        self.resolving.is_some()
+        self.playback.resolving.is_some()
             || matches!(
-                self.status.as_ref().map(|s| &s.state),
+                self.playback.status.as_ref().map(|s| &s.state),
                 Some(PlaybackState::Playing | PlaybackState::Loading)
             )
     }
@@ -158,7 +160,7 @@ impl AppShell {
     pub(in crate::shell) fn now_playing(&self) -> Option<NowPlaying> {
         let track = self.display(self.queue.current()?)?;
         // Stream being resolved: no engine state for this track yet.
-        let status = self.status.as_ref().filter(|_| self.resolving.is_none());
+        let status = self.playback.status.as_ref().filter(|_| self.playback.resolving.is_none());
         let duration_ms = status
             .and_then(|s| s.duration)
             .map(|d| d.as_millis() as u64)
@@ -193,13 +195,13 @@ impl AppShell {
     ) {
         match result {
             Ok(player) => {
-                player.set_volume(self.volume);
-                self.player = Some(player);
+                player.set_volume(self.playback.volume);
+                self.playback.player = Some(player);
                 self.apply_audio_settings();
             }
             Err(e) => {
                 tracing::error!("audio output: {e}");
-                self.audio_error = Some(e.to_string());
+                self.playback.audio_error = Some(e.to_string());
             }
         }
         cx.notify();
@@ -207,7 +209,7 @@ impl AppShell {
 
     /// Sends the audio settings (equalizer, crossfade, loudness, speed and pitch) to the engine.
     pub(in crate::shell) fn apply_audio_settings(&self) {
-        let Some(player) = &self.player else {
+        let Some(player) = &self.playback.player else {
             return;
         };
         let a = &self.settings.audio;
@@ -220,16 +222,17 @@ impl AppShell {
 
     /// Re-reads the system's audio outputs (when the dialog opens).
     pub(in crate::shell) fn refresh_outputs(&mut self) {
-        self.outputs = mixtape_audio::output_devices();
+        self.playback.outputs = mixtape_audio::output_devices();
     }
 
     /// Rank of the output in use in `outputs`: the chosen one, otherwise the default.
     pub(in crate::shell) fn selected_output(&self) -> Option<usize> {
         let wanted = self.settings.audio.output.as_deref();
-        self.outputs
+        self.playback
+            .outputs
             .iter()
             .position(|d| Some(d.name.as_str()) == wanted)
-            .or_else(|| self.outputs.iter().position(|d| d.is_default))
+            .or_else(|| self.playback.outputs.iter().position(|d| d.is_default))
     }
 
     /// Switches playback to output `index` of `outputs`: the engine is reopened on this device
@@ -240,7 +243,7 @@ impl AppShell {
         index: usize,
         cx: &mut Context<Self>,
     ) {
-        let Some(device) = self.outputs.get(index).cloned() else {
+        let Some(device) = self.playback.outputs.get(index).cloned() else {
             return;
         };
         if self.selected_output() == Some(index) {
@@ -249,7 +252,8 @@ impl AppShell {
         self.settings.audio.output = (!device.is_default).then(|| device.name.clone());
         self.persist_settings();
         let was_playing = self.is_playing();
-        let position_ms = self.status.as_ref().map_or(0, |s| s.position.as_millis() as u64);
+        let position_ms =
+            self.playback.status.as_ref().map_or(0, |s| s.position.as_millis() as u64);
         let name = device.name;
         let open = cx.background_executor().spawn(async move { Player::open(Some(&name)) });
         cx.spawn(async move |this, cx| {
@@ -271,20 +275,20 @@ impl AppShell {
     ) {
         match result {
             Ok(player) => {
-                player.set_volume(self.volume);
-                if let Some(old) = self.player.replace(player) {
+                player.set_volume(self.playback.volume);
+                if let Some(old) = self.playback.player.replace(player) {
                     old.stop();
                 }
                 self.apply_audio_settings();
-                self.audio_error = None;
+                self.playback.audio_error = None;
                 if let Some(track) = self.queue.current().cloned() {
-                    self.resume_at = (position_ms > 0).then_some((track, position_ms));
+                    self.resume.resume_at = (position_ms > 0).then_some((track, position_ms));
                     self.load_current(was_playing, cx);
                 }
             }
             Err(e) => {
                 tracing::error!("audio output: {e}");
-                self.audio_error = Some(e.to_string());
+                self.playback.audio_error = Some(e.to_string());
             }
         }
         cx.notify();
@@ -328,8 +332,8 @@ impl AppShell {
         }
         // Last track of the previous launch, paused at its position.
         // Waits for the audio output to open (or fail) before loading the track.
-        if (self.player.is_some() || self.audio_error.is_some())
-            && let Some(saved) = self.restore.take()
+        if (self.playback.player.is_some() || self.playback.audio_error.is_some())
+            && let Some(saved) = self.resume.restore.take()
         {
             self.restore_session(saved, cx);
         }
@@ -345,19 +349,21 @@ impl AppShell {
         for query in self.artwork.take_artist_wanted() {
             self.resolve_artist_photo(query, cx);
         }
-        let Some(player) = self.player.clone() else {
+        let Some(player) = self.playback.player.clone() else {
             return;
         };
         for event in player.poll_events() {
             match event {
-                PlayerEvent::Ended { load_id } if load_id == self.current_load => {
+                PlayerEvent::Ended { load_id } if load_id == self.playback.current_load => {
                     if self.queue.advance_auto().is_some() {
                         self.load_current(true, cx);
                     }
                 }
-                PlayerEvent::Failed { load_id, message } if load_id == self.current_load => {
+                PlayerEvent::Failed { load_id, message }
+                    if load_id == self.playback.current_load =>
+                {
                     tracing::warn!(load_id, "playback failed: {message}");
-                    self.playback_error = Some(message);
+                    self.playback.playback_error = Some(message);
                 }
                 PlayerEvent::Advanced { load_id } => self.preload_advanced(load_id, cx),
                 PlayerEvent::PreloadFailed { load_id, message } => {
@@ -366,7 +372,7 @@ impl AppShell {
                 }
                 PlayerEvent::OutputError(message) => {
                     tracing::error!("audio output: {message}");
-                    self.audio_error = Some(message);
+                    self.playback.audio_error = Some(message);
                     cx.notify();
                 }
                 _ => {}
@@ -384,24 +390,29 @@ impl AppShell {
         status: Status,
         cx: &mut Context<Self>,
     ) {
-        if self.status.as_ref() != Some(&status) {
+        if self.playback.status.as_ref() != Some(&status) {
             // Always recorded (the position feeds extrapolation and resume), but the UI is only
             // redrawn if something visible changes: otherwise each tick (5 per second) would
             // rebuild the whole page for nothing.
             // Full-screen player open: the lyrics follow each engine read.
             let step = if self.full_player.is_some() { Duration::ZERO } else { POSITION_STEP };
-            let redraw = needs_redraw(self.status.as_ref(), &status, self.drawn_position, step);
+            let redraw = needs_redraw(
+                self.playback.status.as_ref(),
+                &status,
+                self.playback.drawn_position,
+                step,
+            );
             if redraw {
-                self.drawn_position = status.position;
+                self.playback.drawn_position = status.position;
             }
             let now = std::time::Instant::now();
-            self.clock.observe(
+            self.playback.clock.observe(
                 status.position.as_millis() as u64,
                 matches!(status.state, PlaybackState::Playing),
                 now,
             );
-            self.status = Some(status);
-            self.status_at = now;
+            self.playback.status = Some(status);
+            self.playback.status_at = now;
             if redraw {
                 cx.notify();
             }
@@ -425,26 +436,27 @@ impl AppShell {
         if self.guest_wants_track(cx) {
             return;
         }
-        let (Some(player), Some(track)) = (self.player.clone(), self.queue.current().cloned())
+        let (Some(player), Some(track)) =
+            (self.playback.player.clone(), self.queue.current().cloned())
         else {
             return;
         };
-        self.playback_error = None;
+        self.playback.playback_error = None;
         self.clear_preload();
-        self.resolve_generation += 1;
-        let generation = self.resolve_generation;
+        self.playback.resolve_generation += 1;
+        let generation = self.playback.resolve_generation;
 
         if let Some(path) = self.local_track(&track).map(|l| l.path.clone()) {
-            self.resolving = None;
-            self.current_load =
+            self.playback.resolving = None;
+            self.playback.current_load =
                 player.load_hinted(SourceSpec::File(path), !autoplay, self.duration_hint());
             cx.notify();
             return;
         }
-        self.pending_match = None;
+        self.services.pending_match = None;
         match track.provider {
             ProviderId::SoundCloud if self.provider_usable(ProviderId::SoundCloud) => {
-                let soundcloud = self.soundcloud.clone();
+                let soundcloud = self.services.soundcloud.clone();
                 let id = track.id.parse::<u64>().unwrap_or_default();
                 // Protected title (encrypted streams) or no readable stream: try its YouTube Music
                 // equivalent rather than failing.
@@ -484,24 +496,24 @@ impl AppShell {
         fallback: Option<TrackRef>,
         resolve: impl FnOnce() -> Result<AudioSource, String> + Send + 'static,
     ) {
-        let Some(player) = self.player.clone() else {
+        let Some(player) = self.playback.player.clone() else {
             return;
         };
         player.stop();
-        self.resolving = Some(generation);
+        self.playback.resolving = Some(generation);
         cx.notify();
         let task = cx.background_executor().spawn(async move { resolve().and_then(to_spec) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
                 // Another track was requested in the meantime.
-                if shell.resolve_generation != generation {
+                if shell.playback.resolve_generation != generation {
                     return;
                 }
-                shell.resolving = None;
+                shell.playback.resolving = None;
                 match result {
                     Ok(spec) => {
-                        shell.current_load =
+                        shell.playback.current_load =
                             player.load_hinted(spec, !autoplay, shell.duration_hint());
                     }
                     Err(e) if fallback.is_some() => {
@@ -513,7 +525,7 @@ impl AppShell {
                     Err(e) => {
                         tracing::warn!("stream not found: {e}");
                         // `yt-dlp` missing: dialog instead of an error.
-                        shell.playback_error = shell.playback_failure(e, cx);
+                        shell.playback.playback_error = shell.playback_failure(e, cx);
                     }
                 }
                 cx.notify();
@@ -574,10 +586,10 @@ impl AppShell {
         if self.listen_intercept(cmd, cx) {
             return;
         }
-        let Some(player) = self.player.clone() else {
+        let Some(player) = self.playback.player.clone() else {
             return;
         };
-        match self.status.as_ref().map(|s| s.state.clone()) {
+        match self.playback.status.as_ref().map(|s| s.state.clone()) {
             Some(PlaybackState::Playing | PlaybackState::Loading) => player.pause(),
             Some(PlaybackState::Paused) => player.play(),
             // Nothing loaded, or track ended: (re)start the current track.
@@ -591,9 +603,9 @@ impl AppShell {
         let status = player.status();
         let now = std::time::Instant::now();
         // Pause, resume or reload: the clock restarts from the read position.
-        self.clock.observe(status.position.as_millis() as u64, false, now);
-        self.status = Some(status);
-        self.status_at = now;
+        self.playback.clock.observe(status.position.as_millis() as u64, false, now);
+        self.playback.status = Some(status);
+        self.playback.status_at = now;
         cx.notify();
     }
 
@@ -605,7 +617,7 @@ impl AppShell {
             return;
         }
         if self.queue.advance().is_some() {
-            self.load_current(self.is_playing() || self.status.is_none(), cx);
+            self.load_current(self.is_playing() || self.playback.status.is_none(), cx);
         }
     }
 
@@ -617,7 +629,7 @@ impl AppShell {
         if self.listen_intercept(mixtape_p2p::Command::Previous, cx) {
             return;
         }
-        let position = self.status.as_ref().map_or(Duration::ZERO, |s| s.position);
+        let position = self.playback.status.as_ref().map_or(Duration::ZERO, |s| s.position);
         if position > Duration::from_secs(3) {
             self.seek_to(Duration::ZERO, cx);
         } else if self.queue.back().is_some() {
@@ -646,18 +658,18 @@ impl AppShell {
         }
         // Track ended: the engine has no stream left to reposition. Reload it and jump to the
         // requested position, instead of replaying it from the start (or doing nothing).
-        let ended = self.resolving.is_none()
-            && self.status.as_ref().is_some_and(|s| s.state == PlaybackState::Ended);
+        let ended = self.playback.resolving.is_none()
+            && self.playback.status.as_ref().is_some_and(|s| s.state == PlaybackState::Ended);
         if ended && let Some(track) = self.queue.current().cloned() {
             let ms = position.as_millis() as u64;
-            self.resume_at = (ms > 0).then_some((track, ms));
+            self.resume.resume_at = (ms > 0).then_some((track, ms));
             self.load_current(true, cx);
             return;
         }
-        if let Some(player) = &self.player {
+        if let Some(player) = &self.playback.player {
             player.seek(position);
             // Immediate display, before the engine confirms.
-            if let Some(s) = &mut self.status {
+            if let Some(s) = &mut self.playback.status {
                 s.position = position;
             }
             cx.notify();
@@ -669,8 +681,8 @@ impl AppShell {
         volume: f32,
         cx: &mut Context<Self>,
     ) {
-        self.volume = volume;
-        if let Some(player) = &self.player {
+        self.playback.volume = volume;
+        if let Some(player) = &self.playback.player {
             player.set_volume(volume);
         }
         cx.notify();
@@ -702,7 +714,7 @@ impl AppShell {
     ) {
         let was_current = self.queue.remove(index);
         if was_current {
-            match (self.queue.current().is_some(), &self.player) {
+            match (self.queue.current().is_some(), &self.playback.player) {
                 (true, _) => self.load_current(self.is_playing(), cx),
                 (false, Some(p)) => p.stop(),
                 (false, None) => {}
@@ -766,7 +778,7 @@ impl AppShell {
             return;
         }
         let count = files.len();
-        self.analyzing += count;
+        self.lib.analyzing += count;
         cx.notify();
         let unknown = t!("track-unknown-artist");
         let task = cx.background_executor().spawn(async move {
@@ -782,11 +794,11 @@ impl AppShell {
             let tracks = task.await;
             let _ = this.update(cx, |shell, cx| {
                 // Every announced file is processed, readable or not.
-                shell.analyzing = shell.analyzing.saturating_sub(count);
+                shell.lib.analyzing = shell.lib.analyzing.saturating_sub(count);
                 let start_playing = shell.queue.current().is_none();
                 for track in tracks {
-                    shell.library.push(track);
-                    let id = (shell.library.len() - 1).to_string();
+                    shell.lib.library.push(track);
+                    let id = (shell.lib.library.len() - 1).to_string();
                     shell.queue.push(TrackRef::new(ProviderId::Local, id));
                 }
                 if start_playing && shell.queue.advance().is_some() {
@@ -808,20 +820,20 @@ impl AppShell {
         out.extend(self.offline_banner(cx));
         out.extend(self.service_banner(cx));
         out.extend(self.match_banner(cx));
-        if let Some(e) = &self.audio_error {
+        if let Some(e) = &self.playback.audio_error {
             out.push(
                 Banner::new(Tone::Danger, t!("audio-unavailable"))
                     .description(e.clone())
                     .into_any_element(),
             );
         }
-        if let Some(e) = &self.playback_error {
+        if let Some(e) = &self.playback.playback_error {
             out.push(
                 Banner::new(Tone::Warning, t!("playback-error"))
                     .description(e.clone())
                     .action(Button::new("skip-error").label(t!("player-next")).on_click(
                         cx.listener(|this, _, _, cx| {
-                            this.playback_error = None;
+                            this.playback.playback_error = None;
                             this.next(cx);
                         }),
                     ))
@@ -855,7 +867,7 @@ impl AppShell {
         saved: crate::resume::Resume,
         cx: &mut Context<Self>,
     ) {
-        self.resume_saved = Some(saved.clone());
+        self.resume.resume_saved = Some(saved.clone());
         let Some(mixtape_p2p::Track(track)) = saved.track else {
             return;
         };
@@ -865,7 +877,7 @@ impl AppShell {
         self.ensure_catalog(&track);
         self.queue.add_to_queue(track.clone());
         if self.queue.advance().is_some() {
-            self.resume_at = (saved.position_ms > 0).then_some((track, saved.position_ms));
+            self.resume.resume_at = (saved.position_ms > 0).then_some((track, saved.position_ms));
             self.load_current(false, cx);
             cx.notify();
         }
@@ -874,40 +886,43 @@ impl AppShell {
     /// Resumed track: jumps to the saved position as soon as the engine has opened it. Abandoned
     /// if the user has moved on.
     fn apply_resume_position(&mut self) {
-        let Some((track, ms)) = &self.resume_at else {
+        let Some((track, ms)) = &self.resume.resume_at else {
             return;
         };
         if !self.queue.current().is_some_and(|c| c.same_track(track)) {
-            self.resume_at = None;
+            self.resume.resume_at = None;
             return;
         }
-        let Some(status) = self.status.as_ref().filter(|_| self.resolving.is_none()) else {
+        let Some(status) =
+            self.playback.status.as_ref().filter(|_| self.playback.resolving.is_none())
+        else {
             return;
         };
         if !matches!(status.state, PlaybackState::Paused | PlaybackState::Playing) {
             return;
         }
-        let Some(player) = &self.player else { return };
+        let Some(player) = &self.playback.player else { return };
         // Never past the end: the track would end straight away.
         let end = status.duration.map_or(u64::MAX, |d| d.as_millis() as u64);
         player.seek(Duration::from_millis((*ms).min(end.saturating_sub(2_000))));
-        self.resume_at = None;
+        self.resume.resume_at = None;
     }
 
     /// What to return at the next launch.
     fn resume_state(&self) -> crate::resume::Resume {
         let track = self.queue.current().and_then(|t| self.enrich(t));
-        let position_ms = match &self.resume_at {
+        let position_ms = match &self.resume.resume_at {
             // Position not yet applied: keep the saved one.
             Some((_, ms)) => *ms,
             None => self
+                .playback
                 .status
                 .as_ref()
-                .filter(|_| track.is_some() && self.resolving.is_none())
+                .filter(|_| track.is_some() && self.playback.resolving.is_none())
                 .map_or(0, |s| s.position.as_millis() as u64),
         };
         crate::resume::Resume {
-            volume: self.volume,
+            volume: self.playback.volume,
             track: track.map(mixtape_p2p::Track),
             position_ms,
         }
@@ -918,15 +933,15 @@ impl AppShell {
         &mut self,
         now: bool,
     ) {
-        self.resume_ticks += 1;
-        if !now && self.resume_ticks < 25 {
+        self.resume.resume_ticks += 1;
+        if !now && self.resume.resume_ticks < 25 {
             return;
         }
-        self.resume_ticks = 0;
+        self.resume.resume_ticks = 0;
         let state = self.resume_state();
-        if self.resume_saved.as_ref() != Some(&state) {
+        if self.resume.resume_saved.as_ref() != Some(&state) {
             crate::resume::save(&state);
-            self.resume_saved = Some(state);
+            self.resume.resume_saved = Some(state);
         }
     }
 }

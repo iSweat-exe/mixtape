@@ -36,6 +36,7 @@ impl AppShell {
         let playing = self.now_playing()?;
         let track = self.queue.current()?;
         let artwork_url = self
+            .services
             .catalog
             .get(&track.id)
             .filter(|r| r.provider == track.provider)
@@ -71,18 +72,18 @@ impl AppShell {
     /// On each tick: updates the Discord activity (no-op if nothing changed).
     pub(in crate::shell) fn sync_presence(&mut self) {
         if !self.settings.discord.enabled {
-            self.presence.set(None);
+            self.sys.presence.set(None);
             return;
         }
         let facts = self.presence_facts();
         // A track resumed at launch, while paused, is not a listen yet.
         if facts.as_ref().is_some_and(|f| f.playing) {
-            self.presence_armed = true;
+            self.sys.presence_armed = true;
         }
         let activity = facts
-            .filter(|_| self.presence_armed)
+            .filter(|_| self.sys.presence_armed)
             .and_then(|f| compose(&f, &self.settings.discord, &Self::presence_texts(&f)));
-        self.presence.set(activity);
+        self.sys.presence.set(activity);
     }
 
     /// Preview: the current track if there is one, otherwise a sample. Shown even when
@@ -123,7 +124,7 @@ impl AppShell {
     ) -> AnyElement {
         let c = cx.theme().colors.clone();
         let d = self.settings.discord.clone();
-        let usable = self.presence.available();
+        let usable = self.sys.presence.available();
         let master_on = d.enabled && usable;
         // Everything depends on the main switch.
         let switch = |i: usize, pref: Pref, enabled: bool, cx: &mut Context<Self>| {

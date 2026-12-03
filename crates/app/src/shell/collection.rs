@@ -251,7 +251,7 @@ impl AppShell {
                 my_role: v.my_role,
             });
         }
-        self.playlists = out;
+        self.lib.playlists = out;
         self.rebuild_rows();
     }
 
@@ -260,19 +260,19 @@ impl AppShell {
             return;
         };
         let Some(view) = self.sharing.playlists().iter().find(|p| p.id == id).cloned() else {
-            self.playlist_rows.clear();
-            self.history.clear();
+            self.lib.playlist_rows.clear();
+            self.listens.history.clear();
             return;
         };
         let me = self.sharing.me_key();
-        let premium = self.spotify.can_stream();
+        let premium = self.services.spotify.can_stream();
         let unsent_since = self.sharing.service_handle().and_then(|s| s.node().unsent_since(&id));
         // Uncertain match pending: the row offers "Use".
-        let pending = self
-            .pending_match
-            .as_ref()
-            .map(|m| (m.original.to_string(), m.options.first().map(|(_, s)| (s * 100.0) as u8)));
-        self.playlist_rows = view
+        let pending =
+            self.services.pending_match.as_ref().map(|m| {
+                (m.original.to_string(), m.options.first().map(|(_, s)| (s * 100.0) as u8))
+            });
+        self.lib.playlist_rows = view
             .tracks
             .iter()
             .map(|e| {
@@ -307,14 +307,14 @@ impl AppShell {
                 }
             })
             .collect();
-        let hidden: HashSet<String> = self.history_hidden.clone();
-        let cleared = self.history_cleared.get(&id).copied().unwrap_or(0);
+        let hidden: HashSet<String> = self.listens.history_hidden.clone();
+        let cleared = self.listens.history_cleared.get(&id).copied().unwrap_or(0);
         let activity = self
             .sharing
             .service_handle()
             .map(|s| s.node().activity(&id))
             .unwrap_or_default();
-        self.history = activity
+        self.listens.history = activity
             .into_iter()
             .filter(|a| a.at_ms > cleared && !hidden.contains(&a.id))
             .take(6)
@@ -338,7 +338,7 @@ impl AppShell {
 
     pub(super) fn open_playlist_index(&self) -> Option<usize> {
         match self.screen {
-            super::Screen::Shared(id) => self.playlists.iter().position(|p| p.id == id),
+            super::Screen::Shared(id) => self.lib.playlists.iter().position(|p| p.id == id),
             _ => None,
         }
     }
@@ -352,22 +352,27 @@ impl AppShell {
     ) -> Vec<TrackRef> {
         use super::overlay::MenuTarget;
         match target {
-            MenuTarget::PlaylistRow(row) => {
-                self.playlist_rows.get(row).map(|r| vec![r.track.clone()]).unwrap_or_default()
-            }
+            MenuTarget::PlaylistRow(row) => self
+                .lib
+                .playlist_rows
+                .get(row)
+                .map(|r| vec![r.track.clone()])
+                .unwrap_or_default(),
             MenuTarget::Selection => self
+                .lib
                 .selected_rows
                 .iter()
-                .filter_map(|r| self.playlist_rows.get(*r))
+                .filter_map(|r| self.lib.playlist_rows.get(*r))
                 .map(|r| r.track.clone())
                 .collect(),
             MenuTarget::QueueRow(i) => {
                 self.queue.tracks().get(i).and_then(|t| self.enrich(t)).into_iter().collect()
             }
             MenuTarget::Remote => self
+                .layer
                 .menu_remote
                 .as_ref()
-                .and_then(|id| self.catalog.get(id))
+                .and_then(|id| self.services.catalog.get(id))
                 .map(|t| vec![t.track_ref()])
                 .unwrap_or_default(),
             _ => Vec::new(),
@@ -381,7 +386,7 @@ impl AppShell {
         tracks: &[TrackRef],
         cx: &mut gpui::Context<Self>,
     ) {
-        let Some(id) = self.playlists.get(index).map(|p| p.id) else {
+        let Some(id) = self.lib.playlists.get(index).map(|p| p.id) else {
             return;
         };
         let items: Vec<(TrackRef, Option<String>)> =
@@ -432,7 +437,7 @@ impl AppShell {
         for_all: bool,
         cx: &mut gpui::Context<Self>,
     ) {
-        let Some(p) = self.playlists.get(index).cloned() else {
+        let Some(p) = self.lib.playlists.get(index).cloned() else {
             return;
         };
         let id = p.id;
@@ -446,7 +451,7 @@ impl AppShell {
             }
             n.leave(&id)
         });
-        self.pinned.clear();
+        self.lib.pinned.clear();
     }
 
     /// Copies an invite link (editor role, valid 7 days) for playlist `index`.
@@ -455,7 +460,7 @@ impl AppShell {
         index: usize,
         cx: &mut gpui::Context<Self>,
     ) {
-        let Some(id) = self.playlists.get(index).map(|p| p.id) else {
+        let Some(id) = self.lib.playlists.get(index).map(|p| p.id) else {
             return;
         };
         let Some(service) = self.sharing.service_handle() else {
@@ -476,7 +481,7 @@ impl AppShell {
         index: usize,
     ) -> Option<PublicKey> {
         self.open_playlist_index()
-            .and_then(|i| self.playlists.get(i))
+            .and_then(|i| self.lib.playlists.get(i))
             .and_then(|p| p.members.get(index))
             .map(|m| m.user)
     }

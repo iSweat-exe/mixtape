@@ -27,7 +27,7 @@ impl AppShell {
             }
             PlaybackState {
                 track: Track(track),
-                playing: self.is_playing() && self.resolving.is_none(),
+                playing: self.is_playing() && self.playback.resolving.is_none(),
                 position_ms: np.as_ref().map(|n| n.position_ms).unwrap_or(0),
                 at_ms: now,
             }
@@ -145,7 +145,7 @@ impl AppShell {
         match cmd {
             Command::Pause => {
                 if self.is_playing()
-                    && let Some(p) = &self.player
+                    && let Some(p) = &self.playback.player
                 {
                     p.pause();
                 }
@@ -216,18 +216,18 @@ impl AppShell {
         let provider = self.queue.current().map(|t| self.playing_via(t));
         let substitute = provider.is_some_and(|p| p != host.provider);
         let provider_s = provider.map(|p| p.as_str().to_owned());
-        let loading = self.resolving.is_some()
+        let loading = self.playback.resolving.is_some()
             || matches!(
-                self.status.as_ref().map(|s| &s.state),
+                self.playback.status.as_ref().map(|s| &s.state),
                 Some(mixtape_audio::PlaybackState::Loading) | None
             );
         if loading {
             node.report_listen_status(ListenStatus::Buffering, None, provider_s, substitute);
             return;
         }
-        if let Some(player) = self.player.clone() {
+        if let Some(player) = self.playback.player.clone() {
             let playing = matches!(
-                self.status.as_ref().map(|s| &s.state),
+                self.playback.status.as_ref().map(|s| &s.state),
                 Some(mixtape_audio::PlaybackState::Playing)
             );
             if state.playing && !playing {

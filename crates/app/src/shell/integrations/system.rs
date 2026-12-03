@@ -68,10 +68,10 @@ impl AppShell {
     /// Starts the scrobbling thread if the account is connected.
     pub(in crate::shell) fn start_lastfm(&mut self) {
         let credentials = lastfm_credentials(&self.settings);
-        self.lastfm_connected = credentials.is_some();
-        if self.scrobbler.is_none() && credentials.is_some() {
-            self.scrobbler = Scrobbler::start(credentials);
-        } else if let Some(s) = &self.scrobbler {
+        self.sys.lastfm_connected = credentials.is_some();
+        if self.sys.scrobbler.is_none() && credentials.is_some() {
+            self.sys.scrobbler = Scrobbler::start(credentials);
+        } else if let Some(s) = &self.sys.scrobbler {
             s.reconfigure(credentials);
         }
     }
@@ -97,13 +97,13 @@ impl AppShell {
         track: &mixtape_core::TrackRef,
         _cx: &mut Context<Self>,
     ) {
-        if !self.lastfm_connected {
+        if !self.sys.lastfm_connected {
             return;
         }
         let at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        if let (Some(s), Some(scrobble)) = (&self.scrobbler, self.scrobble_of(track, at)) {
+        if let (Some(s), Some(scrobble)) = (&self.sys.scrobbler, self.scrobble_of(track, at)) {
             s.now_playing(scrobble);
         }
     }
@@ -114,11 +114,11 @@ impl AppShell {
         listen: &Listen,
         _cx: &mut Context<Self>,
     ) {
-        if !self.lastfm_connected {
+        if !self.sys.lastfm_connected {
             return;
         }
         if let (Some(s), Some(scrobble)) =
-            (&self.scrobbler, self.scrobble_of(listen.track_ref(), listen.at))
+            (&self.sys.scrobbler, self.scrobble_of(listen.track_ref(), listen.at))
         {
             s.scrobble(scrobble);
         }
@@ -129,12 +129,12 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let Some(outcome) = self.scrobbler.as_ref().and_then(Scrobbler::outcome) else {
+        let Some(outcome) = self.sys.scrobbler.as_ref().and_then(Scrobbler::outcome) else {
             return;
         };
         match outcome {
             Outcome::SessionLost => {
-                self.lastfm_connected = false;
+                self.sys.lastfm_connected = false;
                 self.notify_user(Tone::Danger, t!("lastfm-session-lost"), None, cx);
             }
             Outcome::Failed(error) => {
@@ -147,7 +147,7 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let form = &self.lastfm_form;
+        let form = &self.sys.lastfm_form;
         let api_key = form.api_key.read(cx).value().trim().to_owned();
         let typed_secret = form.shared.read(cx).value().trim().to_owned();
         let username = form.username.read(cx).value().trim().to_owned();
@@ -158,12 +158,12 @@ impl AppShell {
             typed_secret
         };
         if api_key.is_empty() || shared.is_empty() || username.is_empty() || password.is_empty() {
-            self.lastfm_form.message = Some((false, t!("lastfm-need-fields")));
+            self.sys.lastfm_form.message = Some((false, t!("lastfm-need-fields")));
             cx.notify();
             return;
         }
-        self.lastfm_form.busy = true;
-        self.lastfm_form.message = None;
+        self.sys.lastfm_form.busy = true;
+        self.sys.lastfm_form.message = None;
         cx.notify();
         let (key, secret) = (api_key.clone(), shared.clone());
         let task = cx
@@ -172,11 +172,12 @@ impl AppShell {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.lastfm_form.busy = false;
+                shell.sys.lastfm_form.busy = false;
                 match result {
                     Ok(session) => shell.lastfm_signed_in(&api_key, &shared, session, cx),
                     Err(e) => {
-                        shell.lastfm_form.message = Some((false, t!("lastfm-failed", error = e)));
+                        shell.sys.lastfm_form.message =
+                            Some((false, t!("lastfm-failed", error = e)));
                     }
                 }
                 cx.notify();
@@ -198,14 +199,15 @@ impl AppShell {
                 mixtape_userdata::settings::store_chunked(LASTFM_SESSION, Some(&session.key))
             });
         if let Err(e) = stored {
-            self.lastfm_form.message = Some((false, t!("lastfm-failed", error = e)));
+            self.sys.lastfm_form.message = Some((false, t!("lastfm-failed", error = e)));
             return;
         }
         self.settings.lastfm.enabled = true;
         self.settings.lastfm.api_key = api_key.to_owned();
         self.settings.lastfm.username = session.username.clone();
         self.persist_settings();
-        self.lastfm_form.message = Some((true, t!("lastfm-connected", user = session.username)));
+        self.sys.lastfm_form.message =
+            Some((true, t!("lastfm-connected", user = session.username)));
         self.start_lastfm();
         let _ = cx;
     }
@@ -219,7 +221,7 @@ impl AppShell {
         self.settings.lastfm.enabled = false;
         self.settings.lastfm.username.clear();
         self.persist_settings();
-        self.lastfm_form.message = None;
+        self.sys.lastfm_form.message = None;
         self.start_lastfm();
         cx.notify();
     }
@@ -308,8 +310,8 @@ impl AppShell {
         &self,
         cx: &mut Context<Self>,
     ) -> Div {
-        let form = &self.lastfm_form;
-        let connected = self.lastfm_connected;
+        let form = &self.sys.lastfm_form;
+        let connected = self.sys.lastfm_connected;
         let c = cx.theme().colors.clone();
         let reveal = |field: &Entity<InputState>| {
             TextField::new(field).revealable(t!("field-show"), t!("field-hide"))

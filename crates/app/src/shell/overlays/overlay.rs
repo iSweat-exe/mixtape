@@ -295,12 +295,12 @@ impl Inputs {
                 cx.subscribe_in(input, window, |this, _, ev: &InputEvent, window, cx| {
                     match ev {
                         InputEvent::PressEnter { .. } => {
-                            if matches!(this.modal, Some(Modal::Palette { .. })) {
+                            if matches!(this.layer.modal, Some(Modal::Palette { .. })) {
                                 this.modal_event(Event::Confirm, window, cx);
                             }
                         }
                         _ => {
-                            if let Some(Modal::Palette { selected }) = &mut this.modal {
+                            if let Some(Modal::Palette { selected }) = &mut this.layer.modal {
                                 *selected = 0;
                             }
                         }
@@ -340,7 +340,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu = None;
+        self.layer.menu = None;
         match &modal {
             Modal::NewPlaylist { shared, .. } => {
                 let shared = *shared;
@@ -362,9 +362,9 @@ impl AppShell {
                     i.focus(window, cx)
                 });
             }
-            _ => window.focus(&self.overlay_focus, cx),
+            _ => window.focus(&self.layer.overlay_focus, cx),
         }
-        self.modal = Some(modal);
+        self.layer.modal = Some(modal);
         cx.notify();
     }
 
@@ -373,12 +373,12 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if matches!(self.modal, Some(Modal::YtDlp)) {
+        if matches!(self.layer.modal, Some(Modal::YtDlp)) {
             self.ytdlp_dialog_closed();
         }
-        self.modal = None;
-        self.menu = None;
-        window.focus(&self.overlay_focus, cx);
+        self.layer.modal = None;
+        self.layer.menu = None;
+        window.focus(&self.layer.overlay_focus, cx);
         cx.notify();
     }
 
@@ -394,7 +394,8 @@ impl AppShell {
 
     /// Playlists a track can be added to (shared and local).
     pub(in crate::shell) fn playlist_choices(&self) -> Vec<(usize, PlaylistChoice)> {
-        self.playlists
+        self.lib
+            .playlists
             .iter()
             .enumerate()
             .filter(|(_, p)| p.kind != PlaylistKind::Imported)
@@ -422,7 +423,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(modal) = self.modal.clone() else {
+        let Some(modal) = self.layer.modal.clone() else {
             return;
         };
         if ev == Event::Close {
@@ -432,10 +433,10 @@ impl AppShell {
         match (modal, ev) {
             (Modal::NewPlaylist { shared, .. }, Event::Pick(i)) => {
                 self.draft.cover = None;
-                self.modal = Some(Modal::NewPlaylist { color: i, shared });
+                self.layer.modal = Some(Modal::NewPlaylist { color: i, shared });
             }
             (Modal::NewPlaylist { color, .. }, Event::Set(shared)) => {
-                self.modal = Some(Modal::NewPlaylist { color, shared });
+                self.layer.modal = Some(Modal::NewPlaylist { color, shared });
             }
             (Modal::NewPlaylist { color, .. }, Event::Confirm) => {
                 let name = self.inputs.new_playlist.read(cx).value().trim().to_owned();
@@ -452,7 +453,7 @@ impl AppShell {
                 if let Some(b) = checked.get_mut(i) {
                     *b = !*b;
                 }
-                self.modal = Some(Modal::AddToPlaylist { track, tracks, checked });
+                self.layer.modal = Some(Modal::AddToPlaylist { track, tracks, checked });
             }
             (Modal::AddToPlaylist { .. }, Event::Secondary) => {
                 self.open_modal(Modal::NewPlaylist { color: 3, shared: true }, window, cx);
@@ -467,7 +468,7 @@ impl AppShell {
                 self.close_overlays(window, cx);
             }
             (Modal::Palette { .. }, Event::Pick(i)) => {
-                self.modal = Some(Modal::Palette { selected: i });
+                self.layer.modal = Some(Modal::Palette { selected: i });
                 self.modal_event(Event::Confirm, window, cx);
             }
             (Modal::Palette { selected }, Event::Confirm) => {
@@ -478,7 +479,7 @@ impl AppShell {
             }
             (Modal::Output, Event::Pick(i)) => self.pick_output(i, cx),
             (Modal::Delete { playlist, .. }, Event::Set(for_all)) => {
-                self.modal = Some(Modal::Delete { playlist, for_all });
+                self.layer.modal = Some(Modal::Delete { playlist, for_all });
             }
             (Modal::Delete { playlist, for_all }, Event::Confirm) => {
                 self.delete_playlist(playlist, for_all, cx);
@@ -486,7 +487,7 @@ impl AppShell {
                 self.navigate(Screen::Library, cx);
             }
             (Modal::Replace { row, .. }, Event::Set(remember)) => {
-                self.modal = Some(Modal::Replace { row, remember });
+                self.layer.modal = Some(Modal::Replace { row, remember });
             }
             (Modal::Replace { row, remember }, Event::Confirm) => {
                 let _ = (row, remember);
@@ -500,7 +501,7 @@ impl AppShell {
             (Modal::ImportMissing, ev) => self.import_modal_event(ev, window, cx),
             (Modal::YtDlp, ev) => self.ytdlp_event(ev, window, cx),
             (Modal::WhatsNew { .. }, Event::Pick(slide)) => {
-                self.modal = Some(Modal::WhatsNew { slide });
+                self.layer.modal = Some(Modal::WhatsNew { slide });
             }
             (m @ (Modal::ShareLink { .. } | Modal::JoinLink), ev) => {
                 self.sharing_modal_event(m, ev, window, cx);
@@ -515,20 +516,21 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        let kind = self.modal.as_ref().map(std::mem::discriminant);
-        if kind != self.overlay.kind {
-            self.overlay.kind = kind;
+        let kind = self.layer.modal.as_ref().map(std::mem::discriminant);
+        if kind != self.layer.overlay.kind {
+            self.layer.overlay.kind = kind;
             if kind.is_some() {
-                self.overlay.modal_gen = self.overlay.modal_gen.wrapping_add(1);
-                self.overlay.exit = None;
-            } else if let Some(previous) = self.overlay.last.take() {
-                let generation = self.overlay.modal_gen;
-                self.overlay.exit = Some((previous, generation));
+                self.layer.overlay.modal_gen = self.layer.overlay.modal_gen.wrapping_add(1);
+                self.layer.overlay.exit = None;
+            } else if let Some(previous) = self.layer.overlay.last.take() {
+                let generation = self.layer.overlay.modal_gen;
+                self.layer.overlay.exit = Some((previous, generation));
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(Duration::from_millis(MODAL_OUT_MS + 40)).await;
                     let _ = this.update(cx, |shell, cx| {
-                        if shell.overlay.exit.as_ref().is_some_and(|(_, g)| *g == generation) {
-                            shell.overlay.exit = None;
+                        if shell.layer.overlay.exit.as_ref().is_some_and(|(_, g)| *g == generation)
+                        {
+                            shell.layer.overlay.exit = None;
                             cx.notify();
                         }
                     });
@@ -536,7 +538,7 @@ impl AppShell {
                 .detach();
             }
         }
-        self.overlay.last = self.modal.clone();
+        self.layer.overlay.last = self.layer.modal.clone();
     }
 
     /// Dialog layer: a scrim, then the centered dialog. Fades in while rising; on close, the last dialog fades out without reacting to clicks.
@@ -545,12 +547,12 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let leaving = self.modal.is_none();
-        let modal = match &self.modal {
+        let leaving = self.layer.modal.is_none();
+        let modal = match &self.layer.modal {
             Some(modal) => modal.clone(),
-            None => self.overlay.exit.as_ref()?.0.clone(),
+            None => self.layer.overlay.exit.as_ref()?.0.clone(),
         };
-        let generation = self.overlay.modal_gen;
+        let generation = self.layer.overlay.modal_gen;
         let reduced = cx.reduce_motion();
         let emit = self.emitter(cx);
         let dialog: AnyElement = match &modal {
@@ -571,16 +573,17 @@ impl AppShell {
             }
             Modal::Palette { selected } => self.palette_dialog(*selected, &emit, cx),
             Modal::Output => {
-                let choices: Vec<_> = self.outputs.iter().map(dialogs::OutputChoice::of).collect();
+                let choices: Vec<_> =
+                    self.playback.outputs.iter().map(dialogs::OutputChoice::of).collect();
                 dialogs::audio_output(&choices, self.selected_output(), &emit).into_any_element()
             }
             Modal::Delete { playlist, for_all } => {
-                let p = self.playlists.get(*playlist)?;
+                let p = self.lib.playlists.get(*playlist)?;
                 let others = p.members.iter().filter(|m| !m.me).count();
                 dialogs::delete_playlist(&p.title, others, *for_all, &emit, cx).into_any_element()
             }
             Modal::Replace { row, remember } => {
-                let r = self.playlist_rows.get(*row)?;
+                let r = self.lib.playlist_rows.get(*row)?;
                 let duration = mixtape_ui::components::format_duration(r.duration_ms);
                 let candidate = mixtape_ui::components::format_duration(r.duration_ms + 1000);
                 let original = dialogs::Version {
@@ -695,7 +698,7 @@ impl AppShell {
                 self.close_overlays(window, cx);
             }
             key @ ("up" | "down") => {
-                if let Some(Modal::Palette { selected }) = self.modal.clone() {
+                if let Some(Modal::Palette { selected }) = self.layer.modal.clone() {
                     cx.stop_propagation();
                     let total = self.palette_items(cx).len().max(1);
                     let next = if key == "down" {
@@ -703,7 +706,7 @@ impl AppShell {
                     } else {
                         (selected + total - 1) % total
                     };
-                    self.modal = Some(Modal::Palette { selected: next });
+                    self.layer.modal = Some(Modal::Palette { selected: next });
                     cx.notify();
                 }
             }
@@ -719,10 +722,11 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.overlay.menu_gen = self.overlay.menu_gen.wrapping_add(1);
-        self.menu = Some(MenuState { target, position, corner, submenu: None, focused: None });
+        self.layer.overlay.menu_gen = self.layer.overlay.menu_gen.wrapping_add(1);
+        self.layer.menu =
+            Some(MenuState { target, position, corner, submenu: None, focused: None });
         self.inputs.picker.update(cx, |i, cx| i.set_value("", window, cx));
-        window.focus(&self.overlay_focus, cx);
+        window.focus(&self.layer.overlay_focus, cx);
         cx.notify();
     }
 
@@ -734,13 +738,13 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.menu_remote = Some(id);
+        self.layer.menu_remote = Some(id);
         self.open_menu(MenuTarget::Remote, position, Anchor::TopLeft, window, cx);
     }
 
     /// Track targeted by the `Remote` menu, if it is still in the catalog.
     fn menu_remote_track(&self) -> Option<&crate::shell::search::RemoteTrack> {
-        self.menu_remote.as_ref().and_then(|id| self.catalog.get(id))
+        self.layer.menu_remote.as_ref().and_then(|id| self.services.catalog.get(id))
     }
 
     fn menu_specs(
@@ -750,14 +754,16 @@ impl AppShell {
         use MenuAction::*;
         let can_edit = self
             .open_playlist_index()
-            .and_then(|i| self.playlists.get(i))
+            .and_then(|i| self.lib.playlists.get(i))
             .is_some_and(|p| p.can_edit());
         match target {
             MenuTarget::PlaylistRow(row) => {
-                let Some(r) = self.playlist_rows.get(row) else {
+                let Some(r) = self.lib.playlist_rows.get(row) else {
                     return Vec::new();
                 };
-                if matches!(r.state, RowState::NeedsPremium { .. }) && !self.spotify.can_stream() {
+                if matches!(r.state, RowState::NeedsPremium { .. })
+                    && !self.services.spotify.can_stream()
+                {
                     let adder = r.added_by.clone().unwrap_or_else(|| t!("you"));
                     return vec![
                         Spec::Notice(t!("menu-unavailable-notice")),
@@ -816,7 +822,7 @@ impl AppShell {
                 v
             }
             MenuTarget::Selection => {
-                let n = self.selected_rows.len();
+                let n = self.lib.selected_rows.len();
                 vec![
                     Spec::Header(t!("menu-selected", count = n)),
                     item(IconName::PlayNext, t!("menu-play-next"), PlayNext),
@@ -870,7 +876,7 @@ impl AppShell {
                     .danger(),
             ],
             MenuTarget::Playlist(index) => {
-                let Some(p) = self.playlists.get(index) else {
+                let Some(p) = self.lib.playlists.get(index) else {
                     return Vec::new();
                 };
                 let owner = p.owner();
@@ -919,7 +925,8 @@ impl AppShell {
                 ));
                 v.push(Spec::Separator);
                 v.push(
-                    item(IconName::Pin, t!("menu-pin"), Pin).checked(self.pinned.contains(&index)),
+                    item(IconName::Pin, t!("menu-pin"), Pin)
+                        .checked(self.lib.pinned.contains(&index)),
                 );
                 v.push(Spec::Separator);
                 v.push(if owner {
@@ -934,7 +941,7 @@ impl AppShell {
             MenuTarget::Friend(index) => {
                 let Some(m) = self
                     .open_playlist_index()
-                    .and_then(|i| self.playlists.get(i))
+                    .and_then(|i| self.lib.playlists.get(i))
                     .and_then(|p| p.members.get(index))
                     .cloned()
                 else {
@@ -955,14 +962,14 @@ impl AppShell {
                 };
                 let playlist = self
                     .open_playlist_index()
-                    .and_then(|i| self.playlists.get(i))
+                    .and_then(|i| self.lib.playlists.get(i))
                     .map(|p| p.title.clone())
                     .unwrap_or_default();
                 let muted = self.social.muted.contains(&m.user);
                 // The owner manages the members of their playlist (not themselves).
                 let manage = self
                     .open_playlist_index()
-                    .and_then(|i| self.playlists.get(i))
+                    .and_then(|i| self.lib.playlists.get(i))
                     .is_some_and(|p| p.owner())
                     && !m.me
                     && m.role != mixtape_p2p::Role::Owner;
@@ -1050,7 +1057,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(state) = self.menu.clone() else {
+        let Some(state) = self.layer.menu.clone() else {
             return;
         };
         // The submenu search field keeps its keys.
@@ -1076,13 +1083,13 @@ impl AppShell {
             };
             Some(enabled[next as usize])
         };
-        let menu = self.menu.as_mut().expect("menu is open");
+        let menu = self.layer.menu.as_mut().expect("menu is open");
         match key {
             "escape" => {
                 if menu.submenu.is_some() {
                     menu.submenu = None;
                 } else {
-                    self.menu = None;
+                    self.layer.menu = None;
                 }
             }
             "down" => menu.focused = step(1),
@@ -1117,7 +1124,8 @@ impl AppShell {
         &self,
         row: usize,
     ) -> String {
-        self.playlist_rows
+        self.lib
+            .playlist_rows
             .get(row)
             .map(|r| format!("{} · {}", r.title, r.artist))
             .unwrap_or_default()
@@ -1131,11 +1139,11 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         use MenuAction::*;
-        let Some(state) = self.menu.clone() else {
+        let Some(state) = self.layer.menu.clone() else {
             return;
         };
         if let Open(sub) = action {
-            if let Some(m) = self.menu.as_mut() {
+            if let Some(m) = self.layer.menu.as_mut() {
                 m.submenu = Some(sub);
             }
             if sub == Submenu::Playlists {
@@ -1144,7 +1152,7 @@ impl AppShell {
             cx.notify();
             return;
         }
-        self.menu = None;
+        self.layer.menu = None;
         match (state.target, action) {
             (MenuTarget::QueueRow(i), PlayNow) => self.play_queue_index(i, cx),
             (MenuTarget::PlaylistRow(row), PlayNow) => {
@@ -1187,19 +1195,19 @@ impl AppShell {
             (MenuTarget::QueueRow(i), Remove) => self.remove_from_queue(i, cx),
             (MenuTarget::PlaylistRow(row), Remove) => {
                 self.remove_rows(vec![row], cx);
-                self.selected_rows.clear();
+                self.lib.selected_rows.clear();
             }
             (MenuTarget::Selection, Remove) => {
-                let rows: Vec<usize> = self.selected_rows.iter().copied().collect();
+                let rows: Vec<usize> = self.lib.selected_rows.iter().copied().collect();
                 self.remove_rows(rows, cx);
-                self.selected_rows.clear();
+                self.lib.selected_rows.clear();
             }
             (MenuTarget::Selection, MoveUp | MoveDown) => {
-                let mut rows: Vec<usize> = self.selected_rows.iter().copied().collect();
+                let mut rows: Vec<usize> = self.lib.selected_rows.iter().copied().collect();
                 rows.sort_unstable();
                 let up = action == MoveUp;
                 if up && rows.first() == Some(&0)
-                    || !up && rows.last().map(|r| r + 1) >= Some(self.playlist_rows.len())
+                    || !up && rows.last().map(|r| r + 1) >= Some(self.lib.playlist_rows.len())
                 {
                     // Already at the edge of the list.
                 } else {
@@ -1210,12 +1218,12 @@ impl AppShell {
                         let to = if up { r - 1 } else { r + 1 };
                         self.move_row(*r, to, cx);
                     }
-                    self.selected_rows =
+                    self.lib.selected_rows =
                         rows.iter().map(|r| if up { r - 1 } else { r + 1 }).collect();
                 }
             }
             (MenuTarget::PlaylistRow(row), CopyLink) => {
-                if let Some(r) = self.playlist_rows.get(row) {
+                if let Some(r) = self.lib.playlist_rows.get(row) {
                     cx.write_to_clipboard(ClipboardItem::new_string(track_link(&r.track)));
                 }
             }
@@ -1224,7 +1232,7 @@ impl AppShell {
             }
             (MenuTarget::PlaylistRow(row), ViewArtist) => {
                 let artist =
-                    self.playlist_rows.get(row).map(|r| r.artist.clone()).unwrap_or_default();
+                    self.lib.playlist_rows.get(row).map(|r| r.artist.clone()).unwrap_or_default();
                 self.open_search(window, cx);
                 self.search.input.update(cx, |i, cx| i.set_value(artist, window, cx));
             }
@@ -1255,20 +1263,20 @@ impl AppShell {
                         .menu_remote_track()
                         .map(|t| format!("{} · {}", t.title, t.artist))
                         .unwrap_or_default(),
-                    _ => t!("menu-selected", count = self.selected_rows.len()),
+                    _ => t!("menu-selected", count = self.lib.selected_rows.len()),
                 };
                 let tracks = self.target_tracks(target);
                 self.add_to_playlist_dialog(label, tracks, window, cx);
             }
             (MenuTarget::Playlist(i), Invite) => {
-                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                if let Some(id) = self.lib.playlists.get(i).map(|p| p.id) {
                     self.open_share_link(id, window, cx);
                 }
             }
             (MenuTarget::Playlist(i), CopyInvite) => self.copy_invite(i, cx),
             (MenuTarget::Playlist(i), Pin) => {
-                if !self.pinned.remove(&i) {
-                    self.pinned.insert(i);
+                if !self.lib.pinned.remove(&i) {
+                    self.lib.pinned.insert(i);
                 }
             }
             (MenuTarget::Playlist(i), Delete) => {
@@ -1279,32 +1287,34 @@ impl AppShell {
             }
             (MenuTarget::Friend(i), SyncListen) => {
                 let user = self.member_key(i);
-                let playlist =
-                    self.open_playlist_index().and_then(|i| self.playlists.get(i)).map(|p| p.id);
+                let playlist = self
+                    .open_playlist_index()
+                    .and_then(|i| self.lib.playlists.get(i))
+                    .map(|p| p.id);
                 self.open_start_listen(user, playlist, window, cx);
             }
             (MenuTarget::Playlist(i), SyncListen) => {
-                let playlist = self.playlists.get(i).map(|p| p.id);
+                let playlist = self.lib.playlists.get(i).map(|p| p.id);
                 self.open_start_listen(None, playlist, window, cx);
             }
             (MenuTarget::Playlist(i), Play) => {
-                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                if let Some(id) = self.lib.playlists.get(i).map(|p| p.id) {
                     self.play_shared(id, 0, cx);
                 }
             }
             (MenuTarget::Playlist(i), ViewMembers) => self.open_lib_playlist(i, cx),
             (MenuTarget::Playlist(i), Activity) => {
-                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                if let Some(id) = self.lib.playlists.get(i).map(|p| p.id) {
                     self.open_activity(id, cx);
                 }
             }
             (MenuTarget::Playlist(i), Conflicts) => {
-                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                if let Some(id) = self.lib.playlists.get(i).map(|p| p.id) {
                     self.navigate(Screen::SharedConflicts(id), cx);
                 }
             }
             (MenuTarget::Playlist(i), EditDetails) => {
-                if let Some(id) = self.playlists.get(i).map(|p| p.id) {
+                if let Some(id) = self.lib.playlists.get(i).map(|p| p.id) {
                     self.open_playlist_edit(id, window, cx);
                 }
             }
@@ -1326,10 +1336,12 @@ impl AppShell {
                 }
             }
             (MenuTarget::Friend(i), SetEditor | SetReader | Kick | Ban) => {
-                let id =
-                    self.open_playlist_index().and_then(|p| self.playlists.get(p)).map(|p| p.id);
+                let id = self
+                    .open_playlist_index()
+                    .and_then(|p| self.lib.playlists.get(p))
+                    .map(|p| p.id);
                 if let (Some(id), Some(user)) = (id, self.member_key(i)) {
-                    self.menu = None;
+                    self.layer.menu = None;
                     self.shared_edit(cx, move |n| match action {
                         SetEditor => n.set_role(&id, user, Some(mixtape_p2p::Role::Editor)),
                         SetReader => n.set_role(&id, user, Some(mixtape_p2p::Role::Reader)),
@@ -1358,7 +1370,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let state = self.menu.clone()?;
+        let state = self.layer.menu.clone()?;
         let specs = self.menu_specs(state.target);
         let theme = cx.theme();
         let c = &theme.colors;
@@ -1398,7 +1410,7 @@ impl AppShell {
                     if let MenuAction::Open(sub) = action {
                         it = it.on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                             if *hovered
-                                && this.menu.as_ref().is_some_and(|m| m.submenu != Some(sub))
+                                && this.layer.menu.as_ref().is_some_and(|m| m.submenu != Some(sub))
                             {
                                 this.run_menu(MenuAction::Open(sub), window, cx);
                             }
@@ -1507,7 +1519,7 @@ impl AppShell {
             .relative()
             .w(px(MENU_W))
             .occlude()
-            .track_focus(&self.overlay_focus)
+            .track_focus(&self.layer.overlay_focus)
             .on_key_down(
                 cx.listener(|this, ev: &KeyDownEvent, window, cx| this.menu_key(ev, window, cx)),
             )
@@ -1523,7 +1535,7 @@ impl AppShell {
                     .left_0()
                     .size_full()
                     .on_any_mouse_down(cx.listener(|this, _, _, cx| {
-                        this.menu = None;
+                        this.layer.menu = None;
                         cx.notify();
                     }))
                     .child(
@@ -1532,7 +1544,7 @@ impl AppShell {
                             .anchor(state.corner)
                             .snap_to_window_with_margin(px(MARGIN))
                             .child(panel.with_animation(
-                                ("menu-in", self.overlay.menu_gen),
+                                ("menu-in", self.layer.overlay.menu_gen),
                                 Animation::new(Duration::from_millis(if cx.reduce_motion() {
                                     100
                                 } else {

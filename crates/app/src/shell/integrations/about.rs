@@ -48,17 +48,17 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let Some(url) = update::feed_url() else {
-            self.about_check = AboutCheck::Failed(t!("about-no-feed"));
+            self.sys.about_check = AboutCheck::Failed(t!("about-no-feed"));
             cx.notify();
             return;
         };
-        self.about_check = AboutCheck::Checking;
+        self.sys.about_check = AboutCheck::Checking;
         cx.notify();
         let task = cx.background_executor().spawn(async move { update::check(url) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                shell.about_check = match result {
+                shell.sys.about_check = match result {
                     Ok(Some(release)) => {
                         if matches!(shell.polish.update, UpdateState::Idle | UpdateState::Failed(_))
                         {
@@ -83,7 +83,7 @@ impl AppShell {
         let facts = self.about_facts();
         let report = facts.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
 
-        let status = match (&self.polish.update, &self.about_check) {
+        let status = match (&self.polish.update, &self.sys.about_check) {
             (UpdateState::Available(r), _) => {
                 t!("update-available", version = r.version.to_string())
             }
@@ -99,7 +99,7 @@ impl AppShell {
             (_, AboutCheck::Failed(e)) => t!("about-check-failed", error = e.clone()),
             _ => t!("about-not-checked"),
         };
-        let checking = matches!(self.about_check, AboutCheck::Checking);
+        let checking = matches!(self.sys.about_check, AboutCheck::Checking);
         let updates = card(cx)
             .child(heading(t!("about-updates")))
             .child(div().text_size(px(13.0)).child(status))

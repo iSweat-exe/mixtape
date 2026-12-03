@@ -68,7 +68,7 @@ impl AppShell {
         };
         match cx.open_window(options, |_, cx| cx.new(|cx| MiniPlayer::new(shell, cx))) {
             Ok(handle) => self.mini = Some(handle),
-            Err(e) => self.playback_error = Some(e.to_string()),
+            Err(e) => self.playback.playback_error = Some(e.to_string()),
         }
         cx.notify();
     }

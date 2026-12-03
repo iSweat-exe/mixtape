@@ -643,7 +643,7 @@ impl AppShell {
         let title_v = title_in.read(cx).value().to_string();
         let desc_v = desc_in.read(cx).value().to_string();
         let s = &self.edit.settings;
-        let lib = self.playlists.iter().find(|p| p.id == id).cloned();
+        let lib = self.lib.playlists.iter().find(|p| p.id == id).cloned();
         let (monogram, color) = lib
             .as_ref()
             .map(|p| (p.monogram.clone(), p.color))
@@ -1022,7 +1022,8 @@ impl AppShell {
                             .variant(ButtonVariant::Danger)
                             .disabled(!confirm_ok)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(i) = this.playlists.iter().position(|p| p.id == id) {
+                                if let Some(i) = this.lib.playlists.iter().position(|p| p.id == id)
+                                {
                                     this.delete_playlist(i, true, cx);
                                 }
                                 this.navigate(Screen::Library, cx);
@@ -1120,7 +1121,7 @@ impl AppShell {
         id: PlaylistId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(i) = self.playlists.iter().position(|p| p.id == id) {
+        if let Some(i) = self.lib.playlists.iter().position(|p| p.id == id) {
             self.copy_invite(i, cx);
             self.edit.message = Some((true, t!("share-copied")));
             cx.notify();
@@ -1142,7 +1143,7 @@ impl AppShell {
             t!("invite-title", name = name, playlist = invite.title.clone()),
             t!("notif-offer-body"),
         );
-        if self.modal.is_none()
+        if self.layer.modal.is_none()
             && let Some(window) = window
         {
             self.open_modal(Modal::Offer { playlist: invite.playlist }, window, cx);

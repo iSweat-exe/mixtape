@@ -151,7 +151,7 @@ impl AppShell {
                             }
                         },
                     ))
-                    .children(self.playlists.iter().enumerate().map(|(i, p)| {
+                    .children(self.lib.playlists.iter().enumerate().map(|(i, p)| {
                         let active = current == Screen::Shared(p.id);
                         let can_edit = p.can_edit();
                         let group = SharedString::from(format!("sb-pl-{i}"));
@@ -401,7 +401,7 @@ impl AppShell {
                 IconButton::new("new-playlist-c", IconName::Plus, t!("sidebar-new-playlist"))
                     .size(px(44.0), px(18.0)),
             )
-            .children(self.playlists.iter().enumerate().map(|(i, p)| {
+            .children(self.lib.playlists.iter().enumerate().map(|(i, p)| {
                 let tip = SharedString::from(p.title.clone());
                 cell(SharedString::from(format!("plc-{i}")))
                     .hover_bg(hover_bg)

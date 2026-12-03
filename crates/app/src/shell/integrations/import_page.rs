@@ -260,7 +260,7 @@ impl AppShell {
             return;
         };
         self.import.busy = true;
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let wait = delay(item.attempts);
         let source = item.source.clone();
         let task = cx.background_executor().spawn(async move {
@@ -299,7 +299,7 @@ impl AppShell {
         if query.is_empty() {
             return;
         }
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let source = item.source.clone();
         let task = cx.background_executor().spawn(async move {
             yt.search(&query, Kind::Track).await.map(|items| {
@@ -347,7 +347,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         if self.import.preview.as_deref() == Some(found.id.as_str()) {
-            if let Some(p) = &self.player {
+            if let Some(p) = &self.playback.player {
                 p.pause();
             }
             self.import.preview = None;
@@ -367,7 +367,7 @@ impl AppShell {
         if self.screen != Screen::Import
             || self.import.job.step != Step::Review
             || self.import.searching.is_some()
-            || self.modal.is_some()
+            || self.layer.modal.is_some()
         {
             return false;
         }
@@ -442,8 +442,8 @@ impl AppShell {
                 .collect();
             youtube.push((name, ids));
         }
-        if self.import.job.to_youtube && self.ytmusic.is_signed_in() {
-            let yt = self.ytmusic.clone();
+        if self.import.job.to_youtube && self.services.ytmusic.is_signed_in() {
+            let yt = self.services.ytmusic.clone();
             let task = cx.background_executor().spawn(async move {
                 youtube
                     .into_iter()
@@ -858,7 +858,7 @@ impl AppShell {
     ) -> Div {
         let c = cx.theme().colors.clone();
         let to_youtube = self.import.job.to_youtube;
-        let signed_in = self.ytmusic.is_signed_in();
+        let signed_in = self.services.ytmusic.is_signed_in();
         let option = |i: usize,
                       on: bool,
                       title: String,

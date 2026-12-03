@@ -147,7 +147,7 @@ impl AppShell {
                 self.ensure_artwork(&url, cx);
             }
             ids.push(track.id.clone());
-            self.catalog.insert(track.id.clone(), track);
+            self.services.catalog.insert(track.id.clone(), track);
         }
         ids
     }
@@ -159,9 +159,9 @@ impl AppShell {
     ) -> bool {
         match provider {
             ProviderId::YtMusic | ProviderId::Local => true,
-            ProviderId::SoundCloud => self.soundcloud.is_configured(),
+            ProviderId::SoundCloud => self.services.soundcloud.is_configured(),
             // Premium account signed in to librespot; otherwise, fallback.
-            ProviderId::Spotify => self.spotify.can_stream(),
+            ProviderId::Spotify => self.services.spotify.can_stream(),
             // Planned, not wired up yet: their tracks go through the fallback.
             ProviderId::AppleMusic | ProviderId::Deezer | ProviderId::Tidal => false,
         }
@@ -175,13 +175,14 @@ impl AppShell {
         autoplay: bool,
         cx: &mut Context<Self>,
     ) {
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         // YouTube sometimes refuses every stream (anti-bot, too many requests, SABR-only
         // streams): the same track on SoundCloud, if configured.
-        let soundcloud =
-            self.provider_usable(ProviderId::SoundCloud).then(|| self.soundcloud.clone());
+        let soundcloud = self
+            .provider_usable(ProviderId::SoundCloud)
+            .then(|| self.services.soundcloud.clone());
         let mut want = TrackRef::new(ProviderId::YtMusic, video_id.clone());
-        if let Some(r) = self.catalog.get(&video_id) {
+        if let Some(r) = self.services.catalog.get(&video_id) {
             want.title = Some(r.title.clone());
             want.artist = Some(r.artist.clone());
             want.duration_ms = u32::try_from(r.duration_ms).ok().filter(|d| *d > 0);
@@ -228,18 +229,20 @@ impl AppShell {
         autoplay: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(found) = self.matches.get(&track.to_string()).cloned() {
+        if let Some(found) = self.services.matches.get(&track.to_string()).cloned() {
             self.load_ytmusic(found.id, generation, autoplay, cx);
             return;
         }
-        if let Some(p) = &self.player {
+        if let Some(p) = &self.playback.player {
             p.stop();
         }
-        self.resolving = Some(generation);
+        self.playback.resolving = Some(generation);
         cx.notify();
         // Most complete metadata known (catalog) for the search.
         let mut want = track.clone();
-        if let Some(r) = self.catalog.get(&track.id).filter(|r| r.provider == track.provider) {
+        if let Some(r) =
+            self.services.catalog.get(&track.id).filter(|r| r.provider == track.provider)
+        {
             want.title.get_or_insert_with(|| r.title.clone());
             want.artist.get_or_insert_with(|| r.artist.clone());
             if want.duration_ms.is_none() && r.duration_ms > 0 {
@@ -247,14 +250,14 @@ impl AppShell {
             }
             want.isrc = want.isrc.or_else(|| r.isrc.clone());
         }
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let task = cx.background_executor().spawn(async move {
             matching::find_equivalent(yt.as_ref(), &want).await.map_err(|e| e.to_string())
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {
-                if shell.resolve_generation != generation {
+                if shell.playback.resolve_generation != generation {
                     return;
                 }
                 match result {
@@ -262,17 +265,17 @@ impl AppShell {
                         shell.accept_match(&track, *c, generation, autoplay, cx)
                     }
                     Ok(Match::Uncertain(options)) => {
-                        shell.resolving = None;
-                        shell.pending_match =
+                        shell.playback.resolving = None;
+                        shell.services.pending_match =
                             Some(PendingMatch { original: track, options, index: 0, autoplay });
                     }
                     Ok(Match::NotFound) => {
-                        shell.resolving = None;
-                        shell.playback_error = Some(t!("fallback-not-found"));
+                        shell.playback.resolving = None;
+                        shell.playback.playback_error = Some(t!("fallback-not-found"));
                     }
                     Err(e) => {
-                        shell.resolving = None;
-                        shell.playback_error = Some(e);
+                        shell.playback.resolving = None;
+                        shell.playback.playback_error = Some(e);
                     }
                 }
                 cx.notify();
@@ -289,14 +292,14 @@ impl AppShell {
         autoplay: bool,
         cx: &mut Context<Self>,
     ) {
-        if !self.catalog.contains_key(&c.track.id) {
+        if !self.services.catalog.contains_key(&c.track.id) {
             let r = RemoteTrack::from_meta(&c.track, &c.meta);
             if let Some(url) = r.artwork_url.clone() {
                 self.ensure_artwork(&url, cx);
             }
-            self.catalog.insert(r.id.clone(), r);
+            self.services.catalog.insert(r.id.clone(), r);
         }
-        self.matches.insert(original.to_string(), c.track.clone());
+        self.services.matches.insert(original.to_string(), c.track.clone());
         self.load_ytmusic(c.track.id, generation, autoplay, cx);
     }
 
@@ -306,14 +309,14 @@ impl AppShell {
         accept: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(pending) = self.pending_match.take() else {
+        let Some(pending) = self.services.pending_match.take() else {
             return;
         };
         let still_current = self.queue.current().is_some_and(|t| t.same_track(&pending.original));
         if accept && still_current {
             let (c, _) = pending.options[pending.index].clone();
-            self.resolve_generation += 1;
-            let generation = self.resolve_generation;
+            self.playback.resolve_generation += 1;
+            let generation = self.playback.resolve_generation;
             self.accept_match(&pending.original, c, generation, pending.autoplay, cx);
         } else if !accept {
             self.next(cx);
@@ -325,7 +328,7 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
-        if let Some(p) = &mut self.pending_match {
+        if let Some(p) = &mut self.services.pending_match {
             p.index = (p.index + 1) % p.options.len();
             cx.notify();
         }
@@ -336,7 +339,7 @@ impl AppShell {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let p = self.pending_match.as_ref()?;
+        let p = self.services.pending_match.as_ref()?;
         let (c, score) = &p.options[p.index];
         let original = format!(
             "{} — {}",
@@ -407,7 +410,7 @@ impl AppShell {
         &self,
         track: &TrackRef,
     ) -> ProviderId {
-        if self.matches.contains_key(&track.to_string()) {
+        if self.services.matches.contains_key(&track.to_string()) {
             ProviderId::YtMusic
         } else {
             track.provider
@@ -428,7 +431,7 @@ impl AppShell {
         self.queue_context = context;
         let tracks: Vec<TrackRef> = ids
             .iter()
-            .filter_map(|id| self.catalog.get(id))
+            .filter_map(|id| self.services.catalog.get(id))
             .map(RemoteTrack::track_ref)
             .collect();
         if tracks.is_empty() {
@@ -449,7 +452,7 @@ impl AppShell {
         self.navigate(Screen::Artist, cx);
         self.browse.generation += 1;
         let generation = self.browse.generation;
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let task = cx.background_executor().spawn(async move { yt.artist(&id) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -489,7 +492,7 @@ impl AppShell {
         self.navigate(Screen::Album, cx);
         self.browse.generation += 1;
         let generation = self.browse.generation;
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let task = cx.background_executor().spawn(async move { yt.album(&id) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -527,14 +530,14 @@ impl AppShell {
         force: bool,
         cx: &mut Context<Self>,
     ) {
-        if !self.ytmusic.is_signed_in()
+        if !self.services.ytmusic.is_signed_in()
             || (!force && matches!(self.browse.library, Some(View::Ready(_) | View::Loading)))
         {
             return;
         }
         self.browse.library = Some(View::Loading);
         cx.notify();
-        let yt = self.ytmusic.clone();
+        let yt = self.services.ytmusic.clone();
         let task = cx.background_executor().spawn(async move { yt.library() });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -580,7 +583,7 @@ impl AppShell {
                     Ok(Some(cookies)) => {
                         match super::credentials::store_ytmusic_cookies(Some(&cookies)) {
                             Ok(()) => {
-                                shell.ytmusic = Arc::new(YtMusic::new(Some(cookies)));
+                                shell.services.ytmusic = Arc::new(YtMusic::new(Some(cookies)));
                                 shell.browse.library = None;
                                 shell.load_library(true, cx);
                                 (true, t!("ytm-signed-in"))
@@ -602,7 +605,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) {
         let result = super::credentials::store_ytmusic_cookies(None);
-        self.ytmusic = Arc::new(YtMusic::new(None));
+        self.services.ytmusic = Arc::new(YtMusic::new(None));
         self.browse.library = None;
         self.browse.account_message = Some(match result {
             Ok(()) => (true, t!("ytm-signed-out")),
@@ -618,7 +621,7 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let signed_in = self.ytmusic.is_signed_in();
+        let signed_in = self.services.ytmusic.is_signed_in();
         let status = if signed_in {
             mixtape_ui::components::Badge::new(t!("ytm-status-signed-in"))
                 .tone(Tone::Success)
@@ -665,23 +668,30 @@ impl AppShell {
                     .child(status),
             )
             .child(note(t!("ytm-account-note")))
-            .child(note(if self.yt_dlp { t!("ytm-ytdlp-found") } else { t!("ytm-ytdlp-missing") }))
+            .child(note(if self.services.yt_dlp {
+                t!("ytm-ytdlp-found")
+            } else {
+                t!("ytm-ytdlp-missing")
+            }))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(12.0))
                     .child(action)
-                    .when(!self.yt_dlp && mixtape_provider_ytmusic::ytdlp::can_install(), |d| {
-                        d.child(
-                            Button::new("ytm-ytdlp-install")
-                                .label(t!("ytm-ytdlp-install"))
-                                .variant(ButtonVariant::Secondary)
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.offer_ytdlp_install(window, cx)
-                                })),
-                        )
-                    })
+                    .when(
+                        !self.services.yt_dlp && mixtape_provider_ytmusic::ytdlp::can_install(),
+                        |d| {
+                            d.child(
+                                Button::new("ytm-ytdlp-install")
+                                    .label(t!("ytm-ytdlp-install"))
+                                    .variant(ButtonVariant::Secondary)
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.offer_ytdlp_install(window, cx)
+                                    })),
+                            )
+                        },
+                    )
                     .children(self.browse.account_message.clone().map(|(ok, text)| {
                         div()
                             .text_size(px(13.0))
@@ -895,7 +905,7 @@ impl AppShell {
             let rows: Vec<AnyElement> = ids
                 .iter()
                 .enumerate()
-                .filter_map(|(i, id)| self.catalog.get(id).map(|t| (i, t.clone())))
+                .filter_map(|(i, id)| self.services.catalog.get(id).map(|t| (i, t.clone())))
                 .map(|(i, t)| self.result_row(i, &t, cx).into_any_element())
                 .collect();
             page = page.child(
@@ -976,7 +986,7 @@ impl AppShell {
         let rows: Vec<AnyElement> = ids
             .iter()
             .enumerate()
-            .filter_map(|(i, id)| self.catalog.get(id).map(|t| (i, t.clone())))
+            .filter_map(|(i, id)| self.services.catalog.get(id).map(|t| (i, t.clone())))
             .map(|(i, t)| {
                 let all = ids.clone();
                 let context = album_context.clone();

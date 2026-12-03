@@ -599,8 +599,8 @@ impl AppShell {
                                 .into_any_element()
                         })
                 };
-                let sp = self.spotify.is_connected();
-                let yt = self.ytmusic.is_signed_in();
+                let sp = self.services.spotify.is_connected();
+                let yt = self.services.ytmusic.is_signed_in();
                 div()
                     .flex()
                     .flex_col()
@@ -1017,7 +1017,7 @@ impl AppShell {
                 action: PaletteAction::Shortcuts,
             },
         ];
-        for p in &self.playlists {
+        for p in &self.lib.playlists {
             out.push(PaletteItem {
                 group: 1,
                 icon: IconName::List,
@@ -1037,7 +1037,7 @@ impl AppShell {
         }
         if !q.is_empty() {
             let mut seen = std::collections::HashSet::new();
-            for r in self.catalog.values() {
+            for r in self.services.catalog.values() {
                 if seen.len() >= 6 {
                     break;
                 }
@@ -1409,9 +1409,9 @@ impl AppShell {
     ) {
         let target = self
             .open_playlist_index()
-            .and_then(|i| self.playlists.get(i))
+            .and_then(|i| self.lib.playlists.get(i))
             .filter(|p| p.owner())
-            .or_else(|| self.playlists.iter().find(|p| p.owner()))
+            .or_else(|| self.lib.playlists.iter().find(|p| p.owner()))
             .map(|p| p.id);
         match target {
             Some(id) => self.open_share_link(id, window, cx),
@@ -1446,7 +1446,7 @@ impl AppShell {
         window: &Window,
         cx: &App,
     ) -> bool {
-        window.focused(cx).is_some_and(|f| f != self.overlay_focus)
+        window.focused(cx).is_some_and(|f| f != self.layer.overlay_focus)
     }
 
     /// Global shortcuts. Returns `true` if the key was handled.
@@ -1460,7 +1460,7 @@ impl AppShell {
         let m = k.modifiers;
         let ctrl = m.control || m.platform;
         let key = k.key.as_str();
-        if self.modal.is_some() || self.menu.is_some() {
+        if self.layer.modal.is_some() || self.layer.menu.is_some() {
             return false;
         }
         // With Ctrl: always, even in a text field.
@@ -1484,7 +1484,7 @@ impl AppShell {
                 ("a", _)
                     if matches!(self.screen, Screen::Shared(_)) && !self.typing(window, cx) =>
                 {
-                    self.selected_rows = (0..self.playlist_rows.len()).collect();
+                    self.lib.selected_rows = (0..self.lib.playlist_rows.len()).collect();
                     cx.notify();
                 }
                 _ => return false,
@@ -1498,11 +1498,11 @@ impl AppShell {
                         self.navigate_no_history(prev, cx);
                     }
                 }
-                "up" | "down" if !self.selected_rows.is_empty() => {
-                    let mut rows: Vec<usize> = self.selected_rows.iter().copied().collect();
+                "up" | "down" if !self.lib.selected_rows.is_empty() => {
+                    let mut rows: Vec<usize> = self.lib.selected_rows.iter().copied().collect();
                     rows.sort_unstable();
                     let up = key == "up";
-                    let len = self.playlist_rows.len();
+                    let len = self.lib.playlist_rows.len();
                     if (up && rows.first() == Some(&0))
                         || (!up && rows.last().map(|r| r + 1) >= Some(len))
                     {
@@ -1514,7 +1514,7 @@ impl AppShell {
                     for r in &rows {
                         self.move_row(*r, if up { r - 1 } else { r + 1 }, cx);
                     }
-                    self.selected_rows =
+                    self.lib.selected_rows =
                         rows.iter().map(|r| if up { r - 1 } else { r + 1 }).collect();
                 }
                 _ => return false,
@@ -1539,13 +1539,13 @@ impl AppShell {
             }
             return true;
         }
-        let position = self.status.as_ref().map(|s| s.position).unwrap_or_default();
+        let position = self.playback.status.as_ref().map(|s| s.position).unwrap_or_default();
         match key {
             "space" => self.toggle_play(cx),
             "right" => self.seek_to(position + Duration::from_secs(5), cx),
             "left" => self.seek_to(position.saturating_sub(Duration::from_secs(5)), cx),
-            "up" => self.set_volume((self.volume + 0.05).min(1.0), cx),
-            "down" => self.set_volume((self.volume - 0.05).max(0.0), cx),
+            "up" => self.set_volume((self.playback.volume + 0.05).min(1.0), cx),
+            "down" => self.set_volume((self.playback.volume - 0.05).max(0.0), cx),
             "s" => self.toggle_shuffle(cx),
             "r" => self.cycle_repeat(cx),
             "l" => {
@@ -1559,7 +1559,7 @@ impl AppShell {
             "g" => self.polish.pending_g = Some(std::time::Instant::now()),
             "?" | "/" if key == "?" || m.shift => self.open_modal(Modal::Shortcuts, window, cx),
             "a" => {
-                let target = if self.selected_rows.is_empty() {
+                let target = if self.lib.selected_rows.is_empty() {
                     None
                 } else {
                     Some(crate::shell::overlay::MenuTarget::Selection)
@@ -1578,10 +1578,10 @@ impl AppShell {
                 };
                 self.add_to_playlist_dialog(label, tracks, window, cx);
             }
-            "delete" | "backspace" if !self.selected_rows.is_empty() => {
-                let rows: Vec<usize> = self.selected_rows.iter().copied().collect();
+            "delete" | "backspace" if !self.lib.selected_rows.is_empty() => {
+                let rows: Vec<usize> = self.lib.selected_rows.iter().copied().collect();
                 self.remove_rows(rows, cx);
-                self.selected_rows.clear();
+                self.lib.selected_rows.clear();
             }
             _ => return false,
         }

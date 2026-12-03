@@ -74,7 +74,7 @@ impl AppShell {
             .icon(IconName::Plus)
             .size(ButtonSize::Small)
             .variant(ButtonVariant::Secondary)
-            .disabled(self.player.is_none())
+            .disabled(self.playback.player.is_none())
             .on_click(cx.listener(|this, _, _, cx| this.open_files(cx)))
     }
 }

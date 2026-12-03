@@ -164,18 +164,19 @@ impl AppShell {
                 .child(icons::service_icon(provider))
                 .child(label)
         };
-        let spotify = if !self.spotify.is_connected() {
+        let spotify = if !self.services.spotify.is_connected() {
             t!("status-spotify-off")
-        } else if self.spotify.can_stream() {
+        } else if self.services.spotify.can_stream() {
             t!("status-spotify-premium")
         } else {
             t!("status-spotify-fallback")
         };
-        let soundcloud = match (self.settings.soundcloud.mode, self.soundcloud.is_configured()) {
-            (SoundCloudMode::WebClientId, true) => t!("status-sc-web"),
-            (SoundCloudMode::Official, true) => t!("status-sc-api"),
-            _ => t!("status-sc-off"),
-        };
+        let soundcloud =
+            match (self.settings.soundcloud.mode, self.services.soundcloud.is_configured()) {
+                (SoundCloudMode::WebClientId, true) => t!("status-sc-web"),
+                (SoundCloudMode::Official, true) => t!("status-sc-api"),
+                _ => t!("status-sc-off"),
+            };
         div()
             .flex()
             .flex_wrap()
@@ -242,7 +243,7 @@ impl AppShell {
     ) -> impl IntoElement {
         let theme = cx.theme();
         let c = &theme.colors;
-        let p = &self.playlists[index];
+        let p = &self.lib.playlists[index];
         let side = (cell - 24.0).max(40.0);
         let tile = CardTile::new(self.playlist_image(p), p.color, p.monogram.clone(), side, c);
         let text = div()
@@ -494,7 +495,7 @@ impl AppShell {
         let aside = if side_by_side { (width - 520.0 - 24.0).min(360.0) } else { width };
 
         let header = self.home_header(cx).into_any_element();
-        let cards: Vec<AnyElement> = (0..self.playlists.len().min(6))
+        let cards: Vec<AnyElement> = (0..self.lib.playlists.len().min(6))
             .map(|i| self.playlist_card(i, cell, cx).into_any_element())
             .collect();
         let cards = self.cascade("cards", cards, cx);
@@ -506,7 +507,7 @@ impl AppShell {
             .collect();
         let rows = self.cascade("adds", rows, cx);
         let no_adds = rows.is_empty();
-        let no_playlists = self.playlists.is_empty();
+        let no_playlists = self.lib.playlists.is_empty();
         let peers = if self.social.friends.is_empty() && !self.settings.app.hide_no_friends {
             self.home_no_friends(aside, cx)
         } else {

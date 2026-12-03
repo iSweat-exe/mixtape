@@ -99,9 +99,9 @@ impl AppShell {
             return;
         }
 
-        self.soundcloud =
+        self.services.soundcloud =
             Arc::new(SoundCloud::new(credentials::soundcloud_credentials(&self.settings)));
-        if !self.soundcloud.is_configured() {
+        if !self.services.soundcloud.is_configured() {
             self.settings_form.message = Some((true, t!("sc-saved-off")));
             cx.notify();
             return;
@@ -110,7 +110,7 @@ impl AppShell {
         self.settings_form.testing = true;
         self.settings_form.message = None;
         cx.notify();
-        let soundcloud = self.soundcloud.clone();
+        let soundcloud = self.services.soundcloud.clone();
         let task = cx
             .background_executor()
             .spawn(async move { soundcloud.search_tracks("music", 5) });
@@ -916,7 +916,7 @@ impl AppShell {
         let skeleton = |w: f32, h: f32, alpha: f32| {
             div().w(px(w)).h(px(h)).rounded(px(h / 2.0)).bg(c.text_primary.alpha(alpha))
         };
-        let tiles = self.playlists.iter().take(3).map(|p| {
+        let tiles = self.lib.playlists.iter().take(3).map(|p| {
             div()
                 .flex()
                 .flex_col()
@@ -1134,7 +1134,7 @@ impl AppShell {
         let form = &self.settings_form;
         let mode = form.mode;
         let saved = self.settings.soundcloud.mode;
-        let status = match (saved, self.soundcloud.is_configured()) {
+        let status = match (saved, self.services.soundcloud.is_configured()) {
             (SoundCloudMode::Official, true) => {
                 Badge::new(t!("sc-status-official")).tone(Tone::Success).dot()
             }
