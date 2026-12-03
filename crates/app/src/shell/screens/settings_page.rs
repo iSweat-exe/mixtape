@@ -32,7 +32,7 @@ pub enum SettingsTab {
     Notifications,
     /// Discord Rich Presence: what to show, preview.
     Discord,
-    /// Version, update status and project links.
+    /// Version, updates, platform, file locations.
     About,
 }
 

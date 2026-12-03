@@ -185,21 +185,6 @@ impl AppShell {
         })
     }
 
-    /// Duration the catalog knows for the current queue track. The engine falls back on it when
-    /// the stream does not announce its own (HLS, some WebM): without it there is no progress
-    /// bar and no crossfade into the next track.
-    pub(in crate::shell) fn current_duration_hint(&self) -> Option<Duration> {
-        self.track_duration_hint(self.queue.current()?)
-    }
-
-    pub(in crate::shell) fn track_duration_hint(
-        &self,
-        track: &TrackRef,
-    ) -> Option<Duration> {
-        let ms = self.display(track)?.duration_ms;
-        (ms > 0).then(|| Duration::from_millis(ms))
-    }
-
     /// The audio output is open (or could not be).
     pub(in crate::shell) fn audio_opened(
         &mut self,
@@ -423,6 +408,14 @@ impl AppShell {
         }
     }
 
+    /// Length of the current track as the service gives it: the crossfade needs it when the
+    /// stream does not tell.
+    pub(in crate::shell) fn duration_hint(&self) -> Option<Duration> {
+        let track = self.queue.current()?;
+        let ms = self.display(track)?.duration_ms;
+        (ms > 0).then(|| Duration::from_millis(ms))
+    }
+
     /// Sends the queue's current track to the engine.
     pub(in crate::shell) fn load_current(
         &mut self,
@@ -443,11 +436,8 @@ impl AppShell {
 
         if let Some(path) = self.local_track(&track).map(|l| l.path.clone()) {
             self.resolving = None;
-            self.current_load = player.load_with_duration(
-                SourceSpec::File(path),
-                !autoplay,
-                self.current_duration_hint(),
-            );
+            self.current_load =
+                player.load_hinted(SourceSpec::File(path), !autoplay, self.duration_hint());
             cx.notify();
             return;
         }
@@ -512,7 +502,7 @@ impl AppShell {
                 match result {
                     Ok(spec) => {
                         shell.current_load =
-                            player.load_with_duration(spec, !autoplay, shell.current_duration_hint());
+                            player.load_hinted(spec, !autoplay, shell.duration_hint());
                     }
                     Err(e) if fallback.is_some() => {
                         tracing::warn!("stream not found: {e}; looking for an equivalent");

@@ -327,11 +327,11 @@ impl Player {
         spec: SourceSpec,
         paused: bool,
     ) -> u64 {
-        self.load_with_duration(spec, paused, None)
+        self.load_hinted(spec, paused, None)
     }
 
     /// Like `load`, with the duration the service announces for the track.
-    pub fn load_with_duration(
+    pub fn load_hinted(
         &self,
         spec: SourceSpec,
         paused: bool,
@@ -447,7 +447,7 @@ impl Player {
     }
 
     /// Not available in the browser yet.
-    pub fn preload_with_duration(
+    pub fn preload_hinted(
         &self,
         spec: SourceSpec,
         _hint: Option<Duration>,

@@ -196,7 +196,7 @@ impl AppShell {
                 match result {
                     Ok(Ok(spec)) => {
                         shell.current_load =
-                            player.load_with_duration(spec, !autoplay, shell.current_duration_hint());
+                            player.load_hinted(spec, !autoplay, shell.duration_hint());
                     }
                     Ok(Err(e)) => shell.playback_error = Some(e.to_string()),
                     // Spotify refuses playback (free account) or cannot find the
