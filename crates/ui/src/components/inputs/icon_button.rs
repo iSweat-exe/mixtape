@@ -7,7 +7,7 @@ use crate::assets::IconName;
 use crate::components::Icon;
 use crate::components::focus::{focus_state, ring};
 use crate::{ActiveTheme, ToHsla};
-use mixtape_motion::{Interact, interact, lerp_color};
+use mixtape_motion::{Interact, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -23,6 +23,7 @@ pub struct IconButton {
     color: Option<Hsla>,
     active: bool,
     round: bool,
+    ripple: bool,
     disabled: bool,
     on_click: Option<ClickHandler>,
 }
@@ -54,6 +55,7 @@ impl IconButton {
             color: None,
             active: false,
             round: false,
+            ripple: false,
             disabled: false,
             on_click: None,
         }
@@ -95,6 +97,12 @@ impl IconButton {
         self
     }
 
+    /// Une ondulation part du bouton à chaque clic (J'aime, lecture…).
+    pub fn ripple(mut self) -> Self {
+        self.ripple = true;
+        self
+    }
+
     pub fn round(mut self) -> Self {
         self.round = true;
         self
@@ -119,6 +127,11 @@ impl RenderOnce for IconButton {
         let c = &theme.colors;
         let (focus, focused) = focus_state(&self.id, window, cx);
         let motion = interact(&self.id, window, cx);
+        let clicks = (self.ripple && !self.disabled).then(|| ripple_clicks(&self.id, window, cx));
+        let wave = clicks.as_ref().and_then(|c| {
+            let size = f32::from(self.size);
+            ripple_ring(&self.id, *c.read(cx), (size * 0.7, size * 1.4), theme.colors.accent.alpha(0.8), cx)
+        });
         let radius = if self.round { self.size / 2.0 } else { px(8.0) };
         let base = if self.active {
             c.accent.hsla()
@@ -152,8 +165,16 @@ impl RenderOnce for IconButton {
             .when(disabled, |b| b.opacity(0.35).cursor_default())
             .when(!disabled, |b| Interact::attach(&motion, b.cursor_pointer()))
             .tooltip(move |_, cx| cx.new(|_| TooltipText(label.clone())).into())
-            .when_some(on_click, |b, h| b.on_click(h))
+            .when_some(on_click, |b, h| {
+                b.on_click(move |ev, window, cx| {
+                    if let Some(clicks) = &clicks {
+                        ripple_click(clicks, cx);
+                    }
+                    h(ev, window, cx);
+                })
+            })
             .child(Icon::new(self.icon).size(icon_size))
+            .children(wave)
             .when(focused, |b| b.child(ring(radius, cx)))
     }
 }

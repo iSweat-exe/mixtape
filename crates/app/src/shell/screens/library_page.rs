@@ -648,7 +648,7 @@ impl AppShell {
             .gap(px(12.0))
             .child(
                 div().child(
-                    Button::new("lib-liked-play")
+                    Button::new("lib-liked-play").ripple()
                         .label(t!("browse-play-all"))
                         .icon(IconName::Play)
                         .size(ButtonSize::Small)

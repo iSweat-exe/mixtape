@@ -157,7 +157,7 @@ impl AppShell {
                         }),
                 )
                 .child(
-                    IconButton::new("like", IconName::Heart, t!("player-like"))
+                    IconButton::new("like", IconName::Heart, t!("player-like")).ripple()
                         .active(self.is_liked())
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_like(cx))),
                 ),

@@ -7,7 +7,7 @@ use crate::assets::IconName;
 use crate::components::focus::{focus_state, ring};
 use crate::components::{ForcedState, Icon, tone::readable};
 use crate::{ActiveTheme, ToHsla};
-use mixtape_motion::{Interact, interact, lerp_color};
+use mixtape_motion::{Interact, interact, lerp_color, ripple_click, ripple_clicks, ripple_ring};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonVariant {
@@ -88,6 +88,7 @@ pub struct Button {
     disabled: bool,
     loading: bool,
     full_width: bool,
+    ripple: bool,
     forced: Option<ForcedState>,
     on_click: Option<ClickHandler>,
 }
@@ -117,6 +118,7 @@ impl Button {
             disabled: false,
             loading: false,
             full_width: false,
+            ripple: false,
             forced: None,
             on_click: None,
         }
@@ -180,6 +182,13 @@ impl Button {
 
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    /// Une ondulation part du bouton à chaque clic : pour les actions fortes
+    /// (lecture, ajout), pas pour tous les boutons.
+    pub fn ripple(mut self) -> Self {
+        self.ripple = true;
         self
     }
 
@@ -258,6 +267,11 @@ impl RenderOnce for Button {
         let p = palette(self.variant, &theme);
         let (focus, focused) = focus_state(&self.id, window, cx);
         let motion = interact(&self.id, window, cx);
+        let clicks = self.ripple.then(|| ripple_clicks(&self.id, window, cx));
+        let wave = clicks.as_ref().and_then(|c| {
+            let size = f32::from(d.height);
+            ripple_ring(&self.id, *c.read(cx), (size * 0.8, size * 1.5), theme.colors.accent.alpha(0.8), cx)
+        });
         let forced = self.forced;
         let loading = self.loading || forced == Some(ForcedState::Loading);
         let disabled = self.disabled || forced == Some(ForcedState::Disabled);
@@ -314,11 +328,19 @@ impl RenderOnce for Button {
             .when(disabled, |b| b.opacity(0.45).cursor_not_allowed())
             .when(interactive, |b| {
                 Interact::attach(&motion, b.cursor_pointer().track_focus(&focus))
-                    .when_some(self.on_click, |b, handler| b.on_click(handler))
+                    .when_some(self.on_click, |b, handler| {
+                        b.on_click(move |ev, window, cx| {
+                            if let Some(clicks) = &clicks {
+                                ripple_click(clicks, cx);
+                            }
+                            handler(ev, window, cx);
+                        })
+                    })
             })
             .children(start)
             .children(self.label)
             .children(end)
+            .children(wave)
             .when(focused || forced == Some(ForcedState::Focus), |b| {
                 b.child(ring(px(d.radius), cx))
             })

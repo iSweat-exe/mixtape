@@ -614,7 +614,7 @@ impl AppShell {
                     .child(Icon::new(IconName::Play).size(px(14.0))),
             )
             .child(div().invisible().group_hover(group, |s| s.visible()).child(
-                IconButton::new(("result-add", index), IconName::Plus, t!("queue-add")).on_click(
+                IconButton::new(("result-add", index), IconName::Plus, t!("queue-add")).ripple().on_click(
                     cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.enqueue_remote(&id_add, cx);

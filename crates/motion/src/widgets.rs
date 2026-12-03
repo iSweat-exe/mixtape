@@ -9,7 +9,7 @@ use gpui::{
     MouseButton, Rgba, StatefulInteractiveElement, Window, div, px,
 };
 
-use crate::curves::{Tween, out_quint, staggered};
+use crate::curves::{Tween, out_cubic, out_quint, staggered};
 
 /// Durées communes (ms). Courtes pour l'usage quotidien ; les moments clés
 /// (réussite, premier lancement) prennent leurs propres durées plus longues.
@@ -275,6 +275,66 @@ impl Interact {
             .on_mouse_up(MouseButton::Left, move |_, _, cx| set(&c, None, Some(false), cx))
             .on_mouse_up_out(MouseButton::Left, move |_, _, cx| set(&d, None, Some(false), cx))
     }
+}
+
+/// Compteur de clics d'une ondulation : chaque clic en rejoue une.
+pub fn ripple_clicks(
+    id: &ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<u32> {
+    window.use_keyed_state(ElementId::NamedChild(Arc::new(id.clone()), "ripple".into()), cx, |_, _| 0)
+}
+
+/// Marque un clic : à appeler dans le gestionnaire de clic de l'élément.
+pub fn ripple_click(
+    clicks: &Entity<u32>,
+    cx: &mut App,
+) {
+    clicks.update(cx, |n, cx| {
+        *n = n.wrapping_add(1);
+        cx.notify();
+    });
+}
+
+/// Durée de l'ondulation (ms).
+const RIPPLE_MS: u64 = 520;
+
+/// Anneau qui grossit de `from` à `to` pixels en s'effaçant, centré sur le
+/// parent (qui doit être `relative`). `None` sans clic ou avec « Réduire les
+/// animations ».
+pub fn ripple_ring(
+    id: &ElementId,
+    count: u32,
+    (from, to): (f32, f32),
+    color: Hsla,
+    cx: &App,
+) -> Option<AnyElement> {
+    if count == 0 || cx.reduce_motion() {
+        return None;
+    }
+    let anim_id = ElementId::NamedChild(Arc::new(id.clone()), format!("ring-{count}").into());
+    let ring = div().rounded_full().border_2().border_color(color).with_animation(
+        anim_id,
+        Animation::new(Duration::from_millis(RIPPLE_MS)),
+        move |el, t| {
+            let p = out_cubic(t);
+            let size = from + (to - from) * p;
+            el.size(px(size)).opacity(0.7 * (1.0 - p))
+        },
+    );
+    Some(
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ring)
+            .into_any_element(),
+    )
 }
 
 #[cfg(test)]

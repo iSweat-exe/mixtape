@@ -222,7 +222,7 @@ pub fn full_player(
                 )
                 .child(
                     div().pt(px(26.0)).child(
-                        IconButton::new("full-like", IconName::Heart, t!("player-like"))
+                        IconButton::new("full-like", IconName::Heart, t!("player-like")).ripple()
                             .active(view.liked)
                             .on_click(on(emit, PlayerEvent::Like)),
                     ),
