@@ -199,6 +199,7 @@ pub struct AppShell {
     main_width: f32,
     /// Dialogue ouvert.
     modal: Option<Modal>,
+    overlay: overlay::OverlayMotion,
     /// Menu contextuel ouvert.
     menu: Option<MenuState>,
     /// Piste d'un service visée par le menu `MenuTarget::Remote` (clé du catalogue).
@@ -370,6 +371,7 @@ impl AppShell {
             resolve_generation: 0,
             main_width: 1136.0,
             modal: None,
+            overlay: overlay::OverlayMotion::default(),
             menu: None,
             menu_remote: None,
             overlay_focus: cx.focus_handle(),
@@ -717,6 +719,7 @@ impl Render for AppShell {
         {
             self.open_modal(overlay::Modal::Offer { playlist }, window, cx);
         }
+        self.track_overlays(cx);
         if std::mem::take(&mut self.social.merge_check) {
             self.check_merges(window, cx);
         }

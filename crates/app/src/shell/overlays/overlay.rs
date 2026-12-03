@@ -5,19 +5,40 @@
 //! disponibilité du titre, l'ordre reste lire, organiser, partager, puis les
 //! actions destructrices en bas, séparées et en rouge.
 
+use std::mem::Discriminant;
 use std::rc::Rc;
+use std::time::Duration;
 
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_ui::components::{Avatar, Cover, Menu, MenuItem, Peer, TextField, menu_surface};
 use mixtape_ui::gpui::prelude::FluentBuilder;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
+use mixtape_ui::motion::{out_cubic, out_quint, staggered};
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 
 use crate::demo::OUTPUTS;
 use crate::dialogs::{self, Emit, Event, PlaylistChoice};
 use crate::shell::collection::{PlaylistKind, RowState};
 use crate::shell::{AppShell, Screen};
+
+/// Durée de l'entrée d'un dialogue, de sa sortie, et de l'ouverture d'un menu (ms).
+const MODAL_IN_MS: u64 = 240;
+const MODAL_OUT_MS: u64 = 140;
+const MENU_IN_MS: u64 = 130;
+
+/// Suivi des ouvertures et fermetures pour animer les couches : un dialogue qui
+/// vient de se fermer reste affiché `MODAL_OUT_MS` pour s'effacer.
+#[derive(Debug, Default)]
+pub(in crate::shell) struct OverlayMotion {
+    kind: Option<Discriminant<Modal>>,
+    last: Option<Modal>,
+    exit: Option<(Modal, u64)>,
+    /// Change à chaque ouverture (ou changement de type) de dialogue.
+    modal_gen: u64,
+    /// Change à chaque ouverture de menu.
+    pub menu_gen: u64,
+}
 
 /// Dialogue ouvert.
 #[derive(Debug, Clone, PartialEq)]
@@ -497,13 +518,52 @@ impl AppShell {
         cx.notify();
     }
 
-    /// Couche des dialogues : voile, puis le dialogue centré.
+    /// À appeler à chaque rendu : repère l'ouverture et la fermeture des dialogues
+    /// (quel que soit l'endroit qui pose `self.modal`) pour animer la couche.
+    pub(in crate::shell) fn track_overlays(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        let kind = self.modal.as_ref().map(std::mem::discriminant);
+        if kind != self.overlay.kind {
+            self.overlay.kind = kind;
+            if kind.is_some() {
+                self.overlay.modal_gen = self.overlay.modal_gen.wrapping_add(1);
+                self.overlay.exit = None;
+            } else if let Some(previous) = self.overlay.last.take() {
+                let generation = self.overlay.modal_gen;
+                self.overlay.exit = Some((previous, generation));
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(MODAL_OUT_MS + 40))
+                        .await;
+                    let _ = this.update(cx, |shell, cx| {
+                        if shell.overlay.exit.as_ref().is_some_and(|(_, g)| *g == generation) {
+                            shell.overlay.exit = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+        self.overlay.last = self.modal.clone();
+    }
+
+    /// Couche des dialogues : voile, puis le dialogue centré. Entrée en fondu avec
+    /// montée ; à la fermeture, le dernier dialogue s'efface (sans réagir aux clics).
     pub(in crate::shell) fn modal_layer(
         &self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let modal = self.modal.clone()?;
+        let leaving = self.modal.is_none();
+        let modal = match &self.modal {
+            Some(modal) => modal.clone(),
+            None => self.overlay.exit.as_ref()?.0.clone(),
+        };
+        let generation = self.overlay.modal_gen;
+        let reduced = cx.reduce_motion();
         let emit = self.emitter(cx);
         let dialog: AnyElement = match &modal {
             Modal::NewPlaylist { color, .. } => self.new_playlist_dialog(*color, &emit, cx),
@@ -570,34 +630,62 @@ impl AppShell {
         };
         let top = matches!(modal, Modal::Palette { .. });
         let _ = window;
-        Some(
-            div()
-                .id("modal-layer")
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .when(top, |d| d.pt(px(120.0)))
-                .when(!top, |d| d.justify_center())
-                .bg(hsla(0.0, 0.0, 0.0, 0.55))
-                .occlude()
-                .on_mouse_down(
+        let (ms, id) = match (leaving, reduced) {
+            (true, _) => (MODAL_OUT_MS, format!("modal-out-{generation}")),
+            (false, true) => (100, format!("modal-in-{generation}")),
+            (false, false) => (MODAL_IN_MS, format!("modal-in-{generation}")),
+        };
+        // Progression de la visibilité (0 à 1) à l'instant normalisé `t`.
+        let shown = move |t: f32| if leaving { 1.0 - out_cubic(t) } else { out_cubic(t) };
+        let dialog = div()
+            .relative()
+            .w(px(width))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(dialog)
+            .with_animation(
+                ElementId::Name(format!("{id}-dialog").into()),
+                Animation::new(Duration::from_millis(ms)),
+                move |el, t| {
+                    // Le dialogue monte de 10 px en arrivant, et ne bouge pas en partant.
+                    let rise = if leaving || reduced {
+                        0.0
+                    } else {
+                        (1.0 - out_quint(staggered(t, 30.0, ms as f32 - 30.0))) * 10.0
+                    };
+                    el.top(px(rise))
+                },
+            );
+        let layer = div()
+            .id("modal-layer")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .when(top, |d| d.pt(px(120.0)))
+            .when(!top, |d| d.justify_center())
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .occlude()
+            .when(!leaving, |d| {
+                d.on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| this.close_overlays(window, cx)),
                 )
-                .capture_key_down(
-                    cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                        this.modal_key(ev, window, cx)
-                    }),
-                )
-                .child(
-                    div()
-                        .w(px(width))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(dialog),
+                .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                    this.modal_key(ev, window, cx)
+                }))
+            })
+            .child(dialog)
+            // En partance : un calque arrête les clics qui atteindraient le dialogue.
+            .when(leaving, |d| d.child(div().absolute().top_0().left_0().size_full().occlude()));
+        Some(
+            layer
+                .with_animation(
+                    ElementId::Name(id.into()),
+                    Animation::new(Duration::from_millis(ms)),
+                    move |el, t| el.opacity(shown(t)),
                 )
                 .into_any_element(),
         )
@@ -641,6 +729,7 @@ impl AppShell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.overlay.menu_gen = self.overlay.menu_gen.wrapping_add(1);
         self.menu = Some(MenuState { target, position, corner, submenu: None, focused: None });
         self.inputs.picker.update(cx, |i, cx| i.set_value("", window, cx));
         window.focus(&self.overlay_focus, cx);
@@ -1420,6 +1509,7 @@ impl AppShell {
                 .occlude()
                 .child(self.submenu_panel(s, cx))
         });
+        let reduced_menu = cx.reduce_motion();
         let panel = div()
             .id("menu-layer")
             .relative()
@@ -1449,7 +1539,18 @@ impl AppShell {
                             .position(state.position)
                             .anchor(state.corner)
                             .snap_to_window_with_margin(px(MARGIN))
-                            .child(panel),
+                            .child(panel.with_animation(
+                                ("menu-in", self.overlay.menu_gen),
+                                Animation::new(Duration::from_millis(if cx.reduce_motion() {
+                                    100
+                                } else {
+                                    MENU_IN_MS
+                                })),
+                                move |el, t| {
+                                    let p = out_quint(t);
+                                    el.opacity(p).top(px(if reduced_menu { 0.0 } else { (1.0 - p) * 6.0 }))
+                                },
+                            )),
                     ),
             )
             .with_priority(2)
