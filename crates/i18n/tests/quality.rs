@@ -1,5 +1,6 @@
 //! Qualité des fichiers de traduction livrés : syntaxe, parité des clés et des
 //! variables avec l'anglais, typographie française.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
 

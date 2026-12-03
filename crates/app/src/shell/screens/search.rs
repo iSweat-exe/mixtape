@@ -755,6 +755,7 @@ impl AppShell {
         artists
     }
 
+    #[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
     fn artist_card(
         &self,
         index: usize,

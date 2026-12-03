@@ -793,6 +793,11 @@ impl Inner {
         true
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        clippy::cognitive_complexity,
+        reason = "vérification d'un message : une seule suite de contrôles"
+    )]
     fn on_gossip(
         &self,
         id: SessionId,

@@ -124,6 +124,7 @@ impl SignedUpdate {
     }
 }
 
+#[allow(clippy::too_many_arguments, reason = "champs de la signature d'une mise à jour")]
 fn signing_msg(
     playlist: &PlaylistId,
     cert: &DeviceCert,

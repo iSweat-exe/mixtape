@@ -1,5 +1,6 @@
 //! Écoute synchronisée à trois appareils réels (nœuds iroh sur la boucle
 //! locale), chacun avec son propre compte : l'hôte pilote, les invités suivent.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::too_many_lines)]
 
 use std::time::Duration;
 

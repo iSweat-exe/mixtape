@@ -1053,6 +1053,7 @@ impl AppShell {
             .collect()
     }
 
+    #[allow(clippy::expect_used, reason = "le menu est ouvert quand une touche lui parvient")]
     fn menu_key(
         &mut self,
         ev: &KeyDownEvent,
@@ -1132,6 +1133,7 @@ impl AppShell {
             .unwrap_or_default()
     }
 
+    #[allow(clippy::cognitive_complexity, reason = "gestion de touches : un seul aiguillage")]
     pub(in crate::shell) fn run_menu(
         &mut self,
         action: MenuAction,

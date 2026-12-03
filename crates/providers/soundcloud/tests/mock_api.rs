@@ -1,5 +1,6 @@
 //! Parcours complets contre un faux serveur SoundCloud local : jeton, recherche,
 //! flux (v2 et officiel avec redirection), erreurs d'authentification.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::{Read, Write};
 use std::net::TcpListener;

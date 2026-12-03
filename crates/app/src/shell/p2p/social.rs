@@ -1342,6 +1342,7 @@ impl AppShell {
             .into_any_element()
     }
 
+    #[allow(clippy::too_many_arguments, reason = "fonction interne de rendu")]
     fn activity_row(
         &self,
         id: PlaylistId,

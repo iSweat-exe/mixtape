@@ -360,6 +360,11 @@ pub struct Acl {
 
 impl Acl {
     /// `entries` doit ne contenir que des entrées déjà vérifiées.
+    #[allow(
+        clippy::too_many_lines,
+        clippy::expect_used,
+        reason = "calcul unique de l'historique des droits; la liste des propriétaires contient toujours le créateur"
+    )]
     pub fn compute<'a>(
         playlist: PlaylistId,
         entries: impl IntoIterator<Item = &'a AclEntry>,

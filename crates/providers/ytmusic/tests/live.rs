@@ -1,5 +1,6 @@
 //! Parcours contre le vrai service. Ignorés par défaut (réseau, service changeant) :
 //! `cargo test -p mixtape-ytmusic --test live -- --ignored --nocapture`.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_provider::AudioSource;
 use mixtape_ytmusic::YtMusic;

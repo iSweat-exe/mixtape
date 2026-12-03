@@ -93,6 +93,10 @@ impl fmt::Debug for Localizer {
 
 impl Localizer {
     /// Localiseur sur les langues livrées, négociées avec `requested`.
+    #[allow(
+        clippy::panic,
+        reason = "les traductions livrées sont embarquées et vérifiées par les tests"
+    )]
     pub fn new(
         requested: &[LanguageIdentifier],
         pseudo: Pseudo,

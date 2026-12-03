@@ -88,6 +88,10 @@ impl RenderOnce for Icon {
 /// Icône qui passe du contour à sa variante remplie : un ressort léger les fond
 /// l'une dans l'autre, et la remplie se pose en dépassant à peine sa taille avant
 /// de s'y fixer (sans rebond avec « Réduire les animations »).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "fonction interne de rendu : regrouper ces paramètres n'apporterait rien"
+)]
 fn active_icon(
     outline: IconName,
     filled: IconName,

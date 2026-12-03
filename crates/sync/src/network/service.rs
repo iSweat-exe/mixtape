@@ -37,6 +37,7 @@ impl Service {
         Self::start_with(identity, config, pseudo, Some(Store::open(dir)?))
     }
 
+    #[allow(clippy::expect_used, reason = "un verrou empoisonné est un bogue")]
     pub fn start_with(
         identity: Identity,
         config: NetworkConfig,
@@ -81,6 +82,7 @@ impl Service {
 
     /// Exécute une opération asynchrone du nœud et attend son résultat.
     /// À appeler hors du fil de l'interface.
+    #[allow(clippy::expect_used, reason = "le runtime n'est arrêté qu'à la destruction du service")]
     pub fn block_on<F: Future>(
         &self,
         f: F,
@@ -95,6 +97,7 @@ impl Service {
     }
 
     /// Événements arrivés depuis le dernier appel, dans l'ordre.
+    #[allow(clippy::expect_used, reason = "un verrou empoisonné est un bogue")]
     pub fn take_events(&self) -> Vec<Event> {
         std::mem::take(&mut *self.events.lock().expect("file d'événements empoisonnée"))
     }

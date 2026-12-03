@@ -417,6 +417,10 @@ impl DeferredSeek {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "boucle de décodage unique : la scinder sépare des états partagés"
+)]
 fn decoder_loop(
     commands: Receiver<Command>,
     events: Sender<PlayerEvent>,

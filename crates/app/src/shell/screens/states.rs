@@ -321,7 +321,7 @@ impl AppShell {
                             ),
                         ),
                         ActivityKind::Moved { .. } => ("↕", t!("offline-moved")),
-                        _ => ("·", crate::shell::collection::activity_action(&a, true)),
+                        _ => ("·", crate::shell::collection::activity_action(a, true)),
                     };
                     pending.push(format!("{sign} {text}"));
                 }

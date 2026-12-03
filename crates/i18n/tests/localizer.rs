@@ -1,4 +1,5 @@
 //! Comportement du localiseur : pluriels, négociation, repli, pseudo-localisation.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_i18n::*;
 

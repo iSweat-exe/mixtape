@@ -68,7 +68,7 @@ impl Platform {
             Self {
                 storage: Arc::new(FsStorage::default()),
                 secrets: Arc::new(KeyringSecrets),
-                http: Arc::new(UreqHttp::default()),
+                http: Arc::new(UreqHttp),
             }
         }
         #[cfg(target_family = "wasm")]

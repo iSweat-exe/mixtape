@@ -930,13 +930,10 @@ mod tests {
         std::fs::write(&file, &bytes).unwrap();
         let target = tmp.path().join("mixtape");
         // Soit le fichier n'est plus lisible, soit la signature ne correspond plus : jamais d'installation.
-        match Payload::from_file(&file) {
-            Ok(Some(tampered)) => {
-                let mut install_job = job(Some(tampered), target.clone());
-                install_job.key = Some(key.verifying_key().to_bytes());
-                assert!(matches!(outcome(&collect(&install_job)), Outcome::Failed(_)));
-            }
-            Ok(None) | Err(_) => {}
+        if let Ok(Some(tampered)) = Payload::from_file(&file) {
+            let mut install_job = job(Some(tampered), target.clone());
+            install_job.key = Some(key.verifying_key().to_bytes());
+            assert!(matches!(outcome(&collect(&install_job)), Outcome::Failed(_)));
         }
         assert!(!target.join("mixtape.exe").exists());
     }

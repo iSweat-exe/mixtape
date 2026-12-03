@@ -8,6 +8,7 @@
 use mixtape_provider::Provider;
 
 /// Un exemplaire de chaque service prévu compilé dans ce binaire, sans identifiants.
+#[allow(unused_mut, clippy::vec_init_then_push)]
 pub fn planned() -> Vec<Box<dyn Provider>> {
     #[allow(unused_mut, clippy::vec_init_then_push)]
     let mut list: Vec<Box<dyn Provider>> = Vec::new();
