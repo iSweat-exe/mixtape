@@ -16,7 +16,7 @@ use mixtape_ui::i18n::t;
 use mixtape_ui::{ActiveTheme, IconName, InputEvent, InputState, ToHsla};
 use mixtape_userdata::backup::{self, Archive};
 use mixtape_userdata::cloud;
-use mixtape_userdata::profiles::{Profile, Profiles};
+use mixtape_userdata::profiles::{Profile, Profiles, system_user_name};
 
 /// Called with the identifier of the profile that was chosen.
 pub type OnPick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -46,9 +46,24 @@ pub struct ProfilePicker {
     _subscription: Subscription,
 }
 
+/// Name shown for a profile that was never named: the person's account name on this
+/// computer, otherwise a generic one.
+pub(crate) fn default_name() -> String {
+    system_user_name().unwrap_or_else(|| t!("profile-default-name"))
+}
+
 /// Name shown for a profile.
 fn name_of(profile: &Profile) -> String {
-    profile.display_name(&t!("profile-default-name")).to_owned()
+    profile.display_name(&default_name()).to_owned()
+}
+
+/// One backup per profile: the same file is often reachable through several cloud folders
+/// (a synced folder and its virtual drive), the most recent one is kept.
+fn one_per_profile(mut found: Vec<cloud::Found>) -> Vec<cloud::Found> {
+    found.sort_by(|a, b| b.exported_at.cmp(&a.exported_at).then_with(|| a.path.cmp(&b.path)));
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|f| f.sync_id.is_empty() || seen.insert(f.sync_id.clone()));
+    found
 }
 
 fn peer_of(profile: &Profile) -> Peer {
@@ -84,7 +99,7 @@ impl ProfilePicker {
         cx.spawn(async move |this, cx| {
             let found = task.await;
             let _ = this.update(cx, |picker, cx| {
-                picker.found = found;
+                picker.found = one_per_profile(found);
                 cx.notify();
             });
         })
@@ -332,12 +347,14 @@ impl ProfilePicker {
         cx: &mut Context<Self>,
     ) -> Div {
         let c = cx.theme().colors.clone();
+        let deletable = self.profiles.list().len() > 1;
         let tiles: Vec<AnyElement> = self
             .profiles
             .list()
             .iter()
             .map(|profile| {
                 let id = profile.id.clone();
+                let delete_id = profile.id.clone();
                 let picture = div()
                     .relative()
                     .child(Avatar::new(peer_of(profile)).diameter(PICTURE))
@@ -356,14 +373,35 @@ impl ProfilePicker {
                                 .child(Icon::new(IconName::Edit).size(px(32.0))),
                         )
                     });
-                tile(SharedString::from(format!("profile-{id}")), picture, name_of(profile), cx)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if managing {
-                            this.go(Mode::Rename(id.clone()), window, cx);
-                        } else {
-                            this.choose(&id, window, cx);
-                        }
-                    }))
+                let tile =
+                    tile(SharedString::from(format!("profile-{id}")), picture, name_of(profile), cx)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if managing {
+                                this.go(Mode::Rename(id.clone()), window, cx);
+                            } else {
+                                this.choose(&id, window, cx);
+                            }
+                        }));
+                // Deleting is a button of its own under the picture, not hidden in the rename
+                // form. A sibling of the tile, so a click on it never also renames.
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(tile)
+                    .when(managing && deletable, |d| {
+                        d.child(
+                            Button::new(SharedString::from(format!("profile-remove-{delete_id}")))
+                                .label(t!("profile-delete"))
+                                .icon(IconName::Trash)
+                                .size(ButtonSize::Small)
+                                .variant(ButtonVariant::Danger)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.go(Mode::Delete(delete_id.clone()), window, cx);
+                                })),
+                        )
+                    })
                     .into_any_element()
             })
             .collect();
@@ -382,16 +420,28 @@ impl ProfilePicker {
         let add = tile("profile-add".into(), add_picture, t!("profile-add"), cx)
             .on_click(cx.listener(|this, _, window, cx| this.go(Mode::Add, window, cx)));
 
-        let cloud_backups = self.found.iter().take(4).enumerate().map(|(i, f)| {
-            let path = f.path.clone();
-            let name = if f.name.is_empty() { t!("profile-imported-name") } else { f.name.clone() };
-            Button::new(SharedString::from(format!("restore-{i}")))
-                .label(t!("profile-restore-from-cloud", name = name))
-                .icon(IconName::Import)
-                .size(ButtonSize::Small)
-                .variant(ButtonVariant::Ghost)
-                .on_click(cx.listener(move |this, _, _, cx| this.import(path.clone(), cx)))
-        });
+        // Only the profiles that are not on this device yet: a backup of a profile that is
+        // already here (or was just restored) is not offered again.
+        let local: std::collections::HashSet<&str> =
+            self.profiles.list().iter().map(|p| p.sync_id.as_str()).collect();
+        let cloud_backups: Vec<Button> = self
+            .found
+            .iter()
+            .filter(|f| f.sync_id.is_empty() || !local.contains(f.sync_id.as_str()))
+            .take(4)
+            .enumerate()
+            .map(|(i, f)| {
+                let path = f.path.clone();
+                let name =
+                    if f.name.is_empty() { t!("profile-imported-name") } else { f.name.clone() };
+                Button::new(SharedString::from(format!("restore-{i}")))
+                    .label(t!("profile-restore-from-cloud", name = name))
+                    .icon(IconName::Import)
+                    .size(ButtonSize::Small)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(move |this, _, _, cx| this.import(path.clone(), cx)))
+            })
+            .collect();
 
         let footer = div()
             .flex()
@@ -447,7 +497,7 @@ impl ProfilePicker {
     ) -> Div {
         let renaming = matches!(self.mode, Mode::Rename(_));
         let delete = match &self.mode {
-            Mode::Rename(id) if *id != mixtape_core::layout::DEFAULT_PROFILE => Some(id.clone()),
+            Mode::Rename(id) if self.profiles.list().len() > 1 => Some(id.clone()),
             _ => None,
         };
         div()

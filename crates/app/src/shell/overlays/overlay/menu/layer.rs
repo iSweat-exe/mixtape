@@ -250,7 +250,7 @@ impl AppShell {
                     }))
                     .child(
                         Cover::new(p.monogram.clone(), p.color)
-                            .image(None)
+                            .image(p.image.clone())
                             .size(px(26.0))
                             .radius(px(5.0)),
                     )

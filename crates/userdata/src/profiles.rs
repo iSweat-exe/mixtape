@@ -51,6 +51,8 @@ struct Stored {
     profiles: Vec<Profile>,
     /// Profile used last, preselected in the picker.
     last: Option<String>,
+    /// The default profile was deleted: it is not put back at the next launch.
+    default_removed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,8 +61,8 @@ pub enum Error {
     EmptyName,
     /// No profile has this identifier.
     Unknown,
-    /// The default profile cannot be deleted.
-    Default,
+    /// The last remaining profile cannot be deleted: there must be someone to listen.
+    Last,
     /// The list could not be written.
     Save(String),
 }
@@ -73,7 +75,7 @@ impl std::fmt::Display for Error {
         match self {
             Self::EmptyName => f.write_str("the name is empty"),
             Self::Unknown => f.write_str("unknown profile"),
-            Self::Default => f.write_str("the default profile cannot be deleted"),
+            Self::Last => f.write_str("the last profile cannot be deleted"),
             Self::Save(e) => write!(f, "could not save the profiles: {e}"),
         }
     }
@@ -117,8 +119,46 @@ pub fn clean_name(name: &str) -> String {
         .collect()
 }
 
+/// Name of the person using this computer (the account name of the system), if known: the
+/// name shown for a profile that was never named.
+pub fn system_user_name() -> Option<String> {
+    ["USERNAME", "USER", "LOGNAME"]
+        .iter()
+        .find_map(|key| std::env::var(key).ok())
+        .map(|name| clean_name(&name))
+        .filter(|name| !name.is_empty())
+}
+
+/// Deletes the files of a profile. The default profile lives in the root folders, which
+/// also hold what every profile shares (themes, the list of profiles, other profiles): only
+/// its own files go.
+fn erase_files(id: &str) {
+    if id != DEFAULT_PROFILE {
+        for dir in [layout::config_dir_of(id), layout::data_dir_of(id)].into_iter().flatten() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        return;
+    }
+    use layout::names;
+    let files = [
+        (layout::config_dir_of(id), [names::SETTINGS, names::LIKED, names::AVATAR]),
+        (layout::data_dir_of(id), [names::RESUME, names::HISTORY, names::IMPORT]),
+    ];
+    for (dir, files) in files {
+        if let Some(dir) = dir {
+            for file in files {
+                let _ = std::fs::remove_file(dir.join(file));
+            }
+        }
+    }
+    if let Some(dir) = layout::data_dir_of(id) {
+        let _ = std::fs::remove_dir_all(dir.join(names::PLAYLISTS));
+    }
+}
+
 impl Profiles {
-    /// The profiles saved on this device. The default profile is always there, first.
+    /// The profiles saved on this device. There is always at least one; the default profile
+    /// comes first unless it was deleted.
     pub fn load() -> Self {
         Self::load_from(layout::profiles_file())
     }
@@ -132,7 +172,11 @@ impl Profiles {
         stored.profiles.retain(|p| layout::is_valid_profile_id(&p.id));
         let mut seen = std::collections::HashSet::new();
         stored.profiles.retain(|p| seen.insert(p.id.clone()));
-        if !stored.profiles.iter().any(|p| p.id == DEFAULT_PROFILE) {
+        // Never empty: if the list is lost, the default profile comes back.
+        if stored.profiles.is_empty()
+            || (!stored.default_removed && !stored.profiles.iter().any(|p| p.id == DEFAULT_PROFILE))
+        {
+            stored.default_removed = false;
             stored.profiles.insert(
                 0,
                 Profile {
@@ -249,22 +293,24 @@ impl Profiles {
 
     /// Deletes a profile and its files on this device. Its sessions in the system vault
     /// are not listed by the vault, so they stay until the user removes them there.
+    /// The last profile is kept.
     pub fn remove(
         &mut self,
         id: &str,
     ) -> Result<(), Error> {
-        if id == DEFAULT_PROFILE {
-            return Err(Error::Default);
-        }
         let index = self.stored.profiles.iter().position(|p| p.id == id).ok_or(Error::Unknown)?;
+        if self.stored.profiles.len() <= 1 {
+            return Err(Error::Last);
+        }
         self.stored.profiles.remove(index);
+        if id == DEFAULT_PROFILE {
+            self.stored.default_removed = true;
+        }
         if self.stored.last.as_deref() == Some(id) {
             self.stored.last = None;
         }
         self.save()?;
-        for dir in [layout::config_dir_of(id), layout::data_dir_of(id)].into_iter().flatten() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        erase_files(id);
         Ok(())
     }
 
@@ -338,11 +384,25 @@ mod tests {
         let b = profiles.add("B", None).unwrap();
         assert_ne!(a.id, b.id);
         assert_ne!(a.sync_id, b.sync_id);
-        assert_eq!(profiles.remove(DEFAULT_PROFILE), Err(Error::Default));
         assert_eq!(profiles.remove("unknown"), Err(Error::Unknown));
         profiles.remove(&a.id).unwrap();
         assert!(profiles.get(&a.id).is_none());
         assert_eq!(profiles.list().len(), 2);
+    }
+
+    #[test]
+    fn the_default_profile_can_be_deleted_but_not_the_last_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut profiles = Profiles::load_from(file(&dir));
+        assert_eq!(profiles.remove(DEFAULT_PROFILE), Err(Error::Last));
+        let b = profiles.add("B", None).unwrap();
+        profiles.remove(DEFAULT_PROFILE).unwrap();
+        assert_eq!(profiles.remove(&b.id), Err(Error::Last));
+
+        // It does not come back at the next launch.
+        let again = Profiles::load_from(file(&dir));
+        let ids: Vec<_> = again.list().iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, [b.id.as_str()]);
     }
 
     #[test]

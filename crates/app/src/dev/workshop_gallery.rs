@@ -266,6 +266,7 @@ impl Workshop {
                 } else {
                     t!("atp-meta-shared", tracks = p.track_count, members = p.members.len().min(3))
                 },
+                image: None,
             })
             .collect();
         let rd = &demo::playlists()[0];
@@ -291,6 +292,7 @@ impl Workshop {
                     color: p.color,
                     title: p.title.into(),
                     meta: String::new(),
+                    image: None,
                 })
                 .collect()
         };

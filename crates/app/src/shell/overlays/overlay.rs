@@ -413,6 +413,7 @@ impl AppShell {
                         color: p.color,
                         title: p.title.to_owned(),
                         meta,
+                        image: self.playlist_image(p),
                     },
                 )
             })

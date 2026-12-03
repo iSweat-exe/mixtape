@@ -504,7 +504,7 @@ impl AppShell {
             .network
             .pseudo()
             .or_else(|| self.profile.active.name.clone())
-            .unwrap_or_else(|| t!("you-capital"))
+            .unwrap_or_else(|| self.profile_name())
     }
 
     /// The user's avatar, coloured from their key.

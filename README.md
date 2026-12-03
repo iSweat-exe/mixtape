@@ -33,7 +33,7 @@
 </p>
 
 > [!WARNING]
-> **Version 1.0.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music, Deezer and Tidal only exists as a draft.
+> **Version 1.1.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music, Deezer and Tidal only exists as a draft.
 
 ## Why mixtape
 

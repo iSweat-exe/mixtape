@@ -106,7 +106,7 @@ fn service_name(service: Service) -> &'static str {
 impl AppShell {
     /// Name of the profile in use, as shown.
     pub(in crate::shell) fn profile_name(&self) -> String {
-        self.profile.active.display_name(&t!("profile-default-name")).to_owned()
+        self.profile.active.display_name(&crate::profile_picker::default_name()).to_owned()
     }
 
     fn profile_message(
@@ -268,7 +268,8 @@ impl AppShell {
                 });
                 match result {
                     Ok(profile) => {
-                        let name = profile.display_name(&t!("profile-default-name")).to_owned();
+                        let name =
+                            profile.display_name(&crate::profile_picker::default_name()).to_owned();
                         shell.profile_message(true, t!("profile-imported-here", name = name));
                     }
                     Err(e) => shell

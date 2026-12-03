@@ -333,11 +333,7 @@ impl AppShell {
             .pt(px(14.0))
             .border_t_1()
             .border_color(divider)
-            // No dot: the "Online" line right next to it already says so.
-            .child(
-                Avatar::new(mixtape_ui::components::Peer { online: None, ..me.clone() })
-                    .diameter(32.0),
-            )
+            .child(Avatar::new(me.clone()).diameter(32.0))
             .child(
                 div()
                     .flex()
@@ -351,10 +347,8 @@ impl AppShell {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
                             .text_size(px(12.0))
                             .text_color(c.text_secondary.hsla())
-                            .child(div().size(px(6.0)).rounded_full().bg(c.success.hsla()))
                             .child(t!("presence-online-direct")),
                     ),
             )

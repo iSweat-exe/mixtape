@@ -187,6 +187,9 @@ pub struct PlaylistChoice {
     pub color: Color,
     pub title: String,
     pub meta: String,
+    /// The playlist's cover (chosen picture or artwork of its first tracks), when cached;
+    /// otherwise the monogram holds the place.
+    pub image: Option<std::path::PathBuf>,
 }
 
 pub fn add_to_playlist(
@@ -220,7 +223,12 @@ pub fn add_to_playlist(
                 .when(!on_it, |d| d.hover(move |s| s.bg(hover)))
                 .on_click(on(emit, Event::Toggle(i)))
                 .child(checkbox(on_it, cx))
-                .child(Cover::new(p.monogram.clone(), p.color).size(px(30.0)).radius(px(6.0)))
+                .child(
+                    Cover::new(p.monogram.clone(), p.color)
+                        .image(p.image.clone())
+                        .size(px(30.0))
+                        .radius(px(6.0)),
+                )
                 .child(
                     div()
                         .flex()
@@ -483,6 +491,7 @@ pub fn palette(
                     row(
                         i,
                         Cover::new(p.monogram.clone(), p.color)
+                            .image(p.image.clone())
                             .size(px(26.0))
                             .radius(px(6.0))
                             .into_any_element(),
