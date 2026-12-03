@@ -374,7 +374,8 @@ impl AppShell {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // No `use super::*`: it would bring in the `gpui::test` macro, which shadows `#[test]`.
+    use super::{from_ratio, signed, to_ratio};
 
     #[test]
     fn sliders_map_to_values_and_back() {

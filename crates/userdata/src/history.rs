@@ -220,7 +220,7 @@ mod tests {
     fn a_listen_counts_after_half_the_track_within_limits() {
         assert_eq!(listen_threshold_ms(Some(200_000)), 100_000);
         assert_eq!(listen_threshold_ms(Some(600_000)), MAX_THRESHOLD_MS, "four minutes at most");
-        assert_eq!(listen_threshold_ms(Some(40_000)), 30_000_u64.min(40_000));
+        assert_eq!(listen_threshold_ms(Some(40_000)), 30_000);
         assert_eq!(listen_threshold_ms(Some(20_000)), 20_000, "a very short track: all of it");
         assert_eq!(listen_threshold_ms(None), MIN_LISTEN_MS);
     }
