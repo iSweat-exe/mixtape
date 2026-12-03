@@ -14,6 +14,11 @@ use mixtape_ui::i18n::t;
 use crate::library::{self, LocalTrack};
 use crate::shell::AppShell;
 
+mod controls;
+mod likes;
+mod outputs;
+mod resume;
+
 /// Track shown by the player bar.
 #[derive(Debug, Clone)]
 pub(in crate::shell) struct NowPlaying {
@@ -109,46 +114,6 @@ impl AppShell {
         })
     }
 
-    /// Is the current track liked?
-    pub(in crate::shell) fn is_liked(&self) -> bool {
-        self.queue.current().is_some_and(|t| self.likes.contains(t))
-    }
-
-    /// Heart button: likes the current track (with its metadata and cover), or unlikes it.
-    pub(in crate::shell) fn toggle_like(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(current) = self.queue.current().cloned() else {
-            return;
-        };
-        let Some(track) = self.enrich(&current) else {
-            self.playback.playback_error = Some(t!("like-local-unsupported"));
-            cx.notify();
-            return;
-        };
-        self.ensure_catalog(&track);
-        if let Err(e) = self.likes.toggle(track) {
-            self.settings_error = Some(e);
-        }
-        cx.notify();
-    }
-
-    /// IDs of liked tracks: local ones first, then YouTube Music and Spotify, without duplicates.
-    pub(in crate::shell) fn liked_ids(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.likes.tracks().iter().map(|t| t.id.clone()).collect();
-        if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.browse.library {
-            ids.extend(lib.liked.iter().map(|s| s.video_id.clone()));
-        }
-        if let Some(crate::shell::ytmusic::View::Ready(lib)) = &self.services.spotify_state.library
-        {
-            ids.extend(lib.liked.iter().cloned());
-        }
-        let mut seen = std::collections::HashSet::new();
-        ids.retain(|id| seen.insert(id.clone()));
-        ids
-    }
-
     pub(in crate::shell) fn is_playing(&self) -> bool {
         self.playback.resolving.is_some()
             || matches!(
@@ -185,113 +150,6 @@ impl AppShell {
             position_ms: status.map_or(0, |s| s.position.as_millis() as u64),
             playing: self.is_playing(),
         })
-    }
-
-    /// The audio output is open (or could not be).
-    pub(in crate::shell) fn audio_opened(
-        &mut self,
-        result: Result<Player, mixtape_audio::Error>,
-        cx: &mut Context<Self>,
-    ) {
-        match result {
-            Ok(player) => {
-                player.set_volume(self.playback.volume);
-                self.playback.player = Some(player);
-                self.apply_audio_settings();
-            }
-            Err(e) => {
-                tracing::error!("audio output: {e}");
-                self.playback.audio_error = Some(e.to_string());
-            }
-        }
-        cx.notify();
-    }
-
-    /// Sends the audio settings (equalizer, crossfade, loudness, speed and pitch) to the engine.
-    pub(in crate::shell) fn apply_audio_settings(&self) {
-        let Some(player) = &self.playback.player else {
-            return;
-        };
-        let a = &self.settings.audio;
-        player.set_equalizer(a.equalizer.engine());
-        player.set_limiter(a.limiter);
-        player.set_normalization(a.normalize);
-        player.set_crossfade(a.crossfade_length());
-        player.set_tuning(a.tuning());
-    }
-
-    /// Re-reads the system's audio outputs (when the dialog opens).
-    pub(in crate::shell) fn refresh_outputs(&mut self) {
-        self.playback.outputs = mixtape_audio::output_devices();
-    }
-
-    /// Rank of the output in use in `outputs`: the chosen one, otherwise the default.
-    pub(in crate::shell) fn selected_output(&self) -> Option<usize> {
-        let wanted = self.settings.audio.output.as_deref();
-        self.playback
-            .outputs
-            .iter()
-            .position(|d| Some(d.name.as_str()) == wanted)
-            .or_else(|| self.playback.outputs.iter().position(|d| d.is_default))
-    }
-
-    /// Switches playback to output `index` of `outputs`: the engine is reopened on this device
-    /// (in the background, as at launch), then the current track resumes at the same position,
-    /// playing or paused as before.
-    pub(in crate::shell) fn pick_output(
-        &mut self,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(device) = self.playback.outputs.get(index).cloned() else {
-            return;
-        };
-        if self.selected_output() == Some(index) {
-            return;
-        }
-        self.settings.audio.output = (!device.is_default).then(|| device.name.clone());
-        self.persist_settings();
-        let was_playing = self.is_playing();
-        let position_ms =
-            self.playback.status.as_ref().map_or(0, |s| s.position.as_millis() as u64);
-        let name = device.name;
-        let open = cx.background_executor().spawn(async move { Player::open(Some(&name)) });
-        cx.spawn(async move |this, cx| {
-            let result = open.await;
-            let _ = this.update(cx, |shell, cx| {
-                shell.output_switched(result, was_playing, position_ms, cx)
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
-    fn output_switched(
-        &mut self,
-        result: Result<Player, mixtape_audio::Error>,
-        was_playing: bool,
-        position_ms: u64,
-        cx: &mut Context<Self>,
-    ) {
-        match result {
-            Ok(player) => {
-                player.set_volume(self.playback.volume);
-                if let Some(old) = self.playback.player.replace(player) {
-                    old.stop();
-                }
-                self.apply_audio_settings();
-                self.playback.audio_error = None;
-                if let Some(track) = self.queue.current().cloned() {
-                    self.resume.resume_at = (position_ms > 0).then_some((track, position_ms));
-                    self.load_current(was_playing, cx);
-                }
-            }
-            Err(e) => {
-                tracing::error!("audio output: {e}");
-                self.playback.audio_error = Some(e.to_string());
-            }
-        }
-        cx.notify();
     }
 
     /// Reads the engine state and handles the end of track.
@@ -609,130 +467,6 @@ impl AppShell {
         cx.notify();
     }
 
-    pub(in crate::shell) fn next(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        if self.listen_intercept(mixtape_p2p::Command::Skip, cx) {
-            return;
-        }
-        if self.queue.advance().is_some() {
-            self.load_current(self.is_playing() || self.playback.status.is_none(), cx);
-        }
-    }
-
-    /// As usual players do: back to the start first, then previous track.
-    pub(in crate::shell) fn previous(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        if self.listen_intercept(mixtape_p2p::Command::Previous, cx) {
-            return;
-        }
-        let position = self.playback.status.as_ref().map_or(Duration::ZERO, |s| s.position);
-        if position > Duration::from_secs(3) {
-            self.seek_to(Duration::ZERO, cx);
-        } else if self.queue.back().is_some() {
-            self.load_current(self.is_playing(), cx);
-        }
-    }
-
-    pub(in crate::shell) fn seek_ratio(
-        &mut self,
-        ratio: f32,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(now) = self.now_playing() {
-            let target = Duration::from_millis((f64::from(ratio) * now.duration_ms as f64) as u64);
-            self.seek_to(target, cx);
-        }
-    }
-
-    pub(in crate::shell) fn seek_to(
-        &mut self,
-        position: Duration,
-        cx: &mut Context<Self>,
-    ) {
-        if self.guest_seek(position, cx) {
-            return;
-        }
-        // Track ended: the engine has no stream left to reposition. Reload it and jump to the
-        // requested position, instead of replaying it from the start (or doing nothing).
-        let ended = self.playback.resolving.is_none()
-            && self.playback.status.as_ref().is_some_and(|s| s.state == PlaybackState::Ended);
-        if ended && let Some(track) = self.queue.current().cloned() {
-            let ms = position.as_millis() as u64;
-            self.resume.resume_at = (ms > 0).then_some((track, ms));
-            self.load_current(true, cx);
-            return;
-        }
-        if let Some(player) = &self.playback.player {
-            player.seek(position);
-            // Immediate display, before the engine confirms.
-            if let Some(s) = &mut self.playback.status {
-                s.position = position;
-            }
-            cx.notify();
-        }
-    }
-
-    pub(in crate::shell) fn set_volume(
-        &mut self,
-        volume: f32,
-        cx: &mut Context<Self>,
-    ) {
-        self.playback.volume = volume;
-        if let Some(player) = &self.playback.player {
-            player.set_volume(volume);
-        }
-        cx.notify();
-    }
-
-    pub(in crate::shell) fn toggle_shuffle(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
-        let on = !self.queue.shuffle();
-        self.queue.set_shuffle(on, seed);
-        cx.notify();
-    }
-
-    pub(in crate::shell) fn cycle_repeat(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) {
-        let next = self.queue.repeat().cycle();
-        self.queue.set_repeat(next);
-        cx.notify();
-    }
-
-    pub(in crate::shell) fn remove_from_queue(
-        &mut self,
-        index: usize,
-        cx: &mut Context<Self>,
-    ) {
-        let was_current = self.queue.remove(index);
-        if was_current {
-            match (self.queue.current().is_some(), &self.playback.player) {
-                (true, _) => self.load_current(self.is_playing(), cx),
-                (false, Some(p)) => p.stop(),
-                (false, None) => {}
-            }
-        }
-        cx.notify();
-    }
-
-    pub(in crate::shell) fn move_in_queue(
-        &mut self,
-        from: usize,
-        to: usize,
-        cx: &mut Context<Self>,
-    ) {
-        self.queue.move_track(from, to);
-        cx.notify();
-    }
-
     /// Opens the system's file picker.
     pub(in crate::shell) fn open_files(
         &mut self,
@@ -858,91 +592,6 @@ impl AppShell {
     /// Saves the settings; a failure shows as a banner instead of being ignored.
     pub(in crate::shell) fn persist_settings(&mut self) {
         self.settings_error = self.settings.save().err();
-    }
-
-    /// Requeues the last played track, loaded paused; the position is applied once the stream
-    /// is open (see [`Self::apply_resume_position`]).
-    fn restore_session(
-        &mut self,
-        saved: crate::resume::Resume,
-        cx: &mut Context<Self>,
-    ) {
-        self.resume.resume_saved = Some(saved.clone());
-        let Some(mixtape_p2p::Track(track)) = saved.track else {
-            return;
-        };
-        if self.queue.current().is_some() || !track.provider.is_shareable() {
-            return;
-        }
-        self.ensure_catalog(&track);
-        self.queue.add_to_queue(track.clone());
-        if self.queue.advance().is_some() {
-            self.resume.resume_at = (saved.position_ms > 0).then_some((track, saved.position_ms));
-            self.load_current(false, cx);
-            cx.notify();
-        }
-    }
-
-    /// Resumed track: jumps to the saved position as soon as the engine has opened it. Abandoned
-    /// if the user has moved on.
-    fn apply_resume_position(&mut self) {
-        let Some((track, ms)) = &self.resume.resume_at else {
-            return;
-        };
-        if !self.queue.current().is_some_and(|c| c.same_track(track)) {
-            self.resume.resume_at = None;
-            return;
-        }
-        let Some(status) =
-            self.playback.status.as_ref().filter(|_| self.playback.resolving.is_none())
-        else {
-            return;
-        };
-        if !matches!(status.state, PlaybackState::Paused | PlaybackState::Playing) {
-            return;
-        }
-        let Some(player) = &self.playback.player else { return };
-        // Never past the end: the track would end straight away.
-        let end = status.duration.map_or(u64::MAX, |d| d.as_millis() as u64);
-        player.seek(Duration::from_millis((*ms).min(end.saturating_sub(2_000))));
-        self.resume.resume_at = None;
-    }
-
-    /// What to return at the next launch.
-    fn resume_state(&self) -> crate::resume::Resume {
-        let track = self.queue.current().and_then(|t| self.enrich(t));
-        let position_ms = match &self.resume.resume_at {
-            // Position not yet applied: keep the saved one.
-            Some((_, ms)) => *ms,
-            None => self
-                .playback
-                .status
-                .as_ref()
-                .filter(|_| track.is_some() && self.playback.resolving.is_none())
-                .map_or(0, |s| s.position.as_millis() as u64),
-        };
-        crate::resume::Resume {
-            volume: self.playback.volume,
-            track: track.map(mixtape_p2p::Track),
-            position_ms,
-        }
-    }
-
-    /// Writes the resume state if it changed: every 5 s at most, or straight away (`now`, on quit).
-    pub(in crate::shell) fn save_resume(
-        &mut self,
-        now: bool,
-    ) {
-        self.resume.resume_ticks += 1;
-        if !now && self.resume.resume_ticks < 25 {
-            return;
-        }
-        self.resume.resume_ticks = 0;
-        let state = self.resume_state();
-        if self.resume.resume_saved.as_ref() != Some(&state) {
-            crate::resume::save(&state);
-            self.resume.resume_saved = Some(state);
-        }
     }
 }
 
