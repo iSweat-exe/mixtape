@@ -188,6 +188,11 @@ pub fn install(path: &Path) -> Result<(), String> {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        let _ = path;
+        Err("phones are updated by installing the new package".to_owned())
+    }
 }
 
 #[cfg(test)]
