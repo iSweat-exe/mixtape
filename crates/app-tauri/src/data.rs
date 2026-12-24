@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef, layout};
-use mixtape_engine::{PlaybackTools, 
+use mixtape_engine::{ActivityDto, OfferDto, PlaybackTools, 
     AccountLibrary, AdditionDto, HistoryPage, LyricsDto, Page, PlaylistDto, PlaylistSummaryDto,
     Playlists, SearchPage, Services, Shelves, Tile, TrackDto, provider_from_str,
 };
@@ -382,6 +382,16 @@ playlist_command!(invite(id: String, role: String) -> String, |p| p.invite(&id, 
 playlist_command!(join(link: String) -> String, |p| p.join(&link));
 playlist_command!(set_role(id: String, user: String, role: String) -> (),
     |p| p.set_role(&id, &user, &role));
+playlist_command!(set_playlist_cover(id: String, picture: Option<String>) -> (),
+    |p| p.set_cover(&id, picture.as_deref()));
+playlist_command!(set_playlist_visibility(id: String, visibility: String) -> (),
+    |p| p.set_visibility(&id, &visibility));
+playlist_command!(playlist_offers() -> Vec<OfferDto>, |p| Ok(p.offers()));
+playlist_command!(accept_offer(id: String) -> String, |p| p.accept_offer(&id));
+playlist_command!(decline_offer(id: String) -> (), |p| p.decline_offer(&id));
+playlist_command!(playlist_activity(id: String) -> Vec<ActivityDto>, |p| p.changes(&id));
+playlist_command!(undo_activity(id: String, activity: String) -> (),
+    |p| p.undo(&id, &activity));
 playlist_command!(diagnostics() -> Vec<(String, String)>, |p| Ok(p.diagnostics()));
 
 #[derive(Serialize)]

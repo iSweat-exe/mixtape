@@ -105,6 +105,8 @@ export interface Boot {
 export interface NewVersion {
   version: string;
   url: string;
+  /** Downloaded and checked: restarting installs it. */
+  ready: boolean;
 }
 
 export type Background = "artwork" | "image" | "video" | "visualizer" | "gradient" | "plain";
@@ -147,7 +149,14 @@ export interface Settings {
     radio: boolean;
   };
   backup: { enabled: boolean; folder: string | null };
-  system: { history: boolean };
+  system: {
+    history: boolean;
+    media_keys: boolean;
+    tray_icon: boolean;
+    global_shortcuts: boolean;
+  };
+  spotify: { mode: SpotifyMode; client_id: string };
+  lastfm: { enabled: boolean; api_key: string; username: string };
   notifications: NotificationSettings;
   discord: DiscordSettings;
 }
@@ -230,7 +239,21 @@ export interface About {
   folders: [string, string][];
 }
 
+export type FileDrag = { type: "over" } | { type: "leave" } | { type: "drop"; paths: string[] };
+
+/** What the files dropped on the window brought. */
+export interface Dropped {
+  /** Audio files, to be queued. */
+  tracks: Track[];
+  /** The playlist made from a list of links. */
+  playlist: string | null;
+  /** A Spotify export was read. */
+  imported: boolean;
+}
+
 export interface PlaylistSummary {
+  /** Tracks may be added to it. */
+  canEdit: boolean;
   id: string;
   title: string;
   trackCount: number;
@@ -259,8 +282,52 @@ export interface Playlist {
   title: string;
   description: string;
   myRole: Role;
+  /** The picture chosen for it, as a data URL. */
+  cover: string | null;
+  visibility: Visibility;
   tracks: Track[];
   members: Member[];
+}
+
+/** Who may find a playlist. */
+export type Visibility = "private" | "friends" | "link";
+
+/** A playlist a friend offers to share. */
+export interface Offer {
+  id: string;
+  title: string;
+  from: string;
+  trackCount: number;
+}
+
+/** One change made to a playlist. */
+export interface Change {
+  id: string;
+  name: string;
+  mine: boolean;
+  /** Milliseconds since the Unix epoch. */
+  at: number;
+  kind:
+    | "created"
+    | "joined"
+    | "role"
+    | "revoked"
+    | "added"
+    | "removed"
+    | "moved"
+    | "renamed"
+    | "description"
+    | "owner"
+    | "linksRevoked"
+    | "listened";
+  tracks: Track[];
+  target: string | null;
+  role: Role;
+  old: string | null;
+  title: string | null;
+  position: number | null;
+  minutes: number | null;
+  undoable: boolean;
 }
 
 export interface Addition {
@@ -297,3 +364,120 @@ export interface PlaybackTools {
   runtime: string | null;
   canInstall: boolean;
 }
+
+export type SpotifyMode = "official" | "unofficial";
+
+export interface SpotifyStatus {
+  /** Library and search are available (official sign-in). */
+  connected: boolean;
+  signedIn: boolean;
+  name: string | null;
+  playback: "ready" | "premium" | "unavailable" | "failed";
+  error: string | null;
+  /** This build plays Spotify itself and offers the sign-in without a Client ID. */
+  canPlay: boolean;
+  redirectUri: string;
+}
+
+export interface SpotifyPlaylist {
+  id: string;
+  title: string;
+  owner: string;
+  image: string | null;
+  trackCount: number | null;
+}
+
+export interface SpotifyLibrary {
+  playlists: SpotifyPlaylist[];
+  liked: Track[];
+}
+
+export interface ImportState {
+  step: "files" | "matching" | "review" | "done";
+  playlists: { name: string; liked: boolean; selected: boolean; count: number }[];
+  total: number;
+  done: number;
+  matched: number;
+  toReview: number;
+  notFound: number;
+  review: {
+    playlist: number;
+    item: number;
+    title: string;
+    artist: string;
+    options: { track: Track; score: number }[];
+    choice: number;
+  } | null;
+  missing: { title: string; artist: string }[];
+  created: { id: string; title: string }[];
+}
+
+export interface ListenSession {
+  title: string;
+  amHost: boolean;
+  connected: boolean;
+  /** Guests may pause and change track. */
+  sharedControl: boolean;
+  myRights: { pause: boolean; skip: boolean; add: boolean };
+  upcoming: { track: Track; key: string; votes: number; voted: boolean }[];
+  participants: {
+    user: string;
+    name: string;
+    status: "listening" | "buffering" | "paused" | "drifted";
+    offsetMs: number | null;
+    me: boolean;
+    host: boolean;
+    substitute: boolean;
+  }[];
+  unreadable: boolean;
+}
+
+export interface ListenState {
+  session: ListenSession | null;
+  invites: { session: string; title: string; host: string }[];
+  friends: { user: string; name: string; online: boolean }[];
+  /** The host refills the queue from everyone's tastes. */
+  groupRadio: boolean;
+}
+
+export type ListenNotice =
+  | { kind: "invited"; name: string; title: string }
+  | { kind: "ended" }
+  | { kind: "host" }
+  | { kind: "radio"; count: number; people: number }
+  | { kind: "radioEmpty" };
+
+export interface LastfmStatus {
+  connected: boolean;
+  username: string;
+  /** The shared secret is already kept: it does not have to be typed again. */
+  has_secret: boolean;
+}
+
+export interface TrayLabels {
+  show: string;
+  playPause: string;
+  next: string;
+  previous: string;
+  quit: string;
+}
+
+/** What the system refused. */
+export interface SystemFailures {
+  mediaKeys: string | null;
+  trayIcon: string | null;
+  globalShortcuts: string | null;
+}
+
+/** The code a computer shows to pair a phone. */
+export interface PairingCode {
+  /** What the QR code holds. */
+  link: string;
+  /** The QR code, as SVG. */
+  image: string;
+}
+
+export type PairingState =
+  | { state: "closed" | "waiting" | "sending" | "done" | "refused" | "expired" }
+  | { state: "asking"; code: string }
+  | { state: "failed"; message: string };

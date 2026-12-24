@@ -16,9 +16,13 @@ export const SERVICES = ["spotify", "ytmusic", "soundcloud", "deezer"] as const;
 export type Service = (typeof SERVICES)[number];
 
 /** Services that can be searched with these settings. */
-export function searchable(settings: Pick<Settings, "deezer" | "soundcloud">): Service[] {
+export function searchable(
+  settings: Pick<Settings, "deezer" | "soundcloud">,
+  spotify = false,
+): Service[] {
   const { deezer, soundcloud } = settings;
   return [
+    ...(spotify ? (["spotify"] as const) : []),
     "ytmusic",
     ...(soundcloud.mode !== "off" && soundcloud.client_id ? (["soundcloud"] as const) : []),
     ...(deezer.enabled ? (["deezer"] as const) : []),

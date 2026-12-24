@@ -1,18 +1,15 @@
 # Release publication: tag `vX.Y.Z` or `vX.Y.Z-dev.N` / `-alpha.N` /
 # `-beta.N` / `-rc.N` (SemVer, see crates/core/src/version.rs).
 #
-# - Windows: the Mixtape installer (crates/installer), signed with ed25519.
-# - macOS, Linux: cargo-packager packages.
+# - Windows, macOS, Linux: the application of crates/app-tauri (NSIS, DMG, AppImage and deb).
 # - Android, iOS: an APK and an unsigned IPA (mobile.yml), in the same release, plus the
 #   SideStore source on the fixed `mobile-source` release.
 # - The `update.json` update feed is regenerated on each release from the
 #   GitHub releases (`mixtape-pack feed`) and uploaded to the fixed `updates`
 #   release, whose address never changes.
 #
-# Repository secret: MIXTAPE_SIGNING_KEY (ed25519 seed, 64 hex characters;
-# `mixtape-pack key` prints the public key). Without it, the installers are not
-# signed (avoid in production). For the phones: ANDROID_KEYSTORE_BASE64,
-# ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS.
+# Repository secrets, for the phones: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
+# and ANDROID_KEY_ALIAS.
 name: Release
 
 on:
@@ -61,90 +58,64 @@ jobs:
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           case "$tag" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
 
-  windows:
-    name: Installer · Windows
-    needs: check
-    runs-on: windows-latest
-    env:
-      MIXTAPE_SIGNING_KEY: ${{ secrets.MIXTAPE_SIGNING_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Application
-        run: cargo build --release -p mixtape-app-desktop
-      - name: Release tool
-        run: cargo build --release -p mixtape-installer --bin mixtape-pack
-      - name: Verification public key
-        shell: bash
-        run: |
-          if [ -n "$MIXTAPE_SIGNING_KEY" ]; then
-            echo "MIXTAPE_SIGNING_PUBKEY=$(target/release/mixtape-pack.exe key)" >> "$GITHUB_ENV"
-          else
-            echo "::warning::MIXTAPE_SIGNING_KEY missing: installer NOT signed"
-          fi
-      - name: Installer
-        run: cargo build --release -p mixtape-installer --bin mixtape-setup
-      - name: Assembly and signing
-        shell: bash
-        run: |
-          mkdir -p dist
-          target/release/mixtape-pack.exe build \
-            --setup target/release/mixtape-setup.exe \
-            --app target/release/mixtape.exe \
-            --include locales=locales --include themes=themes \
-            --out "dist/Mixtape_${{ needs.check.outputs.version }}_x64-setup.exe"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-windows
-          path: dist/*
-      # For the feed job (it runs on Windows: no rebuild needed).
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tool-pack
-          path: target/release/mixtape-pack.exe
-
-  unix:
+  # The computer application (crates/app-tauri).
+  computers:
     name: Package · ${{ matrix.platform }}
     needs: check
     strategy:
       fail-fast: false
       matrix:
         include:
+          - os: windows-latest
+            platform: windows-x86_64
+            bundles: nsis
           - os: macos-latest
             platform: darwin-aarch64
-            formats: dmg
+            bundles: dmg
           - os: ubuntu-22.04
             platform: linux-x86_64
-            formats: deb
+            bundles: appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libvulkan-dev libfontconfig-dev libssl-dev libdbus-1-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
-      - name: cargo-packager
-        run: cargo install cargo-packager --locked
+          sudo apt-get install -y libasound2-dev libssl-dev libdbus-1-dev libgtk-3-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev pkg-config
+      - run: cargo install tauri-cli --version "^2" --locked
+      - run: bun install --cwd crates/app-tauri/ui --frozen-lockfile
       - name: Package
-        working-directory: crates/app-desktop
-        run: cargo packager --release --formats ${{ matrix.formats }}
-      # The AppImage remains optional: appimagetool rejects the AppRun (mode 0744)
-      # that cargo-packager generates. It must not block publishing the rest.
-      - name: AppImage package (optional)
-        if: runner.os == 'Linux'
-        continue-on-error: true
-        working-directory: crates/app-desktop
-        run: cargo packager --release --formats appimage
+        shell: bash
+        working-directory: crates/app-tauri
+        run: |
+          version="${{ needs.check.outputs.version }}"
+          cargo tauri icon icons/icon.png
+          # The executable keeps the name earlier installations have (mixtape_core::layout),
+          # so that their shortcuts open this one after the update.
+          cargo tauri build --ci --bundles ${{ matrix.bundles }} \
+            --config '{"mainBinaryName":"mixtape"}'
+          out="$RUNNER_TEMP/packages"
+          mkdir -p "$out"
+          built() { find ../../target/release/bundle -type f -name "*.$1" | head -1; }
+          case "${{ matrix.platform }}" in
+            windows-*) cp "$(built exe)" "$out/Mixtape_${version}_x64-setup.exe" ;;
+            darwin-*) cp "$(built dmg)" "$out/Mixtape_${version}_aarch64.dmg" ;;
+            linux-*)
+              cp "$(built AppImage)" "$out/Mixtape_${version}_x86_64.AppImage"
+              cp "$(built deb)" "$out/Mixtape_${version}_amd64.deb"
+              ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.platform }}
-          path: target/packages/*
+          path: ${{ runner.temp }}/packages/*
 
   mobile:
     name: Phones
@@ -154,7 +125,7 @@ jobs:
 
   # Nothing is published unless every platform was built.
   publish:
-    needs: [check, windows, unix, mobile]
+    needs: [check, computers, mobile]
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -166,10 +137,10 @@ jobs:
           path: dist
           pattern: package-*
           merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: tool-pack
-          path: tool
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Release tool
+        run: cargo build --release -p mixtape-installer --bin mixtape-pack
       - uses: actions/download-artifact@v4
         with:
           path: phones
@@ -197,7 +168,8 @@ jobs:
         shell: bash
         run: |
           gh api "repos/$GH_REPO/releases" --paginate > releases.json
-          tool/mixtape-pack.exe feed --releases releases.json --out update.json --legacy latest.json
+          target/release/mixtape-pack.exe feed --releases releases.json --out update.json \
+            --legacy latest.json
           cat update.json
           # Fixed release that hosts the feed; never "latest" so it does not hide a real stable.
           gh release view updates >/dev/null 2>&1 || \

@@ -170,7 +170,11 @@ form {
   grid-auto-columns: 190px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding-bottom: 2px;
+  /* The row passes over the side margins of the page: its tiles are cut by the edge of the
+     window, not before it. */
+  margin-inline: calc(-1 * var(--page-side, 0px));
+  padding: 0 var(--page-side, 0px) 2px;
+  scroll-padding-inline: var(--page-side, 0px);
 }
 /* The bar shows under the pointer only; its room is always there. */
 .shelf:not(:hover)::-webkit-scrollbar-thumb {

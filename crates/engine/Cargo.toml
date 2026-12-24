@@ -9,6 +9,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Plays Spotify through librespot. Computers only: phones keep the library and the fallback.
+spotify-playback = ["mixtape-provider-spotify/playback"]
+
 [dependencies]
 mixtape-core.workspace = true
 mixtape-provider.workspace = true
@@ -21,7 +25,13 @@ mixtape-provider-deezer.workspace = true
 mixtape-provider-soundcloud.workspace = true
 # Without the GTK sign-in window: the front end brings its own.
 mixtape-provider-ytmusic = { path = "../provider-ytmusic", default-features = false }
+mixtape-provider-spotify = { path = "../provider-spotify", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+# Playlist pictures travel to the interface as data URLs.
+data-encoding = "2"
 futures.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -2,7 +2,7 @@
 //! that connect the `mixtape-share` model to connections.
 
 mod activity_feed;
-mod config;
+pub(crate) mod config;
 pub mod node;
 mod presence;
 pub(crate) mod service;

@@ -6,6 +6,7 @@ import { PageCards } from "../components/Tiles";
 import { TrackList } from "../components/TrackList";
 import { useAsync } from "../hooks/useAsync";
 import { searchable, SERVICES, type Service } from "../lib/format";
+import { useLibrary } from "../state/library";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
@@ -28,7 +29,8 @@ export function SearchPage() {
   const [timer, setTimer] = useState<ReturnType<typeof setTimeout>>();
   const [filter, setFilter] = useState<Filter>("all");
 
-  const searched = searchable(settings);
+  const { spotify } = useLibrary();
+  const searched = searchable(settings, spotify.data?.connected ?? false);
   const load = async () => {
     if (query.length < 2) return [];
     const answers = await Promise.allSettled(searched.map((s) => api.catalog.search(s, query)));

@@ -68,6 +68,17 @@ impl std::fmt::Debug for Desk {
     }
 }
 
+/// What the last tick noticed about playback.
+#[derive(Debug, Default)]
+pub struct Follow {
+    /// The radio must now be started from this track (once per track).
+    pub radio: Option<TrackRef>,
+    /// A track starts being heard, at this time (seconds since the Unix epoch).
+    pub started: Option<(TrackRef, u64)>,
+    /// A track has been heard long enough to count.
+    pub listened: Option<Listen>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub track: TrackDto,
@@ -126,6 +137,20 @@ impl Desk {
 
     pub fn settings(&self) -> Settings {
         self.state().settings.clone()
+    }
+
+    /// Runs `change`, which rewrites the files of the profile, then reads them again. Nothing
+    /// of the profile is saved meanwhile.
+    pub fn rewrite<T>(
+        &self,
+        change: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut state = self.state();
+        let done = change();
+        state.likes = Likes::load();
+        state.history = History::load();
+        state.settings = Settings::load();
+        done
     }
 
     /// Changes the settings and saves them; unchanged if saving fails.
@@ -196,16 +221,17 @@ impl Desk {
         controller.restore(last.track.map(|t| t.0), last.position_ms, last.volume);
     }
 
-    /// To call at every tick: counts listens and saves the resume position. Returns the
-    /// track the radio must now be started from, once per track.
+    /// To call at every tick: counts listens and saves the resume position.
     pub fn follow(
         &self,
         controller: &Controller,
-    ) -> Option<TrackRef> {
+    ) -> Follow {
         let mut state = self.state();
         let track = controller.current_track().cloned();
         let playing = controller.is_playing();
-        state.count(track.as_ref(), playing, Instant::now());
+        let position_ms = controller.position().as_millis() as u64;
+        let mut noticed = Follow::default();
+        state.count(track.as_ref(), playing, position_ms, Instant::now(), &mut noticed);
         // About every five seconds at four ticks per second.
         state.ticks += 1;
         if state.ticks >= 20 {
@@ -220,15 +246,14 @@ impl Desk {
                 state.saved = Some(now);
             }
         }
-        if !state.settings.audio.radio {
-            return None;
+        if state.settings.audio.radio
+            && let Some(seed) = controller.radio_seed(RADIO_LEAD)
+            && state.radio_seed.as_ref() != Some(&seed)
+        {
+            state.radio_seed = Some(seed.clone());
+            noticed.radio = Some(seed);
         }
-        let seed = controller.radio_seed(RADIO_LEAD)?;
-        if state.radio_seed.as_ref() == Some(&seed) {
-            return None;
-        }
-        state.radio_seed = Some(seed.clone());
-        Some(seed)
+        noticed
     }
 }
 
@@ -237,7 +262,9 @@ impl State {
         &mut self,
         track: Option<&TrackRef>,
         playing: bool,
+        position_ms: u64,
         now: Instant,
+        noticed: &mut Follow,
     ) {
         let Some(track) = track.filter(|_| playing) else {
             if let Some(l) = &mut self.listening {
@@ -245,7 +272,12 @@ impl State {
             }
             return;
         };
-        if self.listening.as_ref().is_none_or(|l| !l.track.same_track(track)) {
+        // The same track starting over (repeat) is a new listen.
+        let restarted = self.listening.as_ref().is_some_and(|l| {
+            l.counted && position_ms < 3_000 && l.played.as_millis() as u64 > position_ms + 20_000
+        });
+        if restarted || self.listening.as_ref().is_none_or(|l| !l.track.same_track(track)) {
+            noticed.started = Some((track.clone(), now_secs()));
             self.listening = Some(Listening {
                 track: track.clone(),
                 started_at: now_secs(),
@@ -266,16 +298,17 @@ impl State {
             return;
         }
         l.counted = true;
+        let listen = Listen::new(
+            track.clone(),
+            track.title.clone().unwrap_or_default(),
+            track.artist.clone().unwrap_or_default(),
+            l.started_at,
+            played_ms,
+        );
         if self.settings.system.history {
-            let listen = Listen::new(
-                track.clone(),
-                track.title.clone().unwrap_or_default(),
-                track.artist.clone().unwrap_or_default(),
-                l.started_at,
-                played_ms,
-            );
             // A full disk must not stop the music.
-            let _ = self.history.record(listen);
+            let _ = self.history.record(listen.clone());
         }
+        noticed.listened = Some(listen);
     }
 }

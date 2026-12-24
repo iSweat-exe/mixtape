@@ -335,6 +335,99 @@ impl Archive {
     }
 }
 
+/// The likes of the other device, then those only this one has.
+fn merge_likes(
+    mine: &[u8],
+    theirs: &[u8],
+) -> Option<Vec<u8>> {
+    let mut all: Vec<mixtape_share::Track> = serde_json::from_slice(theirs).ok()?;
+    let mine: Vec<mixtape_share::Track> = serde_json::from_slice(mine).ok()?;
+    let only_mine: Vec<_> =
+        mine.into_iter().filter(|m| !all.iter().any(|t| t.0.same_track(&m.0))).collect();
+    all.extend(only_mine);
+    serde_json::to_vec(&all).ok()
+}
+
+/// The listens of both, oldest first, each one once.
+fn merge_history(
+    mine: &[u8],
+    theirs: &[u8],
+) -> Option<Vec<u8>> {
+    use crate::history::{Listen, MAX_ENTRIES};
+    let mut all: Vec<Listen> = serde_json::from_slice(mine).ok()?;
+    all.extend(serde_json::from_slice::<Vec<Listen>>(theirs).ok()?);
+    all.sort_by(|a, b| {
+        (a.at, &a.title, &a.artist).cmp(&(b.at, &b.title, &b.artist))
+    });
+    all.dedup_by(|a, b| a.at == b.at && a.title == b.title && a.artist == b.artist);
+    let excess = all.len().saturating_sub(MAX_ENTRIES);
+    all.drain(..excess);
+    serde_json::to_vec(&all).ok()
+}
+
+/// The other device's settings, except what only makes sense on the device it was set on:
+/// accounts and keys, folders and files, the sound output, what the system does.
+fn merge_settings(
+    mine: &Settings,
+    theirs: &[u8],
+) -> Option<Vec<u8>> {
+    let theirs: Settings = toml::from_str(std::str::from_utf8(theirs).ok()?).ok()?;
+    let mut merged = theirs.clone();
+    merged.soundcloud = mine.soundcloud.clone();
+    merged.lastfm = mine.lastfm.clone();
+    merged.backup = mine.backup.clone();
+    merged.system = mine.system.clone();
+    merged.system.history = theirs.system.history;
+    merged.audio.output.clone_from(&mine.audio.output);
+    merged.appearance.background = mine.appearance.background;
+    merged.appearance.image_path.clone_from(&mine.appearance.image_path);
+    merged.appearance.video_path.clone_from(&mine.appearance.video_path);
+    merged.network.offline = mine.network.offline;
+    merged.app.pending_installer.clone_from(&mine.app.pending_installer);
+    merged.app.last_version.clone_from(&mine.app.last_version);
+    merged.app.onboarded = true;
+    toml::to_string_pretty(&merged).ok().map(String::into_bytes)
+}
+
+impl Archive {
+    /// Adds what another device of the same person saved to a profile in use here: likes and
+    /// listens are joined, the other device's settings and picture replace these, and what
+    /// belongs to this device stays.
+    pub fn merge(
+        &self,
+        dirs: &Dirs,
+    ) -> Result<(), Error> {
+        for (key, place) in ITEMS {
+            let Some(theirs) = self.files.get(key) else {
+                continue;
+            };
+            let dir = dirs.dir(place);
+            let path = dir.join(key);
+            let mine = std::fs::read(&path).ok().filter(|b| check_file(key, b).is_ok());
+            let bytes = if key == names::SETTINGS {
+                let mine = mine
+                    .and_then(|b| toml::from_str(std::str::from_utf8(&b).ok()?).ok())
+                    .unwrap_or_default();
+                merge_settings(&mine, theirs)
+            } else {
+                match mine {
+                    None => Some(theirs.clone()),
+                    Some(mine) if key == names::LIKED => merge_likes(&mine, theirs),
+                    Some(mine) if key == names::HISTORY => merge_history(&mine, theirs),
+                    Some(_) if key == names::AVATAR => Some(theirs.clone()),
+                    // Where this device was in its queue stays.
+                    Some(_) => None,
+                }
+            };
+            if let Some(bytes) = bytes {
+                std::fs::create_dir_all(dir).map_err(|e| io(&e))?;
+                mixtape_core::atomic_write(&path, &bytes).map_err(|e| io(&e))?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A profile nobody has used yet: no name, nothing saved. An import fills it instead of
 /// leaving an empty profile next to the real one.
 fn is_pristine(
@@ -410,6 +503,48 @@ mod tests {
         let mut out = std::io::Cursor::new(Vec::new());
         image::codecs::jpeg::JpegEncoder::new(&mut out).encode_image(&img).unwrap();
         out.into_inner()
+    }
+
+    #[test]
+    fn merging_joins_the_lists_and_keeps_what_belongs_to_the_device() {
+        let root = tempfile::tempdir().unwrap();
+        let computer = filled(&root, "computer");
+        let phone = filled(&root, "phone");
+        let listen = |title: &str, at: u64| {
+            crate::history::Listen::new(
+                mixtape_core::TrackRef::new(mixtape_core::ProviderId::YtMusic, title),
+                title.to_owned(),
+                "artist".to_owned(),
+                at,
+                1000,
+            )
+        };
+        let write_history = |d: &Dirs, list: &[crate::history::Listen]| {
+            std::fs::write(d.data.join(names::HISTORY), serde_json::to_vec(list).unwrap()).unwrap();
+        };
+        write_history(&computer, &[listen("a", 10), listen("b", 30)]);
+        write_history(&phone, &[listen("a", 10), listen("c", 20)]);
+        let mut settings = Settings::default();
+        settings.audio.output = Some("phone speaker".into());
+        std::fs::write(
+            phone.config.join(names::SETTINGS),
+            toml::to_string_pretty(&settings).unwrap(),
+        )
+        .unwrap();
+
+        Archive::capture(&computer, "Sam", "").merge(&phone).unwrap();
+
+        let history: Vec<crate::history::Listen> =
+            serde_json::from_slice(&std::fs::read(phone.data.join(names::HISTORY)).unwrap())
+                .unwrap();
+        let order: Vec<u64> = history.iter().map(|l| l.at).collect();
+        assert_eq!(order, [10, 20, 30]);
+        let text = std::fs::read_to_string(phone.config.join(names::SETTINGS)).unwrap();
+        let merged: Settings = toml::from_str(&text).unwrap();
+        assert!((merged.audio.crossfade_secs - 9.0).abs() < f32::EPSILON);
+        assert_eq!(merged.audio.output.as_deref(), Some("phone speaker"));
+        assert!(merged.lastfm.api_key.is_empty());
+        assert!(merged.app.onboarded);
     }
 
     fn filled(

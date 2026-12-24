@@ -93,6 +93,8 @@ jobs:
             -p mixtape-ui -p mixtape-platform -p mixtape-audio -p mixtape-lyrics \
             -p mixtape-share -p mixtape-userdata -p mixtape-desktop
 
+  # Spotify is built without librespot, as the phone application does: it plays through the
+  # cross-service fallback there.
   # Does the shared Rust code compile for phones? Never passed yet, so a failure is shown
   # without turning the whole run red. Remove `continue-on-error` once both are green.
   android:
@@ -125,7 +127,7 @@ jobs:
         run: cargo ndk -t arm64-v8a check -p mixtape-provider-soundcloud
       - name: Spotify
         if: ${{ !cancelled() }}
-        run: cargo ndk -t arm64-v8a check -p mixtape-provider-spotify
+        run: cargo ndk -t arm64-v8a check -p mixtape-provider-spotify --no-default-features
 
   ios:
     name: iOS (arm64)
@@ -155,4 +157,4 @@ jobs:
         run: cargo check --target aarch64-apple-ios -p mixtape-provider-soundcloud
       - name: Spotify
         if: ${{ !cancelled() }}
-        run: cargo check --target aarch64-apple-ios -p mixtape-provider-spotify
+        run: cargo check --target aarch64-apple-ios -p mixtape-provider-spotify --no-default-features

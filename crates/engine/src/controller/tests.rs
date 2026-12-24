@@ -12,6 +12,7 @@ struct Log {
     events: Vec<PlayerEvent>,
     state: Option<PlaybackState>,
     position: Duration,
+    duration: Option<Duration>,
     loads: u64,
 }
 
@@ -35,6 +36,19 @@ impl Output for Fake {
         log.calls.push("load".into());
         log.state = Some(PlaybackState::Playing);
         log.loads
+    }
+    fn preload(
+        &self,
+        _spec: SourceSpec,
+        _hint: Option<Duration>,
+    ) -> Option<u64> {
+        let mut log = self.log();
+        log.loads += 1;
+        log.calls.push("preload".into());
+        Some(log.loads)
+    }
+    fn cancel_preload(&self) {
+        self.log().calls.push("cancel preload".into());
     }
     fn play(&self) {
         self.log().state = Some(PlaybackState::Playing);
@@ -62,7 +76,7 @@ impl Output for Fake {
         Status {
             state: log.state.clone().unwrap_or(PlaybackState::Idle),
             position: log.position,
-            duration: None,
+            duration: log.duration,
             info: TrackInfo::default(),
         }
     }
@@ -234,4 +248,51 @@ fn a_track_survives_the_trip_to_the_front_end() {
     assert_eq!(back, t);
     let unknown = TrackDto { provider: "nope".into(), ..TrackDto::from(&t) };
     assert_eq!(unknown.to_ref(), None);
+}
+
+/// Two tracks playing, near the end of the first: the second is asked for.
+fn near_the_end() -> (Controller, Fake, Job) {
+    let (mut c, fake) = setup();
+    let job = c.play_list(vec![track("a"), track("b"), track("c")], 0).unwrap();
+    c.finish(job.generation, ready());
+    fake.log().duration = Some(Duration::from_secs(100));
+    fake.log().position = Duration::from_secs(10);
+    assert_eq!(c.tick(), None);
+    fake.log().position = Duration::from_secs(85);
+    let ahead = c.tick().unwrap();
+    assert_eq!(ahead.track, track("b"));
+    // Asked once.
+    assert_eq!(c.tick(), None);
+    (c, fake, ahead)
+}
+
+#[test]
+fn the_next_track_is_opened_ahead_and_taken_over_without_a_load() {
+    let (mut c, fake, ahead) = near_the_end();
+    c.finish(ahead.generation, ready());
+    fake.log().events.push(PlayerEvent::Advanced { load_id: 2 });
+    fake.log().position = Duration::ZERO;
+    assert_eq!(c.tick(), None);
+    assert_eq!(c.current_track(), Some(&track("b")));
+    let loads = fake.log().calls.iter().filter(|call| *call == "load").count();
+    assert_eq!(loads, 1);
+}
+
+#[test]
+fn a_changed_queue_forgets_what_was_opened_ahead() {
+    let (mut c, fake, ahead) = near_the_end();
+    c.finish(ahead.generation, ready());
+    c.play_next(track("z"));
+    let again = c.tick().unwrap();
+    assert_eq!(again.track, track("z"));
+    assert!(fake.log().calls.iter().any(|call| call == "cancel preload"));
+}
+
+#[test]
+fn a_late_answer_for_the_next_track_is_ignored_after_a_skip() {
+    let (mut c, fake, ahead) = near_the_end();
+    let job = c.skip_next().unwrap();
+    c.finish(ahead.generation, ready());
+    assert!(!fake.log().calls.iter().any(|call| call == "preload"));
+    assert_eq!(job.track, track("b"));
 }

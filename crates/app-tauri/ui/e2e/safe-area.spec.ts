@@ -34,6 +34,12 @@ function covered(page: Page, insets: Insets): Promise<string[]> {
         right = Math.min(right, box.right);
         bottom = Math.min(bottom, box.bottom);
         left = Math.max(left, box.left);
+        // The page passes behind the status bar and the home indicator, under a fade: what is
+        // there can be scrolled clear.
+        if (at.tagName === "MAIN") {
+          top = Math.max(top, inset.top);
+          bottom = Math.min(bottom, window.innerHeight - inset.bottom);
+        }
       }
       if (right <= left || bottom <= top) continue;
       const safe =

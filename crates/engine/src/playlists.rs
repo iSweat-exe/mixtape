@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use mixtape_p2p::Service;
 use mixtape_share::PublicKey;
-use mixtape_share::{ActivityKind, PlaylistId, PlaylistView, Role};
+use data_encoding::BASE64;
+use mixtape_share::{ActivityKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility};
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 
@@ -32,6 +33,8 @@ pub struct PlaylistSummaryDto {
     pub track_count: usize,
     pub members: usize,
     pub image: Option<String>,
+    /// Tracks may be added to it.
+    pub can_edit: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -42,6 +45,10 @@ pub struct PlaylistDto {
     pub description: String,
     /// `owner`, `editor`, `reader` or empty.
     pub my_role: &'static str,
+    /// The picture chosen for it, as a data URL.
+    pub cover: Option<String>,
+    /// `private`, `friends` or `link`.
+    pub visibility: &'static str,
     pub tracks: Vec<TrackDto>,
     pub members: Vec<MemberDto>,
 }
@@ -58,7 +65,39 @@ pub struct AdditionDto {
     pub at: u64,
 }
 
-fn role_name(role: Role) -> &'static str {
+/// A playlist a friend offers to share.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferDto {
+    pub id: String,
+    pub title: String,
+    pub from: String,
+    pub track_count: u32,
+}
+
+/// The pictures of a playlist are JPEG: see [`Playlists::set_cover`].
+fn data_url(cover: &[u8]) -> String {
+    format!("data:image/jpeg;base64,{}", BASE64.encode(cover))
+}
+
+fn visibility_name(visibility: Visibility) -> &'static str {
+    match visibility {
+        Visibility::Private => "private",
+        Visibility::Friends => "friends",
+        Visibility::Link => "link",
+    }
+}
+
+fn parse_visibility(name: &str) -> Option<Visibility> {
+    match name {
+        "private" => Some(Visibility::Private),
+        "friends" => Some(Visibility::Friends),
+        "link" => Some(Visibility::Link),
+        _ => None,
+    }
+}
+
+pub(crate) fn role_name(role: Role) -> &'static str {
     match role {
         Role::Owner => "owner",
         Role::Editor => "editor",
@@ -77,14 +116,20 @@ fn parse_role(name: &str) -> Option<Role> {
 fn summary(p: &PlaylistView) -> PlaylistSummaryDto {
     PlaylistSummaryDto {
         id: p.id.to_string(),
+        can_edit: p.my_role.is_some_and(Role::can_edit),
         title: p.title.clone(),
         track_count: p.tracks.len(),
         members: p.members.len(),
-        image: p.tracks.iter().find_map(|t| t.track.artwork_url.clone()),
+        image: p
+            .settings
+            .cover
+            .as_deref()
+            .map(data_url)
+            .or_else(|| p.tracks.iter().find_map(|t| t.track.artwork_url.clone())),
     }
 }
 
-fn parse_id(id: &str) -> Result<PlaylistId, String> {
+pub(crate) fn parse_id(id: &str) -> Result<PlaylistId, String> {
     id.parse().map_err(|_| "unknown playlist".to_owned())
 }
 
@@ -179,6 +224,8 @@ impl Playlists {
             title: view.title,
             description: view.description,
             my_role: view.my_role.map_or("", role_name),
+            cover: view.settings.cover.as_deref().map(data_url),
+            visibility: visibility_name(view.settings.visibility),
             tracks: view.tracks.iter().map(|t| TrackDto::from(&t.track)).collect(),
             members,
         })
@@ -193,6 +240,16 @@ impl Playlists {
             return Err("a title is required".into());
         }
         self.0.node().create_playlist(title).map(|id| id.to_string()).map_err(err)
+    }
+
+    /// A playlist made by an import, its tracks added at once.
+    pub fn create_imported(
+        &self,
+        title: &str,
+        origin: &str,
+        tracks: &[(mixtape_core::TrackRef, Option<String>)],
+    ) -> Result<String, String> {
+        self.0.node().create_imported(title, origin, tracks).map(|id| id.to_string()).map_err(err)
     }
 
     pub fn leave(
@@ -217,6 +274,85 @@ impl Playlists {
         if view.description != description {
             node.set_description(&id, description).map_err(err)?;
         }
+        Ok(())
+    }
+
+    /// Changes what only the owner of a playlist may change.
+    fn change_settings(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut PlaylistSettings),
+    ) -> Result<(), String> {
+        let id = parse_id(id)?;
+        let node = self.0.node();
+        let view = node.playlist(&id).ok_or("unknown playlist")?;
+        if view.my_role != Some(Role::Owner) {
+            return Err("only the owner can change this".into());
+        }
+        let mut settings = view.settings;
+        change(&mut settings);
+        node.set_settings(&id, &settings).map_err(err)
+    }
+
+    /// Gives the playlist a picture (any image file, as base64), or takes it away.
+    pub fn set_cover(
+        &self,
+        id: &str,
+        picture: Option<&str>,
+    ) -> Result<(), String> {
+        let cover = match picture {
+            Some(text) => {
+                let bytes = BASE64.decode(text.as_bytes()).map_err(err)?;
+                Some(mixtape_userdata::avatars::square_jpeg(&bytes)?)
+            }
+            None => None,
+        };
+        self.change_settings(id, |s| s.cover = cover)
+    }
+
+    /// Who may find the playlist: invited people, friends, or anyone with the link.
+    pub fn set_visibility(
+        &self,
+        id: &str,
+        visibility: &str,
+    ) -> Result<(), String> {
+        let visibility = parse_visibility(visibility).ok_or("unknown visibility")?;
+        self.change_settings(id, |s| s.visibility = visibility)
+    }
+
+    /// Playlists friends offer, not yet answered.
+    pub fn offers(&self) -> Vec<OfferDto> {
+        self.0
+            .node()
+            .offers()
+            .into_iter()
+            .map(|invite| OfferDto {
+                id: invite.playlist.to_string(),
+                from: invite
+                    .inviter
+                    .clone()
+                    .unwrap_or_else(|| invite.playlist.owner.to_string().chars().take(8).collect()),
+                title: invite.title,
+                track_count: invite.track_count,
+            })
+            .collect()
+    }
+
+    /// Joins an offered playlist. Blocking.
+    pub fn accept_offer(
+        &self,
+        id: &str,
+    ) -> Result<String, String> {
+        let id = parse_id(id)?;
+        let offer = self.0.node().offers().into_iter().find(|o| o.playlist == id);
+        self.join(&offer.ok_or("this offer has expired")?.to_link())
+    }
+
+    pub fn decline_offer(
+        &self,
+        id: &str,
+    ) -> Result<(), String> {
+        self.0.node().decline_offer(&parse_id(id)?);
         Ok(())
     }
 
@@ -334,11 +470,14 @@ impl Playlists {
         }
     }
 
-    /// Takes a change of playlists or peers since the last call.
+    /// Takes a change of playlists or peers since the last call. Events carrying data are
+    /// read by the [`Listener`](crate::Listener).
     pub fn changed(&self) -> bool {
-        // Events carrying data are not used yet: emptied so they do not pile up.
-        let _ = self.0.take_events();
         self.0.take_dirty()
+    }
+
+    pub(crate) fn service(&self) -> &Service {
+        &self.0
     }
 
     pub fn set_online(

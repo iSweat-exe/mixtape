@@ -8,16 +8,31 @@ mod account;
 mod commands;
 mod core;
 mod data;
+mod dropped;
+mod import;
 mod integrations;
+mod lastfm;
+mod listen;
 // Only phones use it; the tests run it anywhere.
 #[cfg(any(mobile, test))]
 mod media;
+#[cfg(desktop)]
+mod mini;
+mod pairing;
 mod profile;
+mod spotify;
+#[cfg(desktop)]
+mod system;
 mod update;
 
 use tauri::Manager;
 
 pub use tauri::Error;
+
+#[cfg(desktop)]
+pub use mixtape_provider_spotify::{
+    LOGIN_ARG as SPOTIFY_LOGIN_ARG, run_login_child as spotify_login_process,
+};
 
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
@@ -26,6 +41,7 @@ fn mobile_start() {
     let _ = run();
 }
 
+#[allow(clippy::too_many_lines, reason = "the list of the commands")]
 pub fn run() -> Result<(), Error> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -38,7 +54,18 @@ pub fn run() -> Result<(), Error> {
             #[cfg(desktop)]
             let _ = (app, command);
         }))
+        // The mini player goes with the main window: alone, it would keep the application open.
+        .on_window_event(|window, event| {
+            #[cfg(desktop)]
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                mini::close(window.app_handle());
+            }
+            #[cfg(mobile)]
+            let _ = (window, event);
+        })
         .setup(|app| {
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
             #[cfg(mobile)]
             mixtape_core::layout::set_base_dir(app.path().app_data_dir()?);
             let _ = core::APP.set(app.handle().clone());
@@ -78,6 +105,7 @@ pub fn run() -> Result<(), Error> {
             account::sign_in_youtube,
             account::youtube_cookies,
             update::check_update,
+            update::install_update,
             update::open_release,
             data::set_soundcloud,
             data::likes,
@@ -93,6 +121,7 @@ pub fn run() -> Result<(), Error> {
             data::artwork_sample,
             data::about,
             data::local_files,
+            dropped::open_dropped,
             data::playlists,
             data::playlist,
             data::recent_additions,
@@ -105,9 +134,21 @@ pub fn run() -> Result<(), Error> {
             data::invite,
             data::join,
             data::set_role,
+            data::set_playlist_cover,
+            data::set_playlist_visibility,
+            data::playlist_offers,
+            data::accept_offer,
+            data::decline_offer,
+            data::playlist_activity,
+            data::undo_activity,
             data::diagnostics,
             data::equalizer_presets,
             data::apply_network,
+            pairing::pairing_start,
+            pairing::pairing_state,
+            pairing::pairing_answer,
+            pairing::pairing_stop,
+            pairing::pairing_receive,
             profile::export_profile,
             profile::import_profile,
             profile::remove_profile,
@@ -121,6 +162,45 @@ pub fn run() -> Result<(), Error> {
             integrations::notify,
             integrations::discord_available,
             integrations::discord_presence,
+            spotify::spotify_status,
+            spotify::spotify_sign_in,
+            spotify::spotify_cancel_sign_in,
+            spotify::spotify_sign_out,
+            spotify::spotify_library,
+            spotify::spotify_playlist,
+            import::import_state,
+            import::import_export,
+            import::import_link,
+            import::import_select,
+            import::import_start,
+            import::import_choose,
+            import::import_confirm,
+            import::import_skip,
+            import::import_search,
+            import::import_finish,
+            import::import_reset,
+            listen::listen_state,
+            listen::listen_start,
+            listen::listen_join,
+            listen::listen_accept,
+            listen::listen_decline,
+            listen::listen_leave,
+            listen::listen_link,
+            listen::listen_set_shared,
+            listen::listen_transfer,
+            listen::listen_group_radio,
+            listen::listen_vote,
+            lastfm::lastfm_status,
+            lastfm::lastfm_connect,
+            lastfm::lastfm_disconnect,
+            #[cfg(desktop)]
+            system::apply_system,
+            #[cfg(desktop)]
+            mini::toggle_mini,
+            #[cfg(desktop)]
+            mini::resize_mini,
+            #[cfg(desktop)]
+            mini::show_main,
         ])
         .run(tauri::generate_context!())
 }

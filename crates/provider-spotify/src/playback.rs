@@ -21,7 +21,7 @@ use librespot_protocol::authentication::AuthenticationType;
 use mixtape_provider::{Error, ReadSeek, Result};
 use tokio::runtime::Runtime;
 
-use crate::oauth;
+use crate::{OpenUrl, PlaybackCredentials, oauth};
 
 /// librespot's OAuth client (the desktop "Spotify Connect" one) and the redirect
 /// address it accepts.
@@ -34,19 +34,6 @@ const SCOPES: &[&str] = &["streaming"];
 const SPOTIFY_OGG_HEADER_END: u64 = 0xa7;
 /// Time given to the server to send the account type after sign-in.
 const ACCOUNT_TYPE_WAIT: Duration = Duration::from_secs(5);
-
-/// Reusable librespot credentials (JSON), to keep in the keychain.
-#[derive(Clone, PartialEq, Eq)]
-pub struct PlaybackCredentials(pub String);
-
-impl std::fmt::Debug for PlaybackCredentials {
-    fn fmt(
-        &self,
-        f: &mut std::fmt::Formatter<'_>,
-    ) -> std::fmt::Result {
-        f.write_str("PlaybackCredentials(..)")
-    }
-}
 
 impl PlaybackCredentials {
     fn parse(&self) -> Option<Credentials> {
@@ -129,13 +116,14 @@ pub struct PlaybackLogin {
 pub(crate) fn login(
     rt: &Runtime,
     cancel: &AtomicBool,
+    open_url: OpenUrl<'_>,
 ) -> Result<PlaybackLogin> {
     let client = oauth::Client {
         client_id: CLIENT_ID,
         port: REDIRECT_PORT,
         path: REDIRECT_PATH,
     };
-    let token = oauth::authorize(&client, SCOPES, cancel)?;
+    let token = oauth::authorize(&client, SCOPES, cancel, open_url)?;
     rt.block_on(async {
         let session = connect(Credentials::with_access_token(token.access)).await?;
         let premium = account_type(&session).await.map(|t| t == "premium");

@@ -2,6 +2,8 @@ import { useNavigation } from "../state/navigation";
 import { CataloguePage } from "./CataloguePage";
 import { FriendsPage } from "./FriendsPage";
 import { HomePage } from "./HomePage";
+import { ImportPage } from "./ImportPage";
+import { ListenPage } from "./ListenPage";
 import { LibraryPage } from "./library/LibraryPage";
 import { PlaylistPage } from "./PlaylistPage";
 import { QueuePage } from "./QueuePage";
@@ -23,10 +25,15 @@ export function Router({ name }: { name: string }) {
       return <FriendsPage />;
     case "settings":
       return <SettingsPage tab={route.tab} name={name} />;
+    case "import":
+      return <ImportPage />;
+    case "listen":
+      return <ListenPage />;
     case "playlist":
       return <PlaylistPage id={route.id} />;
     case "artist":
     case "album":
+    case "spotify":
       return <CataloguePage kind={route.page} id={route.id} />;
   }
 }

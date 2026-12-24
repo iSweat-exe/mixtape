@@ -6,8 +6,12 @@
 //! in on desktop (see its `native` facade). The web uses stubs instead.
 #![cfg(not(target_family = "wasm"))]
 
+// Phones have no Discord pipe, no tray and no global shortcuts; they do scrobble.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod discord;
 pub mod lastfm;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod notify;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod system;
 pub mod update;

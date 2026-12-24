@@ -1,6 +1,6 @@
 //! Playback commands: each one passes to the controller.
 
-use mixtape_engine::{Snapshot, TrackDto};
+use mixtape_engine::{Ask, Snapshot, TrackDto};
 use tauri::State;
 
 use crate::core::Core;
@@ -25,7 +25,13 @@ pub fn play_list(
     tracks: Vec<TrackDto>,
     index: usize,
 ) -> Result<(), String> {
-    let session = &core.get()?.session;
+    let running = core.get()?;
+    if let Some(picked) = tracks.get(index).and_then(TrackDto::to_ref)
+        && running.intercepted(&Ask::Pick(picked))
+    {
+        return Ok(());
+    }
+    let session = &running.session;
     // Unknown services are dropped: the wanted track keeps its place among the others.
     let first = tracks.iter().take(index).filter(|t| t.to_ref().is_some()).count();
     let refs = tracks.iter().filter_map(TrackDto::to_ref).collect();
@@ -38,9 +44,11 @@ pub fn enqueue(
     core: State<'_, Core>,
     track: TrackDto,
 ) -> Result<(), String> {
-    let session = &core.get()?.session;
-    if let Some(track) = track.to_ref() {
-        session.act(|c| c.enqueue(track));
+    let running = core.get()?;
+    if let Some(track) = track.to_ref()
+        && !running.intercepted(&Ask::Add(track.clone()))
+    {
+        running.session.act(|c| c.enqueue(track));
     }
     Ok(())
 }
@@ -50,9 +58,11 @@ pub fn play_next(
     core: State<'_, Core>,
     track: TrackDto,
 ) -> Result<(), String> {
-    let session = &core.get()?.session;
-    if let Some(track) = track.to_ref() {
-        session.act(|c| c.play_next(track));
+    let running = core.get()?;
+    if let Some(track) = track.to_ref()
+        && !running.intercepted(&Ask::Add(track.clone()))
+    {
+        running.session.act(|c| c.play_next(track));
     }
     Ok(())
 }
@@ -79,22 +89,19 @@ pub fn remove(
 
 #[tauri::command]
 pub fn skip_next(core: State<'_, Core>) -> Result<(), String> {
-    let session = &core.get()?.session;
-    session.act(|c| c.skip_next());
+    core.get()?.control(Ask::Next);
     Ok(())
 }
 
 #[tauri::command]
 pub fn skip_previous(core: State<'_, Core>) -> Result<(), String> {
-    let session = &core.get()?.session;
-    session.act(|c| c.skip_previous());
+    core.get()?.control(Ask::Previous);
     Ok(())
 }
 
 #[tauri::command]
 pub fn toggle(core: State<'_, Core>) -> Result<(), String> {
-    let session = &core.get()?.session;
-    session.act(|c| c.toggle());
+    core.get()?.control(Ask::Toggle);
     Ok(())
 }
 
@@ -147,11 +154,7 @@ pub fn seek(
     core: State<'_, Core>,
     ms: u64,
 ) -> Result<(), String> {
-    let session = &core.get()?.session;
-    session.act(|c| {
-        c.seek(ms);
-        None
-    });
+    core.get()?.control(Ask::Seek(ms));
     Ok(())
 }
 

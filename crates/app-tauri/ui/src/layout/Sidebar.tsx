@@ -3,6 +3,7 @@ import { Brand } from "../components/Brand";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { usePlaylistMenu } from "../hooks/usePlaylistMenu";
 import { useLibrary } from "../state/library";
+import { useListening } from "../state/listening";
 import { type Route, useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
@@ -53,7 +54,7 @@ function PlaylistLink({ playlist }: { playlist: PlaylistSummary }) {
   const items = usePlaylistMenu()(playlist);
   const { menu, onContextMenu } = useContextMenu();
   return (
-    <li onContextMenu={onContextMenu}>
+    <li onContextMenu={onContextMenu} data-drop-playlist={playlist.id}>
       <button
         type="button"
         className="nav-item"
@@ -80,6 +81,9 @@ function ProfileFooter({ name }: { name: string }) {
   const { playlists } = useLibrary();
   const { settings } = useSettings();
   const { route, go } = useNavigation();
+  // Shown while there is a session to come back to, or one to accept.
+  const { session, invites } = useListening();
+  const listening = session !== null || invites.length > 0;
   const sharing = settings.network.offline ? "offline" : playlists.state;
   const state = sharing === "ready" ? "online" : sharing === "starting" ? "connecting" : "offline";
   const link = (page: Route) => () => go(page);
@@ -96,6 +100,14 @@ function ProfileFooter({ name }: { name: string }) {
           <small className="muted">{t(state)}</small>
         </span>
       </button>
+      {listening && (
+        <IconButton
+          icon="headphones"
+          label={t("listenTogether")}
+          active={route.page === "listen"}
+          onClick={link({ page: "listen" })}
+        />
+      )}
       <IconButton
         icon="people"
         label={t("friends")}

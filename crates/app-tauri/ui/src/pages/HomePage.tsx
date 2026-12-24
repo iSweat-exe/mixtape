@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Shelf as ShelfData } from "../api/types";
+import { PlaylistOffers } from "../components/PlaylistOffers";
 import { ServiceBadge } from "../components/ServiceBadge";
 import { PageCards, TrackCards } from "../components/Tiles";
 import { TrackList } from "../components/TrackList";
@@ -41,6 +42,7 @@ export function HomePage({ name }: { name: string }) {
           {t("noPlaylistsYet")}
         </p>
       )}
+      <PlaylistOffers />
       <div className="home-columns">
         <Additions />
         <div className="peers">
@@ -65,13 +67,14 @@ function FriendsOnline() {
 function ServiceStatus() {
   const { t } = useServices();
   const { signedIn, settings } = useSettings();
+  const { spotify } = useLibrary();
   const note = (service: string) => {
     if (service === "ytmusic") return signedIn ? undefined : t("notConnected");
     if (service === "deezer") return t(settings.deezer.enabled ? "searchOnly" : "disabled");
     if (service === "soundcloud") {
       return searchable(settings).includes("soundcloud") ? undefined : t("notConnected");
     }
-    return t("unavailable");
+    return spotify.data?.connected ? undefined : t("notConnected");
   };
   return (
     <div className="statuses">

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Track } from "../../api/types";
 
+import { PlaylistOffers } from "../../components/PlaylistOffers";
 import { ServiceBadge } from "../../components/ServiceBadge";
 import { ArtCard } from "../../components/Tiles";
 import { usePlaylistMenu } from "../../hooks/usePlaylistMenu";
@@ -14,7 +15,7 @@ import { Select } from "../../ui/fields";
 import type { MenuItem } from "../../ui/Menu";
 import { useLiked } from "./useLiked";
 
-type Filter = "all" | "shared" | "local" | "ytmusic";
+type Filter = "all" | "shared" | "local" | "ytmusic" | "spotify";
 
 interface Entry {
   key: string;
@@ -30,7 +31,8 @@ interface Entry {
 function useEntries(): Entry[] {
   const { api, t } = useServices();
   const { go } = useNavigation();
-  const { playlists, account } = useLibrary();
+  const { playlists, account, spotifyLibrary } = useLibrary();
+  const spotify = spotifyLibrary.data ?? { playlists: [], liked: [] };
   const playlistMenu = usePlaylistMenu();
   return [
     ...playlists.items.map((p) => ({
@@ -51,6 +53,28 @@ function useEntries(): Entry[] {
       image: tile.image,
       open: () => go({ page: "album", id: tile.id }),
       tracks: async () => (await api.catalog.album(tile.id)).tracks,
+    })),
+    ...(spotify.liked.length > 0
+      ? [
+          {
+            key: "spotify:liked",
+            kind: "spotify" as const,
+            title: t("spotifyLiked"),
+            subtitle: t("trackCount", { count: spotify.liked.length }),
+            image: null,
+            open: () => go({ page: "spotify", id: "liked" }),
+            tracks: async () => spotify.liked,
+          },
+        ]
+      : []),
+    ...spotify.playlists.map((p) => ({
+      key: `spotify:${p.id}`,
+      kind: "spotify" as const,
+      title: p.title,
+      subtitle: p.trackCount === null ? p.owner : t("trackCount", { count: p.trackCount }),
+      image: p.image,
+      open: () => go({ page: "spotify", id: p.id }),
+      tracks: async () => (await api.spotify.playlist(p.id)).tracks,
     })),
   ];
 }
@@ -76,6 +100,7 @@ export function PlaylistsTab() {
 
   return (
     <>
+      <PlaylistOffers />
       <div className="toolbar">
         <Pills
           label={t("filter")}
@@ -90,8 +115,16 @@ export function PlaylistsTab() {
               label: <ServiceBadge provider="ytmusic" />,
               count: count("ytmusic"),
             },
+            {
+              value: "spotify",
+              label: <ServiceBadge provider="spotify" />,
+              count: count("spotify"),
+            },
           ]}
         />
+        <Button icon="plus" onClick={() => go({ page: "import" })}>
+          {t("importTitle")}
+        </Button>
         <div className="desktop-only">
           <Button
             icon="file"
@@ -151,7 +184,7 @@ export function PlaylistsTab() {
             title={entry.title}
             subtitle={entry.subtitle}
             image={entry.image}
-            service={entry.kind === "ytmusic" ? "ytmusic" : undefined}
+            service={entry.kind === "ytmusic" || entry.kind === "spotify" ? entry.kind : undefined}
             onOpen={entry.open}
             onPlay={() => play(entry.tracks)}
             menu={entry.menu}

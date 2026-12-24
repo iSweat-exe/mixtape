@@ -1,8 +1,11 @@
 // The bar under every page. Each part reads only what it shows.
+import { type TouchEvent, useRef } from "react";
+
 import type { Track } from "../api/types";
 import { LikeButton } from "../components/TrackList";
 import { ServiceBadge } from "../components/ServiceBadge";
 import { useContextMenu } from "../hooks/useContextMenu";
+import { MOBILE } from "../lib/platform";
 import { useTrackMenu } from "../hooks/useTrackMenu";
 import { trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
@@ -43,8 +46,9 @@ function Playing({ track, via }: { track: Track; via: string | null }) {
     extra: [{ label: t("openPlayer"), icon: "lyrics", run: () => showPlayer("now") }],
   });
   const { menu, onContextMenu } = useContextMenu();
+  const swipe = useSwipe();
   return (
-    <div className="now" onContextMenu={onContextMenu}>
+    <div className="now" onContextMenu={onContextMenu} {...swipe}>
       <button
         type="button"
         className="now-cover"
@@ -65,8 +69,32 @@ function Playing({ track, via }: { track: Track; via: string | null }) {
   );
 }
 
+/** How far a finger goes along the small player to change track, in pixels. */
+const SWIPE = 60;
+
+/** Swept to the left, the next track; to the right, the one before. */
+function useSwipe() {
+  const { api, run } = useServices();
+  const from = useRef<{ x: number; y: number }>(null);
+  return {
+    onTouchStart: (event: TouchEvent) => {
+      const touch = event.touches[0];
+      from.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+    },
+    onTouchEnd: (event: TouchEvent) => {
+      const start = from.current;
+      const end = event.changedTouches[0];
+      from.current = null;
+      if (!start || !end) return;
+      const along = end.clientX - start.x;
+      if (Math.abs(along) < SWIPE || Math.abs(along) < 2 * Math.abs(end.clientY - start.y)) return;
+      run(() => (along < 0 ? api.player.next() : api.player.previous()));
+    },
+  };
+}
+
 function Extras() {
-  const { t } = useServices();
+  const { api, t, run } = useServices();
   const { route, go, player, showPlayer } = useNavigation();
   const { playlists } = useLibrary();
   const friends = playlists.items.reduce((count, p) => count + Math.max(0, p.members - 1), 0);
@@ -87,6 +115,13 @@ function Extras() {
         active={route.page === "queue"}
         onClick={() => go({ page: "queue" })}
       />
+      {!MOBILE && (
+        <IconButton
+          icon="monitor"
+          label={t("miniPlayer")}
+          onClick={() => run(() => api.mini.toggle())}
+        />
+      )}
       <Volume />
     </div>
   );

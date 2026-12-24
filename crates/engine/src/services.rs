@@ -1,9 +1,10 @@
 use mixtape_audio::{MediaHandle, SourceSpec};
 use mixtape_core::{ProviderId, TrackRef};
 use mixtape_provider::matching::{self, Candidate, Match};
-use mixtape_provider::{AudioSource, TrackMeta};
+use mixtape_provider::{AudioSource, Error as SpotifyError, TrackMeta};
 use mixtape_provider_deezer::Deezer;
 use mixtape_provider_soundcloud::{Credentials, SoundCloud};
+use mixtape_provider_spotify::Spotify;
 use mixtape_provider_ytmusic::{Song, YtMusic};
 use mixtape_userdata::settings::{self, Settings, SoundCloudMode, SoundCloudSettings};
 
@@ -30,12 +31,13 @@ pub trait Catalog: Send + Sync {
     ) -> Result<Resolved, String>;
 }
 
-/// The real services. Spotify needs a sign-in screen: not wired up yet.
+/// The real services.
 #[derive(Debug)]
 pub struct Services {
     pub ytmusic: YtMusic,
     deezer: Deezer,
     soundcloud: SoundCloud,
+    pub(crate) spotify: Spotify,
 }
 
 impl Default for Services {
@@ -44,6 +46,7 @@ impl Default for Services {
             ytmusic: YtMusic::new(None),
             deezer: Deezer::new(),
             soundcloud: SoundCloud::new(None),
+            spotify: Spotify::disconnected(),
         }
     }
 }
@@ -54,12 +57,14 @@ impl Services {
     pub fn from_saved_session() -> Self {
         let cookies = settings::load_chunked(settings::YTMUSIC_COOKIES)
             .map(mixtape_provider_ytmusic::Cookies);
+        let saved = Settings::load();
         let soundcloud =
-            SoundCloud::new(credentials(&Settings::load().soundcloud, settings::load_secret()));
+            SoundCloud::new(credentials(&saved.soundcloud, settings::load_secret()));
         Self {
             ytmusic: YtMusic::new(cookies),
             deezer: Deezer::new(),
             soundcloud,
+            spotify: crate::spotify::open(&saved),
         }
     }
 
@@ -187,6 +192,13 @@ impl Catalog for Services {
                 .iter()
                 .map(mixtape_provider_soundcloud::Track::track_ref)
                 .collect()),
+            ProviderId::Spotify => Ok(self
+                .spotify
+                .search_tracks(query, 30)
+                .map_err(|e| e.to_string())?
+                .iter()
+                .map(mixtape_provider_spotify::Track::track_ref)
+                .collect()),
             other => Err(format!("search is not available yet for {}", other.as_str())),
         }
     }
@@ -205,6 +217,20 @@ impl Catalog for Services {
                 return Err("file not found".into());
             }
             return Ok(Resolved::Ready { spec: SourceSpec::File(path), via: ProviderId::Local });
+        }
+        // Spotify plays its own tracks with a Premium account; a free one, or a track that is
+        // gone, is looked for on YouTube Music like the others.
+        if track.provider == ProviderId::Spotify && self.spotify.can_stream() {
+            match self.spotify.stream(&track.id) {
+                Ok(source) => {
+                    return Ok(Resolved::Ready {
+                        spec: to_spec(source)?,
+                        via: ProviderId::Spotify,
+                    });
+                }
+                Err(SpotifyError::PremiumRequired | SpotifyError::NotFound(_)) => {}
+                Err(e) => return Err(format!("Spotify: {e}")),
+            }
         }
         // Its own audio first; what SoundCloud keeps to itself is looked for on YouTube Music.
         if track.provider == ProviderId::SoundCloud

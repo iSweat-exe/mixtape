@@ -24,9 +24,11 @@ export type Route =
   | { page: "library"; tab: LibraryTab }
   | { page: "queue" }
   | { page: "friends" }
+  | { page: "import" }
+  | { page: "listen" }
   | { page: "settings"; tab: SettingsTab }
   | { page: "playlist"; id: string }
-  | { page: "artist" | "album"; id: string };
+  | { page: "artist" | "album" | "spotify"; id: string };
 
 /** "now" is the cover and the controls: a tab of its own only where they do not fit beside. */
 export const PLAYER_TABS = ["now", "lyrics", "queue", "credits"] as const;

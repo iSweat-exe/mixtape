@@ -59,7 +59,9 @@ function install() {
       semitones: 0,
       radio: false,
     },
-    system: { history: true },
+    system: { history: true, media_keys: true, tray_icon: false, global_shortcuts: false },
+    spotify: { mode: "official", client_id: "" },
+    lastfm: { enabled: false, api_key: "", username: "" },
     notifications: {
       friend_joined: true,
       new_tracks: true,
@@ -117,13 +119,17 @@ function install() {
     account_library: { playlists: [1, 2, 3].map(tile), liked: [] },
     playlists: {
       state: "ready",
-      items: [{ id: "road", title: "Road trip", trackCount: 4, members: 2, image: null }],
+      items: [
+        { id: "road", title: "Road trip", trackCount: 4, members: 2, image: null, canEdit: true },
+      ],
     },
     playlist: {
       id: "road",
       title: "Road trip",
       description: "Songs for the long way round",
       myRole: "owner",
+      cover: null,
+      visibility: "private",
       tracks,
       members: [
         { user: "a", name: "Sam", role: "owner", me: true, online: true },
@@ -133,6 +139,8 @@ function install() {
     recent_additions: [
       { track: tracks[1], by: "Lea", playlistId: "road", playlist: "Road trip", at: 1 },
     ],
+    playlist_offers: [],
+    playlist_activity: [],
     diagnostics: [
       ["user", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
       ["peers", "1"],
@@ -163,6 +171,35 @@ function install() {
     spectrum: Array(32).fill(0.4),
     artwork_sample: [200, 30, 90, 255],
     local_files: [],
+    spotify_status: {
+      connected: false,
+      signedIn: false,
+      name: null,
+      playback: "unavailable",
+      error: null,
+      canPlay: true,
+      redirectUri: "http://127.0.0.1:8899/callback",
+    },
+    spotify_library: { playlists: [], liked: [] },
+    listen_state: {
+      session: null,
+      invites: [],
+      friends: [{ user: "b", name: "Lea", online: true }],
+      groupRadio: false,
+    },
+    import_state: {
+      step: "files",
+      playlists: [],
+      total: 0,
+      done: 0,
+      matched: 0,
+      toReview: 0,
+      notFound: 0,
+      review: null,
+      missing: [],
+      created: [],
+    },
+    lastfm_status: { connected: false, username: "", has_secret: false },
   };
   window.__CALLS__ = [];
   Object.assign(window, {

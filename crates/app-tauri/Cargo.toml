@@ -34,10 +34,20 @@ tauri-plugin-media-controls = { path = "../media-controls" }
 mixtape-core.workspace = true
 mixtape-userdata.workspace = true
 serde.workspace = true
-
-# Discord Rich Presence talks to the Discord application of this computer.
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Last.fm everywhere; on a computer also Discord, media keys and shortcuts.
 mixtape-desktop.workspace = true
+# The pairing code shown to a phone.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+# The camera that reads the pairing code of a computer.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"
+
+# Phones keep the Spotify library and play through the cross-service fallback.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+mixtape-engine = { workspace = true, features = ["spotify-playback"] }
+mixtape-provider-spotify = { path = "../provider-spotify" }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

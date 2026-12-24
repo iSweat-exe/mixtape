@@ -1,4 +1,5 @@
 // The only file that knows about Tauri.
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -14,6 +15,21 @@ const PROFILE = [{ name: "Mixtape", extensions: ["mixtape-profile"] }];
 const pick = (name: string, extensions: string[]) =>
   open({ multiple: false, directory: false, filters: [{ name, extensions }] });
 const address = (path: string | null) => (path ? convertFileSrc(path) : null);
+
+/** The camera of a phone, through the scanner plugin. */
+async function scan(): Promise<string> {
+  type Permission = { camera: "granted" | "denied" | "prompt" };
+  let permission = await invoke<Permission>("plugin:barcode-scanner|check_permissions");
+  if (permission.camera !== "granted") {
+    permission = await invoke<Permission>("plugin:barcode-scanner|request_permissions");
+  }
+  if (permission.camera !== "granted") throw new Error("camera access was refused");
+  const found = await invoke<{ content: string }>("plugin:barcode-scanner|scan", {
+    windowed: true,
+    formats: ["QR_CODE"],
+  });
+  return found.content;
+}
 
 export const tauriApi: Api = {
   player: {
@@ -60,6 +76,16 @@ export const tauriApi: Api = {
       return paths ? invoke("local_files", { paths }) : [];
     },
   },
+  files: {
+    onDrag: (listener) =>
+      getCurrentWebview().onDragDropEvent(({ payload }) => {
+        // A drag without files is one made inside the window.
+        if (payload.type === "drop") listener({ type: "drop", paths: payload.paths });
+        else if (payload.type === "leave") listener({ type: "leave" });
+        else if (payload.type === "enter" && payload.paths.length) listener({ type: "over" });
+      }),
+    open: (paths) => invoke("open_dropped", { paths }),
+  },
   playlists: {
     subscribe: (listener) => listen("playlists", () => listener()),
     list: () => invoke("playlists"),
@@ -74,6 +100,13 @@ export const tauriApi: Api = {
     invite: (id, role) => invoke("invite", { id, role }),
     join: (link) => invoke("join", { link }),
     setRole: (id, user, role) => invoke("set_role", { id, user, role }),
+    setCover: (id, picture) => invoke("set_playlist_cover", { id, picture }),
+    setVisibility: (id, visibility) => invoke("set_playlist_visibility", { id, visibility }),
+    offers: () => invoke("playlist_offers"),
+    acceptOffer: (id) => invoke("accept_offer", { id }),
+    declineOffer: (id) => invoke("decline_offer", { id }),
+    activity: (id) => invoke("playlist_activity", { id }),
+    undo: (id, activity) => invoke("undo_activity", { id, activity }),
   },
   profile: {
     export: async () => {
@@ -101,6 +134,11 @@ export const tauriApi: Api = {
     removePhoto: () => invoke("remove_photo"),
     openSource: () => invoke("open_source"),
   },
+  mini: {
+    toggle: () => invoke("toggle_mini"),
+    resize: (extended) => invoke("resize_mini", { extended }),
+    showMain: () => invoke("show_main"),
+  },
   window: {
     minimize: () => getCurrentWindow().minimize(),
     toggleMaximize: () => getCurrentWindow().toggleMaximize(),
@@ -127,10 +165,72 @@ export const tauriApi: Api = {
     discordPresence: (listening, texts, settings, preview) =>
       invoke("discord_presence", { listening, texts, settings, preview }),
   },
+  spotify: {
+    status: () => invoke("spotify_status"),
+    signIn: (mode, clientId) => invoke("spotify_sign_in", { mode, clientId }),
+    cancelSignIn: () => invoke("spotify_cancel_sign_in"),
+    signOut: () => invoke("spotify_sign_out"),
+    library: () => invoke("spotify_library"),
+    playlist: (id) => invoke("spotify_playlist", { id }),
+  },
+  importer: {
+    state: () => invoke("import_state"),
+    subscribe: (listener) => listen("import", (event) => listener(event.payload as never)),
+    addExport: (json) => invoke("import_export", { json }),
+    addLink: (link) => invoke("import_link", { link }),
+    select: (playlist, selected) => invoke("import_select", { playlist, selected }),
+    start: () => invoke("import_start"),
+    choose: (playlist, item, option) => invoke("import_choose", { playlist, item, option }),
+    confirm: (playlist, item) => invoke("import_confirm", { playlist, item }),
+    skip: (playlist, item) => invoke("import_skip", { playlist, item }),
+    search: (playlist, item, query) => invoke("import_search", { playlist, item, query }),
+    finish: (names, youtube) => invoke("import_finish", { names, youtube }),
+    reset: () => invoke("import_reset"),
+  },
+  listen: {
+    state: () => invoke("listen_state"),
+    subscribe: (listener) => listen("listen", (event) => listener(event.payload as never)),
+    onNotice: (listener) => listen("listen-notice", (event) => listener(event.payload as never)),
+    start: (title, sharedControl, friends) =>
+      invoke("listen_start", { title, sharedControl, friends }),
+    join: (link) => invoke("listen_join", { link }),
+    accept: (session) => invoke("listen_accept", { session }),
+    decline: (session) => invoke("listen_decline", { session }),
+    leave: () => invoke("listen_leave"),
+    link: () => invoke("listen_link"),
+    setShared: (sharedControl) => invoke("listen_set_shared", { sharedControl }),
+    transfer: (user) => invoke("listen_transfer", { user }),
+    setGroupRadio: (on) => invoke("listen_group_radio", { on }),
+    vote: (key) => invoke("listen_vote", { key }),
+  },
+  lastfm: {
+    status: () => invoke("lastfm_status"),
+    connect: (apiKey, sharedSecret, username, password) =>
+      invoke("lastfm_connect", { apiKey, sharedSecret, username, password }),
+    disconnect: () => invoke("lastfm_disconnect"),
+    onLost: (listener) => listen("lastfm-lost", () => listener()),
+  },
+  pairing: {
+    start: () => invoke("pairing_start"),
+    state: () => invoke("pairing_state"),
+    answer: (accept) => invoke("pairing_answer", { accept }),
+    stop: () => invoke("pairing_stop"),
+    scan,
+    cancelScan: () => invoke("plugin:barcode-scanner|cancel"),
+    receive: async (link) => {
+      await invoke("pairing_receive", { link });
+      window.location.reload();
+    },
+    onCode: (listener) => listen<string>("pairing-code", (event) => listener(event.payload)),
+  },
+  system: {
+    apply: (wanted, labels) => invoke("apply_system", { wanted, labels }),
+  },
   app: {
     confirm: (message) => confirm(message, { title: "Mixtape", kind: "warning" }),
     boot: () => invoke("boot"),
     checkUpdate: () => invoke("check_update"),
+    installUpdate: () => invoke("install_update"),
     openRelease: (url) => invoke("open_release", { url }),
     openProfile: (id) => invoke("open_profile", { id }),
     addProfile: (name) => invoke("add_profile", { name }),

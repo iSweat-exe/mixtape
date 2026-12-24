@@ -55,7 +55,8 @@ fn parse_reply(output: &str) -> Reply {
 #[allow(clippy::print_stdout)]
 pub fn run_child() {
     let cancel = AtomicBool::new(false);
-    let result = playback::runtime().and_then(|rt| playback::login(&rt, &cancel));
+    let open = |url: &str| open::that_detached(url).map_err(|e| e.to_string());
+    let result = playback::runtime().and_then(|rt| playback::login(&rt, &cancel, &open));
     let line = match result {
         Ok(login) if login.premium == Some(false) => FREE_ACCOUNT.to_owned(),
         Ok(login) => format!("{CREDENTIALS_PREFIX}{}", login.credentials.0),

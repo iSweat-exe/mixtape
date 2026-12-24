@@ -189,3 +189,86 @@ test("SoundCloud is set up from the accounts", async () => {
     "",
   ]);
 });
+
+async function accounts(fake: Fake) {
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  fireEvent.click(screen.getAllByRole("button", { name: "Settings" })[0] as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
+}
+
+test("Spotify signs in with the person's own application", async () => {
+  const fake = fakeApi();
+  await accounts(fake);
+  fireEvent.change(screen.getByRole("textbox", { name: "Spotify Client ID" }), {
+    target: { value: " app " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in to Spotify" }));
+  await waitFor(() => expect(fake.calls).toContainEqual(["spotifySignIn", "official", "app"]));
+});
+
+test("Last.fm is connected from the accounts", async () => {
+  const fake = fakeApi();
+  await accounts(fake);
+  const fill = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fill("API key", "key");
+  fill("Shared secret", "secret");
+  fill("Username", "sam");
+  fill("Password", "pass");
+  fireEvent.click(screen.getByRole("button", { name: "Connect to Last.fm" }));
+  await waitFor(() =>
+    expect(fake.calls).toContainEqual(["lastfmConnect", "key", "secret", "sam", "pass"]),
+  );
+});
+
+test("a Spotify playlist is added to the import by its link", async () => {
+  const fake = fakeApi();
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Library");
+  fireEvent.click(screen.getByRole("button", { name: "Import from Spotify" }));
+  const link = "https://open.spotify.com/playlist/abc";
+  fireEvent.change(await screen.findByRole("textbox", { name: "Spotify playlist link" }), {
+    target: { value: link },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Add" }));
+  await waitFor(() => expect(fake.calls).toContainEqual(["addLink", link]));
+});
+
+test("a listening session is started from the friends", async () => {
+  const fake = fakeApi();
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  fireEvent.click(screen.getAllByRole("button", { name: "Friends" })[0] as HTMLElement);
+  fireEvent.click(screen.getByRole("button", { name: "Listen together" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+  expect(fake.calls).toContainEqual(["listenStart", "Listening session", true, []]);
+});
+
+async function openProfileSettings(fake: Fake) {
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Settings");
+  goTo("Profile");
+}
+
+test("a phone is added once its number is accepted", async () => {
+  const fake = fakeApi();
+  await openProfileSettings(fake);
+  fireEvent.click(screen.getByRole("button", { name: "Show the code" }));
+  expect(await screen.findByRole("img", { name: "Pairing QR code" })).toBeDefined();
+  await screen.findByText("123 456", undefined, { timeout: 2000 });
+  fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+  expect(fake.calls).toContainEqual(["pairingAnswer", true]);
+});
+
+test("a phone takes the profile of a computer from its pasted code", async () => {
+  const fake = fakeApi();
+  await openProfileSettings(fake);
+  fireEvent.change(screen.getByRole("textbox", { name: "Or paste the text of the code" }), {
+    target: { value: "mixtape://pair/abc" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  await waitFor(() => expect(fake.calls).toContainEqual(["pairingReceive", "mixtape://pair/abc"]));
+});

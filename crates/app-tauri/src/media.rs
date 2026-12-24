@@ -71,6 +71,7 @@ pub fn obey(
     app: &tauri::AppHandle,
     command: tauri_plugin_media_controls::Command,
 ) {
+    use mixtape_engine::Ask;
     use tauri::Manager;
     use tauri_plugin_media_controls::Command;
 
@@ -81,17 +82,13 @@ pub fn obey(
         let Ok(running) = core.get() else {
             return;
         };
-        running.session.act(|c| match command {
-            Command::Play if !c.is_playing() => c.toggle(),
-            Command::Pause if c.is_playing() => c.toggle(),
-            Command::Play | Command::Pause => None,
-            Command::Toggle => c.toggle(),
-            Command::Next => c.skip_next(),
-            Command::Previous => c.skip_previous(),
-            Command::Seek { position_ms } => {
-                c.seek(position_ms);
-                None
-            }
+        running.control(match command {
+            Command::Play => Ask::Play,
+            Command::Pause => Ask::Pause,
+            Command::Toggle => Ask::Toggle,
+            Command::Next => Ask::Next,
+            Command::Previous => Ask::Previous,
+            Command::Seek { position_ms } => Ask::Seek(position_ms),
         });
     });
 }

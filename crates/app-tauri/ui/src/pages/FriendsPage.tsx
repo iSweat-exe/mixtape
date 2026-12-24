@@ -1,7 +1,9 @@
 import type { Member } from "../api/types";
 import { useAsync } from "../hooks/useAsync";
 import { useLibrary } from "../state/library";
+import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
+import { Button } from "../ui/Button";
 import { Avatar } from "../ui/Cover";
 import { SettingRow } from "../ui/fields";
 import { EmptyState, Loaded, PageHeader } from "../ui/layout";
@@ -14,6 +16,7 @@ interface Friend extends Member {
 export function FriendsPage() {
   const { api, t } = useServices();
   const { playlists, revision } = useLibrary();
+  const { go } = useNavigation();
   const ids = playlists.items.map((p) => p.id);
   const load = async () => {
     const found = new Map<string, Friend>();
@@ -30,7 +33,11 @@ export function FriendsPage() {
   const friends = useAsync(`friends:${ids.join()}`, load, { revision, fresh: true });
   return (
     <>
-      <PageHeader title={t("friends")} subtitle={t("friendsNote")} />
+      <PageHeader title={t("friends")} subtitle={t("friendsNote")}>
+        <Button icon="people" variant="primary" onClick={() => go({ page: "listen" })}>
+          {t("listenTogether")}
+        </Button>
+      </PageHeader>
       <Loaded from={friends}>
         {(list) =>
           list.length === 0 ? (

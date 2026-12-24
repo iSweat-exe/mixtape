@@ -51,13 +51,21 @@
   stroke: currentColor;
   stroke-width: 1;
 }
-/* The pages start under the strip; the sidebar and the background go up to the edge. */
+/* The pages start under the strip and scroll up to the edge of the window, fading away as they
+   pass behind the window buttons rather than being cut at a line. */
 .title-bar ~ .shell main {
-  margin-top: 36px;
-  padding-top: 4px;
+  padding-top: 40px;
+  mask-image: linear-gradient(transparent 4px, #000 40px);
 }
 .title-bar ~ .shell .sidebar {
   padding-top: 12px;
+}
+.title-bar ~ .shell .preview {
+  top: 40px;
+}
+/* The narrow layout's header: the sidebar does its job in a wide window. */
+.top-bar {
+  display: none;
 }
 .background {
   contain: strict;
@@ -208,7 +216,9 @@ main {
   overflow-y: auto;
   /* The scrollbar's room is kept: content does not shift when a page grows. */
   scrollbar-gutter: stable;
-  padding: 24px;
+  /* What scrolls sideways reaches over this margin, to the edges of the page. */
+  --page-side: 24px;
+  padding: 24px var(--page-side);
 }
 main > * {
   flex: none;

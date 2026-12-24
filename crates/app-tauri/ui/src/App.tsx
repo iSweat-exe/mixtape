@@ -9,6 +9,7 @@ import { Onboarding } from "./pages/Onboarding";
 import { ProfilePicker } from "./pages/ProfilePicker";
 import { IntegrationsProvider } from "./state/integrations";
 import { LibraryProvider } from "./state/library";
+import { ListeningProvider } from "./state/listening";
 import { NavigationProvider } from "./state/navigation";
 import { ServicesProvider, useServices } from "./state/services";
 import { SettingsProvider } from "./state/settings";
@@ -59,11 +60,13 @@ function ProfileGate() {
             <LibraryProvider>
               <NavigationProvider>
                 <IntegrationsProvider>
-                  {first_run && welcomed === undefined ? (
-                    <Onboarding onDone={setWelcomed} />
-                  ) : (
-                    <Shell name={name} />
-                  )}
+                  <ListeningProvider>
+                    {first_run && welcomed === undefined ? (
+                      <Onboarding onDone={setWelcomed} />
+                    ) : (
+                      <Shell name={name} />
+                    )}
+                  </ListeningProvider>
                 </IntegrationsProvider>
               </NavigationProvider>
             </LibraryProvider>

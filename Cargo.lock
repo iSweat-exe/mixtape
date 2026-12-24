@@ -6288,10 +6288,13 @@ dependencies = [
  "mixtape-core",
  "mixtape-desktop",
  "mixtape-engine",
+ "mixtape-provider-spotify",
  "mixtape-userdata",
+ "qrcode",
  "serde",
  "tauri",
  "tauri-build",
+ "tauri-plugin-barcode-scanner",
  "tauri-plugin-dialog",
  "tauri-plugin-media-controls",
  "tauri-plugin-notification",
@@ -6357,6 +6360,7 @@ dependencies = [
 name = "mixtape-engine"
 version = "1.1.0-rc.2"
 dependencies = [
+ "data-encoding",
  "futures",
  "mixtape-audio",
  "mixtape-core",
@@ -6365,11 +6369,13 @@ dependencies = [
  "mixtape-provider",
  "mixtape-provider-deezer",
  "mixtape-provider-soundcloud",
+ "mixtape-provider-spotify",
  "mixtape-provider-ytmusic",
  "mixtape-share",
  "mixtape-userdata",
  "serde",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 
@@ -6434,7 +6440,9 @@ dependencies = [
 name = "mixtape-p2p"
 version = "1.1.0-rc.2"
 dependencies = [
+ "blake3",
  "bytes",
+ "data-encoding",
  "iroh",
  "iroh-gossip",
  "loro",
@@ -8637,6 +8645,12 @@ checksum = "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quick-error"
@@ -10920,6 +10934,20 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
+]
+
+[[package]]
+name = "tauri-plugin-barcode-scanner"
+version = "2.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b57ad7e6ed3e8927205dade785400d9829b8208f59cfe24324fcb324f61482b2"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

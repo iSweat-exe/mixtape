@@ -215,6 +215,7 @@ pub fn authorize(
     client: &Client<'_>,
     scopes: &[&str],
     cancel: &AtomicBool,
+    open_url: crate::OpenUrl<'_>,
 ) -> Result<Token> {
     let listener = TcpListener::bind(("127.0.0.1", client.port)).map_err(|e| {
         Error::Other(format!("port {} unavailable for Spotify sign-in: {e}", client.port))
@@ -224,8 +225,7 @@ pub fn authorize(
     let verifier = random_string(96);
     let state = random_string(24);
     let url = authorize_url(client, scopes, &challenge(&verifier), &state);
-    open::that_detached(&url)
-        .map_err(|e| Error::Other(format!("could not open the browser: {e}")))?;
+    open_url(&url).map_err(|e| Error::Other(format!("could not open the browser: {e}")))?;
 
     let deadline = Instant::now() + LOGIN_TIMEOUT;
     let code = loop {

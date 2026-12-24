@@ -11,6 +11,27 @@
 .shell {
   padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
+/* The pages of a phone scroll behind the status bar, and fade away under it. */
+:root[data-mobile] .shell {
+  padding-top: 0;
+}
+:root[data-mobile] .shell main {
+  padding-top: calc(14px + var(--safe-top));
+  mask-image: linear-gradient(transparent, #000 var(--safe-top));
+}
+:root[data-mobile] .shell .sidebar {
+  padding-top: calc(12px + var(--safe-top));
+}
+/* A phone shows no scrollbar, however wide it is held. */
+:root[data-mobile] * {
+  scrollbar-width: none;
+}
+:root[data-mobile] *::-webkit-scrollbar {
+  display: none;
+}
+:root[data-mobile] main {
+  scrollbar-gutter: auto;
+}
 .full-player,
 .picker {
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
@@ -44,11 +65,11 @@
     height: auto;
     padding-bottom: 10px;
   }
+  .toast {
+    bottom: calc(148px + var(--safe-bottom));
+  }
   .bottom-nav {
     padding-bottom: var(--safe-bottom);
-  }
-  .toast {
-    bottom: calc(220px + var(--safe-bottom));
   }
 }
 

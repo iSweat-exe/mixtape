@@ -260,6 +260,7 @@ fn base() -> Hsla {
 }
 
 impl RenderOnce for ArtCard {
+    #[allow(clippy::too_many_lines, reason = "one card, layer by layer")]
     fn render(
         self,
         window: &mut Window,
@@ -621,7 +622,7 @@ impl RenderOnce for ArtCard {
             visual = visual.child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, (), window, cx| paint_fan(&thumbs, bounds, (w, h), k, fan, window, cx),
+                    move |bounds, (), window, _| paint_fan(&thumbs, bounds, (w, h), k, fan, window),
                 )
                 .absolute()
                 .top_0()
@@ -716,9 +717,7 @@ fn paint_fan(
     k: f32,
     fan: f32,
     window: &mut Window,
-    cx: &mut App,
 ) {
-    let _ = cx;
     let count = thumbs.len().min(3);
     let scale = window.scale_factor();
     let thumb = fan_thumb(k);

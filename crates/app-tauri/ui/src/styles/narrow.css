@@ -16,8 +16,10 @@ div.desktop-only {
     flex-wrap: wrap;
     gap: 10px;
   }
+  /* The page fills the window: the tabs and the small player float over its foot. */
   .shell {
-    grid-template: "main" 1fr "bar" auto "nav" auto / 100%;
+    --nav-height: 65px;
+    grid-template: "main" minmax(0, 1fr) / 100%;
   }
   div.desktop-only,
   .home-top,
@@ -26,8 +28,7 @@ div.desktop-only {
   .search-box kbd,
   .pills button:disabled,
   .now .service,
-  .now .like,
-  .centre .transport .previous,
+  .player-bar .transport .icon-button:not(.play),
   .timeline span,
   .toolbar .view-switch,
   .full-player .volume,
@@ -40,14 +41,108 @@ div.desktop-only {
   .transport .secondary {
     display: none;
   }
+  /* A small header that stays: the page is seen scrolling behind it, blurred and dimmed at
+     the very top, then clearly. */
+  .top-bar {
+    display: block;
+    position: relative;
+    z-index: 3;
+    grid-area: main;
+    align-self: start;
+    min-width: 0;
+    background: linear-gradient(
+      color-mix(in srgb, var(--surface) 90%, transparent),
+      color-mix(in srgb, var(--surface) 70%, transparent) 65%,
+      transparent
+    );
+  }
+  /* No scrollbar, as on a phone: rows that go on are faded at their edge. */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  .top-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .top-row > button {
+    flex: none;
+  }
+  .top-profile {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .top-bar .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    max-width: 200px;
+    padding: 0 14px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    white-space: nowrap;
+  }
+  .top-bar .chip[aria-current] {
+    background: var(--accent);
+    color: var(--surface);
+  }
+  .top-bar .chip .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .top-bar .chip .cover {
+    width: 22px;
+    height: 22px;
+    margin-left: -8px;
+    border-radius: 11px;
+  }
+  /* On a computer it starts under the window buttons, and dims what passes behind them too. */
+  .title-bar ~ .shell .top-row {
+    padding-top: 36px;
+  }
+  :root[data-mobile] .top-row {
+    padding-top: calc(8px + var(--safe-top));
+  }
+  .title-bar ~ .shell main,
+  :root[data-mobile] .shell main {
+    padding-top: 58px;
+    mask-image: none;
+  }
+  .title-bar ~ .shell main {
+    padding-top: 90px;
+  }
+  :root[data-mobile] .shell main {
+    padding-top: calc(62px + var(--safe-top));
+  }
+  .title-bar ~ .shell .preview {
+    top: 90px;
+  }
   main {
-    padding: 14px;
+    --page-side: 14px;
+    padding: 14px var(--page-side);
+    /* No room kept for a scrollbar: the pages use the whole width, as on a phone. */
+    scrollbar-gutter: auto;
+    /* The last line can still be scrolled above the small player and the tabs. */
+    padding-bottom: calc(92px + var(--nav-height) + var(--safe-bottom));
   }
   /* One line of tabs, moved sideways with the finger. */
   .tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    margin-inline: calc(-1 * var(--page-side, 0px));
+    padding-inline: var(--page-side, 0px);
   }
   .tabs button {
     flex: none;
@@ -55,14 +150,57 @@ div.desktop-only {
   .shelf-header .icon-button {
     display: none;
   }
+  /* The small player is a card floating over the foot of the page, which scrolls under it:
+     the track, the heart and play. The others are a swipe on it, or in the large player. */
   .player-bar {
+    position: relative;
+    z-index: 3;
+    grid-area: main;
+    align-self: end;
     height: auto;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: 4px;
+    margin: 0 8px calc(var(--nav-height) + var(--safe-bottom) + 4px);
+    padding: 8px 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: 0 8px 24px #0008;
   }
   /* The whole of the small player opens the large one. */
   .now {
     position: relative;
+  }
+  .player-bar .now .cover {
+    width: 46px;
+    border-radius: 6px;
+  }
+  .player-bar .now .names {
+    flex: 1;
+  }
+  .player-bar .now .names span:first-child {
+    font-weight: 600;
+  }
+  /* Above the layer that opens the large player. */
+  .player-bar .now .like {
+    position: relative;
+    z-index: 1;
+  }
+  .player-bar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .player-bar .icon-button .icon {
+    width: 25px;
+    height: 25px;
+  }
+  .player-bar .transport .play,
+  .player-bar .transport .play:hover:not(:disabled) {
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    /* Nothing grows under the pointer: after a tap, a phone keeps it there. */
+    scale: none;
   }
   .now-cover::after {
     content: "";
@@ -81,31 +219,72 @@ div.desktop-only {
   .centre .transport {
     justify-content: flex-end;
   }
+  /* A thin line along the foot of the card: seeking is done in the large player. */
+  .player-bar .timeline {
+    position: absolute;
+    right: 10px;
+    bottom: 2px;
+    left: 10px;
+    width: auto;
+    pointer-events: none;
+  }
+  .player-bar .timeline .range {
+    height: 2px;
+    opacity: 1;
+  }
+  .player-bar .timeline .range::-webkit-slider-runnable-track {
+    height: 2px;
+    background: linear-gradient(
+      to right,
+      var(--text) var(--fill),
+      color-mix(in srgb, var(--text) 22%, transparent) var(--fill)
+    );
+  }
+  .player-bar .timeline .range::-webkit-slider-thumb {
+    display: none;
+  }
   .centre {
     display: contents;
   }
-  .timeline {
-    grid-column: 1 / -1;
-  }
+  /* No surface of their own: the page is seen through, fading to black under the tabs. */
   .bottom-nav {
-    grid-area: nav;
+    z-index: 2;
+    grid-area: main;
+    align-self: end;
     display: block;
-    border-top: 1px solid var(--border);
-    background: var(--raised);
+    padding-top: 40px;
+    background: linear-gradient(transparent, #000a 35%, #000e 70%, #000);
+    /* Only the tabs themselves take the pointer, not the fade above them. */
+    pointer-events: none;
   }
   .bottom-nav .nav-links {
     display: flex;
   }
   .bottom-nav li {
     flex: 1;
+    pointer-events: auto;
   }
   .bottom-nav .nav-item {
     flex-direction: column;
-    gap: 2px;
+    gap: 5px;
+    padding: 10px 2px 8px;
     font-size: 11px;
   }
+  /* The page shown is the bright one, with its icon filled: no box around it. */
+  .bottom-nav .nav-item[aria-current] {
+    background: none;
+  }
+  .bottom-nav .nav-item[aria-current] .icon {
+    color: var(--text);
+  }
+  .bottom-nav .nav-item .icon,
+  .bottom-nav .nav-item:hover .icon {
+    width: 26px;
+    height: 26px;
+    scale: none;
+  }
   .toast {
-    bottom: 220px;
+    bottom: 148px;
   }
   .hero {
     flex-direction: column;

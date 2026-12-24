@@ -1,7 +1,8 @@
 import { useState } from "react";
 
-import type { Member, Playlist, Role } from "../api/types";
+import type { Member, Playlist, Role, Visibility } from "../api/types";
 import { PlayButtons } from "../components/PlayButtons";
+import { PlaylistActivity } from "../components/PlaylistActivity";
 import { TrackList } from "../components/TrackList";
 import { FormDialog } from "../dialogs/FormDialog";
 import { useAsync } from "../hooks/useAsync";
@@ -11,7 +12,8 @@ import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { Button } from "../ui/Button";
 import { Avatar, Cover } from "../ui/Cover";
-import { SettingRow, TextField } from "../ui/fields";
+import { Select, SettingRow, TextField } from "../ui/fields";
+import { base64Of } from "../lib/files";
 import { EmptyState, Loaded, PageHeader, Section } from "../ui/layout";
 import { Menu } from "../ui/Menu";
 
@@ -44,7 +46,10 @@ function Content({ playlist, reload }: { playlist: Playlist; reload: () => void 
   return (
     <>
       <div className="hero">
-        <Cover url={tracks.find((track) => track.artworkUrl)?.artworkUrl ?? null} large />
+        <Cover
+          url={playlist.cover ?? tracks.find((track) => track.artworkUrl)?.artworkUrl ?? null}
+          large
+        />
         <PageHeader
           title={playlist.title}
           subtitle={playlist.description || t("trackCount", { count: tracks.length })}
@@ -106,6 +111,7 @@ function Content({ playlist, reload }: { playlist: Playlist; reload: () => void 
           />
         ))}
       </Section>
+      <PlaylistActivity id={id} onUndone={reload} />
       {editing && (
         <EditDialog playlist={playlist} onClose={() => setEditing(false)} onSaved={reload} />
       )}
@@ -153,6 +159,10 @@ function EditDialog({
   const { api, t } = useServices();
   const [title, setTitle] = useState(playlist.title);
   const [description, setDescription] = useState(playlist.description);
+  const [visibility, setVisibility] = useState(playlist.visibility);
+  // Undefined: left as it is. Null: taken away.
+  const [picture, setPicture] = useState<string | null>();
+  const owner = playlist.myRole === "owner";
   return (
     <FormDialog
       title={t("edit")}
@@ -161,6 +171,10 @@ function EditDialog({
       onClose={onClose}
       onSubmit={async () => {
         await api.playlists.rename(playlist.id, title.trim(), description.trim());
+        if (owner && visibility !== playlist.visibility) {
+          await api.playlists.setVisibility(playlist.id, visibility);
+        }
+        if (owner && picture !== undefined) await api.playlists.setCover(playlist.id, picture);
         onSaved();
       }}
     >
@@ -176,6 +190,35 @@ function EditDialog({
         maxLength={200}
         onChange={(event) => setDescription(event.target.value)}
       />
+      {owner && (
+        <>
+          <Select
+            label={t("visibility")}
+            value={visibility}
+            options={[
+              { value: "private", label: t("visibility_private") },
+              { value: "friends", label: t("visibility_friends") },
+              { value: "link", label: t("visibility_link") },
+            ]}
+            onChange={(value) => setVisibility(value as Visibility)}
+          />
+          <p className="muted">{t(`visibility_${visibility}_hint`)}</p>
+          <label className="field">
+            <span>{t("picture")}</span>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void base64Of(file).then(setPicture);
+              }}
+            />
+          </label>
+          {playlist.cover && picture !== null && (
+            <Button onClick={() => setPicture(null)}>{t("removePhoto")}</Button>
+          )}
+        </>
+      )}
     </FormDialog>
   );
 }

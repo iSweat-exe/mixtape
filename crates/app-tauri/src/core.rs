@@ -1,16 +1,22 @@
 //! What runs once a profile is chosen. A profile's data is read once: switching profile
 //! starts the application again, as in the desktop one.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mixtape_audio::Player;
 use mixtape_engine::{
-    Controller, Desk, Output, Playlists, RADIO_BATCH, Services, Session, Watcher,
+    Ask, Controller, Desk, Follow, Importer, Listener, Output, Playlists, RADIO_BATCH, RadioRequest, Services,
+    Session, Watcher,
 };
 use mixtape_userdata::settings::NetworkSettings;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+
+use crate::lastfm::Lastfm;
+use crate::listen::ListenState;
 
 /// Event carrying each new playback state.
 const STATE_EVENT: &str = "state";
@@ -18,6 +24,12 @@ const STATE_EVENT: &str = "state";
 const PLAYLISTS_EVENT: &str = "playlists";
 /// Event carrying something worth a notification.
 const NOTICE_EVENT: &str = "notice";
+/// Event carrying the listening session, its invitations and the friends.
+const LISTEN_EVENT: &str = "listen";
+/// Event carrying what happened to a listening session.
+const LISTEN_NOTICE_EVENT: &str = "listen-notice";
+/// Event telling that Last.fm no longer accepts the account.
+const LASTFM_LOST_EVENT: &str = "lastfm-lost";
 const TICK: Duration = Duration::from_millis(250);
 /// Ticks between two automatic backups: five minutes.
 const BACKUP_EVERY: u32 = 4 * 60 * 5;
@@ -35,6 +47,13 @@ pub struct Running {
     pub services: Arc<Mutex<Arc<Services>>>,
     pub desk: Arc<Desk>,
     pub sharing: Arc<Mutex<Sharing>>,
+    pub importer: Arc<Importer>,
+    pub listener: Arc<Listener>,
+    pub lastfm: Arc<Lastfm>,
+    /// The code shown to pair a phone.
+    pub pairing: crate::pairing::Slot,
+    /// Cancels the Spotify sign-in being waited for.
+    pub spotify_sign_in: Arc<Mutex<Option<Arc<AtomicBool>>>>,
 }
 
 #[derive(Default)]
@@ -134,7 +153,21 @@ fn start(
     let slot = sharing.clone();
     thread::spawn(move || share(&slot, &settings.network));
 
-    let running = Running { session, services, desk, sharing };
+    let lastfm = Arc::new(Lastfm::default());
+    lastfm.apply(&desk.settings());
+    let running = Running {
+        session,
+        services,
+        desk,
+        sharing,
+        importer: Arc::new(Importer::load()),
+        listener: Arc::default(),
+        lastfm,
+        pairing: crate::pairing::Slot::default(),
+        spotify_sign_in: Arc::default(),
+    };
+    // An import cut off by closing the application goes on.
+    crate::import::resume(&running);
     let ticking = running.clone();
     thread::spawn(move || ticking.run());
     running
@@ -155,19 +188,58 @@ impl Running {
         let mut watched = false;
         #[cfg(mobile)]
         let mut controls = crate::media::Controls::default();
+        let mut listening = ListenState::default();
+        let mut guest = false;
         loop {
             thread::sleep(TICK);
-            let mut seed = None;
+            let mut noticed = Follow::default();
             self.session.act(|c| {
                 let job = c.tick();
-                seed = self.desk.follow(c);
+                noticed = self.desk.follow(c);
                 job
             });
             #[cfg(mobile)]
             if let Some(app) = APP.get() {
                 controls.follow(app, &self.session.snapshot());
             }
-            if let Some(seed) = seed {
+            #[cfg(desktop)]
+            if let Some(app) = APP.get() {
+                crate::system::follow(app, self.session.snapshot());
+            }
+            if let Some((track, at)) = &noticed.started {
+                self.lastfm.now_playing(track, *at);
+            }
+            if let Some(listen) = &noticed.listened {
+                self.lastfm.listened(listen);
+            }
+            if let Sharing::Ready(p) = read(&self.sharing) {
+                for notice in self.listener.tick(&p, &self.session) {
+                    emit(LISTEN_NOTICE_EVENT, notice);
+                }
+                if ticks.is_multiple_of(4) {
+                    let next = crate::listen::state_of(&p, &self.listener);
+                    guest = next.is_guest();
+                    if next != listening {
+                        emit(LISTEN_EVENT, next.clone());
+                        listening = next;
+                    }
+                }
+            }
+            if ticks.is_multiple_of(4)
+                && let Sharing::Ready(p) = read(&self.sharing)
+                && let Some(wanted) = self.listener.group_radio_wanted(&p, &self.session)
+            {
+                let running = self.clone();
+                thread::spawn(move || running.group_radio(&p, wanted));
+            }
+            if ticks.is_multiple_of(4) && self.lastfm.session_lost() {
+                self.lastfm.forget();
+                let _ = self.desk.update_settings(|s| s.lastfm.enabled = false);
+                emit(LASTFM_LOST_EVENT, ());
+            }
+            // A guest plays what the host plays: no radio of their own. The group radio takes
+            // the place of the host's.
+            if let Some(seed) = noticed.radio.filter(|_| !guest && !self.listener.group_radio()) {
                 let services = read(&self.services);
                 let session = self.session.clone();
                 thread::spawn(move || {
@@ -198,6 +270,22 @@ impl Running {
         }
     }
 
+    /// Asks for the radio of each seed and puts the best of them in the shared queue.
+    fn group_radio(
+        &self,
+        playlists: &Playlists,
+        wanted: RadioRequest,
+    ) {
+        let services = read(&self.services);
+        // A seed without similar tracks is left out.
+        let radios = wanted.seeds.iter().filter_map(|seed| services.similar(seed).ok()).collect();
+        if let Some(notice) =
+            self.listener.group_radio_found(playlists, &self.session, wanted, radios)
+        {
+            emit(LISTEN_NOTICE_EVENT, notice);
+        }
+    }
+
     /// Tells the interface what changed in the playlists, and what is worth a notification.
     fn watch(
         &self,
@@ -222,6 +310,38 @@ impl Running {
         }
     }
 
+    /// Does what was asked of the player, or passes it on to the host of the session.
+    pub fn control(
+        &self,
+        ask: Ask,
+    ) {
+        if self.intercepted(&ask) {
+            return;
+        }
+        self.session.act(|c| match ask {
+            Ask::Toggle => c.toggle(),
+            Ask::Play if !c.is_playing() => c.toggle(),
+            Ask::Pause if c.is_playing() => c.toggle(),
+            Ask::Play | Ask::Pause => None,
+            Ask::Next => c.skip_next(),
+            Ask::Previous => c.skip_previous(),
+            Ask::Seek(ms) => {
+                c.seek(ms);
+                None
+            }
+            Ask::Pick(track) => c.play_list(vec![track], 0),
+            Ask::Add(track) => c.enqueue(track),
+        });
+    }
+
+    /// `true` when the request went to the host instead of the player here.
+    pub fn intercepted(
+        &self,
+        ask: &Ask,
+    ) -> bool {
+        self.playlists().is_ok_and(|p| self.listener.intercept(&p, &self.session, ask))
+    }
+
     pub fn services(&self) -> Arc<Services> {
         read(&self.services)
     }
@@ -236,3 +356,13 @@ impl Running {
 }
 
 pub static APP: OnceLock<AppHandle> = OnceLock::new();
+
+fn emit<T: Serialize + Clone>(
+    event: &str,
+    payload: T,
+) {
+    if let Some(app) = APP.get() {
+        // Fails only when the window is closing.
+        let _ = app.emit(event, payload);
+    }
+}

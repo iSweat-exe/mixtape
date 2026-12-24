@@ -11,6 +11,17 @@ pub trait Output: Send {
         spec: SourceSpec,
         hint: Option<Duration>,
     ) -> u64;
+    /// Opens the source that follows the current one, so that it comes without a gap or with
+    /// the crossfade. `None` where the output cannot.
+    fn preload(
+        &self,
+        _spec: SourceSpec,
+        _hint: Option<Duration>,
+    ) -> Option<u64> {
+        None
+    }
+    /// Forgets the source opened ahead.
+    fn cancel_preload(&self) {}
     fn play(&self);
     fn pause(&self);
     fn stop(&self);
@@ -46,6 +57,18 @@ impl Output for Player {
         hint: Option<Duration>,
     ) -> u64 {
         self.load_hinted(spec, false, hint)
+    }
+
+    fn preload(
+        &self,
+        spec: SourceSpec,
+        hint: Option<Duration>,
+    ) -> Option<u64> {
+        Some(self.preload_hinted(spec, hint))
+    }
+
+    fn cancel_preload(&self) {
+        Player::cancel_preload(self);
     }
 
     fn play(&self) {

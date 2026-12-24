@@ -15,7 +15,16 @@ export function JoinDialog({ onClose }: { onClose: () => void }) {
       action={t("join")}
       ready={link.trim().startsWith("mixtape://")}
       onClose={onClose}
-      onSubmit={async () => go({ page: "playlist", id: await api.playlists.join(link.trim()) })}
+      onSubmit={async () => {
+        const wanted = link.trim();
+        // A listening link and a playlist link are pasted in the same place.
+        if (wanted.startsWith("mixtape://listen/")) {
+          await api.listen.join(wanted);
+          go({ page: "listen" });
+        } else {
+          go({ page: "playlist", id: await api.playlists.join(wanted) });
+        }
+      }}
     >
       <TextField
         label={t("invitationLink")}

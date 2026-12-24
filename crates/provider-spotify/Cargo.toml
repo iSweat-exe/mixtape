@@ -9,6 +9,19 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+default = ["playback"]
+# Playback through librespot. Without it (phones) the Web API still gives the library, and
+# tracks are played through the cross-service fallback.
+playback = [
+    "dep:librespot-core",
+    "dep:librespot-audio",
+    "dep:librespot-metadata",
+    "dep:librespot-protocol",
+    "dep:tokio",
+    "dep:open",
+]
+
 [dependencies]
 mixtape-core.workspace = true
 mixtape-provider.workspace = true
@@ -19,13 +32,13 @@ ureq.workspace = true
 # Playback: librespot fetches and decrypts the Ogg Vorbis file, which the Mixtape
 # engine then decodes like any other source. No librespot-playback: no duplicate
 # audio output or decoder.
-librespot-core = { version = "0.8", default-features = false, features = ["native-tls"] }
-librespot-audio = { version = "0.8", default-features = false, features = ["native-tls"] }
-librespot-metadata = { version = "0.8", default-features = false, features = ["native-tls"] }
-librespot-protocol = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+librespot-core = { version = "0.8", default-features = false, features = ["native-tls"], optional = true }
+librespot-audio = { version = "0.8", default-features = false, features = ["native-tls"], optional = true }
+librespot-metadata = { version = "0.8", default-features = false, features = ["native-tls"], optional = true }
+librespot-protocol = { version = "0.8", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time"], optional = true }
 # OAuth login with PKCE (same versions as those pulled in by librespot).
 sha2 = "0.10"
 base64 = "0.22"
 rand = "0.9"
-open = "5"
+open = { version = "5", optional = true }

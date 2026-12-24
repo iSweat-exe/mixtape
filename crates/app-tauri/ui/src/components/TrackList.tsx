@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import type { Track } from "../api/types";
+import { startDrag } from "../lib/drag";
 import { duration } from "../lib/format";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { useTrackMenu } from "../hooks/useTrackMenu";
@@ -79,9 +80,15 @@ function TrackRow({
   const { heading, items } = useTrackMenu(track, { play: onPlay, within, extra });
   const { menu, onContextMenu } = useContextMenu();
   const playing = current !== null && trackKey(current) === trackKey(track);
+  const drop = useDropOnPlaylist(track);
   return (
     <li className="track" aria-current={playing || undefined} onContextMenu={onContextMenu}>
-      <button type="button" className="main" onClick={onPlay}>
+      <button
+        type="button"
+        className="main"
+        onClick={onPlay}
+        onPointerDown={(event) => startDrag(event, track.title, drop)}
+      >
         <span className="art">
           <Cover url={track.artworkUrl} />
           {playing && <Bars />}
@@ -102,6 +109,21 @@ function TrackRow({
       />
     </li>
   );
+}
+
+/** Adds the track to the playlist it was dropped on, or says why it cannot. */
+function useDropOnPlaylist(track: Track) {
+  const { api, t, notify, run } = useServices();
+  const { playlists } = useLibrary();
+  return (id: string) => {
+    const playlist = playlists.items.find((found) => found.id === id);
+    if (!playlist) return;
+    if (!playlist.canEdit) return notify(t("dropReadOnly", { title: playlist.title }));
+    run(async () => {
+      await api.playlists.add(id, track);
+      notify(t("dropAdded", { title: playlist.title }));
+    });
+  };
 }
 
 /** Moves while the track plays, stands still while it is paused. */

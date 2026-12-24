@@ -1,0 +1,103 @@
+/* A row that scrolls sideways fades on the side where it goes on, and only there: nothing at
+   its start, nothing at its end, nothing when it all fits. The fade follows the scroll itself;
+   where the engine cannot tie the two, the rows are left as they are. */
+@property --fade-left {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-right {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fade-left {
+  from {
+    --fade-left: 0px;
+  }
+  to {
+    --fade-left: 56px;
+  }
+}
+@keyframes fade-right {
+  from {
+    --fade-right: 56px;
+  }
+  to {
+    --fade-right: 0px;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .shelf,
+  .tabs {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade-left),
+      #000 calc(100% - var(--fade-right)),
+      transparent
+    );
+    /* "Reduce motion" turns animations off: this one moves nothing, and stays. */
+    animation-name: fade-left, fade-right !important;
+    animation-duration: auto !important;
+    animation-timing-function: linear !important;
+    animation-fill-mode: both !important;
+    animation-timeline: scroll(self inline), scroll(self inline) !important;
+    animation-range:
+      0px 56px,
+      calc(100% - 56px) 100% !important;
+  }
+}
+/* The header follows the same rule with a black shade laid over its pills: a mask would stop
+   them from blurring what passes behind. */
+@keyframes shade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes shade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@supports (timeline-scope: --row) {
+  .top-bar {
+    timeline-scope: --top-row;
+  }
+  .top-row {
+    scroll-timeline: --top-row inline;
+  }
+  .top-bar::before,
+  .top-bar::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    bottom: 1px;
+    width: 36px;
+    height: 56px;
+    opacity: 0;
+    pointer-events: none;
+    animation-duration: auto !important;
+    animation-timing-function: linear !important;
+    animation-fill-mode: both !important;
+    animation-timeline: --top-row !important;
+  }
+  .top-bar::before {
+    left: 0;
+    background: radial-gradient(farthest-side at 0% 50%, #0008, transparent);
+    animation-name: shade-in !important;
+    animation-range: 0px 16px !important;
+  }
+  .top-bar::after {
+    right: 0;
+    background: radial-gradient(farthest-side at 100% 50%, #0008, transparent);
+    animation-name: shade-out !important;
+    animation-range: calc(100% - 16px) 100% !important;
+  }
+}

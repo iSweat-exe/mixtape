@@ -20,27 +20,44 @@
 //! Secrets (refresh token, librespot credentials) are returned to the caller, which keeps
 //! them in the system keychain.
 
+#[cfg(feature = "playback")]
 mod isolated;
 mod oauth;
+#[cfg(feature = "playback")]
 mod playback;
 pub mod public;
 pub mod web;
 
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use async_trait::async_trait;
 use mixtape_provider::{
     AudioSource, AuthKind, AuthMode, Capabilities, Error, Item, Kind, PlaylistRef, Provider,
     ProviderId, Result, TrackMeta, TrackRef,
 };
-use tokio::runtime::Runtime;
 
+#[cfg(feature = "playback")]
 pub use isolated::{LOGIN_ARG, run_child as run_login_child};
-pub use playback::PlaybackCredentials;
 pub use web::{Account, OnRefreshToken, Playlist, PlaylistPage, Product, Track, WebApi};
 
 pub const ID: ProviderId = ProviderId::Spotify;
+
+/// Opens an address in the person's browser.
+pub type OpenUrl<'a> = &'a dyn Fn(&str) -> std::result::Result<(), String>;
+
+/// Reusable librespot credentials (JSON), to keep in the keychain.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PlaybackCredentials(pub String);
+
+impl std::fmt::Debug for PlaybackCredentials {
+    fn fmt(
+        &self,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        f.write_str("PlaybackCredentials(..)")
+    }
+}
 
 /// Redirect address to register in the user's Spotify application.
 pub fn redirect_uri() -> String {
@@ -85,9 +102,19 @@ pub struct LoginOutcome {
 /// Full sign-in: Web API (the user's Client ID), then playback (librespot) if the
 /// account is Premium. Two pages open in the browser.
 /// Blocking: run in the background; `cancel` interrupts the wait.
+#[cfg(feature = "playback")]
 pub fn login(
     client_id: &str,
     cancel: &AtomicBool,
+) -> Result<LoginOutcome> {
+    login_with(client_id, cancel, &|url| open::that_detached(url).map_err(|e| e.to_string()))
+}
+
+/// [`login`], with the caller's way of opening a page (a phone has no `open` command).
+pub fn login_with(
+    client_id: &str,
+    cancel: &AtomicBool,
+    open_url: OpenUrl<'_>,
 ) -> Result<LoginOutcome> {
     let client_id = client_id.trim();
     if client_id.is_empty() {
@@ -98,26 +125,39 @@ pub fn login(
         port: web::REDIRECT_PORT,
         path: web::REDIRECT_PATH,
     };
-    let token = oauth::authorize(&client, web::SCOPES, cancel)?;
+    let token = oauth::authorize(&client, web::SCOPES, cancel, open_url)?;
     let api = WebApi::new(client_id.to_owned(), token, None);
     let account = api.account()?;
     let (playback, credentials) = match account.product {
         Product::Free => (PlaybackStatus::PremiumRequired, None),
-        Product::Premium => {
-            let result = playback::runtime().and_then(|rt| playback::login(&rt, cancel));
-            match result {
-                Ok(p) if p.premium == Some(false) => (PlaybackStatus::PremiumRequired, None),
-                Ok(p) => (PlaybackStatus::Ready, Some(p.credentials)),
-                Err(Error::PremiumRequired) => (PlaybackStatus::PremiumRequired, None),
-                Err(e) => (PlaybackStatus::Failed(e.to_string()), None),
-            }
-        }
+        Product::Premium => sign_in_playback(cancel, open_url),
     };
     Ok(LoginOutcome {
         secrets: Secrets { web_refresh: api.refresh_token(), playback: credentials },
         account,
         playback,
     })
+}
+
+#[cfg(feature = "playback")]
+fn sign_in_playback(
+    cancel: &AtomicBool,
+    open_url: OpenUrl<'_>,
+) -> (PlaybackStatus, Option<PlaybackCredentials>) {
+    match playback::runtime().and_then(|rt| playback::login(&rt, cancel, open_url)) {
+        Ok(p) if p.premium == Some(false) => (PlaybackStatus::PremiumRequired, None),
+        Ok(p) => (PlaybackStatus::Ready, Some(p.credentials)),
+        Err(Error::PremiumRequired) => (PlaybackStatus::PremiumRequired, None),
+        Err(e) => (PlaybackStatus::Failed(e.to_string()), None),
+    }
+}
+
+#[cfg(not(feature = "playback"))]
+fn sign_in_playback(
+    _cancel: &AtomicBool,
+    _open_url: OpenUrl<'_>,
+) -> (PlaybackStatus, Option<PlaybackCredentials>) {
+    (PlaybackStatus::Unavailable, None)
 }
 
 /// Result of the unofficial sign-in: playback only.
@@ -133,6 +173,7 @@ pub struct PlaybackOutcome {
 ///
 /// librespot stops the whole process for a free account: the sign-in therefore
 /// happens in a subprocess ([`LOGIN_ARG`], [`run_login_child`]).
+#[cfg(feature = "playback")]
 pub fn login_playback(cancel: &AtomicBool) -> Result<PlaybackOutcome> {
     isolated::login(cancel)
 }
@@ -166,10 +207,9 @@ impl std::fmt::Debug for Config {
 #[derive(Debug)]
 pub struct Spotify {
     web: Option<WebApi>,
+    #[cfg(feature = "playback")]
     streamer: Option<playback::Streamer>,
     playback: Mutex<PlaybackStatus>,
-    /// Kept so that open streams survive the provider.
-    _rt: Option<Arc<Runtime>>,
 }
 
 impl Spotify {
@@ -177,9 +217,9 @@ impl Spotify {
     pub fn disconnected() -> Self {
         Self {
             web: None,
+            #[cfg(feature = "playback")]
             streamer: None,
             playback: Mutex::new(PlaybackStatus::Unavailable),
-            _rt: None,
         }
     }
 
@@ -198,14 +238,20 @@ impl Spotify {
                     config.on_refresh.clone(),
                 )
             });
-        let rt = config.secrets.playback.as_ref().and_then(|_| playback::runtime().ok());
-        let streamer = rt
-            .clone()
-            .zip(config.secrets.playback.as_ref())
-            .and_then(|(rt, creds)| playback::Streamer::new(rt, creds));
-        let status =
-            if streamer.is_some() { PlaybackStatus::Ready } else { PlaybackStatus::Unavailable };
-        Self { web, streamer, playback: Mutex::new(status), _rt: rt }
+        #[cfg(feature = "playback")]
+        {
+            let streamer = config.secrets.playback.as_ref().and_then(|creds| {
+                playback::Streamer::new(playback::runtime().ok()?, creds)
+            });
+            let status = if streamer.is_some() {
+                PlaybackStatus::Ready
+            } else {
+                PlaybackStatus::Unavailable
+            };
+            Self { web, streamer, playback: Mutex::new(status) }
+        }
+        #[cfg(not(feature = "playback"))]
+        Self { web, playback: Mutex::new(PlaybackStatus::Unavailable) }
     }
 
     /// Account connected to the Web API (official sign-in).
@@ -215,13 +261,17 @@ impl Spotify {
 
     /// A playback session is registered (official or unofficial sign-in).
     pub fn has_playback(&self) -> bool {
-        self.streamer.is_some()
+        #[cfg(feature = "playback")]
+        return self.streamer.is_some();
+        #[cfg(not(feature = "playback"))]
+        false
     }
 
     pub fn playback_status(&self) -> PlaybackStatus {
         self.playback.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    #[cfg(feature = "playback")]
     fn set_playback(
         &self,
         status: PlaybackStatus,
@@ -231,7 +281,7 @@ impl Spotify {
 
     /// Is direct playback possible (otherwise: cross-service fallback)?
     pub fn can_stream(&self) -> bool {
-        self.streamer.is_some() && self.playback_status() == PlaybackStatus::Ready
+        self.has_playback() && self.playback_status() == PlaybackStatus::Ready
     }
 
     fn web(&self) -> Result<&WebApi> {
@@ -249,6 +299,7 @@ impl Spotify {
 
     /// Opens the playback session and checks the subscription (blocking).
     pub fn warm_up(&self) {
+        #[cfg(feature = "playback")]
         if let Some(s) = &self.streamer {
             match s.warm_up() {
                 Ok(Some(false)) | Err(Error::PremiumRequired) => {
@@ -291,6 +342,16 @@ impl Spotify {
     }
 
     /// Audio stream of a track, via librespot (blocking).
+    #[cfg(not(feature = "playback"))]
+    pub fn stream(
+        &self,
+        _id: &str,
+    ) -> Result<AudioSource> {
+        Err(Error::PremiumRequired)
+    }
+
+    /// Audio stream of a track, via librespot (blocking).
+    #[cfg(feature = "playback")]
     pub fn stream(
         &self,
         id: &str,

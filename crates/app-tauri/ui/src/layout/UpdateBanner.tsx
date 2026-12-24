@@ -19,9 +19,15 @@ export function UpdateBanner() {
       <Icon name="info" />
       <div>
         <strong>{t("updateAvailable", { version: update.version })}</strong>
-        <p className="muted">{t("updateBody")}</p>
+        <p className="muted">{t(update.ready ? "updateReady" : "updateBody")}</p>
       </div>
-      <Button onClick={() => run(() => api.app.openRelease(update.url))}>{t("download")}</Button>
+      {update.ready ? (
+        <Button variant="primary" onClick={() => run(() => api.app.installUpdate())}>
+          {t("updateRestart")}
+        </Button>
+      ) : (
+        <Button onClick={() => run(() => api.app.openRelease(update.url))}>{t("download")}</Button>
+      )}
       <IconButton
         icon="close"
         label={t("later")}

@@ -227,6 +227,8 @@ pub(crate) fn hint_chip(
         .child(text.into())
 }
 
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
 /// Search bar that is only a button (opens the search screen): same look and
 /// reactions as a focused-on-hover field.
 #[derive(IntoElement)]
@@ -234,7 +236,7 @@ pub struct SearchLauncher {
     id: ElementId,
     label: SharedString,
     hint: Option<SharedString>,
-    on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
+    on_click: Option<ClickHandler>,
 }
 
 impl std::fmt::Debug for SearchLauncher {

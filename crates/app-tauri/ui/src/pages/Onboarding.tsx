@@ -6,6 +6,7 @@ import { useSettings } from "../state/settings";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/fields";
 import { DeezerAccount } from "./settings/Accounts";
+import { FromComputer } from "./settings/FromComputer";
 import { SoundCloudAccount } from "./settings/SoundCloudAccount";
 import { YouTubeAccount } from "./settings/YouTubeAccount";
 
@@ -40,6 +41,9 @@ export function Onboarding({ onDone }: { onDone: (name: string) => void }) {
             {t("continue")}
           </Button>
         </form>
+        <div className="phone-only">
+          <FromComputer fresh />
+        </div>
       </main>
     );
   }

@@ -54,6 +54,11 @@ export interface Api {
     clearHistory(): Promise<void>;
     pickAudioFiles(): Promise<T.Track[]>;
   };
+  /** Files dragged over the window from the system. */
+  files: {
+    onDrag(listener: (event: T.FileDrag) => void): Promise<Unsubscribe>;
+    open(paths: string[]): Promise<T.Dropped>;
+  };
   playlists: {
     subscribe(listener: () => void): Promise<Unsubscribe>;
     list(): Promise<T.PlaylistList>;
@@ -68,6 +73,16 @@ export interface Api {
     invite(id: string, role: "editor" | "reader"): Promise<string>;
     join(link: string): Promise<string>;
     setRole(id: string, user: string, role: "editor" | "reader" | ""): Promise<void>;
+    /** An image file as base64, or null to take the picture away. Owner only. */
+    setCover(id: string, picture: string | null): Promise<void>;
+    setVisibility(id: string, visibility: T.Visibility): Promise<void>;
+    /** Playlists friends offer to share. */
+    offers(): Promise<T.Offer[]>;
+    acceptOffer(id: string): Promise<string>;
+    declineOffer(id: string): Promise<void>;
+    /** The latest changes, most recent first. */
+    activity(id: string): Promise<T.Change[]>;
+    undo(id: string, change: string): Promise<void>;
   };
   profile: {
     /** Asks where to save, then writes the profile there. False when cancelled. */
@@ -86,6 +101,13 @@ export interface Api {
     choosePhoto(): Promise<string | null>;
     removePhoto(): Promise<void>;
     openSource(): Promise<void>;
+  };
+  /** The small window kept above the others; computers only. */
+  mini: {
+    toggle(): Promise<void>;
+    resize(extended: boolean): Promise<void>;
+    /** Back to the main window, closing this one. */
+    showMain(): Promise<void>;
   };
   window: {
     minimize(): Promise<void>;
@@ -107,6 +129,70 @@ export interface Api {
       preview: boolean,
     ): Promise<T.PresenceCard | null>;
   };
+  spotify: {
+    status(): Promise<T.SpotifyStatus>;
+    /** Opens Spotify's page in the browser and waits for the answer. */
+    signIn(mode: T.SpotifyMode, clientId: string): Promise<void>;
+    cancelSignIn(): Promise<void>;
+    signOut(): Promise<void>;
+    library(): Promise<T.SpotifyLibrary>;
+    playlist(id: string): Promise<T.Page>;
+  };
+  importer: {
+    state(): Promise<T.ImportState>;
+    subscribe(listener: (state: T.ImportState) => void): Promise<Unsubscribe>;
+    /** The content of one JSON file of a Spotify data export. */
+    addExport(json: string): Promise<void>;
+    addLink(link: string): Promise<void>;
+    select(playlist: number, selected: boolean): Promise<void>;
+    start(): Promise<void>;
+    choose(playlist: number, item: number, option: number): Promise<void>;
+    confirm(playlist: number, item: number): Promise<void>;
+    skip(playlist: number, item: number): Promise<void>;
+    search(playlist: number, item: number, query: string): Promise<void>;
+    finish(names: { liked: string; untitled: string }, youtube: boolean): Promise<void>;
+    reset(): Promise<void>;
+  };
+  listen: {
+    state(): Promise<T.ListenState>;
+    subscribe(listener: (state: T.ListenState) => void): Promise<Unsubscribe>;
+    onNotice(listener: (notice: T.ListenNotice) => void): Promise<Unsubscribe>;
+    start(title: string, sharedControl: boolean, friends: string[]): Promise<void>;
+    join(link: string): Promise<void>;
+    accept(session: string): Promise<void>;
+    decline(session: string): Promise<void>;
+    leave(): Promise<void>;
+    link(): Promise<string>;
+    setShared(sharedControl: boolean): Promise<void>;
+    transfer(user: string): Promise<void>;
+    setGroupRadio(on: boolean): Promise<void>;
+    vote(key: string): Promise<void>;
+  };
+  lastfm: {
+    status(): Promise<T.LastfmStatus>;
+    connect(apiKey: string, sharedSecret: string, user: string, password: string): Promise<void>;
+    disconnect(): Promise<void>;
+    /** Last.fm stopped accepting the account. */
+    onLost(listener: () => void): Promise<Unsubscribe>;
+  };
+  pairing: {
+    /** On a computer: shows a new code. */
+    start(): Promise<T.PairingCode>;
+    state(): Promise<T.PairingState>;
+    answer(accept: boolean): Promise<void>;
+    stop(): Promise<void>;
+    /** On a phone: reads a code with the camera, which shows behind the page. */
+    scan(): Promise<string>;
+    cancelScan(): Promise<void>;
+    /** On a phone: takes in the profile of the computer showing `link`, then starts again. */
+    receive(link: string): Promise<void>;
+    /** The number to compare with the one the computer shows. */
+    onCode(listener: (code: string) => void): Promise<Unsubscribe>;
+  };
+  system: {
+    /** Turns media keys, the tray icon and global shortcuts on or off. Computers only. */
+    apply(wanted: T.Settings["system"], labels: T.TrayLabels): Promise<T.SystemFailures>;
+  };
   app: {
     /** A native yes or no question. `window.confirm` does not wait for the answer in Tauri. */
     confirm(message: string): Promise<boolean>;
@@ -126,6 +212,8 @@ export interface Api {
     equalizerPresets(): Promise<T.EqualizerPreset[]>;
     about(): Promise<T.About>;
     checkUpdate(): Promise<T.NewVersion | null>;
+    /** Installs the downloaded update and closes the application. */
+    installUpdate(): Promise<void>;
     /** Opens the page of a release in the browser. */
     openRelease(url: string): Promise<void>;
   };

@@ -15,6 +15,7 @@
 
 mod listening;
 mod network;
+pub mod pairing;
 
 pub use mixtape_share::*;
 pub use network::node;

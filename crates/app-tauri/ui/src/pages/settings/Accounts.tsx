@@ -5,17 +5,20 @@ import { useServices } from "../../state/services";
 import { useSettings } from "../../state/settings";
 import { Toggle } from "../../ui/fields";
 import { Card, Section } from "../../ui/layout";
+import { LastfmAccount } from "./LastfmAccount";
 import { SoundCloudAccount } from "./SoundCloudAccount";
+import { SpotifyAccount } from "./SpotifyAccount";
 import { YouTubeAccount } from "./YouTubeAccount";
 
 export function Accounts() {
   const { t } = useServices();
   return (
     <Section title={t("tab_accounts")}>
-      <Unsupported service="spotify" note={t("spotifyNote")} />
+      <SpotifyAccount />
       <YouTubeAccount />
       <SoundCloudAccount />
       <DeezerAccount />
+      <LastfmAccount />
     </Section>
   );
 }
@@ -38,15 +41,6 @@ function Account({
     >
       {children}
     </Card>
-  );
-}
-
-function Unsupported({ service, note }: { service: string; note: string }) {
-  const { t } = useServices();
-  return (
-    <Account service={service} state={t("unavailable")}>
-      <p className="muted">{note}</p>
-    </Account>
   );
 }
 

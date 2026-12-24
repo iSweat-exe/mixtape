@@ -1,0 +1,56 @@
+/* The window of the mini player. */
+.mini {
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  padding: 10px 12px;
+  background: var(--raised);
+}
+.mini .mini-top,
+.mini li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mini .cover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.mini li .cover {
+  width: 32px;
+  height: 32px;
+}
+.mini .names {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.mini .names > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mini .transport {
+  justify-content: center;
+}
+/* The window is narrow, but it is not a phone: the times stay. */
+.mini .timeline span {
+  display: inline;
+}
+.mini h2 {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.mini ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

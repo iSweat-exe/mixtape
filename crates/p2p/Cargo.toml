@@ -23,6 +23,9 @@ n0-future = "0.3"
 loro = "1.19"
 serde.workspace = true
 serde_json.workspace = true
+# Pairing a phone: the link and the code both sides compare.
+blake3 = "1"
+data-encoding = "2"
 url = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 

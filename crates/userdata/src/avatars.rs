@@ -90,6 +90,11 @@ pub fn set_mine(source: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// A picture file cropped to a square and shrunk, small enough to travel with a document.
+pub fn square_jpeg(picture: &[u8]) -> Result<Vec<u8>, String> {
+    encode(&image::load_from_memory(picture).map_err(|e| e.to_string())?)
+}
+
 /// Removes my picture (the initial comes back).
 pub fn remove_mine() {
     if let Some(p) = mine_source() {

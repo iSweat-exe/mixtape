@@ -8,6 +8,18 @@ use crate::{Choice, Output, Resolved, Snapshot, TrackDto};
 
 /// "Previous" restarts the track when it has played longer than this.
 const RESTART_AFTER: Duration = Duration::from_secs(3);
+/// How long before the end of a track the next one is opened, on top of the crossfade.
+const LEAD: Duration = Duration::from_secs(20);
+
+/// The next track, opened before the current one ends so that they follow without a gap.
+struct Ahead {
+    track: TrackRef,
+    generation: u64,
+    /// The load the output knows it by, and the service it comes from, once opened.
+    opened: Option<(u64, ProviderId)>,
+    /// It could not be opened: it is loaded when its turn comes, and not tried before.
+    failed: bool,
+}
 
 /// The audio of a track is wanted: resolve it and give the answer to [`Controller::finish`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +44,7 @@ pub struct Controller {
     audio: AudioSettings,
     /// Position to restart from once the resumed track is loaded.
     resume_at: Option<Duration>,
+    ahead: Option<Ahead>,
 }
 
 impl std::fmt::Debug for Controller {
@@ -60,6 +73,7 @@ impl Controller {
             choices: Vec::new(),
             audio: AudioSettings::default(),
             resume_at: None,
+            ahead: None,
         }
     }
 
@@ -275,6 +289,9 @@ impl Controller {
         &mut self,
         position_ms: u64,
     ) {
+        // The output drops what was opened ahead when the seek falls in a crossfade: it is
+        // opened again near the end.
+        self.drop_ahead();
         if let Some(o) = self.output.as_ref().filter(|_| self.loaded.is_some()) {
             o.seek(Duration::from_millis(position_ms));
         }
@@ -323,6 +340,10 @@ impl Controller {
         generation: u64,
         result: Result<Resolved, String>,
     ) {
+        if self.ahead.as_ref().is_some_and(|a| a.generation == generation) {
+            self.finish_ahead(result);
+            return;
+        }
         if generation != self.generation {
             return;
         }
@@ -344,6 +365,19 @@ impl Controller {
                         return self.start();
                     }
                 }
+                PlayerEvent::Advanced { load_id } => {
+                    if let Some(job) = self.advanced(load_id) {
+                        return Some(job);
+                    }
+                }
+                PlayerEvent::PreloadFailed { load_id, .. } => {
+                    if let Some(a) = self.ahead.as_mut()
+                        && a.opened.is_some_and(|(id, _)| id == load_id)
+                    {
+                        a.opened = None;
+                        a.failed = true;
+                    }
+                }
                 PlayerEvent::Failed { load_id, message } if Some(load_id) == self.loaded => {
                     self.loaded = None;
                     self.error = Some(message);
@@ -352,7 +386,81 @@ impl Controller {
                 _ => {}
             }
         }
+        self.open_ahead()
+    }
+
+    /// Asks for the next track once the current one is nearly over, and forgets what was
+    /// opened when the queue no longer leads there.
+    fn open_ahead(&mut self) -> Option<Job> {
+        let next = self.queue.peek_next_auto().cloned();
+        if self.ahead.as_ref().is_some_and(|a| next.as_ref() != Some(&a.track)) {
+            self.drop_ahead();
+        }
+        if self.ahead.is_some() || self.loading {
+            return None;
+        }
+        let track = next?;
+        let status = self.output.as_ref().filter(|_| self.loaded.is_some())?.status();
+        let window = self.audio.crossfade_length() + LEAD;
+        if status.state != PlaybackState::Playing
+            || status.duration?.saturating_sub(status.position) > window
+        {
+            return None;
+        }
+        // No play is being waited for here: the number is only this request's.
+        self.generation += 1;
+        self.ahead = Some(Ahead {
+            track: track.clone(),
+            generation: self.generation,
+            opened: None,
+            failed: false,
+        });
+        Some(Job { generation: self.generation, track })
+    }
+
+    fn finish_ahead(
+        &mut self,
+        result: Result<Resolved, String>,
+    ) {
+        let (Some(ahead), Some(output)) = (self.ahead.as_mut(), self.output.as_ref()) else {
+            return;
+        };
+        if ahead.opened.is_some() || ahead.failed {
+            return;
+        }
+        // A doubtful match is asked about when its turn comes, not before.
+        if let Ok(Resolved::Ready { spec, via }) = result {
+            let hint = ahead.track.duration_ms.map(|ms| Duration::from_millis(u64::from(ms)));
+            ahead.opened = output.preload(spec, hint).map(|id| (id, via));
+        }
+        ahead.failed = ahead.opened.is_none();
+    }
+
+    /// The output went on to the track opened ahead: the queue follows.
+    fn advanced(
+        &mut self,
+        load_id: u64,
+    ) -> Option<Job> {
+        let (_, via) = self.ahead.as_ref()?.opened.filter(|(id, _)| *id == load_id)?;
+        let ahead = self.ahead.take()?;
+        self.queue.advance_auto()?;
+        // The queue changed in the meantime: what it says now wins.
+        if self.queue.current() != Some(&ahead.track) {
+            return self.start();
+        }
+        self.loaded = Some(load_id);
+        self.via = Some(via);
+        self.error = None;
+        self.choices.clear();
         None
+    }
+
+    fn drop_ahead(&mut self) {
+        if self.ahead.take().is_some_and(|a| a.opened.is_some())
+            && let Some(o) = &self.output
+        {
+            o.cancel_preload();
+        }
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -390,6 +498,7 @@ impl Controller {
     }
 
     fn halt(&mut self) {
+        self.drop_ahead();
         self.generation += 1;
         self.loading = false;
         self.loaded = None;

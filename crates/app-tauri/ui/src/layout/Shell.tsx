@@ -3,15 +3,18 @@ import { Dialogs } from "../dialogs/Dialogs";
 import { useScrollMemory } from "../hooks/useScrollMemory";
 import { useShortcuts } from "../hooks/useShortcuts";
 import { useLingering } from "../hooks/useLingering";
+import { MOBILE } from "../lib/platform";
 import { FullPlayer } from "../pages/player/FullPlayer";
 import { Router } from "../pages/Router";
 import { useNavigation } from "../state/navigation";
 import { usePlayer, useServices } from "../state/services";
 import { useSettings } from "../state/settings";
 import { Background } from "./Background";
+import { FileDrop } from "./FileDrop";
 import { NavLinks } from "./NavLinks";
 import { PlayerBar } from "./PlayerBar";
 import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
 import { UpdateBanner } from "./UpdateBanner";
 
 /** As long as the `slide-down` animation. */
@@ -31,11 +34,15 @@ export function Shell({ name }: { name: string }) {
   useShortcuts({
     search: () => go({ page: "search" }),
     toggle: () => run(() => api.player.toggle()),
+    mini: () => {
+      if (!MOBILE) run(() => api.mini.toggle());
+    },
   });
   return (
     <div className="shell">
       <Background />
       <Sidebar name={name} hidden={hidden} />
+      <TopBar name={name} hidden={hidden} />
       <main key={page} ref={scroller} inert={hidden}>
         <UpdateBanner />
         <ChoiceBanner />
@@ -47,6 +54,7 @@ export function Shell({ name }: { name: string }) {
       </nav>
       {full && <FullPlayer tab={full} closing={!hidden} />}
       <Dialogs />
+      <FileDrop />
       <Toast />
     </div>
   );

@@ -1,4 +1,5 @@
-// What leaves the window while the application runs: system notifications and Discord.
+// What leaves the window while the application runs: system notifications, Discord, and the
+// computer's media keys, tray icon and shortcuts.
 import {
   createContext,
   type ReactNode,
@@ -9,7 +10,7 @@ import {
   useState,
 } from "react";
 
-import type { Listening, Notice, PresenceTexts, Track } from "../api/types";
+import type { Listening, Notice, PresenceTexts, SystemFailures, Track } from "../api/types";
 import type { Translate } from "../i18n";
 import { serviceName } from "../lib/format";
 import { useCurrentTrack, usePlayer, useServices } from "./services";
@@ -22,13 +23,62 @@ export interface Sent {
 }
 
 const Context = createContext<Sent[]>([]);
+const Failures = createContext<SystemFailures | null>(null);
 const RECENT = 5;
 /** Waits for a burst of changes (a skip, a seek) to end before telling Discord. */
 const PRESENCE_AFTER_MS = 400;
 
 export function IntegrationsProvider({ children }: { children: ReactNode }) {
   usePresence();
-  return <Context value={useNotifications()}>{children}</Context>;
+  useLastfm();
+  const failures = useSystem();
+  return (
+    <Failures value={failures}>
+      <Context value={useNotifications()}>{children}</Context>
+    </Failures>
+  );
+}
+
+/** What the computer refused of its media keys, tray icon or shortcuts. */
+export function useSystemFailures(): SystemFailures | null {
+  return use(Failures);
+}
+
+function useSystem(): SystemFailures | null {
+  const { api, t, language } = useServices();
+  const { system } = useSettings().settings;
+  const [failures, setFailures] = useState<SystemFailures | null>(null);
+
+  const apply = useEffectEvent(() =>
+    api.system.apply(system, {
+      show: t("trayShow"),
+      playPause: t("trayPlayPause"),
+      next: t("next"),
+      previous: t("previous"),
+      quit: t("trayQuit"),
+    }),
+  );
+
+  useEffect(() => {
+    // Phones have nothing to apply: the command is not there.
+    void apply().then(setFailures, () => {});
+  }, [system.media_keys, system.tray_icon, system.global_shortcuts, language]);
+
+  return failures;
+}
+
+/** Last.fm refusing the account is told once, and the settings follow. */
+function useLastfm() {
+  const { api, t, notify } = useServices();
+  const { reload } = useSettings();
+  const lost = useEffectEvent(() => {
+    notify(t("lastfmLost"));
+    reload();
+  });
+  useEffect(() => {
+    const stop = api.lastfm.onLost(() => lost());
+    return () => void stop.then((unsubscribe) => unsubscribe());
+  }, [api]);
 }
 
 /** The last notifications, newest first. */

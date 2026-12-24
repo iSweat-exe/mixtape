@@ -1,7 +1,13 @@
 // Likes, shared playlists and the account library, read once and shared by the screens.
 import { createContext, type ReactNode, use, useState } from "react";
 
-import type { AccountLibrary, PlaylistList, Track } from "../api/types";
+import type {
+  AccountLibrary,
+  PlaylistList,
+  SpotifyLibrary,
+  SpotifyStatus,
+  Track,
+} from "../api/types";
 import { type Async, useAsync } from "../hooks/useAsync";
 import { useSubscription } from "../hooks/useSubscription";
 import { trackKey } from "../lib/tracks";
@@ -15,11 +21,14 @@ interface Library {
   /** Changes each time a playlist or a peer does. */
   revision: number;
   account: Async<AccountLibrary>;
+  spotify: Async<SpotifyStatus>;
+  spotifyLibrary: Async<SpotifyLibrary>;
 }
 
 const Context = createContext<Library | null>(null);
 const NOTHING: AccountLibrary = { playlists: [], liked: [] };
 const STARTING: PlaylistList = { state: "starting", items: [] };
+const NO_SPOTIFY: SpotifyLibrary = { playlists: [], liked: [] };
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const { api, run } = useServices();
@@ -27,6 +36,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const likes = useAsync("likes", () => api.library.likes());
   const playlists = useAsync("playlists", () => api.playlists.list(), { revision });
   const account = useAsync("account", () => api.catalog.accountLibrary());
+  const spotify = useAsync("spotify", () => api.spotify.status());
+  const spotifyLibrary = useAsync("spotify-library", () => api.spotify.library());
   useSubscription(api.playlists.subscribe, () => setRevision((r) => r + 1));
 
   const liked = new Set((likes.data ?? []).map(trackKey));
@@ -41,6 +52,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     playlists: playlists.data ?? STARTING,
     revision,
     account: { ...account, data: account.data ?? NOTHING },
+    spotify,
+    spotifyLibrary: { ...spotifyLibrary, data: spotifyLibrary.data ?? NO_SPOTIFY },
   };
   return <Context value={library}>{children}</Context>;
 }

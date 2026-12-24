@@ -33,31 +33,75 @@
 </p>
 
 > [!WARNING]
-> **Version 1.1.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music and Tidal only exists as a draft.
+> Mixtape is in **pre-release**. Things change quickly and some of them break. Support for Apple Music and Tidal only exists as a draft.
+
+**[Download](#download-and-install)** | [First steps](#first-steps) | [Features](#features) | [Services](#supported-services) | [Phones](#on-a-phone) | [Shortcuts](#keyboard-shortcuts) | [Your data](#your-data-and-privacy) | [Troubleshooting](#troubleshooting) | [Build it yourself](#for-developers)
 
 ## Why mixtape
 
-Your tracks are spread across several services, and your friends do not have the same subscriptions as you. mixtape is a desktop application (Windows first) that brings the three services together in a single interface, with one search, one queue and shared playlists.
+Your tracks are spread across several services, and your friends do not have the same subscriptions as you. Mixtape brings the services together in one interface, with one search, one queue and shared playlists, on your computer and your phone.
 
-Everyone listens with **their own account**: mixtape has no account to create and does not exchange audio between people. Playlists, however, sync directly from one device to another (peer to peer) and merge after a disconnection.
+Everyone listens with **their own account**: there is no Mixtape account to create, and no audio is exchanged between people. Playlists sync directly from one device to another (peer to peer) and merge after a disconnection.
 
-The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics engine of the Zed editor.
+## Download and install
 
-## What it does
+Get the file for your system from the [Releases](../../releases) page.
 
-- **Single search**: tracks, artists and albums from the three services, with a per-service filter, a filter by type (songs, albums, EPs and singles, artists) and a sort order (relevance, title, artist, newest, duration) (`Ctrl` + `K`).
-- **Player**: queue, shuffle, repeat, volume, resume the last track at startup, add local files.
-- **Sound**: a 10-band **equalizer** with 11 presets, **crossfade** between tracks (or gapless playback), volume **normalization**, an anti-clipping **limiter**, and **playback speed** with the choice to keep the pitch or shift it. All in Settings › Playback.
-- **Autoplay**: when the queue ends, similar tracks are added so the music keeps going (off by default).
-- **Listening history and statistics**: recent plays, top artists and tracks, listening time (7 days, 30 days, all time), kept on your device only. **Last.fm** scrobbling is available with your own API key.
-- **Fits in with your computer**: media keys and the system's now-playing panel, a notification-area icon with a quick menu, and global shortcuts (Settings › System).
-- **Shared playlists**: invite a friend with a link; they only need their own music service.
-- **Shared listening**: a session to listen together, with the list of members.
-- **Lyrics** and a **sound visualizer** in the background.
-- **Themes**: Bobine dark, Bobine light and Aurora, each with its own background (gradient, image, video, visualizer, cover of the current track). Your themes are simple `.toml` files.
-- **Import** of your Spotify playlists.
-- **Profiles**: several people can share one computer. At launch, a "Who's listening today?" screen lets each person pick their profile, with its own settings, likes, history, music accounts and sharing identity. A profile can be exported to a file and imported on another device (settings, likes, history and picture, never your account sessions), and saved automatically to a folder kept in sync by Google Drive, OneDrive, Dropbox, iCloud Drive or any other cloud service (Settings › Profile).
-- **Translated interface**: the language is chosen in the settings.
+| System | File | How to install |
+|---|---|---|
+| Windows 10 and 11 | `..._x64-setup.exe` | Run it. It installs for your user only, without administrator rights. The package is not code signed: if SmartScreen stops it, choose **More info**, then **Run anyway** |
+| macOS (Apple silicon) | `..._aarch64.dmg` | Open it and drag Mixtape to Applications. The app is not notarized: if macOS refuses to open it, allow it in **System Settings > Privacy & Security** |
+| Linux (AppImage) | `..._x86_64.AppImage` | `chmod +x` the file, then run it |
+| Linux (Debian, Ubuntu) | `..._amd64.deb` | `sudo apt install ./Mixtape_..._amd64.deb` |
+| Android 8 or newer | `..._android.apk` | Open the file on the phone and allow installation from your browser or file manager |
+| iPhone and iPad (iOS 14 or newer) | `..._ios-unsigned.ipa` | Install it with AltStore, SideStore or Sideloadly, which sign it with your Apple ID |
+
+With SideStore you can add this source once and get updates from it:
+
+```
+https://github.com/iSweat-exe/mixtape/releases/download/mobile-source/sidestore.json
+```
+
+Windows is the reference platform. macOS and Linux are less tested.
+
+**Updates.** On Windows, macOS and the Linux AppImage, Mixtape downloads a new version by itself and offers to install it. With the `.deb` package and on phones, it tells you that one is out: download and install it the same way.
+
+## First steps
+
+1. **Pick a name.** It is what your friends see.
+2. **Connect your services** in Settings > Accounts. You only need the ones you use; SoundCloud and Deezer are off until you enable them.
+3. **Search** for something and press play.
+4. **Bring your playlists**: Library > Playlists > Import from Spotify, from a link or from the files of your Spotify data export.
+5. **Share one**: create a playlist, press **Invite** and send the link. Your friend pastes it in **Join with a link**.
+
+## Features
+
+**Music**
+
+- One search across your services, with a filter per service; artist and album pages.
+- Queue, shuffle, repeat, volume, resume where you left off, local audio files.
+- 10-band equalizer with presets, crossfade or gapless playback, volume normalization, limiter, playback speed with or without changing the pitch.
+- Autoplay: when the queue ends, similar tracks keep the music going (off by default).
+- Lyrics, and a visualizer as a background.
+- Listening history and statistics, kept on your device. Last.fm scrobbling with your own API key.
+
+**With friends**
+
+- Shared playlists: owner, editor and read-only members; invitation links.
+- A playlist can have its own picture, and be private, offered to your friends, or open to anyone with its link.
+- An activity list per playlist shows who added, removed or renamed what, and lets editors undo it.
+- Listening sessions (Friends > Listen together): everyone hears the same track at the same time with their own account. The host decides whether guests may control playback, guests vote for what comes next, and the **group radio** refills the queue from the tastes of everyone listening.
+- Optional Discord Rich Presence.
+
+**Comfort**
+
+- Mini player: a small window that stays on top (computers).
+- Drag a track onto a playlist in the sidebar. Drop files on the window: audio files go to the queue, `.m3u` lists become playlists, Spotify export files are imported.
+- Media keys, the system's now-playing panel, a tray icon and global shortcuts (Settings > System).
+- Three themes (Bobine dark, Bobine light, Aurora), backgrounds (gradient, image, video, visualizer, cover of the current track) and an accent taken from the artwork.
+- Several profiles on one computer, each with its own settings, likes, history, accounts and identity.
+- Export a profile to a file, or back it up automatically to a folder synced by Google Drive, OneDrive, Dropbox, iCloud Drive or another service. Account sessions are never included.
+- English and French.
 
 <table>
   <tr>
@@ -70,71 +114,102 @@ The interface is written in Rust with [GPUI](https://www.gpui.rs/), the graphics
   </tr>
 </table>
 
-The screenshots show a fresh install: fake first name, no account linked.
-
 ## Supported services
 
 | Service | What you need | Notes |
 |---|---|---|
-| Spotify | A **Premium** account for playback | Unofficial connection ("unofficial" mode) |
-| YouTube Music | An account | Unofficial integration. If a track has no direct stream, mixtape offers to install [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); nothing is downloaded without your consent |
-| SoundCloud | No account | Disabled by default, enable it in the settings. Tracks with an encrypted stream (DRM) switch to YouTube Music |
-| Deezer | No account | Search only, disabled by default, enable it in the settings. Tracks play through YouTube Music |
+| Spotify | A Spotify account; **Premium** to play from Spotify | Without Premium, and on phones, the tracks are played from YouTube Music. For search and your library, create your own application on the Spotify developer dashboard and paste its Client ID; "Playback only" needs none |
+| YouTube Music | An account for your library | Unofficial. If a track has no direct stream, a computer offers to install [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); nothing is downloaded without your consent |
+| SoundCloud | Your application's ID and secret, or a website client ID | Off by default. Tracks with an encrypted stream (DRM) are played from YouTube Music |
+| Deezer | Nothing | Search only, off by default. Tracks are played from YouTube Music |
 
-These integrations are neither official nor guaranteed: a service may break them at any time. See [`docs/providers-futurs.md`](docs/providers-futurs.md) for what comes next.
+These integrations are neither official nor guaranteed: a service may break them at any time.
 
-## Install
+## On a phone
 
-Installers for the pre-release are in the [Releases](../../releases). To build from source, you need [Rust](https://rustup.rs/) 1.100.1 or newer and Git (Windows is the reference platform):
+**Already set up on a computer?** On the computer, open Settings > Profile > **Add a device**: a QR code appears. Scan it from the phone (on the welcome screen, or Settings > Profile). Compare the number shown on both screens and accept on the computer. The phone receives your settings, likes, history, picture, shared playlists and identity, so your friends see the same person. Streaming accounts stay on each device: sign in to them on the phone. The code works once, for five minutes.
 
-```powershell
+What a phone does not do:
+
+- Spotify tracks are played from YouTube Music.
+- No yt-dlp: a few YouTube Music tracks may not play.
+- Notifications only arrive while Mixtape is running.
+- No profile switching, local files, file import and export, cloud backup, Discord or mini player.
+
+## Keyboard shortcuts
+
+On macOS, `Cmd` + `K` also searches.
+
+| Keys | Action |
+|---|---|
+| `Ctrl` + `K` | Search |
+| `Space` | Play or pause |
+| `Ctrl` + `M` | Mini player |
+| `Ctrl` + `Alt` + `Space` | Play or pause, from any application (if global shortcuts are on) |
+| `Ctrl` + `Alt` + `Right` / `Left` | Next or previous track, from any application |
+
+## Your data and privacy
+
+Mixtape has no server of its own and no account. Your library, history and playlists stay on your devices.
+
+| System | Settings and playlists | Caches and logs |
+|---|---|---|
+| Windows | `%APPDATA%\mixtape` | `%LOCALAPPDATA%\mixtape` |
+| macOS | `~/Library/Application Support/mixtape` | `~/Library/Caches/mixtape` |
+| Linux | `~/.config/mixtape`, `~/.local/share/mixtape` | `~/.cache/mixtape` |
+
+Passwords, tokens and your sharing identity are kept in the system's credential vault.
+
+What leaves your device: requests to the music services you use and to lyrics providers; a check for updates on GitHub; shared playlists and listening sessions, sent encrypted to the other members (directly, or through a relay when no direct connection is possible; you can set your own relays in Settings > Network); and, only if you turn them on, Last.fm and Discord.
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| A track does not play | Accept the yt-dlp installation if Mixtape offers it, or pick the track from another service |
+| Spotify plays through YouTube Music | Playing from Spotify needs Premium and a computer; sign in again in Settings > Accounts |
+| A friend's changes do not arrive | Both applications must be running at the same time; check Settings > Network |
+| A `mixtape://` link does nothing when clicked | Copy it and paste it in **Join with a link** |
+| Global shortcuts do not work on Linux | They are not available on Wayland |
+| The tray icon is missing on Linux | It depends on your desktop environment |
+
+Still stuck? [Open an issue](https://github.com/iSweat-exe/mixtape/issues) with your system, the version (Settings > About) and what you were doing.
+
+## Good to know
+
+- Mixtape is not an official client of any music service and does not bypass subscriptions.
+- Crossfade and gapless playback apply to tracks played as a plain stream (local files, YouTube Music, SoundCloud). Spotify tracks and tracks that need a fallback search simply follow each other.
+- There is no web version.
+
+## For developers
+
+The application is written in Rust, with a [Tauri 2](https://tauri.app/) and React interface. You need [Rust](https://rustup.rs/) 1.100.1 or newer, [Bun](https://bun.sh) 1.5 or newer and Git.
+
+```sh
 git clone https://github.com/iSweat-exe/mixtape.git
-cd mixtape
-cargo build --release -p mixtape-app-desktop
-.\target\release\mixtape.exe
+cd mixtape/crates/app-tauri
+bun install --cwd ui
+./ui/node_modules/.bin/tauri dev
 ```
 
-The command `cargo run -p xtask -- installer` produces a Windows installer locally.
+`tauri build` makes the installable application. See [`crates/app-tauri`](crates/app-tauri/README.md) for tests, phones, pairing and publishing, [CONTRIBUTING.md](CONTRIBUTING.md), [`docs/architecture.md`](docs/architecture.md) and the [roadmap](docs/roadmap/milestones.md). The previous interface, written with GPUI, is still in the repository until it is removed.
 
 > [!TIP]
 > If the build fails on `sccache`, a local `.cargo/config.toml` requires it without the tool being installed: delete that file or install `sccache`.
 
-Where the application stores its files on Windows: settings and playlists in `%APPDATA%\mixtape`, caches in `%LOCALAPPDATA%\mixtape`, secrets in the Windows credential vault.
-
-## New interface in progress (Tauri)
-
-The interface is being moved from GPUI to Tauri 2 and React, for desktop and phones. [`crates/app-tauri`](crates/app-tauri/README.md) has the main screens (home, search, library, queue, shared playlists, settings); its README lists what is still only in the current application.
-
-## What mixtape does not do
-
-- It is not an official client: no link with Spotify, YouTube Music or SoundCloud.
-- It does not bypass the subscription: Spotify playback requires a Premium account.
-- It is tested on Windows. The release workflow also builds macOS and Linux packages, but those platforms are less tested (the notification-area icon, media keys and global shortcuts in particular depend on the desktop environment; global shortcuts do not work on Wayland).
-- There is no usable web version: the [`crates/app-web`](crates/app-web/README.md) folder is a prototype that shows fake data.
-- Crossfade and gapless playback apply to tracks that play as a plain stream (local files, YouTube Music, SoundCloud). Spotify tracks played through librespot, and tracks that need a fallback search, simply follow each other.
-- The appearance preview in the settings shows an example when nothing is playing.
-
-## Project status
-
-The project is young and changes quickly. The roadmap is in [`docs/roadmap/milestones.md`](docs/roadmap/milestones.md), the architecture (peer to peer, audio providers, themes, translations) in [`docs/architecture.md`](docs/architecture.md).
-
 | Folder | Contents |
 |---|---|
-| `crates/app-desktop` | the desktop binary: command line, log, login subprocess |
-| `crates/app` | the application: screens, player bar, dialogs, workshop (part to share with the web) |
-| `crates/userdata` | settings, resume playback, liked tracks, listening history, cover art, avatars |
-| `crates/lyrics` | lyrics: LRC/TTML/Lyricsfile model and readers, Unison and LRCLIB sources |
-| `crates/desktop` | desktop services: Discord, Last.fm, media keys, notification-area icon, global shortcuts, system notifications, updates |
-| `crates/ui` | the component system (GPUI) |
-| `crates/audio` | the playback engine: decoding, equalizer, limiter, crossfade, loudness normalization, time stretching |
+| `crates/app-tauri` | the application: Tauri commands and the React interface |
+| `crates/engine` | playback, queue and services, independent of the interface |
+| `crates/audio` | decoding, equalizer, limiter, crossfade, loudness normalization, time stretching |
 | `crates/provider-*` | the music services |
 | `crates/share` | the sharing model, without network: keys, roles, invitations, documents, listening |
-| `crates/p2p` | peer-to-peer synchronization (iroh transport) |
-| `crates/app-web` | browser prototype (WebAssembly) |
-| `crates/engine` | playback and queue, independent of the interface |
-| `crates/app-tauri` | new interface (Tauri 2, React) |
-
-To explore the components without launching the application: `mixtape --workshop`.
+| `crates/p2p` | peer-to-peer synchronization and device pairing (iroh) |
+| `crates/userdata` | settings, liked tracks, listening history, cover art, avatars |
+| `crates/lyrics` | lyrics readers and sources |
+| `crates/desktop` | Discord, Last.fm, media keys, shortcuts, notifications, updates |
+| `crates/app`, `crates/ui`, `crates/app-desktop` | the previous GPUI interface |
+| `crates/app-web` | browser prototype with fake data |
 
 ## License
 

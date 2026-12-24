@@ -6,18 +6,26 @@
 //! a network.
 
 mod account;
+mod activity;
 mod browse;
 mod controller;
 mod desk;
+mod group_radio;
+mod m3u;
+mod import;
+mod listening;
 mod notices;
 mod output;
+mod pairing;
 mod playlists;
 mod services;
 mod session;
 mod snapshot;
+mod spotify;
 mod tools;
 mod update;
 
+pub use activity::ActivityDto;
 pub use account::{
     YOUTUBE_MUSIC_URL, YOUTUBE_SIGN_IN_URL, is_youtube_session, save_youtube_session,
 };
@@ -27,11 +35,23 @@ pub use browse::{
     lyrics,
 };
 pub use controller::{Controller, Job};
-pub use desk::{Desk, Entry, HistoryPage, RADIO_BATCH, Ranked, network_from_input};
+pub use group_radio::RadioRequest;
+pub use m3u::parse_m3u;
+pub use import::{ImportDto, ImportNames, ImportSearch, Importer};
+pub use listening::{
+    Ask, FriendDto, ListenDto, ListenInviteDto, ListenNotice, Listener,
+};
+pub use desk::{Desk, Entry, Follow, HistoryPage, RADIO_BATCH, Ranked, network_from_input};
+pub use mixtape_userdata::history::Listen;
 pub use notices::{Connection, Feed, Notice, Watcher};
 pub use output::Output;
-pub use playlists::{AdditionDto, MemberDto, PlaylistDto, PlaylistSummaryDto, Playlists};
+pub use pairing::{Offer, OfferStatus, apply_pairing, pairing_bundle, receive as receive_pairing};
+pub use playlists::{AdditionDto, MemberDto, OfferDto, PlaylistDto, PlaylistSummaryDto, Playlists};
 pub use services::{Catalog, Resolved, Services};
 pub use session::Session;
 pub use snapshot::{Choice, Snapshot, TrackDto, provider_from_str};
+pub use spotify::{
+    SPOTIFY_PLAYS, SpotifyLibrary, SpotifyPlaylistDto, SpotifyStatus, spotify_sign_in,
+    spotify_sign_out,
+};
 pub use tools::{PlaybackTools, install_playback_tools, playback_tools};
