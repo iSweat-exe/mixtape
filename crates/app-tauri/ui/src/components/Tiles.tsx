@@ -111,7 +111,7 @@ export function TrackCards({ tracks }: { tracks: Track[] }) {
   ));
 }
 
-function TrackCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
+export function TrackCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const { items } = useTrackMenu(track, { play: onPlay });
   return (
     <Card
@@ -125,7 +125,7 @@ function TrackCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
   );
 }
 
-/** A playlist of the library: its artwork fills the card, the text lies over it. */
+/** A playlist of the library: its artwork, then its name. */
 export function ArtCard({
   title,
   subtitle,
@@ -141,7 +141,7 @@ export function ArtCard({
   subtitle: string;
   image: string | null;
   service?: string;
-  /** Shown above the title of a card that stays first, which is wider. */
+  /** Said before the subtitle of a card that stays first. */
   pinned?: string;
   fallback?: IconName;
   onOpen: () => void;
@@ -155,14 +155,8 @@ export function ArtCard({
       <button type="button" className="art-card" onClick={onOpen}>
         <Cover url={image} fallback={fallback} />
         <span className="art-text">
-          {pinned && (
-            <small>
-              <Icon name="pin" />
-              {pinned}
-            </small>
-          )}
           <strong>{title}</strong>
-          <span>{subtitle}</span>
+          <span>{pinned ? `${pinned} · ${subtitle}` : subtitle}</span>
           {service && <ServiceBadge provider={service} />}
         </span>
       </button>

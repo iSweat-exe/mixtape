@@ -4,7 +4,7 @@
   --base-surface: #121110;
   --base-raised: #1b1a18;
   --text: #f1ece4;
-  --muted: #a39b8f;
+  --muted: #c9c0b4;
   --theme-accent: #f0a23b;
   --theme-on-accent: #1a1206;
   --base-border: #2e2b27;
@@ -44,7 +44,25 @@
   --tint: 13%;
 }
 :root {
+  /* Surfaces let what is behind show through; hairlines and fills are made of the text colour,
+     so that they hold on any cover and in the light theme too. */
   --glass: color-mix(in srgb, var(--raised) 56%, transparent);
-  --radius: 12px;
+  --chip: color-mix(in srgb, color-mix(in srgb, var(--text) 12%, var(--raised)) 52%, transparent);
+  --hair: color-mix(in srgb, var(--text) 10%, transparent);
+  --fill: color-mix(in srgb, var(--text) 9%, transparent);
+  --card: color-mix(in srgb, var(--text) 6%, transparent);
+  /* What edges fade to: black, or the page itself where it is light. */
+  --shade: #000;
+  --ok: #8fd0a0;
+  --middling: #e8c170;
+  --bad: #f49484;
+  --radius: 16px;
   --gap: 16px;
+}
+/* The same three states, dark enough for a light surface. */
+:root[data-theme="bobine-light"] {
+  --shade: var(--surface);
+  --ok: #1f7a45;
+  --middling: #8a5a00;
+  --bad: #b3261e;
 }

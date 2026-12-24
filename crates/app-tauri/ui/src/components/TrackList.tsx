@@ -10,9 +10,9 @@ import { trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
 import { useCurrentTrack, usePlayer, useServices } from "../state/services";
 import { IconButton } from "../ui/Button";
-import { Cover } from "../ui/Cover";
+import { Avatar, Cover } from "../ui/Cover";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { ServiceBadge } from "./ServiceBadge";
+import { Grip } from "./Grip";
 
 interface Props {
   tracks: Track[];
@@ -22,13 +22,17 @@ interface Props {
   extra?: (index: number) => MenuItem[];
   /** The playlist these tracks are in. */
   within?: string;
+  /** Who added each track, shown on its line. */
+  author?: (index: number) => { name: string; me: boolean } | null | undefined;
+  /** The list can be reordered: a phone shows a handle on each line. */
+  onReorder?: (from: number, to: number) => void;
 }
 
-export function TrackList({ tracks, onPlay, extra, within }: Props) {
+export function TrackList({ tracks, onPlay, extra, within, author, onReorder }: Props) {
   const { api, run } = useServices();
   const play = onPlay ?? ((index: number) => run(() => api.player.playList(tracks, index)));
   return (
-    <ul className="tracks">
+    <ul className="tracks" data-reorder={onReorder ? true : undefined}>
       {tracks.map((track, index) => (
         <TrackRow
           // A queue or a playlist may hold the same track twice.
@@ -37,6 +41,8 @@ export function TrackList({ tracks, onPlay, extra, within }: Props) {
           onPlay={() => play(index)}
           extra={extra?.(index)}
           within={within}
+          author={author?.(index)}
+          order={onReorder && { index, count: tracks.length, onMove: onReorder }}
         />
       ))}
     </ul>
@@ -69,11 +75,15 @@ function TrackRow({
   onPlay,
   extra,
   within,
+  author,
+  order,
 }: {
   track: Track;
   onPlay: () => void;
   extra?: MenuItem[];
   within?: string;
+  author?: { name: string; me: boolean } | null;
+  order?: { index: number; count: number; onMove: (from: number, to: number) => void };
 }) {
   const { t } = useServices();
   const current = useCurrentTrack();
@@ -95,10 +105,18 @@ function TrackRow({
         </span>
         <span className="names">
           <span>{track.title}</span>
-          <span className="muted">{track.artist}</span>
+          <span className="muted">
+            {track.artist}
+            {/* A phone has no room for their picture: their name follows the artist's. */}
+            {author && <span className="narrow-by"> · {author.me ? t("you") : author.name}</span>}
+          </span>
         </span>
       </button>
-      <ServiceBadge provider={track.provider} />
+      {author && (
+        <span className="author" title={t("addedBy", { name: author.name })}>
+          <Avatar name={author.name} size="s" />
+        </span>
+      )}
       <span className="muted time">{duration(track.durationMs)}</span>
       <LikeButton track={track} />
       <Menu
@@ -107,6 +125,7 @@ function TrackRow({
         heading={heading}
         items={items}
       />
+      {order && <Grip {...order} label={t("dragToMove", { title: track.title })} />}
     </li>
   );
 }

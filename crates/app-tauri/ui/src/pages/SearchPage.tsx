@@ -103,21 +103,27 @@ export function SearchPage() {
               <p className="muted">{t("noResults")}</p>
             ) : (
               <>
-                {artists.length > 0 && (
-                  <Section title={t("artists")}>
-                    <div className="shelf">
-                      <PageCards tiles={artists} />
-                    </div>
-                  </Section>
+                {artists.length + albums.length > 0 && (
+                  <div className="search-columns">
+                    {artists.length > 0 && (
+                      <Section title={t("artists")}>
+                        <div className="shelf">
+                          <PageCards tiles={artists} />
+                        </div>
+                      </Section>
+                    )}
+                    {albums.length > 0 && (
+                      <Section title={t("albums")}>
+                        <div className="shelf">
+                          <PageCards tiles={albums} />
+                        </div>
+                      </Section>
+                    )}
+                  </div>
                 )}
-                <Section title={t("tracks")}>
-                  <TrackList tracks={tracks} />
-                </Section>
-                {albums.length > 0 && (
-                  <Section title={t("albums")}>
-                    <div className="shelf">
-                      <PageCards tiles={albums} />
-                    </div>
+                {tracks.length > 0 && (
+                  <Section title={t("tracks")}>
+                    <TrackList tracks={tracks} />
                   </Section>
                 )}
               </>

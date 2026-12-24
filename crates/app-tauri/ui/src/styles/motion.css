@@ -97,11 +97,7 @@ input {
     color 0.18s,
     opacity 0.18s,
     scale 0.18s var(--ease),
-    translate 0.22s var(--ease),
-    box-shadow 0.22s;
-}
-.button:hover:not(:disabled) {
-  translate: 0 -1px;
+    translate 0.22s var(--ease);
 }
 .button:active:not(:disabled),
 .icon-button:active:not(:disabled),
@@ -109,10 +105,6 @@ input {
 .segmented button:active,
 .dropdown:active {
   scale: 0.94;
-}
-.transport .play:hover:not(:disabled) {
-  scale: 1.07;
-  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .transport .play:active:not(:disabled) {
   scale: 0.95;
@@ -132,35 +124,12 @@ input {
 .like.pressed[aria-pressed="true"] .icon {
   animation: beat 0.38s var(--ease);
 }
-.nav-item .icon {
-  transition: scale 0.2s var(--ease);
-}
 .nav-item:hover {
   color: var(--text);
-  background: color-mix(in srgb, var(--glass) 60%, transparent);
+  background: var(--fill);
 }
-.nav-item:hover .icon {
-  scale: 1.14;
-}
-/* Cards lift and their picture grows inside its frame. */
-.tile-box:hover > .tile:not(:disabled),
-.art-box:hover > .art-card,
 .option:hover {
-  translate: 0 -3px;
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-.art-card > .cover {
-  transition: scale 0.45s var(--ease);
-}
-.art-box:hover .art-card > .cover {
-  scale: 1.06;
-}
-.art-grid.as-list .art-box:hover > .art-card,
-.grid.as-list .tile-box:hover > .tile {
-  translate: 0;
-}
-.art-grid.as-list .art-box:hover .art-card > .cover {
-  scale: 1;
+  background: var(--fill);
 }
 .track .icon-button {
   opacity: 0.55;
@@ -176,17 +145,6 @@ input {
 .now-cover {
   flex: none;
   border-radius: 8px;
-}
-.now-cover:hover {
-  scale: 1.07;
-}
-
-.card-play:hover {
-  scale: 1.1;
-}
-.tile-box:hover .card-play,
-.art-box:hover .card-play {
-  translate: 0 -3px;
 }
 
 /* The track being played. */

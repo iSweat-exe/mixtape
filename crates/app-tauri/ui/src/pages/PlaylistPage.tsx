@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import type { Member, Playlist, Role, Visibility } from "../api/types";
+import type { Member, Peer, Playlist, Role, Visibility } from "../api/types";
+import { Latency, usePeers } from "../components/Latency";
 import { PlayButtons } from "../components/PlayButtons";
 import { PlaylistActivity } from "../components/PlaylistActivity";
 import { TrackList } from "../components/TrackList";
@@ -10,12 +11,13 @@ import { orderItems } from "../lib/menu";
 import { useLibrary } from "../state/library";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
-import { Button } from "../ui/Button";
-import { Avatar, Cover } from "../ui/Cover";
-import { Select, SettingRow, TextField } from "../ui/fields";
+import { Button, IconButton } from "../ui/Button";
+import { Avatar, AvatarStack, Cover } from "../ui/Cover";
+import { Select, TextField } from "../ui/fields";
 import { base64Of } from "../lib/files";
-import { EmptyState, Loaded, PageHeader, Section } from "../ui/layout";
+import { EmptyState, Loaded, Section } from "../ui/layout";
 import { Menu } from "../ui/Menu";
+import { useConfirm } from "../ui/Confirm";
 
 export function PlaylistPage({ id }: { id: string }) {
   const { api } = useServices();
@@ -33,10 +35,10 @@ export function PlaylistPage({ id }: { id: string }) {
 
 function Content({ playlist, reload }: { playlist: Playlist; reload: () => void }) {
   const { api, t, run } = useServices();
-  const { go, back, open } = useNavigation();
   const [editing, setEditing] = useState(false);
   const { id, tracks, members, myRole } = playlist;
   const writable = myRole === "owner" || myRole === "editor";
+  const peers = usePeers();
   const change = (action: () => Promise<unknown>) =>
     run(async () => {
       await action();
@@ -45,73 +47,50 @@ function Content({ playlist, reload }: { playlist: Playlist; reload: () => void 
 
   return (
     <>
-      <div className="hero">
-        <Cover
-          url={playlist.cover ?? tracks.find((track) => track.artworkUrl)?.artworkUrl ?? null}
-          large
-        />
-        <PageHeader
-          title={playlist.title}
-          subtitle={playlist.description || t("trackCount", { count: tracks.length })}
-          back={back}
-        >
-          <PlayButtons tracks={tracks} />
-          {myRole === "owner" && (
-            <Button icon="link" onClick={() => open({ kind: "invite", playlist: id })}>
-              {t("invite")}
-            </Button>
+      <Hero playlist={playlist} onEdit={() => setEditing(true)} />
+      <div className="split">
+        <div>
+          {tracks.length === 0 ? (
+            <EmptyState icon="music" title={t("playlistEmpty")} body={t("playlistEmptyBody")} />
+          ) : (
+            <TrackList
+              within={id}
+              tracks={tracks}
+              author={(index) => playlist.addedBy[index]}
+              extra={
+                writable
+                  ? (index) =>
+                      orderItems(
+                        t,
+                        index,
+                        tracks.length,
+                        (from, to) => change(() => api.playlists.move(id, from, to)),
+                        {
+                          label: t("removeFromPlaylist"),
+                          icon: "trash",
+                          run: () => change(() => api.playlists.remove(id, index)),
+                        },
+                      )
+                  : undefined
+              }
+            />
           )}
-          {writable && <Button onClick={() => setEditing(true)}>{t("edit")}</Button>}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              run(async () => {
-                const question = t("leaveConfirm", { title: playlist.title });
-                if (!(await api.app.confirm(question))) return;
-                await api.playlists.leave(id);
-                go({ page: "library", tab: "playlists" });
-              });
-            }}
-          >
-            {t("leave")}
-          </Button>
-        </PageHeader>
+        </div>
+        <aside>
+          <Section title={t("members")}>
+            {members.map((member) => (
+              <MemberRow
+                key={member.user}
+                member={member}
+                peer={peers.get(member.user)}
+                manageable={myRole === "owner" && !member.me}
+                onRole={(role) => change(() => api.playlists.setRole(id, member.user, role))}
+              />
+            ))}
+          </Section>
+          <PlaylistActivity id={id} onUndone={reload} />
+        </aside>
       </div>
-      {tracks.length === 0 ? (
-        <EmptyState icon="music" title={t("playlistEmpty")} body={t("playlistEmptyBody")} />
-      ) : (
-        <TrackList
-          within={id}
-          tracks={tracks}
-          extra={
-            writable
-              ? (index) =>
-                  orderItems(
-                    t,
-                    index,
-                    tracks.length,
-                    (from, to) => change(() => api.playlists.move(id, from, to)),
-                    {
-                      label: t("removeFromPlaylist"),
-                      icon: "trash",
-                      run: () => change(() => api.playlists.remove(id, index)),
-                    },
-                  )
-              : undefined
-          }
-        />
-      )}
-      <Section title={t("members")}>
-        {members.map((member) => (
-          <MemberRow
-            key={member.user}
-            member={member}
-            manageable={myRole === "owner" && !member.me}
-            onRole={(role) => change(() => api.playlists.setRole(id, member.user, role))}
-          />
-        ))}
-      </Section>
-      <PlaylistActivity id={id} onUndone={reload} />
       {editing && (
         <EditDialog playlist={playlist} onClose={() => setEditing(false)} onSaved={reload} />
       )}
@@ -119,31 +98,104 @@ function Content({ playlist, reload }: { playlist: Playlist; reload: () => void 
   );
 }
 
+/** The top of the page: the cover, what the playlist is and who is in it, what to do with it. */
+function Hero({ playlist, onEdit }: { playlist: Playlist; onEdit: () => void }) {
+  const { api, t, run, language } = useServices();
+  const confirm = useConfirm();
+  const { go, back, open } = useNavigation();
+  const { id, tracks, members, myRole } = playlist;
+  const writable = myRole === "owner" || myRole === "editor";
+  const total = tracks.reduce((sum, track) => sum + (track.durationMs ?? 0), 0);
+  const minutes = Math.round(total / 60_000);
+  const names = members.map((member) => (member.me ? t("activityYou") : member.name));
+  const list = new Intl.ListFormat(language === "system" ? undefined : language);
+  return (
+    <>
+      {back && <IconButton icon="back" className="hero-back" label={t("back")} onClick={back} />}
+      <header className="hero">
+        <Cover
+          url={playlist.cover ?? tracks.find((track) => track.artworkUrl)?.artworkUrl ?? null}
+          large
+        />
+        <div className="hero-text">
+          <span className="eyebrow">
+            {t(members.length > 1 ? "sharedPlaylist" : "playlist")} ·{" "}
+            {t(`seenBy_${playlist.visibility}`)}
+          </span>
+          <h1>{playlist.title}</h1>
+          {playlist.description && <p className="muted">{playlist.description}</p>}
+          <div className="byline">
+            <AvatarStack names={members.map((member) => member.name)} />
+            <span className="muted">
+              {t("trackCount", { count: tracks.length })}
+              {minutes > 0 && ` · ${t("durationMinutes", { count: minutes })}`}
+              {members.length > 1 && ` · ${list.format(names)}`}
+            </span>
+          </div>
+        </div>
+      </header>
+      <div className="hero-actions">
+        <PlayButtons tracks={tracks} />
+        {myRole === "owner" && (
+          <Button icon="userPlus" onClick={() => open({ kind: "invite", playlist: id })}>
+            {t("invite")}
+          </Button>
+        )}
+        <Menu
+          label={t("moreActions")}
+          items={[
+            ...(writable ? [{ label: t("edit"), icon: "edit" as const, run: onEdit }] : []),
+            {
+              label: t("leave"),
+              icon: "logOut",
+              danger: true,
+              run: () =>
+                run(async () => {
+                  const question = t("leaveConfirm", { title: playlist.title });
+                  if (!(await confirm(question, t("leave")))) return;
+                  await api.playlists.leave(id);
+                  go({ page: "library", tab: "playlists" });
+                }),
+            },
+          ]}
+        />
+      </div>
+    </>
+  );
+}
+
 function MemberRow({
   member,
+  peer,
   manageable,
   onRole,
 }: {
   member: Member;
+  peer: Peer | undefined;
   manageable: boolean;
   onRole: (role: "editor" | "reader" | "") => void;
 }) {
   const { t } = useServices();
   const role: Exclude<Role, ""> = member.role || "reader";
   return (
-    <SettingRow title={member.name} hint={t(`role_${role}`)}>
+    <div className="person-row">
       <Avatar name={member.name} online={member.online} />
+      <span className="names">
+        <span>{member.me ? t("activityYou") : member.name}</span>
+        <small>{t(`role_${role}`)}</small>
+        {!member.me && <Latency peer={peer} />}
+      </span>
       {manageable && (
         <Menu
           label={t("moreFor", { title: member.name })}
           items={[
             { label: t("makeEditor"), run: () => onRole("editor") },
             { label: t("makeReader"), run: () => onRole("reader") },
-            { label: t("removeMember"), icon: "trash", run: () => onRole("") },
+            { label: t("removeMember"), icon: "trash", danger: true, run: () => onRole("") },
           ]}
         />
       )}
-    </SettingRow>
+    </div>
   );
 }
 

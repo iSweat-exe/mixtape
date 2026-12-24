@@ -113,43 +113,50 @@
   }
 }
 /* The times under the bar: how far it is, and how much is left. */
-.phone-deck .timeline {
+.phone-deck .timeline,
+.phone-controls .timeline {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 0 4px;
 }
-.phone-deck .timeline input {
+:is(.phone-deck, .phone-controls) .timeline .seek {
   grid-column: 1 / -1;
   grid-row: 1;
-  width: 100%;
 }
-.phone-deck .timeline span {
-  display: block;
+:is(.phone-deck, .phone-controls) .timeline > span:not(.seek) {
   text-align: left;
 }
-.phone-deck .timeline span:last-child {
+:is(.phone-deck, .phone-controls) .timeline > span:last-child {
   text-align: right;
 }
-.phone-deck .transport {
+/* What shows of each row starts and ends on the edges of the cover and the bar: a button is
+   larger than its drawing, so it hangs out by the difference. */
+:is(.phone-deck, .phone-controls) .transport {
   justify-content: space-between;
+  /* A gap would push the last button past a narrow screen, and play off its middle. */
+  gap: 0;
+  margin-inline: -12px;
 }
-.phone-deck .transport .secondary {
+.phone-title > .icon-button {
+  margin-right: -7px;
+}
+:is(.phone-deck, .phone-controls) .transport .secondary {
   display: inline-grid;
 }
-.phone-deck .transport .icon-button {
+:is(.phone-deck, .phone-controls) .transport .icon-button {
   position: relative;
   width: 48px;
   height: 48px;
   color: var(--text);
 }
-.phone-deck .transport .icon-button .icon {
+:is(.phone-deck, .phone-controls) .transport .icon-button .icon {
   width: 24px;
   height: 24px;
 }
-.phone-deck .transport [aria-pressed="true"] {
+:is(.phone-deck, .phone-controls) .transport [aria-pressed="true"] {
   color: var(--accent);
 }
-.phone-deck .transport [aria-pressed="true"]::after {
+:is(.phone-deck, .phone-controls) .transport [aria-pressed="true"]::after {
   content: "";
   position: absolute;
   bottom: 4px;
@@ -159,8 +166,8 @@
   border-radius: 50%;
   background: currentColor;
 }
-.phone-deck .transport .play,
-.phone-deck .transport .play:hover:not(:disabled) {
+:is(.phone-deck, .phone-controls) .transport .play,
+:is(.phone-deck, .phone-controls) .transport .play:hover:not(:disabled) {
   width: 68px;
   height: 68px;
   background: var(--text);
@@ -170,6 +177,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  margin-inline: -7px;
 }
 .phone-more > :first-child {
   margin-right: auto;
@@ -196,4 +204,24 @@
 }
 .lyrics-preview [data-sung] {
   color: var(--text);
+}
+/* Under the lyrics and the queue: the track can still be driven. */
+.phone-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 24px 12px;
+}
+.full-player[data-layout="phone"] .credits > .cover {
+  align-self: center;
+  width: min(60%, 260px);
+  border-radius: 10px;
+}
+.full-player[data-layout="phone"] .credits {
+  justify-content: flex-start;
+  overflow-y: auto;
+}
+/* The controls take the foot of the screen: less room is left around the lines. */
+.full-player[data-layout="phone"] .lyrics[data-synced] {
+  padding: 22vh 0;
 }

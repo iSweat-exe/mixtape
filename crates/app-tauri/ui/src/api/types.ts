@@ -286,7 +286,16 @@ export interface Playlist {
   cover: string | null;
   visibility: Visibility;
   tracks: Track[];
+  /** Who added each track, in the order of `tracks`. */
+  addedBy: ({ name: string; me: boolean } | null)[];
   members: Member[];
+}
+
+/** A friend who is connected, and the round trip to their nearest device. */
+export interface Peer {
+  user: string;
+  rttMs: number | null;
+  relay: boolean;
 }
 
 /** Who may find a playlist. */

@@ -1,12 +1,15 @@
 //! The user's playlists: all of them are held by the sharing node, as in the desktop
 //! application (same identity, same copy on disk).
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use data_encoding::BASE64;
 use mixtape_p2p::Service;
 use mixtape_share::PublicKey;
-use mixtape_share::{ActivityKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility};
+use mixtape_share::{
+    ActivityKind, LinkKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility,
+};
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 
@@ -50,7 +53,46 @@ pub struct PlaylistDto {
     /// `private`, `friends` or `link`.
     pub visibility: &'static str,
     pub tracks: Vec<TrackDto>,
+    /// Who added each track, in the order of `tracks`; `None` when it is not known.
+    pub added_by: Vec<Option<AuthorDto>>,
     pub members: Vec<MemberDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AuthorDto {
+    pub name: String,
+    pub me: bool,
+}
+
+/// How far a friend who is connected is: the round trip to their nearest device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeerDto {
+    pub user: String,
+    pub rtt_ms: Option<u32>,
+    /// The link goes through a relay server.
+    pub relay: bool,
+}
+
+/// One line per person who is connected: a direct link wins over a relayed one, then the
+/// shortest round trip.
+fn nearest(links: impl Iterator<Item = (String, LinkKind, Option<u32>)>) -> Vec<PeerDto> {
+    let mut found: BTreeMap<String, PeerDto> = BTreeMap::new();
+    for (user, link, rtt_ms) in links {
+        if !matches!(link, LinkKind::Direct | LinkKind::Relay) {
+            continue;
+        }
+        let peer = PeerDto { user: user.clone(), rtt_ms, relay: link == LinkKind::Relay };
+        let rank = |p: &PeerDto| (p.relay, p.rtt_ms.unwrap_or(u32::MAX));
+        match found.get_mut(&user) {
+            Some(best) if rank(best) <= rank(&peer) => {}
+            Some(best) => *best = peer,
+            None => {
+                found.insert(user, peer);
+            }
+        }
+    }
+    found.into_values().collect()
 }
 
 /// A track someone else added to one of the shared playlists.
@@ -227,6 +269,18 @@ impl Playlists {
             cover: view.settings.cover.as_deref().map(data_url),
             visibility: visibility_name(view.settings.visibility),
             tracks: view.tracks.iter().map(|t| TrackDto::from(&t.track)).collect(),
+            added_by: view
+                .tracks
+                .iter()
+                .map(|t| {
+                    let author = t.added_by?;
+                    let name = t
+                        .added_by_pseudo
+                        .clone()
+                        .unwrap_or_else(|| author.to_string().chars().take(8).collect());
+                    Some(AuthorDto { name, me: author == me })
+                })
+                .collect(),
             members,
         })
     }
@@ -491,6 +545,12 @@ impl Playlists {
         self.0.block_on(self.0.node().set_online(online));
     }
 
+    /// The friends connected right now, and how far they are.
+    pub fn peers(&self) -> Vec<PeerDto> {
+        let diagnostics = self.0.node().diagnostics();
+        nearest(diagnostics.peers.iter().map(|p| (p.user.to_string(), p.link, p.rtt_ms)))
+    }
+
     /// Identity and network state, for the diagnostics of the settings.
     pub fn diagnostics(&self) -> Vec<(String, String)> {
         let d = self.0.node().diagnostics();
@@ -511,6 +571,29 @@ impl Playlists {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_friend_is_as_far_as_their_best_link() {
+        let link = |user: &str, kind, rtt| (user.to_owned(), kind, rtt);
+        let peers = nearest(
+            [
+                link("lea", LinkKind::Relay, Some(20)),
+                link("lea", LinkKind::Direct, Some(90)),
+                link("lea", LinkKind::Direct, Some(40)),
+                link("max", LinkKind::Offline, None),
+                link("max", LinkKind::Connecting, None),
+                link("zoe", LinkKind::Relay, Some(120)),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(
+            peers,
+            [
+                PeerDto { user: "lea".into(), rtt_ms: Some(40), relay: false },
+                PeerDto { user: "zoe".into(), rtt_ms: Some(120), relay: true },
+            ]
+        );
+    }
 
     #[test]
     fn roles_and_identifiers_are_checked() {

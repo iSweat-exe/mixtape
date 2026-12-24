@@ -158,9 +158,15 @@ impl Services {
         &self,
         name: &str,
     ) -> Result<Option<Tile>, String> {
-        let wanted = name.trim().to_lowercase();
-        let found = self.ytmusic.search_all(name).map_err(|e| e.to_string())?;
-        Ok(found.artists.iter().find(|a| a.name.to_lowercase() == wanted).map(artist_tile))
+        let find = |name: &str| self.ytmusic.find_artist(name).map_err(|e| e.to_string());
+        let mut found = find(name)?;
+        // A track by several artists names them all: the first one's page is then shown.
+        if found.is_none()
+            && let Some((first, _)) = name.split_once(", ")
+        {
+            found = find(first)?;
+        }
+        Ok(found.as_ref().map(artist_tile))
     }
 
     pub fn home(

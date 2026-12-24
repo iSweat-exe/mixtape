@@ -1,10 +1,12 @@
 // The first launch: who is listening, then the services to connect.
 import { useState } from "react";
 
+import { Mark } from "../components/Brand";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/fields";
+import { Icon } from "../ui/Icon";
 import { DeezerAccount } from "./settings/Accounts";
 import { FromComputer } from "./settings/FromComputer";
 import { SoundCloudAccount } from "./settings/SoundCloudAccount";
@@ -28,6 +30,7 @@ export function Onboarding({ onDone }: { onDone: (name: string) => void }) {
             });
           }}
         >
+          <Mark width={72} />
           <h1>{t("welcomeTitle")}</h1>
           <p className="muted">{t("welcomeBody")}</p>
           <TextField
@@ -37,8 +40,9 @@ export function Onboarding({ onDone }: { onDone: (name: string) => void }) {
             autoFocus
             onChange={(event) => setName(event.target.value)}
           />
-          <Button type="submit" variant="primary" disabled={!name.trim()}>
+          <Button type="submit" variant="primary" className="tall" disabled={!name.trim()}>
             {t("continue")}
+            <Icon name="arrowRight" />
           </Button>
         </form>
         <div className="phone-only">

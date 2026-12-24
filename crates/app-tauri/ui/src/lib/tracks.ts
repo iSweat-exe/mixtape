@@ -19,6 +19,8 @@ export interface Collection {
   /** Page of the artist or album, when the service gave it. */
   id: string | null;
   image: string | null;
+  /** The artwork of one of its tracks, for an artist who has no photo to be found. */
+  cover: string | null;
   count: number;
 }
 
@@ -45,8 +47,9 @@ export function collections(
       group.count += 1;
       group.id ??= id;
       group.image ??= image;
+      group.cover ??= track.artworkUrl;
     } else {
-      groups.set(name.toLowerCase(), { name, id, image, count: 1 });
+      groups.set(name.toLowerCase(), { name, id, image, cover: track.artworkUrl, count: 1 });
     }
   }
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));

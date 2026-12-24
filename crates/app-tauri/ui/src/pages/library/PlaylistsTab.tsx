@@ -9,7 +9,7 @@ import { usePlaylistMenu } from "../../hooks/usePlaylistMenu";
 import { useLibrary } from "../../state/library";
 import { useNavigation } from "../../state/navigation";
 import { useServices } from "../../state/services";
-import { Button, IconButton } from "../../ui/Button";
+import { IconButton } from "../../ui/Button";
 import { Pills } from "../../ui/choices";
 import { Select } from "../../ui/fields";
 import type { MenuItem } from "../../ui/Menu";
@@ -39,7 +39,12 @@ function useEntries(): Entry[] {
       key: p.id,
       kind: p.members > 1 ? ("shared" as const) : ("local" as const),
       title: p.title,
-      subtitle: t("trackCount", { count: p.trackCount }),
+      subtitle: [
+        p.members > 1 ? t("membersCount", { count: p.members }) : "",
+        t("trackCount", { count: p.trackCount }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       image: p.image,
       open: () => go({ page: "playlist", id: p.id }),
       tracks: async () => (await api.playlists.get(p.id)).tracks,
@@ -122,21 +127,7 @@ export function PlaylistsTab() {
             },
           ]}
         />
-        <Button icon="plus" onClick={() => go({ page: "import" })}>
-          {t("importTitle")}
-        </Button>
         <div className="desktop-only">
-          <Button
-            icon="file"
-            onClick={() =>
-              run(async () => {
-                const tracks = await api.library.pickAudioFiles();
-                if (tracks.length) await api.player.playList(tracks, 0);
-              })
-            }
-          >
-            {t("openFiles")}
-          </Button>
           <Select
             label={t("sort")}
             value={sort}

@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { useAsync } from "../../hooks/useAsync";
 import { useServices } from "../../state/services";
 import { useSettings } from "../../state/settings";
@@ -55,21 +57,33 @@ export function Equalizer() {
         <Button onClick={() => apply("flat")}>{t("reset")}</Button>
       </div>
       <div className="bands">
-        {BANDS.map((name, index) => (
-          <label key={name} onDoubleClick={() => band(index, 0)}>
-            <output>{db(eq.gains_db[index] ?? 0)}</output>
-            <input
-              type="range"
-              min={-RANGE}
-              max={RANGE}
-              step={0.5}
-              value={eq.gains_db[index] ?? 0}
-              aria-label={`${name} Hz`}
-              onChange={(event) => band(index, Number(event.target.value))}
-            />
-            <span>{name}</span>
-          </label>
-        ))}
+        {BANDS.map((name, index) => {
+          const gain = eq.gains_db[index] ?? 0;
+          // The track is filled from zero towards the gain, either way.
+          const part = (value: number) => `${((value + RANGE) / (2 * RANGE)) * 100}%`;
+          return (
+            <label key={name} onDoubleClick={() => band(index, 0)}>
+              <output>{db(gain)}</output>
+              <input
+                type="range"
+                min={-RANGE}
+                max={RANGE}
+                step={0.5}
+                value={gain}
+                aria-label={`${name} Hz`}
+                aria-valuetext={db(gain)}
+                style={
+                  {
+                    "--low": part(Math.min(0, gain)),
+                    "--high": part(Math.max(0, gain)),
+                  } as CSSProperties
+                }
+                onChange={(event) => band(index, Number(event.target.value))}
+              />
+              <span>{name}</span>
+            </label>
+          );
+        })}
       </div>
       <Slider
         label={t("preamp")}
@@ -77,6 +91,7 @@ export function Equalizer() {
         max={RANGE}
         step={0.5}
         value={eq.preamp_db}
+        fallback={0}
         text={db(eq.preamp_db)}
         onChange={(gain) => update((s) => void (s.audio.equalizer.preamp_db = gain))}
       />

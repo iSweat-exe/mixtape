@@ -7,9 +7,11 @@ import { useServices } from "../../state/services";
 import { Button } from "../../ui/Button";
 import { Pills } from "../../ui/choices";
 import { Card, EmptyState, Loaded, Section } from "../../ui/layout";
+import { useConfirm } from "../../ui/Confirm";
 
 export function HistoryTab() {
   const { api, t, run } = useServices();
+  const confirm = useConfirm();
   const [period, setPeriod] = useState<Period>("month");
   const history = useAsync(`history:${period}`, () => api.library.history(period), {
     fresh: true,
@@ -34,7 +36,7 @@ export function HistoryTab() {
           disabled={!history.data?.recent.length}
           onClick={() => {
             run(async () => {
-              if (!(await api.app.confirm(t("clearHistoryConfirm")))) return;
+              if (!(await confirm(t("clearHistoryConfirm"), t("clearHistory")))) return;
               await api.library.clearHistory();
               history.reload();
             });
@@ -54,7 +56,7 @@ export function HistoryTab() {
                 <Stat value={data.minutes} label={t("minutes")} />
                 <Stat value={data.distinctTracks} label={t("distinctTracks")} />
               </div>
-              <div className="home-columns">
+              <div className="two-columns">
                 <Ranking title={t("topArtists")} items={data.topArtists} />
                 <Ranking title={t("topTracks")} items={data.topTracks} />
               </div>

@@ -10,6 +10,9 @@ import { Pills } from "../ui/choices";
 import { SettingRow } from "../ui/fields";
 import { Section } from "../ui/layout";
 
+/** How many changes show before "Show more". */
+const LATEST = 5;
+
 type Filter = "all" | "adds" | "removes" | "listens" | "members";
 
 const KINDS: Record<Filter, (kind: Change["kind"]) => boolean> = {
@@ -29,7 +32,10 @@ export function PlaylistActivity({ id, onUndone }: { id: string; onUndone: () =>
     fresh: true,
   });
   const [filter, setFilter] = useState<Filter>("all");
-  const shown = (changes.data ?? []).filter((change) => KINDS[filter](change.kind));
+  const [all, setAll] = useState(false);
+  const matching = (changes.data ?? []).filter((change) => KINDS[filter](change.kind));
+  // Beside the tracks: the latest ones, the rest on demand.
+  const shown = all ? matching : matching.slice(0, LATEST);
   const when = new Intl.DateTimeFormat(language === "system" ? undefined : language, {
     dateStyle: "medium",
     timeStyle: "short",
@@ -90,6 +96,11 @@ export function PlaylistActivity({ id, onUndone }: { id: string; onUndone: () =>
           )}
         </SettingRow>
       ))}
+      {matching.length > shown.length && (
+        <Button variant="ghost" className="more" onClick={() => setAll(true)}>
+          {t("showMore")}
+        </Button>
+      )}
     </Section>
   );
 }

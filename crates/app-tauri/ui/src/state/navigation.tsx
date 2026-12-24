@@ -1,6 +1,8 @@
 // Which page is shown, with a history to go back.
 import { createContext, type ReactNode, use, useState } from "react";
 
+import type { Track } from "../api/types";
+
 export const LIBRARY_TABS = ["playlists", "liked", "albums", "artists", "history"] as const;
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
 
@@ -35,7 +37,11 @@ export const PLAYER_TABS = ["now", "lyrics", "queue", "credits"] as const;
 export type PlayerTab = (typeof PLAYER_TABS)[number];
 
 export type Dialog =
-  { kind: "new-playlist" } | { kind: "join" } | { kind: "invite"; playlist: string };
+  | { kind: "new-playlist" }
+  | { kind: "join" }
+  | { kind: "add-friend" }
+  | { kind: "credits"; track: Track }
+  | { kind: "invite"; playlist: string };
 
 interface Navigation {
   route: Route;

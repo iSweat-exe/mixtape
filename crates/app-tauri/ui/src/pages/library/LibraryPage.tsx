@@ -25,21 +25,36 @@ const CONTENT: Record<LibraryTab, () => React.ReactNode> = {
 };
 
 export function LibraryPage({ tab }: { tab: LibraryTab }) {
-  const { t } = useServices();
+  const { api, t, run } = useServices();
   const { go, open } = useNavigation();
   return (
     <>
       <PageHeader title={t("library")}>
-        {/* The sidebar has these; a phone does not show it. */}
-        <div className="narrow-only">
-          <Button icon="people" onClick={() => go({ page: "friends" })}>
-            {t("friends")}
+        <Button icon="file" className="compact" onClick={() => go({ page: "import" })}>
+          {t("importTitle")}
+        </Button>
+        <div className="desktop-only">
+          <Button
+            icon="music"
+            onClick={() =>
+              run(async () => {
+                const tracks = await api.library.pickAudioFiles();
+                if (tracks.length) await api.player.playList(tracks, 0);
+              })
+            }
+          >
+            {t("openFiles")}
           </Button>
           <Button icon="link" onClick={() => open({ kind: "join" })}>
             {t("joinByLink")}
           </Button>
         </div>
-        <Button variant="primary" icon="plus" onClick={() => open({ kind: "new-playlist" })}>
+        <Button
+          variant="primary"
+          icon="plus"
+          className="compact"
+          onClick={() => open({ kind: "new-playlist" })}
+        >
           {t("newPlaylist")}
         </Button>
       </PageHeader>

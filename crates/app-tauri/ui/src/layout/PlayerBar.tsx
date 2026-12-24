@@ -3,14 +3,13 @@ import { type TouchEvent, useRef } from "react";
 
 import type { Track } from "../api/types";
 import { LikeButton } from "../components/TrackList";
-import { ServiceBadge } from "../components/ServiceBadge";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { MOBILE } from "../lib/platform";
 import { useTrackMenu } from "../hooks/useTrackMenu";
 import { trackKey } from "../lib/tracks";
-import { useLibrary } from "../state/library";
+import { useListening } from "../state/listening";
 import { useNavigation } from "../state/navigation";
-import { useCurrentTrack, usePlayer, useServices } from "../state/services";
+import { useCurrentTrack, useServices } from "../state/services";
 import { Button, IconButton } from "../ui/Button";
 import { Cover } from "../ui/Cover";
 import { Menu } from "../ui/Menu";
@@ -33,13 +32,12 @@ export function PlayerBar({ hidden }: { hidden: boolean }) {
 
 function NowPlaying() {
   const track = useCurrentTrack();
-  const via = usePlayer((s) => s.via);
   const { t } = useServices();
   if (!track) return <div className="now muted">{t("nothingPlaying")}</div>;
-  return <Playing key={trackKey(track)} track={track} via={via} />;
+  return <Playing key={trackKey(track)} track={track} />;
 }
 
-function Playing({ track, via }: { track: Track; via: string | null }) {
+function Playing({ track }: { track: Track }) {
   const { t } = useServices();
   const { showPlayer } = useNavigation();
   const { heading, items } = useTrackMenu(track, {
@@ -61,10 +59,16 @@ function Playing({ track, via }: { track: Track; via: string | null }) {
       <span className="names">
         <span>{track.title}</span>
         <span className="muted">{track.artist}</span>
-        <ServiceBadge provider={via ?? track.provider} />
       </span>
       <LikeButton track={track} />
-      <Menu bare ref={menu} label={track.title} heading={heading} items={items} />
+      <span className="now-more">
+        <Menu
+          ref={menu}
+          label={t("moreFor", { title: track.title })}
+          heading={heading}
+          items={items}
+        />
+      </span>
     </div>
   );
 }
@@ -96,8 +100,7 @@ function useSwipe() {
 function Extras() {
   const { api, t, run } = useServices();
   const { route, go, player, showPlayer } = useNavigation();
-  const { playlists } = useLibrary();
-  const friends = playlists.items.reduce((count, p) => count + Math.max(0, p.members - 1), 0);
+  const friends = useListening().friends.filter((friend) => friend.online).length;
   return (
     <div className="extras">
       <Button variant="ghost" icon="people" onClick={() => go({ page: "friends" })}>

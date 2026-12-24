@@ -1,6 +1,7 @@
 // Form controls, each with its label.
 import type { ComponentProps, ReactNode } from "react";
 
+import { useServices } from "../state/services";
 import { Dropdown } from "./Dropdown";
 import { Range } from "./Range";
 
@@ -56,27 +57,77 @@ export function Slider({
   value,
   text,
   onChange,
+  fallback,
+  min = 0,
+  max = 100,
+  step = 1,
+  disabled,
   ...rest
-}: Omit<ComponentProps<"input">, "onChange" | "value" | "min" | "max"> & {
+}: Omit<ComponentProps<"input">, "onChange" | "value" | "min" | "max" | "step"> & {
   min?: number;
   max?: number;
+  step?: number;
   label: string;
   value: number;
   /** The value as shown next to the slider. */
   text: string;
+  /** The usual value: marked on the track, and given back by "Reset". */
+  fallback?: number;
   onChange: (value: number) => void;
 }) {
+  const { t } = useServices();
+  // Steps of a tenth or a twentieth must not drift.
+  const nudge = (by: number) =>
+    onChange(Math.min(max, Math.max(min, Math.round((value + by) * 1000) / 1000)));
   return (
-    <label className="slider">
-      <span>{label}</span>
-      <Range
-        value={value}
-        aria-valuetext={text}
-        onChange={(event) => onChange(Number(event.target.value))}
-        {...rest}
-      />
-      <output>{text}</output>
-    </label>
+    <div className="slider" data-disabled={disabled || undefined}>
+      <div className="slider-head">
+        <span className="ell">{label}</span>
+        {fallback !== undefined && (
+          <button
+            type="button"
+            className="slider-reset"
+            disabled={disabled || value === fallback}
+            onClick={() => onChange(fallback)}
+          >
+            {t("reset")}
+          </button>
+        )}
+        <output>{text}</output>
+      </div>
+      <div className="slider-row">
+        <button
+          type="button"
+          className="nudge"
+          aria-label={t("decrease", { name: label })}
+          disabled={disabled || value <= min}
+          onClick={() => nudge(-step)}
+        >
+          −
+        </button>
+        <Range
+          value={value}
+          min={min}
+          max={max}
+          step={step}
+          mark={fallback}
+          disabled={disabled}
+          aria-label={label}
+          aria-valuetext={text}
+          onChange={(event) => onChange(Number(event.target.value))}
+          {...rest}
+        />
+        <button
+          type="button"
+          className="nudge"
+          aria-label={t("increase", { name: label })}
+          disabled={disabled || value >= max}
+          onClick={() => nudge(step)}
+        >
+          +
+        </button>
+      </div>
+    </div>
   );
 }
 

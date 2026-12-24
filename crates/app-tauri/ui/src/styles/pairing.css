@@ -25,6 +25,51 @@ div.phone-only {
 :root[data-mobile] div.phone-only {
   display: contents;
 }
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  counter-increment: step;
+}
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--chip);
+  font-weight: 700;
+}
+.pairing.confirm {
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+.pairing.confirm > .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+}
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.spinner .icon {
+  animation: spin 1s linear infinite;
+}
 /* The camera is behind the page: everything but the overlay gives way to it. */
 :root[data-scanning],
 :root[data-scanning] body {
@@ -32,6 +77,9 @@ div.phone-only {
 }
 :root[data-scanning] #root {
   visibility: hidden;
+}
+:root[data-scanning] dialog::backdrop {
+  background: transparent;
 }
 .scan-overlay {
   position: fixed;

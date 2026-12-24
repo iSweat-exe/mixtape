@@ -27,6 +27,7 @@ export function Playback() {
           min={1}
           max={12}
           value={audio.crossfade_secs}
+          fallback={5}
           disabled={!audio.crossfade}
           text={`${audio.crossfade_secs} s`}
           onChange={(secs) => set((a) => void (a.crossfade_secs = secs))}
@@ -58,6 +59,7 @@ export function Playback() {
           max={2}
           step={0.05}
           value={audio.speed}
+          fallback={1}
           text={`${audio.speed.toFixed(2)} ×`}
           onChange={(speed) => set((a) => void (a.speed = speed))}
         />
@@ -72,6 +74,7 @@ export function Playback() {
             min={-12}
             max={12}
             value={audio.semitones}
+            fallback={0}
             text={String(audio.semitones)}
             onChange={(semitones) => set((a) => void (a.semitones = semitones))}
           />

@@ -44,11 +44,10 @@ export function Transport() {
         onClick={() => run(() => player.next())}
       />
       <IconButton
-        icon="repeat"
+        icon={repeat === "one" ? "repeatOne" : "repeat"}
         className="secondary"
         label={t(REPEAT[repeat])}
         active={repeat !== "off"}
-        data-one={repeat === "one" || undefined}
         onClick={() => run(() => player.cycleRepeat())}
       />
     </div>

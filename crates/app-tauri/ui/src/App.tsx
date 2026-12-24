@@ -13,6 +13,7 @@ import { ListeningProvider } from "./state/listening";
 import { NavigationProvider } from "./state/navigation";
 import { ServicesProvider, useServices } from "./state/services";
 import { SettingsProvider } from "./state/settings";
+import { ConfirmProvider } from "./ui/Confirm";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Loaded } from "./ui/layout";
 
@@ -21,10 +22,12 @@ export function App({ api }: { api: Api }) {
   return (
     <ErrorBoundary>
       <ServicesProvider api={api}>
-        <div className="window">
-          <TitleBar />
-          <ProfileGate />
-        </div>
+        <ConfirmProvider>
+          <div className="window">
+            <TitleBar />
+            <ProfileGate />
+          </div>
+        </ConfirmProvider>
       </ServicesProvider>
     </ErrorBoundary>
   );

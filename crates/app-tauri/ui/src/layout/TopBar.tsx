@@ -13,7 +13,9 @@ export function TopBar({ name, hidden }: { name: string; hidden: boolean }) {
   const { route, go, open } = useNavigation();
   const photo = useProfilePhoto();
   const { playlists } = useLibrary();
-  const { session, invites } = useListening();
+  const { session, invites, friends } = useListening();
+  const online = friends.filter((friend) => friend.online).length;
+  const live = session !== null || invites.length > 0;
   const current = (on: boolean) => on || undefined;
   return (
     <header className="top-bar" inert={hidden}>
@@ -32,19 +34,36 @@ export function TopBar({ name, hidden }: { name: string; hidden: boolean }) {
           aria-current={current(route.page === "friends")}
           onClick={() => go({ page: "friends" })}
         >
-          {t("friends")}
+          <Icon name="people" />
+          {t("friendsCount", { count: online })}
         </button>
-        {(session !== null || invites.length > 0) && (
-          <button
-            type="button"
-            className="chip"
-            aria-current={current(route.page === "listen")}
-            onClick={() => go({ page: "listen" })}
-          >
-            <Icon name="headphones" />
-            {t("listenTogether")}
-          </button>
-        )}
+        <button
+          type="button"
+          className="chip"
+          aria-label={t("addFriends")}
+          onClick={() => open({ kind: "add-friend" })}
+        >
+          <Icon name="userPlus" />
+          {t("add")}
+        </button>
+        <button
+          type="button"
+          className="chip"
+          aria-current={current(route.page === "listen")}
+          onClick={() => go({ page: "listen" })}
+        >
+          <Icon name="headphones" />
+          {t("listenTogether")}
+          {live && <span className="live" aria-hidden="true" />}
+        </button>
+        <button type="button" className="chip" onClick={() => open({ kind: "join" })}>
+          <Icon name="link" />
+          {t("joinByLink")}
+        </button>
+        <button type="button" className="chip" onClick={() => open({ kind: "new-playlist" })}>
+          <Icon name="plus" />
+          {t("newPlaylist")}
+        </button>
         {playlists.items.map((playlist) => (
           <button
             key={playlist.id}
@@ -58,14 +77,6 @@ export function TopBar({ name, hidden }: { name: string; hidden: boolean }) {
             {playlist.title}
           </button>
         ))}
-        <button type="button" className="chip" onClick={() => open({ kind: "join" })}>
-          <Icon name="link" />
-          {t("joinByLink")}
-        </button>
-        <button type="button" className="chip" onClick={() => open({ kind: "new-playlist" })}>
-          <Icon name="plus" />
-          {t("newPlaylist")}
-        </button>
       </div>
     </header>
   );

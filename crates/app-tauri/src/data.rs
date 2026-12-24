@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef, layout};
 use mixtape_engine::{
-    AccountLibrary, ActivityDto, AdditionDto, HistoryPage, LyricsDto, OfferDto, Page,
+    AccountLibrary, ActivityDto, AdditionDto, HistoryPage, LyricsDto, OfferDto, Page, PeerDto,
     PlaybackTools, PlaylistDto, PlaylistSummaryDto, Playlists, SearchPage, Services, Shelves, Tile,
     TrackDto, provider_from_str,
 };
@@ -393,6 +393,7 @@ playlist_command!(decline_offer(id: String) -> (), |p| p.decline_offer(&id));
 playlist_command!(playlist_activity(id: String) -> Vec<ActivityDto>, |p| p.changes(&id));
 playlist_command!(undo_activity(id: String, activity: String) -> (), |p| p.undo(&id, &activity));
 playlist_command!(diagnostics() -> Vec<(String, String)>, |p| Ok(p.diagnostics()));
+playlist_command!(peers() -> Vec<PeerDto>, |p| Ok(p.peers()));
 
 #[derive(Serialize)]
 pub struct Preset {

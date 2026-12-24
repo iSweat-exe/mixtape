@@ -75,7 +75,6 @@ export function fakeApi(
     state?: Partial<Snapshot>;
     search?: Track[];
     profiles?: number;
-    confirms?: boolean;
   } = {},
 ): Fake {
   const calls: unknown[][] = [];
@@ -167,6 +166,7 @@ export function fakeApi(
         cover: null,
         visibility: "private" as const,
         tracks: [],
+        addedBy: [],
         members: [],
       }),
       recentAdditions: () => Promise.resolve([]),
@@ -309,7 +309,6 @@ export function fakeApi(
       }),
     },
     app: {
-      confirm: record("confirm", given.confirms ?? true),
       boot: () =>
         Promise.resolve({
           profiles,
@@ -327,6 +326,7 @@ export function fakeApi(
       setSettings: nothing("setSettings"),
       applyNetwork: nothing("applyNetwork"),
       diagnostics: () => Promise.resolve([["peers", "0"]] as [string, string][]),
+      peers: () => Promise.resolve([]),
       outputs: () => Promise.resolve([]),
       playbackTools: () => Promise.resolve({ ytDlp: null, runtime: null, canInstall: true }),
       installPlaybackTools: () =>

@@ -28,17 +28,16 @@ export function QueuePage() {
       </PageHeader>
       {!track && <EmptyState icon="queue" title={t("queueEmpty")} />}
       {track && (
-        <Section title={t("nowPlaying")}>
-          <div className="card now-card">
-            <Cover url={track.artworkUrl} large />
-            <div>
-              <h3>{track.title}</h3>
-              <p className="muted">{track.artist}</p>
-              <Timeline />
-            </div>
-            <ServiceBadge provider={via ?? track.provider} />
+        <div className="card now-card">
+          <Cover url={track.artworkUrl} large />
+          <div>
+            <span className="eyebrow">{t("nowPlaying")}</span>
+            <h3>{track.title}</h3>
+            <p className="muted ell">{track.artist}</p>
+            <Timeline />
           </div>
-        </Section>
+          <ServiceBadge provider={via ?? track.provider} />
+        </div>
       )}
       {track && upcoming.length === 0 && (
         <Card title={t("nothingAfter")}>
@@ -62,6 +61,7 @@ export function QueuePage() {
           <TrackList
             tracks={upcoming}
             onPlay={(index) => run(() => api.player.jump(offset + index))}
+            onReorder={(from, to) => run(() => api.player.move(offset + from, offset + to))}
             extra={(index) =>
               orderItems(
                 t,

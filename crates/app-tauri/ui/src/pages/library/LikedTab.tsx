@@ -12,7 +12,7 @@ export function LikedTab() {
   }
   return (
     <>
-      <div className="actions">
+      <div className="hero-actions">
         <PlayButtons tracks={tracks} />
       </div>
       <TrackList tracks={tracks} />

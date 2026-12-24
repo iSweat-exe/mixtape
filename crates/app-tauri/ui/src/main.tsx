@@ -4,12 +4,14 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import { tauriApi } from "./api/tauri";
-import { MOBILE } from "./lib/platform";
+import { ANDROID, MOBILE } from "./lib/platform";
+import { installRubberBand } from "./lib/rubberband";
 import { lockZoom } from "./lib/zoom";
 import { MiniApp } from "./mini/MiniApp";
 
 document.documentElement.toggleAttribute("data-mobile", MOBILE);
 if (MOBILE) lockZoom();
+if (ANDROID) installRubberBand();
 
 // The second window of a computer shows the mini player only.
 const mini = !MOBILE && getCurrentWindow().label === "mini";

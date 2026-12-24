@@ -38,12 +38,12 @@
 }
 /* Wide: the player is the last line, and its surface goes down to the edge. */
 .player-bar {
-  height: calc(88px + var(--safe-bottom));
+  height: calc(96px + var(--safe-bottom));
   padding-bottom: calc(10px + var(--safe-bottom));
 }
 .toast {
   right: calc(16px + var(--safe-right));
-  bottom: calc(104px + var(--safe-bottom));
+  bottom: calc(112px + var(--safe-bottom));
 }
 /* A dialog is centred in the window: the deeper of the two insets is kept clear twice. */
 .modal {
@@ -58,6 +58,14 @@
 /* The status bar already gives the room that the top of the player leaves to the window. */
 :root[data-mobile] .full-player[data-layout="wide"] > header {
   padding-top: 12px;
+}
+/* Wide and short, a phone held sideways: the bar leaves more room to the rest. */
+@media (min-width: 761px) and (max-height: 520px) {
+  .player-bar {
+    height: calc(72px + var(--safe-bottom));
+    padding-top: 2px;
+    padding-bottom: calc(2px + var(--safe-bottom));
+  }
 }
 /* Narrow: the navigation is the last line. */
 @media (max-width: 760px) {
@@ -77,6 +85,11 @@
 :root[data-mobile],
 :root[data-mobile] * {
   touch-action: pan-x pan-y;
+}
+/* A drag on a handle moves its row, not the page. */
+.grip,
+:root[data-mobile] .grip {
+  touch-action: none;
 }
 /* A horizontal drag on a slider moves it, not the page. */
 :root[data-mobile] input[type="range"] {

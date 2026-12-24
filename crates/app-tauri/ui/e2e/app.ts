@@ -131,6 +131,7 @@ function install() {
       cover: null,
       visibility: "private",
       tracks,
+      addedBy: tracks.map((_, i) => ({ name: i % 2 ? "Lea" : "Sam", me: i % 2 === 0 })),
       members: [
         { user: "a", name: "Sam", role: "owner", me: true, online: true },
         { user: "b", name: "Lea", role: "editor", me: false, online: false },
@@ -140,6 +141,7 @@ function install() {
       { track: tracks[1], by: "Lea", playlistId: "road", playlist: "Road trip", at: 1 },
     ],
     playlist_offers: [],
+    peers: [{ user: "b", rttMs: 24, relay: false }],
     playlist_activity: [],
     diagnostics: [
       ["user", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],

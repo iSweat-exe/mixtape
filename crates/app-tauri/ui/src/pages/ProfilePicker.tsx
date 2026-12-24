@@ -2,10 +2,12 @@
 import { useState } from "react";
 
 import type { Profile } from "../api/types";
+import { Mark } from "../components/Brand";
 import { useServices } from "../state/services";
 import { Button, IconButton } from "../ui/Button";
 import { Avatar } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
+import { useConfirm } from "../ui/Confirm";
 
 export function ProfilePicker({
   profiles: initial,
@@ -15,12 +17,17 @@ export function ProfilePicker({
   onOpen: (id: string) => void;
 }) {
   const { api, t, run } = useServices();
+  const confirm = useConfirm();
   const [profiles, setProfiles] = useState(initial);
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState(false);
   return (
     <main className="picker">
-      <h1>{t("whoIsListening")}</h1>
+      <header>
+        <Mark width={56} />
+        <h1>{t(managing ? "manageProfiles" : "whoIsListening")}</h1>
+        {managing && <p className="muted">{t("manageProfilesNote")}</p>}
+      </header>
       <ul>
         {profiles.map((profile) => (
           <li key={profile.id}>
@@ -31,11 +38,12 @@ export function ProfilePicker({
             {managing && profiles.length > 1 && (
               <IconButton
                 icon="trash"
+                className="remove"
                 label={t("deleteProfile", { name: profile.name })}
                 onClick={() => {
                   run(async () => {
                     const question = t("deleteProfileConfirm", { name: profile.name });
-                    if (!(await api.app.confirm(question))) return;
+                    if (!(await confirm(question, t("delete")))) return;
                     setProfiles(await api.profile.remove(profile.id));
                   });
                 }}
@@ -61,7 +69,11 @@ export function ProfilePicker({
         />
       )}
       <div className="actions">
-        <Button aria-pressed={managing} onClick={() => setManaging(!managing)}>
+        <Button
+          variant={managing ? "primary" : "secondary"}
+          aria-pressed={managing}
+          onClick={() => setManaging(!managing)}
+        >
           {t(managing ? "done" : "manageProfiles")}
         </Button>
         <Button

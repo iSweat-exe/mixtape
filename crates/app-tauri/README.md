@@ -40,7 +40,7 @@ formats and tests. Only the end to end tests add one tool, Playwright.
 - `ui/src/ui/`: generic controls. `ui/src/components/`: track lists and cards.
 - `ui/src/layout/`, `ui/src/pages/`, `ui/src/dialogs/`: the screens.
 - `ui/src/styles/`: themes first (`tokens.css`), phones last (`narrow.css`).
-- Texts: `locales/web/`.
+- Texts: `ui/src/i18n/`, inside the interface so the development server rereads them.
 
 ## Services
 

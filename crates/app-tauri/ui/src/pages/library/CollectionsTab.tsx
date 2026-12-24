@@ -32,16 +32,22 @@ export function CollectionsTab({ kind }: { kind: "album" | "artist" }) {
 function CollectionCard({ kind, group }: { kind: "album" | "artist"; group: Collection }) {
   const { api, t, run } = useServices();
   const { go } = useNavigation();
-  // Artists have no cover among the tracks: their photo is looked up.
-  const photo = useAsync(`photo:${kind}:${group.name}`, async () =>
-    kind === "artist" ? api.catalog.artistPhoto(group.name) : null,
-  );
+  // Artists have no cover among the tracks: their photo is looked up. The page a track points to
+  // has it; a search by name, for a track that points to none, misses some artists.
+  const photo = useAsync(`photo:${kind}:${group.id ?? group.name}`, async () => {
+    if (kind !== "artist") return null;
+    if (!group.id) return api.catalog.artistPhoto(group.name);
+    const { image } = await api.catalog.artist(group.id);
+    return { id: group.id, image };
+  });
   const id = group.id ?? photo.data?.id;
+  // With no photo to be had, one of their covers stands for them.
+  const image = group.image ?? photo.data?.image ?? (photo.loading ? null : group.cover);
   return (
     <Card
       title={group.name}
       subtitle={t("likedCount", { count: group.count })}
-      image={group.image ?? photo.data?.image ?? null}
+      image={image}
       round={kind === "artist"}
       onOpen={id ? () => go({ page: kind, id }) : undefined}
       onPlay={

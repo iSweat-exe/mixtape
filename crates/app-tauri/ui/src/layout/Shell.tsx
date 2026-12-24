@@ -50,7 +50,7 @@ export function Shell({ name }: { name: string }) {
       </main>
       <PlayerBar hidden={hidden} />
       <nav className="bottom-nav" aria-label={t("navigation")} inert={hidden}>
-        <NavLinks withSettings />
+        <NavLinks tabs />
       </nav>
       {full && <FullPlayer tab={full} closing={!hidden} />}
       <Dialogs />

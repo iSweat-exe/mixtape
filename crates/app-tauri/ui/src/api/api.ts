@@ -194,8 +194,6 @@ export interface Api {
     apply(wanted: T.Settings["system"], labels: T.TrayLabels): Promise<T.SystemFailures>;
   };
   app: {
-    /** A native yes or no question. `window.confirm` does not wait for the answer in Tauri. */
-    confirm(message: string): Promise<boolean>;
     boot(): Promise<T.Boot>;
     openProfile(id: string): Promise<void>;
     addProfile(name: string): Promise<T.Profile[]>;
@@ -205,6 +203,8 @@ export interface Api {
     setSettings(settings: T.Settings): Promise<void>;
     applyNetwork(relays: string, dns: string, pseudo: string): Promise<void>;
     diagnostics(): Promise<[string, string][]>;
+    /** The friends connected right now. */
+    peers(): Promise<T.Peer[]>;
     outputs(): Promise<string[]>;
     playbackTools(): Promise<T.PlaybackTools>;
     /** Downloads `yt-dlp` and what it needs: only when the user asks. */

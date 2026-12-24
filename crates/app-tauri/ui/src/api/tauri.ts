@@ -3,7 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirm, open, save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 
 import type { Api } from "./api";
 
@@ -227,7 +227,6 @@ export const tauriApi: Api = {
     apply: (wanted, labels) => invoke("apply_system", { wanted, labels }),
   },
   app: {
-    confirm: (message) => confirm(message, { title: "Mixtape", kind: "warning" }),
     boot: () => invoke("boot"),
     checkUpdate: () => invoke("check_update"),
     installUpdate: () => invoke("install_update"),
@@ -240,6 +239,7 @@ export const tauriApi: Api = {
     setSettings: (settings) => invoke("set_settings", { settings }),
     applyNetwork: (relays, dns, pseudo) => invoke("apply_network", { relays, dns, pseudo }),
     diagnostics: () => invoke("diagnostics"),
+    peers: () => invoke("peers"),
     outputs: () => invoke("outputs"),
     playbackTools: () => invoke("playback_tools"),
     installPlaybackTools: () => invoke("install_playback_tools"),

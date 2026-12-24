@@ -1,6 +1,7 @@
 import type { Track } from "../api/types";
 import { usePlayer, useServices } from "../state/services";
-import { Button } from "../ui/Button";
+import { IconButton } from "../ui/Button";
+import { Icon } from "../ui/Icon";
 
 /** "Play" and "Shuffle" for a whole list. */
 export function PlayButtons({ tracks }: { tracks: Track[] }) {
@@ -14,12 +15,23 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
     });
   return (
     <>
-      <Button variant="primary" icon="play" disabled={!tracks.length} onClick={() => play(false)}>
-        {t("play")}
-      </Button>
-      <Button icon="shuffle" disabled={!tracks.length} onClick={() => play(true)}>
-        {t("shuffleAll")}
-      </Button>
+      <button
+        type="button"
+        className="play-big"
+        aria-label={t("play")}
+        title={t("play")}
+        disabled={!tracks.length}
+        onClick={() => play(false)}
+      >
+        <Icon name="play" />
+      </button>
+      <IconButton
+        icon="shuffle"
+        className="round"
+        label={t("shuffleAll")}
+        disabled={!tracks.length}
+        onClick={() => play(true)}
+      />
     </>
   );
 }

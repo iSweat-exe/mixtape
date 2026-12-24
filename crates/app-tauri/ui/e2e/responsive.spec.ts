@@ -125,7 +125,11 @@ test("a phone reaches friends, shared playlists and joining by link", async ({ a
   await expect(app.getByRole("dialog")).toBeVisible();
   await check(app, "join dialog");
   await app.keyboard.press("Escape");
-  await app.getByRole("button", { name: "Friends" }).filter({ visible: true }).click();
+  await app
+    .getByRole("button", { name: /^Friends/ })
+    .filter({ visible: true })
+    .first()
+    .click();
   await expect(app.getByRole("heading", { level: 1, name: "Friends" })).toBeVisible();
   await check(app, "friends");
   await go(app, "Library");
@@ -138,16 +142,34 @@ test("a phone reaches friends, shared playlists and joining by link", async ({ a
   await check(app, "playlist");
 });
 
-test("on a phone the lyrics keep the screen to themselves", async ({ app }) => {
+test("on a phone the lyrics keep the screen, and the controls stay under them", async ({ app }) => {
   await app.setViewportSize({ width: 390, height: 844 });
   await app.locator(".player-bar").getByRole("button", { name: "Open the player" }).first().click();
   const player = app.getByRole("dialog");
   await expect(player.getByRole("button", { name: "Next" })).toBeVisible();
   await player.getByRole("button", { name: "Lyrics", exact: true }).click();
   await expect(player.locator(".full-panel")).toBeVisible();
-  await expect(player.getByRole("button", { name: "Next" })).toHaveCount(0);
+  await expect(player.getByRole("button", { name: "Next" })).toBeVisible();
   // Back on a computer, both are there again.
   await app.setViewportSize({ width: 1280, height: 800 });
   await expect(player.getByRole("button", { name: "Next" })).toBeVisible();
   await expect(player.locator(".full-panel")).toBeVisible();
+});
+
+test("a question is asked in the application, not in a box of the system", async ({ app }) => {
+  await app.getByRole("button", { name: "Library" }).first().click();
+  await app.getByRole("button", { name: "History", exact: true }).click();
+  await app.getByRole("button", { name: "Clear history" }).click();
+  const question = app.getByRole("dialog", { name: "Clear history" });
+  await expect(question).toContainText("Erase the whole listening history");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toBeHidden();
+  expect(await app.evaluate(() => window.__CALLS__.map(([name]) => name))).not.toContain(
+    "clear_history",
+  );
+  await app.getByRole("button", { name: "Clear history" }).click();
+  await question.getByRole("button", { name: "Clear history" }).click();
+  await expect
+    .poll(() => app.evaluate(() => window.__CALLS__.map(([name]) => name)))
+    .toContain("clear_history");
 });

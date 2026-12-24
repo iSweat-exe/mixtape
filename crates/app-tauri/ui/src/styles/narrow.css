@@ -23,13 +23,14 @@ div.desktop-only {
   }
   div.desktop-only,
   .home-top,
-  .peers,
-  .greeting .muted,
+  .greeting .online,
   .search-box kbd,
   .pills button:disabled,
   .now .service,
   .player-bar .transport .icon-button:not(.play),
-  .timeline span,
+  .player-bar .timeline > span:not(.seek),
+  .player-bar .range-bubble,
+  .now-more,
   .toolbar .view-switch,
   .full-player .volume,
   .sidebar,
@@ -38,7 +39,10 @@ div.desktop-only {
   .extras,
   .track > .service,
   .track .time,
-  .transport .secondary {
+  .track .author,
+  .side-columns aside .card:has(.add-friend),
+  .friend .listen-with,
+  .player-bar .transport .secondary {
     display: none;
   }
   /* A small header that stays: the page is seen scrolling behind it, blurred and dimmed at
@@ -87,14 +91,14 @@ div.desktop-only {
     max-width: 200px;
     padding: 0 14px;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
     border-radius: 17px;
-    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    background: var(--chip);
     backdrop-filter: blur(14px) saturate(1.4);
+    font-size: 13px;
     white-space: nowrap;
   }
   .top-bar .chip[aria-current] {
-    background: var(--accent);
+    background: var(--text);
     color: var(--surface);
   }
   .top-bar .chip .icon {
@@ -125,9 +129,6 @@ div.desktop-only {
   :root[data-mobile] .shell main {
     padding-top: calc(62px + var(--safe-top));
   }
-  .title-bar ~ .shell .preview {
-    top: 90px;
-  }
   main {
     --page-side: 14px;
     padding: 14px var(--page-side);
@@ -151,38 +152,36 @@ div.desktop-only {
     display: none;
   }
   /* The small player is a card floating over the foot of the page, which scrolls under it:
-     the track, the heart and play. The others are a swipe on it, or in the large player. */
+     the track, the heart and play. The others are a swipe on it, or in the large player. The
+     card fills with the accent as the track goes. */
   .player-bar {
     position: relative;
     z-index: 3;
     grid-area: main;
     align-self: end;
-    height: auto;
     grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
     gap: 4px;
     margin: 0 8px calc(var(--nav-height) + var(--safe-bottom) + 4px);
     padding: 8px 8px 10px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--raised);
-    box-shadow: 0 8px 24px #0008;
+    overflow: hidden;
+    border: 1px solid var(--hair);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--raised) 78%, transparent);
   }
-  /* The whole of the small player opens the large one. */
   .now {
     position: relative;
   }
   .player-bar .now .cover {
     width: 46px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
   .player-bar .now .names {
     flex: 1;
   }
-  .player-bar .now .names span:first-child {
-    font-weight: 600;
-  }
   /* Above the layer that opens the large player. */
-  .player-bar .now .like {
+  .player-bar .now .like,
+  .player-bar .transport {
     position: relative;
     z-index: 1;
   }
@@ -191,60 +190,62 @@ div.desktop-only {
     height: 44px;
   }
   .player-bar .icon-button .icon {
-    width: 25px;
-    height: 25px;
+    width: 24px;
+    height: 24px;
   }
   .player-bar .transport .play,
   .player-bar .transport .play:hover:not(:disabled) {
     background: none;
-    box-shadow: none;
     color: var(--text);
     /* Nothing grows under the pointer: after a tap, a phone keeps it there. */
     scale: none;
   }
+  /* The whole of the small player opens the large one. */
   .now-cover::after {
     content: "";
     position: absolute;
     inset: 0;
   }
-  .art-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 190px;
-    gap: 10px;
-  }
-  .art-grid.as-list {
-    grid-template-columns: 1fr;
-    grid-auto-rows: 60px;
+  .centre {
+    display: contents;
   }
   .centre .transport {
     justify-content: flex-end;
   }
-  /* A thin line along the foot of the card: seeking is done in the large player. */
+  /* The position, drawn under the card: seeking is done in the large player. */
   .player-bar .timeline {
     position: absolute;
-    right: 10px;
-    bottom: 2px;
-    left: 10px;
+    inset: 0;
     width: auto;
     pointer-events: none;
   }
+  .player-bar .timeline :is(.seek, .range-box),
   .player-bar .timeline .range {
-    height: 2px;
+    height: 100%;
     opacity: 1;
   }
   .player-bar .timeline .range::-webkit-slider-runnable-track {
-    height: 2px;
-    background: linear-gradient(
-      to right,
-      var(--text) var(--fill),
-      color-mix(in srgb, var(--text) 22%, transparent) var(--fill)
-    );
+    height: 100%;
+    border-radius: 0;
+    background:
+      linear-gradient(to right, var(--accent) var(--fill), transparent var(--fill)) bottom / 100%
+        2px no-repeat,
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--accent) 14%, transparent) var(--fill),
+        transparent var(--fill)
+      );
   }
   .player-bar .timeline .range::-webkit-slider-thumb {
     display: none;
   }
-  .centre {
-    display: contents;
+  .art-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 10px;
+  }
+  .art-grid.as-list {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
   /* No surface of their own: the page is seen through, fading to black under the tabs. */
   .bottom-nav {
@@ -253,12 +254,22 @@ div.desktop-only {
     align-self: end;
     display: block;
     padding-top: 40px;
-    background: linear-gradient(transparent, #000a 35%, #000e 70%, #000);
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--shade) 67%, transparent) 35%,
+      color-mix(in srgb, var(--shade) 93%, transparent) 70%,
+      var(--shade)
+    );
     /* Only the tabs themselves take the pointer, not the fade above them. */
     pointer-events: none;
   }
   .bottom-nav .nav-links {
-    display: flex;
+    flex-direction: row;
+    gap: 0;
+  }
+  .bottom-nav .nav-links li {
+    justify-content: center;
+    min-width: 0;
   }
   .bottom-nav li {
     flex: 1;
@@ -289,9 +300,258 @@ div.desktop-only {
   .hero {
     flex-direction: column;
     align-items: stretch;
+    gap: 14px;
   }
-  .hero .cover {
+  .hero > .cover {
     align-self: center;
+    width: min(60%, 220px);
+  }
+  .hero-text h1 {
+    font-size: 30px;
+  }
+  .hero-actions {
+    gap: 10px;
+  }
+  .hero-actions .play-big {
+    order: 2;
+  }
+  .hero-actions .icon-button.round {
+    order: 1;
+    margin-left: auto;
+  }
+  .friend {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 0 10px;
+  }
+  .friend > .avatar {
+    grid-area: 1 / 1 / span 2;
+  }
+  .friend > .names {
+    grid-area: 1 / 2;
+  }
+  .friend > .latency {
+    grid-area: 2 / 2;
+  }
+  .friend > .listen-small {
+    grid-area: 1 / 3 / span 2;
+  }
+  .friend > .icon-button:not(.listen-small) {
+    grid-area: 1 / 4 / span 2;
+  }
+  /* The track playing keeps the width for its name and its position. */
+  .now-card {
+    gap: 12px;
+  }
+  .now-card > .cover {
+    width: 76px;
+  }
+  .now-card > .service {
+    display: none;
+  }
+  .now-card .timeline > span:not(.seek) {
+    min-width: 34px;
+  }
+  /* One line of filters, moved sideways with the finger. */
+  main .pills {
+    flex-wrap: nowrap;
+    min-width: 0;
+    max-width: none;
+    overflow-x: auto;
+    margin-inline: calc(-1 * var(--page-side, 0px));
+    padding-inline: var(--page-side, 0px);
+  }
+  main .pills button {
+    flex: none;
+  }
+  main .card .pills,
+  main aside .pills,
+  main .split .pills {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .toolbar .pills {
+    flex: 1 1 100%;
+  }
+  /* The playlist to come back to: its name, and play in the corner. */
+  .resume-text .eyebrow,
+  .resume-text .icon-button {
+    display: none;
+  }
+  .resume-text {
+    padding-right: 84px;
+  }
+  .resume-text h2 {
+    font-size: 22px;
+  }
+  .resume-text .actions {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    margin: 0;
+  }
+  .resume-text .actions .button {
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+  }
+  /* The queue is reordered by its handles. */
+  .track .grip {
+    display: inline-grid;
+    cursor: grab;
+  }
+  .tracks[data-reorder] .like {
+    display: none;
+  }
+  /* Who is in the session, side by side. */
+  .card:has(.participant) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .card:has(.participant) .card-title {
+    flex: 1 0 100%;
+  }
+  .participant {
+    flex-direction: column;
+    gap: 4px;
+    width: 92px;
+    padding: 0;
+    text-align: center;
+  }
+  .participant > .names {
+    flex: none;
+    align-items: center;
+    width: 100%;
+  }
+  .participant > .names > * {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .participant > .button {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .options.backgrounds {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The ten bands fit side by side. */
+  .bands label {
+    flex: 1 0 28px;
+    font-size: 11px;
+  }
+  .page-header .actions:has(.add-friends),
+  .page-header .add-friends {
+    justify-content: center;
+    width: 100%;
+  }
+  /* A field and its button one above the other, each as wide as the card. */
+  form.name-row.stacked {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  form.name-row.stacked input {
+    flex: none;
+    width: 100%;
+  }
+  form.name-row.stacked .button {
+    justify-content: center;
+    min-height: 46px;
+  }
+  .file-pick {
+    align-self: stretch;
+    min-height: 46px;
+  }
+  /* A button said by its icon alone. */
+  .page-header .button.compact {
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+  }
+  /* Menus and dialogs come up from the foot of the screen, under the thumb. */
+  dialog.modal {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding-bottom: calc(20px + var(--safe-bottom));
+    overflow-y: auto;
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+  }
+  div.menu,
+  div.menu[data-pointer],
+  div.menu.sub,
+  div.menu.matched {
+    position-area: none;
+    position-try-fallbacks: none;
+    inset: auto 0 0 !important;
+    width: 100%;
+    max-width: 100%;
+    max-height: 70dvh;
+    margin: 0;
+    padding: 10px 10px calc(10px + var(--safe-bottom));
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+  }
+  div.menu button {
+    min-height: 46px;
+  }
+  /* The handle of a sheet, and buttons as wide as the thumb needs. */
+  dialog.modal::before,
+  div.menu::before {
+    content: "";
+    display: block;
+    flex: none;
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    margin: -8px auto 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 30%, transparent);
+  }
+  div.menu::before {
+    margin: 0 auto 8px;
+  }
+  dialog.modal .actions > .button {
+    flex: 1;
+    justify-content: center;
+    min-height: 46px;
+  }
+  /* A sheet dims what it lies over. */
+  div.menu::backdrop {
+    background: #0008;
+  }
+  dialog.modal,
+  div.menu {
+    scale: 1;
+    translate: 0 40px;
+    transition:
+      opacity 0.18s,
+      translate 0.18s var(--ease),
+      display 0.18s allow-discrete,
+      overlay 0.18s allow-discrete;
+  }
+  dialog.modal[open],
+  div.menu:popover-open {
+    scale: 1;
+    translate: 0;
+  }
+  @starting-style {
+    dialog.modal[open],
+    div.menu:popover-open {
+      scale: 1;
+      translate: 0 40px;
+    }
   }
   .stats {
     grid-template-columns: 1fr;

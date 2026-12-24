@@ -35,7 +35,7 @@ export function PhonePlayer({ tab }: { tab: PlayerTab }) {
       <header>
         {/* From the lyrics or the queue, back to the track; from the track, out. */}
         <IconButton
-          icon="down"
+          icon={now ? "down" : "back"}
           label={t(now ? "closePlayer" : "back")}
           autoFocus
           onClick={() => showPlayer(now ? null : "now")}
@@ -51,9 +51,15 @@ export function PhonePlayer({ tab }: { tab: PlayerTab }) {
         </div>
       )}
       {track && tab !== "now" && (
-        <div className="full-columns">
-          <Panel tab={tab} track={track} />
-        </div>
+        <>
+          <div className="full-columns">
+            <Panel tab={tab} track={track} />
+          </div>
+          <div className="phone-controls">
+            <Timeline remaining />
+            <Transport />
+          </div>
+        </>
       )}
     </>
   );

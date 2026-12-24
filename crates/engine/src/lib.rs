@@ -43,7 +43,10 @@ pub use mixtape_userdata::history::Listen;
 pub use notices::{Connection, Feed, Notice, Watcher};
 pub use output::Output;
 pub use pairing::{Offer, OfferStatus, apply_pairing, pairing_bundle, receive as receive_pairing};
-pub use playlists::{AdditionDto, MemberDto, OfferDto, PlaylistDto, PlaylistSummaryDto, Playlists};
+pub use playlists::{
+    AdditionDto, AuthorDto, MemberDto, OfferDto, PeerDto, PlaylistDto, PlaylistSummaryDto,
+    Playlists,
+};
 pub use services::{Catalog, Resolved, Services};
 pub use session::Session;
 pub use snapshot::{Choice, Snapshot, TrackDto, provider_from_str};

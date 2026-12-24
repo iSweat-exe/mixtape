@@ -30,9 +30,9 @@
   left: 32px;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hair);
   border-radius: 50%;
-  background: var(--glass);
+  background: var(--chip);
   color: var(--text);
 }
 /* Columns of one width: the highlight is then placed by the number of the tab alone. */
@@ -43,9 +43,9 @@
   grid-auto-columns: 1fr;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hair);
   border-radius: 30px;
-  background: var(--glass);
+  background: var(--chip);
 }
 .segmented::before {
   content: "";
@@ -94,8 +94,7 @@
 }
 .full-art > .cover {
   width: 100%;
-  border-radius: 18px;
-  box-shadow: 0 24px 70px color-mix(in srgb, var(--accent) 30%, #0006);
+  border-radius: 14px;
 }
 .full-title {
   display: flex;
@@ -122,8 +121,8 @@
 .full-left .volume {
   justify-content: center;
 }
-.full-left .volume .range {
-  width: 65%;
+.full-left .volume .range-box {
+  width: 60%;
 }
 .full-panel {
   display: flex;
@@ -215,7 +214,7 @@
   border-radius: 10px;
 }
 .up-next button:hover {
-  background: var(--glass);
+  background: var(--chip);
 }
 .up-next .names {
   flex: 1;
@@ -233,6 +232,36 @@
   font-weight: 600;
   text-transform: uppercase;
   color: var(--muted);
+}
+.credits dl {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+}
+.credits dl div {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hair);
+}
+.full-player[data-layout="wide"] :is(.credits > .cover, .up-next-now) {
+  display: none;
+}
+.up-next-now {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.up-next-now > div {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.up-next-now .names {
+  flex: 1;
 }
 .credits dd {
   margin: 4px 0 0;

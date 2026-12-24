@@ -25,30 +25,41 @@ export function InviteDialog({ playlist, onClose }: { playlist: string; onClose:
           setLink(null);
         }}
       />
-      {link && <input type="text" readOnly value={link} aria-label={t("invitationLink")} />}
+      <div className="name-row">
+        <input
+          type="text"
+          readOnly
+          value={link ?? ""}
+          placeholder="mixtape://join/…"
+          aria-label={t("invitationLink")}
+        />
+        <Button
+          icon={copied ? "check" : "copy"}
+          disabled={!link}
+          onClick={() =>
+            run(async () => {
+              await navigator.clipboard.writeText(link ?? "");
+              setCopied(true);
+            })
+          }
+        >
+          {t(copied ? "copied" : "copy")}
+        </Button>
+      </div>
       <div className="actions">
-        {link ? (
-          <Button
-            variant="primary"
-            icon={copied ? "check" : "link"}
-            onClick={() =>
-              run(async () => {
-                await navigator.clipboard.writeText(link);
-                setCopied(true);
-              })
-            }
-          >
-            {t(copied ? "copied" : "copy")}
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            icon="link"
-            onClick={() => run(async () => setLink(await api.playlists.invite(playlist, role)))}
-          >
-            {t("createLink")}
-          </Button>
-        )}
+        <Button onClick={onClose}>{t("cancel")}</Button>
+        <Button
+          variant="primary"
+          icon="link"
+          onClick={() =>
+            run(async () => {
+              setLink(await api.playlists.invite(playlist, role));
+              setCopied(false);
+            })
+          }
+        >
+          {t("createLink")}
+        </Button>
       </div>
     </Modal>
   );

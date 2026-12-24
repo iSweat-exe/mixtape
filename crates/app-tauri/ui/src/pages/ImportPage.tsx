@@ -8,6 +8,7 @@ import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
 import { Button } from "../ui/Button";
 import { Toggle } from "../ui/fields";
+import { Icon } from "../ui/Icon";
 import { Card, PageHeader, Section } from "../ui/layout";
 
 export function ImportPage() {
@@ -85,7 +86,7 @@ function Choose({ state, busy, act }: StepProps) {
       <Card title={t("importFromLink")}>
         <p className="muted">{t("importLinkNote")}</p>
         <form
-          className="name-row"
+          className="name-row stacked"
           onSubmit={(event) => {
             event.preventDefault();
             void act(async () => {
@@ -109,20 +110,24 @@ function Choose({ state, busy, act }: StepProps) {
       <Card title={t("importFromFiles")}>
         <p className="muted">{t("importFilesNote")}</p>
         {/* The content is read here: phones give no path to a file. */}
-        <input
-          type="file"
-          accept=".json,application/json"
-          multiple
-          aria-label={t("importFromFiles")}
-          disabled={busy}
-          onChange={(event) => {
-            const files = [...(event.target.files ?? [])];
-            event.target.value = "";
-            void act(async () => {
-              for (const file of files) await api.importer.addExport(await file.text());
-            });
-          }}
-        />
+        <label className="button secondary file-pick">
+          <Icon name="file" />
+          {t("chooseFiles")}
+          <input
+            type="file"
+            accept=".json,application/json"
+            multiple
+            aria-label={t("importFromFiles")}
+            disabled={busy}
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])];
+              event.target.value = "";
+              void act(async () => {
+                for (const file of files) await api.importer.addExport(await file.text());
+              });
+            }}
+          />
+        </label>
       </Card>
       {state.playlists.length > 0 && (
         <Section title={t("importChoose")}>

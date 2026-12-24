@@ -2,10 +2,12 @@ import type { PlaylistSummary } from "../api/types";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import type { MenuItem } from "../ui/Menu";
+import { useConfirm } from "../ui/Confirm";
 
 /** The menu of a shared playlist, wherever it is listed. */
 export function usePlaylistMenu(): (playlist: PlaylistSummary) => MenuItem[] {
   const { api, t, run } = useServices();
+  const confirm = useConfirm();
   const { route, go } = useNavigation();
   return ({ id, title }) => [
     { label: t("open"), icon: "forward", run: () => go({ page: "playlist", id }) },
@@ -25,7 +27,7 @@ export function usePlaylistMenu(): (playlist: PlaylistSummary) => MenuItem[] {
       icon: "trash",
       run: () =>
         run(async () => {
-          if (!(await api.app.confirm(t("leaveConfirm", { title })))) return;
+          if (!(await confirm(t("leaveConfirm", { title }), t("leave")))) return;
           await api.playlists.leave(id);
           // The page of a playlist that was left has nothing to show.
           if (route.page === "playlist" && route.id === id) {

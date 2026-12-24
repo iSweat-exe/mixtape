@@ -29,7 +29,8 @@
 }
 @supports (animation-timeline: scroll()) {
   .shelf,
-  .tabs {
+  .tabs,
+  main .toolbar .pills {
     mask-image: linear-gradient(
       to right,
       transparent,
@@ -90,13 +91,21 @@
   }
   .top-bar::before {
     left: 0;
-    background: radial-gradient(farthest-side at 0% 50%, #0008, transparent);
+    background: radial-gradient(
+      farthest-side at 0% 50%,
+      color-mix(in srgb, var(--shade) 53%, transparent),
+      transparent
+    );
     animation-name: shade-in !important;
     animation-range: 0px 16px !important;
   }
   .top-bar::after {
     right: 0;
-    background: radial-gradient(farthest-side at 100% 50%, #0008, transparent);
+    background: radial-gradient(
+      farthest-side at 100% 50%,
+      color-mix(in srgb, var(--shade) 53%, transparent),
+      transparent
+    );
     animation-name: shade-out !important;
     animation-range: calc(100% - 16px) 100% !important;
   }

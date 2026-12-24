@@ -1,6 +1,6 @@
 .shell {
   display: grid;
-  grid-template: "side main" minmax(0, 1fr) "bar bar" auto / 220px minmax(0, 1fr);
+  grid-template: "side main" minmax(0, 1fr) "bar bar" auto / 232px minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -32,10 +32,10 @@
 }
 .title-bar button:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
+  background: var(--fill);
 }
 .title-bar button:active {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  background: var(--card);
 }
 .title-bar button:last-child:hover {
   background: #c42b1c;
@@ -58,15 +58,14 @@
   mask-image: linear-gradient(transparent 4px, #000 40px);
 }
 .title-bar ~ .shell .sidebar {
-  padding-top: 12px;
-}
-.title-bar ~ .shell .preview {
-  top: 40px;
+  padding-top: 18px;
 }
 /* The narrow layout's header: the sidebar does its job in a wide window. */
 .top-bar {
   display: none;
 }
+
+/* ------------------------------------------------------------ what is behind everything */
 .background {
   contain: strict;
   position: fixed;
@@ -74,12 +73,20 @@
   z-index: -1;
   overflow: hidden;
 }
-.background[data-kind="gradient"] {
-  background: linear-gradient(
-    150deg,
-    color-mix(in srgb, var(--accent) 30%, var(--surface)),
-    var(--surface) 65%
-  );
+.background[data-kind="gradient"],
+.background[data-kind="artwork"] {
+  background:
+    radial-gradient(
+      circle at 74% 22%,
+      color-mix(in srgb, var(--accent) 34%, transparent),
+      transparent 46%
+    ),
+    radial-gradient(
+      circle at 12% 84%,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      transparent 54%
+    ),
+    var(--surface);
 }
 /* The middle square of a cover, wide enough to fill the window both ways. */
 .background img[data-square] {
@@ -128,96 +135,184 @@
 [data-theme="bobine-light"] .background div {
   background: #fff;
 }
+
+/* ------------------------------------------------------------ the sidebar */
 .sidebar {
   grid-area: side;
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  gap: 18px;
   min-height: 0;
-  padding: 18px 10px 10px;
-  border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 38%, transparent);
+  padding: 22px 12px 12px;
+  border-right: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--surface) 34%, transparent);
 }
 .logo {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-size: 18px;
-  font-weight: 700;
-  padding: 0 8px;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  padding: 0 10px;
 }
-.logo img {
-  width: 26px;
-  height: 26px;
-}
-/* The pages and the shared playlists, one under the other. */
-.sidebar ul {
+.nav-links {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
+}
+.nav-links li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .nav-item {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  padding: 9px 10px;
-  border-radius: 9px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 10px;
   color: var(--muted);
   font-weight: 500;
 }
 .nav-item[aria-current] {
-  background: var(--glass);
+  background: var(--chip);
   color: var(--text);
+  font-weight: 600;
 }
 .nav-item[aria-current] .icon {
   color: var(--accent);
 }
+.nav-item .icon {
+  width: 20px;
+  height: 20px;
+}
+/* A session is going on, or an invitation waits. */
+.live {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
 .shared {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-height: 0;
-  overflow-y: auto;
 }
 .shared header {
   display: flex;
   align-items: center;
-  padding-left: 8px;
+  padding: 0 4px 4px 10px;
 }
 .shared h2 {
   flex: 1;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.shared .cover {
-  width: 24px;
+.shared header .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.shared header .icon {
+  width: 16px;
+  height: 16px;
+}
+.shared ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.playlist-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+.playlist-link:hover,
+.playlist-link[aria-current] {
+  background: var(--chip);
+}
+.playlist-link .cover {
+  width: 38px;
+}
+.playlist-link span:last-child {
+  min-width: 0;
+}
+.playlist-link strong {
+  font-weight: 600;
+}
+.playlist-link small {
+  color: var(--muted);
+  font-size: 12px;
 }
 .sidebar footer {
   display: flex;
   align-items: center;
-  gap: 2px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
+  gap: 4px;
+  border-top: 1px solid var(--hair);
+  padding-top: 8px;
 }
 .profile {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.profile:hover {
+  background: var(--chip);
+}
+.profile .avatar {
+  width: 34px;
+  height: 34px;
+}
+.profile > span:last-child {
   min-width: 0;
 }
-.profile small {
-  display: block;
+.profile strong {
+  font-weight: 600;
 }
+.profile small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sidebar footer .icon-button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------ the page */
 main {
   grid-area: main;
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  gap: 20px;
   min-width: 0;
   overflow-y: auto;
   /* The scrollbar's room is kept: content does not shift when a page grows. */
   scrollbar-gutter: stable;
   /* What scrolls sideways reaches over this margin, to the edges of the page. */
-  --page-side: 24px;
+  --page-side: 32px;
   padding: 24px var(--page-side);
 }
 main > * {
@@ -226,25 +321,38 @@ main > * {
 .bottom-nav {
   display: none;
 }
+
+/* ------------------------------------------------------------ the player bar */
 .player-bar {
   grid-area: bar;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
-  height: 88px;
+  height: 96px;
   align-items: center;
-  gap: var(--gap);
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  gap: 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--hair);
+  background: color-mix(in srgb, var(--surface) 42%, transparent);
+  backdrop-filter: blur(28px) saturate(1.4);
 }
 .now {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
 }
 .now .cover {
   width: 56px;
+  border-radius: 8px;
+}
+.now .names {
+  margin-right: 4px;
+}
+.now .names > span:first-child {
+  font-weight: 600;
+}
+.now .names > span.muted {
+  font-size: 12px;
 }
 .centre,
 .transport,
@@ -259,47 +367,84 @@ main > * {
   max-width: 640px;
   justify-self: center;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .transport {
-  gap: 8px;
+  gap: 18px;
 }
-.transport .play {
+.transport .icon-button {
+  position: relative;
+  color: var(--text);
+}
+.transport .icon-button .icon {
+  width: 20px;
+  height: 20px;
+}
+.transport .previous .icon,
+.transport .next .icon {
+  width: 22px;
+  height: 22px;
+}
+.transport .secondary {
+  color: var(--muted);
+}
+.transport .secondary[aria-pressed="true"] {
+  color: var(--accent);
+}
+/* What is on is also marked by a dot: colour alone does not say it. */
+.transport .secondary[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.transport .play,
+.transport .play:hover:not(:disabled) {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
 }
-.transport .play:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.transport [data-one] {
-  text-decoration: underline;
+.transport .play .icon {
+  width: 19px;
+  height: 19px;
 }
 .timeline {
-  gap: 10px;
+  gap: 6px;
   width: 100%;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.timeline input {
+.seek {
+  display: flex;
   flex: 1;
+  min-width: 0;
 }
 /* Room for the longest time, so that the slider never changes width. */
-.timeline span {
-  min-width: 44px;
+.timeline > span:not(.seek) {
+  min-width: 52px;
   text-align: center;
+  white-space: nowrap;
 }
 .extras {
   justify-content: flex-end;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
 }
-.volume {
-  gap: 6px;
+.extras .button {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 13px;
+  padding: 0 10px;
 }
-.volume .range {
-  width: 90px;
+.volume {
+  gap: 0;
+}
+.volume .range-box {
+  flex: none;
+  width: 96px;
 }

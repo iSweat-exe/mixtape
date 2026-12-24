@@ -46,19 +46,55 @@ export function Cover({
   );
 }
 
+/** One colour per name, the same everywhere, dark enough for white letters. */
+const COLOURS = ["#3d5a6c", "#3f6b52", "#8a4a6f", "#7a5a2e", "#4a5a8a", "#7a4a3a"];
+
+function colourOf(name: string): string {
+  let sum = 0;
+  for (const letter of name) sum = (sum + (letter.codePointAt(0) ?? 0)) % 4096;
+  return COLOURS[sum % COLOURS.length] as string;
+}
+
 export function Avatar({
   name,
   online,
   image,
+  size,
 }: {
   name: string;
   online?: boolean;
   image?: string | null;
+  size?: "s" | "l" | "xl";
 }) {
   return (
-    <span className="avatar" aria-hidden="true">
+    <span
+      className="avatar"
+      data-size={size}
+      style={{ background: colourOf(name) }}
+      aria-hidden="true"
+    >
       {image ? <img src={image} alt="" /> : name.trim().charAt(0).toUpperCase() || "?"}
       {online && <i className="dot" />}
+    </span>
+  );
+}
+
+/** How many faces a stack shows before counting the others. */
+const FACES = 3;
+
+export function AvatarStack({ names, size = "s" }: { names: string[]; size?: "s" | "l" }) {
+  if (names.length === 0) return null;
+  const more = names.length - FACES;
+  return (
+    <span className="stack" aria-hidden="true">
+      {names.slice(0, FACES).map((name, index) => (
+        <Avatar key={`${name}:${index}`} name={name} size={size} />
+      ))}
+      {more > 0 && (
+        <span className="avatar count" data-size={size}>
+          +{more}
+        </span>
+      )}
     </span>
   );
 }

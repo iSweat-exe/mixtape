@@ -1,25 +1,28 @@
 import { useState } from "react";
 
-import type { Shelf as ShelfData } from "../api/types";
+import type { Addition, PlaylistSummary, Shelf as ShelfData, Track } from "../api/types";
 import { PlaylistOffers } from "../components/PlaylistOffers";
 import { ServiceBadge } from "../components/ServiceBadge";
-import { PageCards, TrackCards } from "../components/Tiles";
-import { TrackList } from "../components/TrackList";
+import { PageCards, TrackCard, TrackCards } from "../components/Tiles";
 import { useAsync } from "../hooks/useAsync";
 import { searchable, SERVICES } from "../lib/format";
+import { trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
+import { useListening } from "../state/listening";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
-import { Button } from "../ui/Button";
+import { Button, IconButton } from "../ui/Button";
+import { Avatar, AvatarStack, Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
-import { Card, Loaded, Section } from "../ui/layout";
+import { Loaded, Section } from "../ui/layout";
 import { Shelf } from "../ui/Shelf";
 
 export function HomePage({ name }: { name: string }) {
-  const { t } = useServices();
+  const { api, t } = useServices();
   const { go } = useNavigation();
-  const { playlists } = useLibrary();
+  const { playlists, revision } = useLibrary();
+  const additions = useAsync("additions", () => api.playlists.recentAdditions(), { revision });
   const hour = new Date().getHours();
   const greeting = hour >= 5 && hour < 18 ? "goodDay" : "goodEvening";
   return (
@@ -43,12 +46,8 @@ export function HomePage({ name }: { name: string }) {
         </p>
       )}
       <PlaylistOffers />
-      <div className="home-columns">
-        <Additions />
-        <div className="peers">
-          <Peers />
-        </div>
-      </div>
+      <Lead additions={additions.data ?? []} />
+      <Additions list={additions.data ?? []} />
       <Recommendations />
     </>
   );
@@ -57,11 +56,14 @@ export function HomePage({ name }: { name: string }) {
 /** Friends connected right now, from the playlists shared with them. */
 function FriendsOnline() {
   const { t } = useServices();
-  const { revision } = useLibrary();
-  const { api } = useServices();
-  const diagnostics = useAsync("diagnostics", () => api.app.diagnostics(), { revision });
-  const online = Number(diagnostics.data?.find(([key]) => key === "peers")?.[1] ?? 0);
-  return <span className="muted">{t("friendsOnline", { count: online })}</span>;
+  const { go } = useNavigation();
+  const online = useListening().friends.filter((friend) => friend.online);
+  return (
+    <button type="button" className="online muted" onClick={() => go({ page: "friends" })}>
+      <AvatarStack names={online.map((friend) => friend.name)} size="l" />
+      {t("friendsOnline", { count: online.length })}
+    </button>
+  );
 }
 
 function ServiceStatus() {
@@ -76,48 +78,137 @@ function ServiceStatus() {
     }
     return spotify.data?.connected ? undefined : t("notConnected");
   };
+  const off = (service: string) => {
+    if (service === "deezer") return !settings.deezer.enabled;
+    return note(service) !== undefined;
+  };
   return (
     <div className="statuses">
       {SERVICES.map((service) => (
-        <ServiceBadge key={service} provider={service} note={note(service)} />
+        <ServiceBadge key={service} provider={service} note={note(service)} off={off(service)} />
       ))}
     </div>
   );
 }
 
-function Additions() {
-  const { api, t, run } = useServices();
-  const { revision } = useLibrary();
-  const additions = useAsync("additions", () => api.playlists.recentAdditions(), { revision });
-  const list = additions.data ?? [];
-  const tracks = list.map((a) => a.track);
+/** What to come back to: the playlist a friend added to last, or the first of the list; and
+ * beside it, the playlists one tap away. */
+function Lead({ additions }: { additions: Addition[] }) {
+  const { t } = useServices();
+  const { go } = useNavigation();
+  const { playlists } = useLibrary();
+  const latest = additions[0];
+  const resume =
+    playlists.items.find((playlist) => playlist.id === latest?.playlistId) ?? playlists.items[0];
+  const added = latest
+    ? additions.filter((a) => a.playlistId === latest.playlistId && a.by === latest.by).length
+    : 0;
+  const said =
+    latest && resume?.id === latest.playlistId
+      ? t("addedBySomeone", { name: latest.by, count: added })
+      : resume && t("trackCount", { count: resume.trackCount });
+  const others = playlists.items.filter((playlist) => playlist.id !== resume?.id).slice(0, 5);
   return (
-    <Section title={t("addedByFriends")}>
-      {list.length === 0 ? (
-        <p className="muted">{t("addedByFriendsEmpty")}</p>
-      ) : (
-        <TrackList
-          tracks={tracks}
-          onPlay={(index) => run(() => api.player.playList(tracks, index))}
-        />
-      )}
-    </Section>
+    <div className="lead">
+      {resume && <Resume playlist={resume} said={said ?? ""} />}
+      <div className="quick">
+        <button type="button" onClick={() => go({ page: "library", tab: "liked" })}>
+          <span className="cover empty liked">
+            <Icon name="heart" filled />
+          </span>
+          <span>{t("likedSongs")}</span>
+        </button>
+        {others.map((playlist) => (
+          <button
+            key={playlist.id}
+            type="button"
+            data-drop-playlist={playlist.id}
+            onClick={() => go({ page: "playlist", id: playlist.id })}
+          >
+            <Cover url={playlist.image} />
+            <span>{playlist.title}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
-function Peers() {
-  const { api, t } = useServices();
-  const { revision } = useLibrary();
-  const diagnostics = useAsync("diagnostics", () => api.app.diagnostics(), { revision });
-  const peers = Number(diagnostics.data?.find(([key]) => key === "peers")?.[1] ?? 0);
+function Resume({ playlist, said }: { playlist: PlaylistSummary; said: string }) {
+  const { api, t, run } = useServices();
+  const { go } = useNavigation();
+  const play = (shuffled: boolean) =>
+    run(async () => {
+      const { tracks } = await api.playlists.get(playlist.id);
+      if (!tracks.length) return;
+      const from = shuffled ? Math.floor(Math.random() * tracks.length) : 0;
+      await api.player.playList(tracks, from);
+      if (shuffled) await api.player.toggleShuffle();
+    });
   return (
-    <Card
-      title={t("peers")}
-      aside={diagnostics.data && <span className="ok">{t("upToDate")}</span>}
-    >
-      <p className="muted">{peers === 0 ? t("noPeers") : t("peersCount", { count: peers })}</p>
-      <p className="muted">{t("peersNote")}</p>
-    </Card>
+    <div className="resume" data-drop-playlist={playlist.id}>
+      <button
+        type="button"
+        className="resume-cover"
+        aria-label={t("open")}
+        onClick={() => go({ page: "playlist", id: playlist.id })}
+      >
+        <Cover url={playlist.image} large />
+      </button>
+      <div className="resume-text">
+        <span className="eyebrow">{t("resume")}</span>
+        <h2>{playlist.title}</h2>
+        <span className="muted ell">{said}</span>
+        <div className="actions">
+          <Button variant="primary" icon="play" onClick={() => play(false)}>
+            {t("play")}
+          </Button>
+          <IconButton
+            icon="shuffle"
+            className="round"
+            label={t("shuffleAll")}
+            onClick={() => play(true)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Additions({ list }: { list: Addition[] }) {
+  const { api, t, run } = useServices();
+  const tracks = list.map((a) => a.track);
+  const play = (index: number) => run(() => api.player.playList(tracks, index));
+  if (list.length === 0) {
+    return (
+      <Section title={t("addedByFriends")}>
+        <p className="muted">{t("addedByFriendsEmpty")}</p>
+      </Section>
+    );
+  }
+  return (
+    <Shelf title={t("addedByFriends")}>
+      {list.map((addition, index) => (
+        <Added
+          key={`${trackKey(addition.track)}:${index}`}
+          track={addition.track}
+          by={addition.by}
+          onPlay={() => play(index)}
+        />
+      ))}
+    </Shelf>
+  );
+}
+
+function Added({ track, by, onPlay }: { track: Track; by: string; onPlay: () => void }) {
+  const { t } = useServices();
+  return (
+    <div className="tile-badge" title={t("addedBy", { name: by })}>
+      <TrackCard track={track} onPlay={onPlay} />
+      <Avatar name={by} />
+      {/* On a phone the name takes the place of the artist and of the picture. */}
+      <small className="muted ell narrow-by">{t("byName", { name: by })}</small>
+    </div>
   );
 }
 

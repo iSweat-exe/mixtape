@@ -84,8 +84,12 @@ img {
   background-color: color-mix(in srgb, var(--text) 40%, transparent);
 }
 h1 {
-  font-size: 28px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 h2 {
   font-size: 18px;
@@ -118,8 +122,17 @@ ol {
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-.icon[data-mirrored] {
-  scale: -1 1;
+.mark {
+  color: var(--accent);
+  flex: none;
+}
+/* One line, cut with an ellipsis: titles, names and pseudonyms can be any length. */
+.ell {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 :focus-visible {
   outline: 2px solid var(--accent);

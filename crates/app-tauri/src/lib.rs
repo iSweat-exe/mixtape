@@ -142,6 +142,7 @@ pub fn run() -> Result<(), Error> {
             data::playlist_activity,
             data::undo_activity,
             data::diagnostics,
+            data::peers,
             data::equalizer_presets,
             data::apply_network,
             pairing::pairing_start,

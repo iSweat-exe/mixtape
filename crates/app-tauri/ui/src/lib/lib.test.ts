@@ -27,7 +27,7 @@ test("liked tracks group by album and by artist", () => {
   const account = [detail("a"), detail("b")];
   const liked = allLiked([], account);
   expect(collections("album", liked, account)).toEqual([
-    { name: "Discovery", id: "al1", image: null, count: 2 },
+    { name: "Discovery", id: "al1", image: null, cover: null, count: 2 },
   ]);
   expect(collections("artist", liked, account)[0]).toMatchObject({ name: "Artist", id: "ar1" });
 });

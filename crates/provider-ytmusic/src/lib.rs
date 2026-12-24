@@ -194,12 +194,18 @@ impl YtMusic {
         {
             return Ok(page.thumbnail);
         }
+        Ok(self.find_artist(name)?.and_then(|a| a.thumbnail))
+    }
+
+    /// The first artist found under this exact name (case and spaces ignored). Only artists are
+    /// searched: a search of everything names a few of them, often not the one asked. Blocking.
+    pub fn find_artist(
+        &self,
+        name: &str,
+    ) -> Result<Option<ArtistSummary>> {
         let wanted = name.trim().to_lowercase();
         let r = self.call("search", json!({ "query": name, "params": api::FILTER_ARTISTS }))?;
-        Ok(parse::artists(&r)
-            .into_iter()
-            .find(|a| a.name.trim().to_lowercase() == wanted)
-            .and_then(|a| a.thumbnail))
+        Ok(parse::artists(&r).into_iter().find(|a| a.name.trim().to_lowercase() == wanted))
     }
 
     /// Artist page. Blocking.

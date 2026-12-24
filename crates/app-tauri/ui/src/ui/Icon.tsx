@@ -1,125 +1,160 @@
-// The icons of the whole project (`assets/icons/ui`), painted with the current text colour.
+// The interface icon set (`assets/icons/ui-v2`), painted with the current text colour.
 import type { CSSProperties } from "react";
 
-import check from "../../../../../assets/icons/ui/check.svg";
-import chevron_down from "../../../../../assets/icons/ui/chevron-down.svg";
-import chevron_right from "../../../../../assets/icons/ui/chevron-right.svg";
-import chevron_up from "../../../../../assets/icons/ui/chevron-up.svg";
-import close from "../../../../../assets/icons/ui/close.svg";
-import copy from "../../../../../assets/icons/ui/copy.svg";
-import external from "../../../../../assets/icons/ui/external.svg";
-import friends from "../../../../../assets/icons/ui/friends.svg";
-import globe from "../../../../../assets/icons/ui/globe.svg";
-import gradient from "../../../../../assets/icons/ui/gradient.svg";
-import grid from "../../../../../assets/icons/ui/grid.svg";
-import headphones from "../../../../../assets/icons/ui/headphones.svg";
-import heart from "../../../../../assets/icons/ui/heart.svg";
-import heart_fill from "../../../../../assets/icons/ui/heart-fill.svg";
-import home from "../../../../../assets/icons/ui/home.svg";
-import home_fill from "../../../../../assets/icons/ui/home-fill.svg";
-import image from "../../../../../assets/icons/ui/image.svg";
-import info from "../../../../../assets/icons/ui/info.svg";
-import importIcon from "../../../../../assets/icons/ui/import.svg";
-import layers from "../../../../../assets/icons/ui/layers.svg";
-import library from "../../../../../assets/icons/ui/library.svg";
-import library_fill from "../../../../../assets/icons/ui/library-fill.svg";
-import link from "../../../../../assets/icons/ui/link.svg";
-import list from "../../../../../assets/icons/ui/list.svg";
-import lyrics from "../../../../../assets/icons/ui/lyrics.svg";
-import monitor from "../../../../../assets/icons/ui/monitor.svg";
-import more from "../../../../../assets/icons/ui/more.svg";
-import music from "../../../../../assets/icons/ui/music.svg";
-import next from "../../../../../assets/icons/ui/next.svg";
-import pause from "../../../../../assets/icons/ui/pause.svg";
-import pin from "../../../../../assets/icons/ui/pin.svg";
-import play_rounded from "../../../../../assets/icons/ui/play-rounded.svg";
-import plus from "../../../../../assets/icons/ui/plus.svg";
-import previous from "../../../../../assets/icons/ui/previous.svg";
-import queue from "../../../../../assets/icons/ui/queue.svg";
-import queue_fill from "../../../../../assets/icons/ui/queue-fill.svg";
-import repeat from "../../../../../assets/icons/ui/repeat.svg";
-import search from "../../../../../assets/icons/ui/search.svg";
-import search_fill from "../../../../../assets/icons/ui/search-fill.svg";
-import settings from "../../../../../assets/icons/ui/settings.svg";
-import shuffle from "../../../../../assets/icons/ui/shuffle.svg";
-import square from "../../../../../assets/icons/ui/square.svg";
-import sync from "../../../../../assets/icons/ui/sync.svg";
-import trash from "../../../../../assets/icons/ui/trash.svg";
-import user from "../../../../../assets/icons/ui/user.svg";
-import users from "../../../../../assets/icons/ui/users.svg";
-import video from "../../../../../assets/icons/ui/video.svg";
-import volume from "../../../../../assets/icons/ui/volume.svg";
-import warning from "../../../../../assets/icons/ui/warning.svg";
+import i_album from "../../../../../assets/icons/ui-v2/album.svg";
+import i_arrow_right from "../../../../../assets/icons/ui-v2/arrow-right.svg";
+import i_back from "../../../../../assets/icons/ui-v2/back.svg";
+import i_check from "../../../../../assets/icons/ui-v2/check.svg";
+import i_chevron_down from "../../../../../assets/icons/ui-v2/chevron-down.svg";
+import i_chevron_right from "../../../../../assets/icons/ui-v2/chevron-right.svg";
+import i_chevron_up from "../../../../../assets/icons/ui-v2/chevron-up.svg";
+import i_clock from "../../../../../assets/icons/ui-v2/clock.svg";
+import i_close from "../../../../../assets/icons/ui-v2/close.svg";
+import i_copy from "../../../../../assets/icons/ui-v2/copy.svg";
+import i_edit from "../../../../../assets/icons/ui-v2/edit.svg";
+import i_external from "../../../../../assets/icons/ui-v2/external.svg";
+import i_friends from "../../../../../assets/icons/ui-v2/friends.svg";
+import i_friends_fill from "../../../../../assets/icons/ui-v2/friends-fill.svg";
+import i_globe from "../../../../../assets/icons/ui-v2/globe.svg";
+import i_gradient from "../../../../../assets/icons/ui-v2/gradient.svg";
+import i_grid from "../../../../../assets/icons/ui-v2/grid.svg";
+import i_grip from "../../../../../assets/icons/ui-v2/grip.svg";
+import i_headphones from "../../../../../assets/icons/ui-v2/headphones.svg";
+import i_headphones_fill from "../../../../../assets/icons/ui-v2/headphones-fill.svg";
+import i_heart from "../../../../../assets/icons/ui-v2/heart.svg";
+import i_heart_fill from "../../../../../assets/icons/ui-v2/heart-fill.svg";
+import i_home from "../../../../../assets/icons/ui-v2/home.svg";
+import i_home_fill from "../../../../../assets/icons/ui-v2/home-fill.svg";
+import i_image from "../../../../../assets/icons/ui-v2/image.svg";
+import i_import from "../../../../../assets/icons/ui-v2/import.svg";
+import i_info from "../../../../../assets/icons/ui-v2/info.svg";
+import i_laptop from "../../../../../assets/icons/ui-v2/laptop.svg";
+import i_layers from "../../../../../assets/icons/ui-v2/layers.svg";
+import i_library from "../../../../../assets/icons/ui-v2/library.svg";
+import i_library_fill from "../../../../../assets/icons/ui-v2/library-fill.svg";
+import i_link from "../../../../../assets/icons/ui-v2/link.svg";
+import i_list from "../../../../../assets/icons/ui-v2/list.svg";
+import i_log_out from "../../../../../assets/icons/ui-v2/log-out.svg";
+import i_lyrics from "../../../../../assets/icons/ui-v2/lyrics.svg";
+import i_monitor from "../../../../../assets/icons/ui-v2/monitor.svg";
+import i_more from "../../../../../assets/icons/ui-v2/more.svg";
+import i_music from "../../../../../assets/icons/ui-v2/music.svg";
+import i_mute from "../../../../../assets/icons/ui-v2/mute.svg";
+import i_next from "../../../../../assets/icons/ui-v2/next.svg";
+import i_pause from "../../../../../assets/icons/ui-v2/pause.svg";
+import i_pin from "../../../../../assets/icons/ui-v2/pin.svg";
+import i_play from "../../../../../assets/icons/ui-v2/play.svg";
+import i_play_next from "../../../../../assets/icons/ui-v2/play-next.svg";
+import i_plus from "../../../../../assets/icons/ui-v2/plus.svg";
+import i_previous from "../../../../../assets/icons/ui-v2/previous.svg";
+import i_queue from "../../../../../assets/icons/ui-v2/queue.svg";
+import i_queue_fill from "../../../../../assets/icons/ui-v2/queue-fill.svg";
+import i_radio from "../../../../../assets/icons/ui-v2/radio.svg";
+import i_repeat from "../../../../../assets/icons/ui-v2/repeat.svg";
+import i_repeat_one from "../../../../../assets/icons/ui-v2/repeat-one.svg";
+import i_search from "../../../../../assets/icons/ui-v2/search.svg";
+import i_search_fill from "../../../../../assets/icons/ui-v2/search-fill.svg";
+import i_settings from "../../../../../assets/icons/ui-v2/settings.svg";
+import i_settings_fill from "../../../../../assets/icons/ui-v2/settings-fill.svg";
+import i_shuffle from "../../../../../assets/icons/ui-v2/shuffle.svg";
+import i_spinner from "../../../../../assets/icons/ui-v2/spinner.svg";
+import i_square from "../../../../../assets/icons/ui-v2/square.svg";
+import i_sync from "../../../../../assets/icons/ui-v2/sync.svg";
+import i_trash from "../../../../../assets/icons/ui-v2/trash.svg";
+import i_user from "../../../../../assets/icons/ui-v2/user.svg";
+import i_user_plus from "../../../../../assets/icons/ui-v2/user-plus.svg";
+import i_users from "../../../../../assets/icons/ui-v2/users.svg";
+import i_video from "../../../../../assets/icons/ui-v2/video.svg";
+import i_volume from "../../../../../assets/icons/ui-v2/volume.svg";
+import i_volume_low from "../../../../../assets/icons/ui-v2/volume-low.svg";
+import i_vote from "../../../../../assets/icons/ui-v2/vote.svg";
+import i_warning from "../../../../../assets/icons/ui-v2/warning.svg";
 
 const ICONS = {
-  info: info,
-  home: home,
-  homeFill: home_fill,
-  search: search,
-  searchFill: search_fill,
-  library: library,
-  libraryFill: library_fill,
-  queue: queue,
-  queueFill: queue_fill,
-  link: link,
-  plus: plus,
-  people: friends,
-  settings: settings,
-  heart: heart,
-  heartFill: heart_fill,
-  shuffle: shuffle,
-  previous: previous,
-  next: next,
-  play: play_rounded,
-  pause: pause,
-  repeat: repeat,
-  lyrics: lyrics,
-  volume: volume,
-  more: more,
-  close: close,
-  up: chevron_up,
-  down: chevron_down,
-  forward: chevron_right,
-  trash: trash,
-  check: check,
-  music: music,
-  file: importIcon,
-  grid: grid,
-  list: list,
-  image: image,
-  video: video,
-  monitor: monitor,
-  gradient: gradient,
-  square: square,
-  globe: globe,
-  copy: copy,
-  external: external,
-  pin: pin,
-  layers: layers,
-  warning: warning,
-  headphones: headphones,
-  user: user,
-  users: users,
-  sync: sync,
-  back: null,
+  info: i_info,
+  home: i_home,
+  homeFill: i_home_fill,
+  search: i_search,
+  searchFill: i_search_fill,
+  library: i_library,
+  libraryFill: i_library_fill,
+  queue: i_queue,
+  queueFill: i_queue_fill,
+  link: i_link,
+  plus: i_plus,
+  people: i_friends,
+  peopleFill: i_friends_fill,
+  settings: i_settings,
+  settingsFill: i_settings_fill,
+  heart: i_heart,
+  heartFill: i_heart_fill,
+  shuffle: i_shuffle,
+  previous: i_previous,
+  next: i_next,
+  play: i_play,
+  pause: i_pause,
+  repeat: i_repeat,
+  repeatOne: i_repeat_one,
+  lyrics: i_lyrics,
+  volume: i_volume,
+  volumeLow: i_volume_low,
+  mute: i_mute,
+  more: i_more,
+  close: i_close,
+  up: i_chevron_up,
+  down: i_chevron_down,
+  forward: i_chevron_right,
+  back: i_back,
+  trash: i_trash,
+  check: i_check,
+  music: i_music,
+  file: i_import,
+  grid: i_grid,
+  list: i_list,
+  image: i_image,
+  video: i_video,
+  monitor: i_monitor,
+  gradient: i_gradient,
+  square: i_square,
+  globe: i_globe,
+  copy: i_copy,
+  external: i_external,
+  pin: i_pin,
+  layers: i_layers,
+  warning: i_warning,
+  headphones: i_headphones,
+  headphonesFill: i_headphones_fill,
+  user: i_user,
+  userPlus: i_user_plus,
+  users: i_users,
+  sync: i_sync,
+  arrowRight: i_arrow_right,
+  laptop: i_laptop,
+  grip: i_grip,
+  logOut: i_log_out,
+  playNext: i_play_next,
+  album: i_album,
+  spinner: i_spinner,
+  edit: i_edit,
+  clock: i_clock,
+  radio: i_radio,
+  vote: i_vote,
 };
 
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, filled = false }: { name: IconName; filled?: boolean }) {
-  // There is no left chevron among the files: the right one is mirrored.
-  const file = name === "back" ? ICONS.forward : ICONS[filled ? fillOf(name) : name];
+  const file = ICONS[filled ? fillOf(name) : name];
   return (
     <span
       className="icon"
-      data-mirrored={name === "back" || undefined}
       aria-hidden="true"
       style={{ "--icon": `url("${file}")` } as CSSProperties}
     />
   );
 }
 
-/** The solid version of an icon, where there is one. */
+/** The active version of an icon, where there is one. */
 function fillOf(name: IconName): IconName {
   const fill = `${name}Fill`;
   return fill in ICONS ? (fill as IconName) : name;

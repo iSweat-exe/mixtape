@@ -95,11 +95,13 @@ test("the volume keeps the value being dragged", async () => {
 
 test("a profile is deleted only once the question is answered yes", async () => {
   for (const confirms of [false, true]) {
-    const fake = fakeApi({ profiles: 2, confirms });
+    const fake = fakeApi({ profiles: 2 });
     const view = render(<App api={fake.api} />);
     fireEvent.click(await screen.findByRole("button", { name: "Manage profiles" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete the profile User 1" }));
-    await waitFor(() => expect(fake.calls.map(([name]) => name)).toContain("confirm"));
+    const question = await screen.findByRole("dialog", { name: "Delete" });
+    const answer = confirms ? "Delete" : "Cancel";
+    fireEvent.click(within(question).getByRole("button", { name: answer, hidden: true }));
     await act(() => Promise.resolve());
     expect(fake.calls.some(([name]) => name === "removeProfile")).toBe(confirms);
     view.unmount();
@@ -149,7 +151,7 @@ test("the menu of a track depends on where it is opened", async () => {
   // In the bar: the track being played is not offered to be played again.
   const menu = (name: string) =>
     document.querySelector<HTMLElement>(`.menu[aria-label="${name}"]`) as HTMLElement;
-  const bar = menu("Title a");
+  const bar = menu("More for Title a");
   expect(within(bar).queryByRole("button", { name: "Play", hidden: true })).toBeNull();
   within(bar).getByRole("button", { name: "Open the player", hidden: true });
   goTo("Queue");
@@ -157,6 +159,16 @@ test("the menu of a track depends on where it is opened", async () => {
   within(row).getByRole("button", { name: "Remove from queue", hidden: true });
   fireEvent.click(within(row).getByRole("button", { name: "Play", hidden: true }));
   expect(fake.calls).toContainEqual(["jump", 1]);
+});
+
+test("the queue is reordered from the handle of a line", async () => {
+  const fake = fakeApi({ state: { queue: [track("a"), track("b"), track("c")], current: 0 } });
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Queue");
+  const handle = screen.getByRole("button", { name: "Move Title b", hidden: true });
+  fireEvent.keyDown(handle, { key: "ArrowDown" });
+  expect(fake.calls).toContainEqual(["move", 1, 2]);
 });
 
 test("what happens in a shared playlist reaches the system and the settings", async () => {
@@ -236,12 +248,11 @@ test("a Spotify playlist is added to the import by its link", async () => {
   await waitFor(() => expect(fake.calls).toContainEqual(["addLink", link]));
 });
 
-test("a listening session is started from the friends", async () => {
+test("a listening session is started from the navigation", async () => {
   const fake = fakeApi();
   await open(fake);
   await screen.findByRole("heading", { level: 1 });
-  fireEvent.click(screen.getAllByRole("button", { name: "Friends" })[0] as HTMLElement);
-  fireEvent.click(screen.getByRole("button", { name: "Listen together" }));
+  goTo("Listen together");
   fireEvent.click(await screen.findByRole("button", { name: "Start" }));
   expect(fake.calls).toContainEqual(["listenStart", "Listening session", true, []]);
 });
@@ -266,9 +277,14 @@ test("a phone is added once its number is accepted", async () => {
 test("a phone takes the profile of a computer from its pasted code", async () => {
   const fake = fakeApi();
   await openProfileSettings(fake);
+  fireEvent.click(screen.getByRole("button", { name: "Take over my profile" }));
+  fireEvent.click(screen.getByRole("button", { name: /No camera/ }));
   fireEvent.change(screen.getByRole("textbox", { name: "Or paste the text of the code" }), {
     target: { value: "mixtape://pair/abc" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+  // Taking over replaces who this phone is: that is asked first.
+  const question = await screen.findByRole("dialog", { name: "Continue" });
+  fireEvent.click(within(question).getByRole("button", { name: "Continue", hidden: true }));
   await waitFor(() => expect(fake.calls).toContainEqual(["pairingReceive", "mixtape://pair/abc"]));
 });
