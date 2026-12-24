@@ -1,6 +1,7 @@
-//! What a phone needs to keep playing once the application is left: on Android a foreground
-//! service with a media session, on iOS an audio session and the "now playing" centre. The
-//! sound itself is still made by `mixtape-audio`. On a computer the plugin does nothing.
+//! What only the native side of a phone can do. Keeping the music playing once the
+//! application is left: on Android a foreground service with a media session, on iOS an audio
+//! session and the "now playing" centre (the sound itself is still made by `mixtape-audio`).
+//! And a web sign-in whose cookies can be read. On a computer the plugin does nothing.
 
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
@@ -77,6 +78,29 @@ mod native {
         Ok(())
     }
 
+    #[derive(Serialize)]
+    struct SignIn<'a> {
+        url: &'a str,
+        site: &'a str,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct SignedIn {
+        cookies: Option<String>,
+    }
+
+    pub fn sign_in<R: Runtime>(
+        handle: &Handle<R>,
+        url: &str,
+        site: &str,
+    ) -> Result<Option<String>, String> {
+        handle
+            .0
+            .run_mobile_plugin::<SignedIn>("signIn", SignIn { url, site })
+            .map(|answer| answer.cookies)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn show<R: Runtime>(
         handle: &Handle<R>,
         now: Option<&NowPlaying>,
@@ -119,4 +143,17 @@ pub fn show<R: Runtime>(
     }
     let _ = (app.try_state::<()>(), now);
     Ok(())
+}
+
+/// Shows the page at `url` over the application, until the user is back on `site` with a
+/// session, or closes it. The cookies of `site`, as a `Cookie` header. Blocks until then:
+/// not to be called from the main thread.
+#[cfg(mobile)]
+pub fn sign_in<R: Runtime>(
+    app: &AppHandle<R>,
+    url: &str,
+    site: &str,
+) -> Result<Option<String>, String> {
+    let handle = app.try_state::<native::Handle<R>>().ok_or("the phone's side is missing")?;
+    native::sign_in(&handle, url, site)
 }

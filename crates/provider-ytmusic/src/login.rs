@@ -12,28 +12,8 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::{WebContext, WebViewBuilder};
 
-use crate::api::Cookies;
+use crate::api::{Cookies, MUSIC_URL, SIGN_IN_URL};
 
-const START: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
-const MUSIC: &str = "https://music.youtube.com";
-/// Cookies kept.
-const KEEP: &[&str] = &[
-    "SID",
-    "HSID",
-    "SSID",
-    "APISID",
-    "SAPISID",
-    "__Secure-1PSID",
-    "__Secure-3PSID",
-    "__Secure-1PAPISID",
-    "__Secure-3PAPISID",
-    "__Secure-1PSIDTS",
-    "__Secure-3PSIDTS",
-    "__Secure-1PSIDCC",
-    "__Secure-3PSIDCC",
-    "SIDCC",
-    "LOGIN_INFO",
-];
 /// Prefix of the line written to standard output by the subprocess.
 pub const OUTPUT_PREFIX: &str = "MIXTAPE-COOKIES ";
 
@@ -58,7 +38,7 @@ fn run(
         .ok()?;
     let mut context = WebContext::new(Some(profile.to_path_buf()));
     let webview = WebViewBuilder::new_with_web_context(&mut context)
-        .with_url(START)
+        .with_url(SIGN_IN_URL)
         .build(&window)
         .ok()?;
 
@@ -77,24 +57,20 @@ fn run(
         }
         check = Instant::now();
         // Signed in once back on music.youtube.com with the session cookies.
-        let on_music = webview.url().is_ok_and(|u| u.starts_with(MUSIC));
+        let on_music = webview.url().is_ok_and(|u| u.starts_with(MUSIC_URL));
         if !on_music {
             return;
         }
-        let Ok(cookies) = webview.cookies_for_url(MUSIC) else {
+        let Ok(cookies) = webview.cookies_for_url(MUSIC_URL) else {
             return;
         };
-        // Only the session cookies useful to the API: the rest (preferences,
-        // measurements) would needlessly enlarge what we keep in the keychain.
         let header = cookies
             .iter()
-            .filter(|c| KEEP.contains(&c.name()))
             .map(|c| format!("{}={}", c.name(), c.value()))
             .collect::<Vec<_>>()
             .join("; ");
-        let cookies = Cookies(header);
-        if cookies.is_valid() && cookies.0.contains("SID=") {
-            *out.borrow_mut() = Some(cookies);
+        if let Some(session) = Cookies::session(&header) {
+            *out.borrow_mut() = Some(session);
             *flow = ControlFlow::Exit;
         }
     });

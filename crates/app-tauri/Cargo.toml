@@ -28,6 +28,7 @@ mixtape-audio.workspace = true
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
 # Does nothing on a computer.
 tauri-plugin-media-controls = { path = "../media-controls" }
 mixtape-core.workspace = true

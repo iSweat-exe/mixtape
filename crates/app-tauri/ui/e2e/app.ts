@@ -78,8 +78,10 @@ function install() {
       share_local_files: true,
     },
   };
+  const firstRun = sessionStorage.getItem("first-run") === "true";
   const answers: Record<string, unknown> = {
-    boot: { profiles: [{ id: "p", name: "Sam" }], active: "p" },
+    boot: { profiles: [{ id: "p", name: "Sam" }], active: "p", first_run: firstRun },
+    check_update: null,
     snapshot: {
       queue: tracks,
       current: 0,
@@ -94,7 +96,7 @@ function install() {
       error: null,
       choices: [],
     },
-    settings: { signed_in: true, settings },
+    settings: { signed_in: !firstRun, settings },
     home: {
       next: "more",
       shelves: [

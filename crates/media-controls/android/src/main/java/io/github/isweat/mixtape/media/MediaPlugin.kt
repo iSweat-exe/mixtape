@@ -17,6 +17,12 @@ class RegisterArgs {
 }
 
 @InvokeArg
+class SignInArgs {
+    lateinit var url: String
+    lateinit var site: String
+}
+
+@InvokeArg
 class NowPlayingArgs {
     var title: String = ""
     var artist: String = ""
@@ -43,6 +49,18 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
             channel.send(message)
         }
         invoke.resolve()
+    }
+
+    @Command
+    fun signIn(invoke: Invoke) {
+        val args = invoke.parseArgs(SignInArgs::class.java)
+        activity.runOnUiThread {
+            SignInScreen.show(activity, args.url, args.site) { cookies ->
+                val answer = JSObject()
+                if (cookies != null) answer.put("cookies", cookies)
+                invoke.resolve(answer)
+            }
+        }
     }
 
     @Command

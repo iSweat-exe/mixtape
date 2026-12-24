@@ -44,6 +44,8 @@ export const tauriApi: Api = {
     artistPhoto: (name) => invoke("artist_photo", { name }),
     accountLibrary: () => invoke("account_library"),
     signOut: () => invoke("sign_out"),
+    signIn: (title) => invoke("sign_in_youtube", { title }),
+    youtubeCookies: (header) => invoke("youtube_cookies", { header }),
     setSoundcloud: (account, secret) => invoke("set_soundcloud", { account, secret }),
     lyrics: (track) => invoke("lyrics", { track }),
     artworkSample: (url) => invoke("artwork_sample", { url }),
@@ -128,6 +130,8 @@ export const tauriApi: Api = {
   app: {
     confirm: (message) => confirm(message, { title: "Mixtape", kind: "warning" }),
     boot: () => invoke("boot"),
+    checkUpdate: () => invoke("check_update"),
+    openRelease: (url) => invoke("open_release", { url }),
     openProfile: (id) => invoke("open_profile", { id }),
     addProfile: (name) => invoke("add_profile", { name }),
     renameProfile: (name) => invoke("rename_profile", { name }),

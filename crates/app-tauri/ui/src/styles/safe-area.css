@@ -51,3 +51,17 @@
     bottom: calc(220px + var(--safe-bottom));
   }
 }
+
+/* Phones never zoom: no pinch nor double tap, only scrolling. */
+:root[data-mobile],
+:root[data-mobile] * {
+  touch-action: pan-x pan-y;
+}
+/* A horizontal drag on a slider moves it, not the page. */
+:root[data-mobile] input[type="range"] {
+  touch-action: pan-y;
+}
+/* Under 16px, iOS zooms into the field that is touched. */
+:root[data-mobile] :is(input:not([type="range"], [type="checkbox"]), textarea, select) {
+  font-size: 16px;
+}

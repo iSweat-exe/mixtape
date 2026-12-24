@@ -4,6 +4,7 @@
 //! Tauri commands receive their arguments by value.
 #![allow(clippy::needless_pass_by_value)]
 
+mod account;
 mod commands;
 mod core;
 mod data;
@@ -12,6 +13,7 @@ mod integrations;
 #[cfg(any(mobile, test))]
 mod media;
 mod profile;
+mod update;
 
 use tauri::Manager;
 
@@ -27,6 +29,7 @@ fn mobile_start() {
 pub fn run() -> Result<(), Error> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         // What the lock screen and headsets ask for reaches the player here.
         .plugin(tauri_plugin_media_controls::init(|app, command| {
@@ -72,6 +75,10 @@ pub fn run() -> Result<(), Error> {
             data::account_library,
             data::artist_photo,
             data::sign_out,
+            account::sign_in_youtube,
+            account::youtube_cookies,
+            update::check_update,
+            update::open_release,
             data::set_soundcloud,
             data::likes,
             data::toggle_like,

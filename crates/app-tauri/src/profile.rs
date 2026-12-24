@@ -163,17 +163,7 @@ const SOURCE: &str = "https://github.com/iSweat-exe/mixtape-rs";
 
 /// Opens the project's page in the browser.
 #[tauri::command]
-pub fn open_source() -> Result<(), String> {
-    let program = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
-    std::process::Command::new(program)
-        .arg(SOURCE)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+pub fn open_source(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(SOURCE, None::<&str>).map_err(|e| e.to_string())
 }

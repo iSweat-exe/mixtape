@@ -46,7 +46,47 @@ impl std::fmt::Debug for Cookies {
     }
 }
 
+/// Where a Google sign-in starts, to come back to YouTube Music once done.
+pub const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
+/// The site whose cookies make the session.
+pub const MUSIC_URL: &str = "https://music.youtube.com";
+/// Cookies kept: the rest (preferences, measurements) would needlessly enlarge what goes
+/// to the keystore.
+const SESSION: &[&str] = &[
+    "SID",
+    "HSID",
+    "SSID",
+    "APISID",
+    "SAPISID",
+    "__Secure-1PSID",
+    "__Secure-3PSID",
+    "__Secure-1PAPISID",
+    "__Secure-3PAPISID",
+    "__Secure-1PSIDTS",
+    "__Secure-3PSIDTS",
+    "__Secure-1PSIDCC",
+    "__Secure-3PSIDCC",
+    "SIDCC",
+    "LOGIN_INFO",
+];
+
 impl Cookies {
+    /// The session held by a `Cookie` header (`a=1; b=2`), or `None` when it is not the
+    /// one of a signed-in account.
+    pub fn session(header: &str) -> Option<Self> {
+        let header = header.trim();
+        let header = header.strip_prefix("Cookie:").unwrap_or(header);
+        let kept: Vec<&str> = header
+            .split(';')
+            .map(str::trim)
+            .filter(|pair| {
+                pair.split_once('=').is_some_and(|(name, _)| SESSION.contains(&name))
+            })
+            .collect();
+        let cookies = Self(kept.join("; "));
+        (cookies.is_valid() && cookies.get("SID").is_some()).then_some(cookies)
+    }
+
     fn get(
         &self,
         name: &str,
@@ -209,5 +249,13 @@ mod tests {
             .to_string();
         assert_eq!(a, format!("SAPISIDHASH 1700000000_{expected}"));
         assert!(!Cookies("PREF=x".into()).is_valid());
+    }
+
+    #[test]
+    fn a_session_keeps_only_what_signs_in() {
+        let session = Cookies::session("Cookie: PREF=x; SID=a; SAPISID=b;LOGIN_INFO=c").unwrap();
+        assert_eq!(session.0, "SID=a; SAPISID=b; LOGIN_INFO=c");
+        assert!(Cookies::session("SAPISID=b").is_none());
+        assert!(Cookies::session("not cookies").is_none());
     }
 }

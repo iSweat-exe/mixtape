@@ -98,6 +98,13 @@ export interface Profile {
 export interface Boot {
   profiles: Profile[];
   active: string | null;
+  /** Nothing was ever set up. */
+  first_run: boolean;
+}
+
+export interface NewVersion {
+  version: string;
+  url: string;
 }
 
 export type Background = "artwork" | "image" | "video" | "visualizer" | "gradient" | "plain";

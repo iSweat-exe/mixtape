@@ -12,6 +12,7 @@ import { Background } from "./Background";
 import { NavLinks } from "./NavLinks";
 import { PlayerBar } from "./PlayerBar";
 import { Sidebar } from "./Sidebar";
+import { UpdateBanner } from "./UpdateBanner";
 
 /** As long as the `slide-down` animation. */
 const SLIDE_OUT_MS = 340;
@@ -36,6 +37,7 @@ export function Shell({ name }: { name: string }) {
       <Background />
       <Sidebar name={name} hidden={hidden} />
       <main key={page} ref={scroller} inert={hidden}>
+        <UpdateBanner />
         <ChoiceBanner />
         <Router name={name} />
       </main>

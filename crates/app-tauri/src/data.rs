@@ -41,6 +41,8 @@ pub struct Boot {
     profiles: Vec<ProfileDto>,
     /// The profile already open, if any.
     active: Option<String>,
+    /// Nothing was ever set up: the welcome screens are shown.
+    first_run: bool,
 }
 
 pub fn profile_list(profiles: &Profiles) -> Vec<ProfileDto> {
@@ -59,13 +61,14 @@ pub fn boot(
     core: State<'_, Core>,
 ) -> Boot {
     let profiles = Profiles::load();
+    let first_run = profiles.list().len() == 1 && !Settings::saved();
     let ask = std::env::args().any(|a| a == CHOOSE) || profiles.needs_picker();
     if core.get().is_err() && !ask {
         let id = profiles.list().first().map_or(layout::DEFAULT_PROFILE, |p| p.id.as_str());
         core.open(&app, id);
     }
     let active = core.get().is_ok().then(layout::active_profile);
-    Boot { profiles: profile_list(&profiles), active }
+    Boot { profiles: profile_list(&profiles), active, first_run }
 }
 
 #[tauri::command]

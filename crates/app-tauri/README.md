@@ -72,3 +72,10 @@ Limits on a phone:
 Spotify, signing in to YouTube Music (a session opened by the GPUI application is reused),
 importing Spotify playlists, listening sessions, media keys, tray icon, global shortcuts,
 Last.fm, updates. 
+
+### Publishing a phone version
+
+Set the version in `Cargo.toml` and `tauri.conf.json`, commit, then push the tag
+`mobile-vX.Y.Z`. The workflow publishes the APK, the IPA and the SideStore source. Installed
+applications announce it at their next launch. On iOS, add this source once in SideStore:
+`https://github.com/iSweat-exe/mixtape/releases/download/mobile-source/sidestore.json`.

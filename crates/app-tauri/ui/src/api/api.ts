@@ -37,6 +37,10 @@ export interface Api {
     artistPhoto(name: string): Promise<T.Tile | null>;
     accountLibrary(): Promise<T.AccountLibrary>;
     signOut(): Promise<void>;
+    /** Google's sign-in page in a window of its own. False when it is closed first. */
+    signIn(title: string): Promise<boolean>;
+    /** Signs in with the `Cookie` header of a browser. */
+    youtubeCookies(header: string): Promise<void>;
     /** Saves and tries the SoundCloud access: tracks found, or null when it is off. */
     setSoundcloud(account: T.SoundCloudSettings, secret: string): Promise<number | null>;
     lyrics(track: T.Track): Promise<T.Lyrics | null>;
@@ -121,5 +125,8 @@ export interface Api {
     installPlaybackTools(): Promise<T.PlaybackTools>;
     equalizerPresets(): Promise<T.EqualizerPreset[]>;
     about(): Promise<T.About>;
+    checkUpdate(): Promise<T.NewVersion | null>;
+    /** Opens the page of a release in the browser. */
+    openRelease(url: string): Promise<void>;
   };
 }

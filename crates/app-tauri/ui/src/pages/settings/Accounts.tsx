@@ -1,30 +1,21 @@
 import type { ReactNode } from "react";
 
 import { ServiceBadge } from "../../components/ServiceBadge";
-import { useLibrary } from "../../state/library";
 import { useServices } from "../../state/services";
 import { useSettings } from "../../state/settings";
-import { Button } from "../../ui/Button";
 import { Toggle } from "../../ui/fields";
 import { Card, Section } from "../../ui/layout";
 import { SoundCloudAccount } from "./SoundCloudAccount";
+import { YouTubeAccount } from "./YouTubeAccount";
 
 export function Accounts() {
   const { t } = useServices();
-  const { settings, update } = useSettings();
   return (
     <Section title={t("tab_accounts")}>
       <Unsupported service="spotify" note={t("spotifyNote")} />
-      <YouTubeMusic />
+      <YouTubeAccount />
       <SoundCloudAccount />
-      <Account service="deezer" state={t(settings.deezer.enabled ? "searchOnly" : "disabled")}>
-        <Toggle
-          title="Deezer"
-          hint={t("deezerHint")}
-          checked={settings.deezer.enabled}
-          onChange={(on) => update((s) => void (s.deezer.enabled = on))}
-        />
-      </Account>
+      <DeezerAccount />
     </Section>
   );
 }
@@ -59,30 +50,17 @@ function Unsupported({ service, note }: { service: string; note: string }) {
   );
 }
 
-function YouTubeMusic() {
-  const { api, t, run, cache } = useServices();
-  const { signedIn, reload } = useSettings();
-  const { account } = useLibrary();
+export function DeezerAccount() {
+  const { t } = useServices();
+  const { settings, update } = useSettings();
   return (
-    <Account service="ytmusic" state={t(signedIn ? "signedInState" : "notConnected")} ok={signedIn}>
-      <p className="muted">{t(signedIn ? "signedIn" : "signInElsewhere")}</p>
-      {signedIn && (
-        <div className="actions">
-          <Button
-            onClick={() =>
-              run(async () => {
-                await api.catalog.signOut();
-                // The recommendations were those of the account.
-                cache.clear();
-                reload();
-                account.reload();
-              })
-            }
-          >
-            {t("signOut")}
-          </Button>
-        </div>
-      )}
+    <Account service="deezer" state={t(settings.deezer.enabled ? "searchOnly" : "disabled")}>
+      <Toggle
+        title="Deezer"
+        hint={t("deezerHint")}
+        checked={settings.deezer.enabled}
+        onChange={(on) => update((s) => void (s.deezer.enabled = on))}
+      />
     </Account>
   );
 }

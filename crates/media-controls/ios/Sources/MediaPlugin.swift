@@ -8,6 +8,15 @@ struct RegisterArgs: Decodable {
   let channel: Channel
 }
 
+struct SignInArgs: Decodable {
+  let url: String
+  let site: String
+}
+
+private struct SignedIn: Encodable {
+  let cookies: String?
+}
+
 struct NowPlayingArgs: Decodable {
   let title: String
   let artist: String
@@ -78,6 +87,23 @@ class MediaPlugin: Plugin {
     command.addTarget { [weak self] _ in
       self?.send(action)
       return .success
+    }
+  }
+
+  @objc public func signIn(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SignInArgs.self)
+    guard let url = URL(string: args.url) else {
+      invoke.reject("not an address")
+      return
+    }
+    DispatchQueue.main.async {
+      guard let front = self.manager.viewController else {
+        invoke.reject("no screen to show the page on")
+        return
+      }
+      SignInScreen(url: url, site: args.site) { cookies in
+        invoke.resolve(SignedIn(cookies: cookies))
+      }.present(over: front)
     }
   }
 

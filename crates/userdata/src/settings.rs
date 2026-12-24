@@ -431,6 +431,11 @@ fn path() -> Option<PathBuf> {
 impl Settings {
     /// Saved settings, or defaults. An unreadable file is set aside (`settings.toml.bak`)
     /// rather than overwritten at the next save.
+    /// Whether settings were saved once: not on the very first launch.
+    pub fn saved() -> bool {
+        path().is_some_and(|p| p.exists())
+    }
+
     pub fn load() -> Self {
         let Some(path) = path() else {
             return Self::default();

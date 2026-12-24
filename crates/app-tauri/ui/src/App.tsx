@@ -5,6 +5,7 @@ import { useAsync } from "./hooks/useAsync";
 import { useNoBrowserMenu } from "./hooks/useNoBrowserMenu";
 import { Shell } from "./layout/Shell";
 import { TitleBar } from "./layout/TitleBar";
+import { Onboarding } from "./pages/Onboarding";
 import { ProfilePicker } from "./pages/ProfilePicker";
 import { IntegrationsProvider } from "./state/integrations";
 import { LibraryProvider } from "./state/library";
@@ -33,9 +34,11 @@ function ProfileGate() {
   const { api, run } = useServices();
   const boot = useAsync("boot", () => api.app.boot());
   const [chosen, setChosen] = useState<string>();
+  // The name given on the welcome screens, once they are passed.
+  const [welcomed, setWelcomed] = useState<string>();
   return (
     <Loaded from={boot}>
-      {({ profiles, active }) => {
+      {({ profiles, active, first_run }) => {
         const id = chosen ?? active;
         if (!id) {
           return (
@@ -50,13 +53,17 @@ function ProfileGate() {
             />
           );
         }
-        const name = profiles.find((p) => p.id === id)?.name || "Mixtape";
+        const name = welcomed ?? (profiles.find((p) => p.id === id)?.name || "Mixtape");
         return (
           <SettingsProvider>
             <LibraryProvider>
               <NavigationProvider>
                 <IntegrationsProvider>
-                  <Shell name={name} />
+                  {first_run && welcomed === undefined ? (
+                    <Onboarding onDone={setWelcomed} />
+                  ) : (
+                    <Shell name={name} />
+                  )}
                 </IntegrationsProvider>
               </NavigationProvider>
             </LibraryProvider>
