@@ -152,9 +152,7 @@ impl AppShell {
                 let peers = p
                     .members
                     .iter()
-                    .map(|m| {
-                        crate::shell::widgets::peer_for(&m.name, &m.user, None)
-                    })
+                    .map(|m| crate::shell::widgets::peer_for(&m.name, &m.user, None))
                     .collect();
                 let (dot, label) = if p.online > 0 {
                     (c.success.hsla(), t!("lib-online", count = p.online))

@@ -122,8 +122,9 @@ impl AppShell {
 
         let participants = self.listen_page_participants(&view, cx);
         // Someone runs another version of the app: playback may not follow, so say why.
-        let version_banner = (view.unreadable || view.participants.iter().any(|p| p.compat.is_mismatch()))
-            .then(|| Banner::new(Tone::Warning, t!("listen-version-mismatch")));
+        let version_banner = (view.unreadable
+            || view.participants.iter().any(|p| p.compat.is_mismatch()))
+        .then(|| Banner::new(Tone::Warning, t!("listen-version-mismatch")));
 
         let can_vote = view.am_host || view.my_rights.add;
         let upcoming = self.listen_page_upcoming(can_vote, &view, cx);
@@ -360,15 +361,13 @@ impl AppShell {
                                 .gap(px(8.0))
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(
-                                    div().min_w_0().truncate().whitespace_nowrap().child(
-                                        if p.is_me {
-                                            t!("share-you", name = name.clone())
-                                        } else {
-                                            name.clone()
-                                        },
-                                    ),
-                                )
+                                .child(div().min_w_0().truncate().whitespace_nowrap().child(
+                                    if p.is_me {
+                                        t!("share-you", name = name.clone())
+                                    } else {
+                                        name.clone()
+                                    },
+                                ))
                                 .when(p.is_host, |d| {
                                     d.child(
                                         div()

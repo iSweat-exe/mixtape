@@ -164,7 +164,10 @@ pub struct Tools {
 
 /// Runs the programs to ask them their version. Blocking.
 pub fn tools() -> Tools {
-    Tools { yt_dlp: crate::stream::version_of(crate::stream::command()), runtime: js_runtime() }
+    Tools {
+        yt_dlp: crate::stream::version_of(crate::stream::command()),
+        runtime: js_runtime(),
+    }
 }
 
 pub fn has_js_runtime() -> bool {
@@ -179,7 +182,9 @@ fn js_runtime() -> Option<String> {
     if let Some(found) = crate::stream::program_version("deno") {
         return Some(found);
     }
-    crate::stream::program_version("node").filter(|v| new_enough_node(v)).map(|v| format!("node {v}"))
+    crate::stream::program_version("node")
+        .filter(|v| new_enough_node(v))
+        .map(|v| format!("node {v}"))
 }
 
 /// `node --version` answers `v22.1.0`.

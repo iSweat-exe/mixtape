@@ -373,15 +373,19 @@ impl ProfilePicker {
                                 .child(Icon::new(IconName::Edit).size(px(32.0))),
                         )
                     });
-                let tile =
-                    tile(SharedString::from(format!("profile-{id}")), picture, name_of(profile), cx)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            if managing {
-                                this.go(Mode::Rename(id.clone()), window, cx);
-                            } else {
-                                this.choose(&id, window, cx);
-                            }
-                        }));
+                let tile = tile(
+                    SharedString::from(format!("profile-{id}")),
+                    picture,
+                    name_of(profile),
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if managing {
+                        this.go(Mode::Rename(id.clone()), window, cx);
+                    } else {
+                        this.choose(&id, window, cx);
+                    }
+                }));
                 // Deleting is a button of its own under the picture, not hidden in the rename
                 // form. A sibling of the tile, so a click on it never also renames.
                 div()

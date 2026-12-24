@@ -610,10 +610,7 @@ mod tests {
                 seen: Default::default(),
                 hide_no_friends: false,
             },
-            backup: BackupSettings {
-                enabled: true,
-                folder: Some(PathBuf::from("/drive/Mixtape")),
-            },
+            backup: BackupSettings { enabled: true, folder: Some(PathBuf::from("/drive/Mixtape")) },
         };
         let text = toml::to_string_pretty(&s).unwrap();
         assert!(text.contains("mode = \"official\""));

@@ -409,7 +409,10 @@ mod tests {
     }
 
     fn items(found: Vec<Candidate>) -> Vec<Item> {
-        found.into_iter().map(|c| Item::Track { track: c.track, meta: c.meta }).collect()
+        found
+            .into_iter()
+            .map(|c| Item::Track { track: c.track, meta: c.meta })
+            .collect()
     }
 
     #[async_trait::async_trait]

@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef, layout};
-use mixtape_engine::{ActivityDto, OfferDto, PlaybackTools, 
-    AccountLibrary, AdditionDto, HistoryPage, LyricsDto, Page, PlaylistDto, PlaylistSummaryDto,
-    Playlists, SearchPage, Services, Shelves, Tile, TrackDto, provider_from_str,
+use mixtape_engine::{
+    AccountLibrary, ActivityDto, AdditionDto, HistoryPage, LyricsDto, OfferDto, Page,
+    PlaybackTools, PlaylistDto, PlaylistSummaryDto, Playlists, SearchPage, Services, Shelves, Tile,
+    TrackDto, provider_from_str,
 };
 use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::{
@@ -372,26 +373,25 @@ playlist_command!(recent_additions() -> Vec<AdditionDto>, |p| Ok(p.recent_additi
 playlist_command!(playlist(id: String) -> PlaylistDto, |p| p.get(&id));
 playlist_command!(create_playlist(title: String) -> String, |p| p.create(&title));
 playlist_command!(leave_playlist(id: String) -> (), |p| p.leave(&id));
-playlist_command!(rename_playlist(id: String, title: String, description: String) -> (),
-    |p| p.rename(&id, &title, &description));
+playlist_command!(rename_playlist(id: String, title: String, description: String) -> (), |p| p
+    .rename(&id, &title, &description));
 playlist_command!(add_to_playlist(id: String, track: TrackDto) -> (), |p| p.add(&id, &track));
 playlist_command!(remove_from_playlist(id: String, index: usize) -> (), |p| p.remove(&id, index));
-playlist_command!(move_in_playlist(id: String, from: usize, to: usize) -> (),
-    |p| p.move_track(&id, from, to));
+playlist_command!(move_in_playlist(id: String, from: usize, to: usize) -> (), |p| p
+    .move_track(&id, from, to));
 playlist_command!(invite(id: String, role: String) -> String, |p| p.invite(&id, &role));
 playlist_command!(join(link: String) -> String, |p| p.join(&link));
-playlist_command!(set_role(id: String, user: String, role: String) -> (),
-    |p| p.set_role(&id, &user, &role));
-playlist_command!(set_playlist_cover(id: String, picture: Option<String>) -> (),
-    |p| p.set_cover(&id, picture.as_deref()));
-playlist_command!(set_playlist_visibility(id: String, visibility: String) -> (),
-    |p| p.set_visibility(&id, &visibility));
+playlist_command!(set_role(id: String, user: String, role: String) -> (), |p| p
+    .set_role(&id, &user, &role));
+playlist_command!(set_playlist_cover(id: String, picture: Option<String>) -> (), |p| p
+    .set_cover(&id, picture.as_deref()));
+playlist_command!(set_playlist_visibility(id: String, visibility: String) -> (), |p| p
+    .set_visibility(&id, &visibility));
 playlist_command!(playlist_offers() -> Vec<OfferDto>, |p| Ok(p.offers()));
 playlist_command!(accept_offer(id: String) -> String, |p| p.accept_offer(&id));
 playlist_command!(decline_offer(id: String) -> (), |p| p.decline_offer(&id));
 playlist_command!(playlist_activity(id: String) -> Vec<ActivityDto>, |p| p.changes(&id));
-playlist_command!(undo_activity(id: String, activity: String) -> (),
-    |p| p.undo(&id, &activity));
+playlist_command!(undo_activity(id: String, activity: String) -> (), |p| p.undo(&id, &activity));
 playlist_command!(diagnostics() -> Vec<(String, String)>, |p| Ok(p.diagnostics()));
 
 #[derive(Serialize)]

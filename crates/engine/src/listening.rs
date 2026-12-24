@@ -96,11 +96,17 @@ pub struct FriendDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ListenNotice {
-    Invited { name: String, title: String },
+    Invited {
+        name: String,
+        title: String,
+    },
     Ended,
     Host,
     /// The group radio added tracks for this many people.
-    Radio { count: usize, people: usize },
+    Radio {
+        count: usize,
+        people: usize,
+    },
     RadioEmpty,
 }
 

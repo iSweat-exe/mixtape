@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
+use data_encoding::BASE64;
 use mixtape_p2p::Service;
 use mixtape_share::PublicKey;
-use data_encoding::BASE64;
 use mixtape_share::{ActivityKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility};
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
@@ -249,7 +249,11 @@ impl Playlists {
         origin: &str,
         tracks: &[(mixtape_core::TrackRef, Option<String>)],
     ) -> Result<String, String> {
-        self.0.node().create_imported(title, origin, tracks).map(|id| id.to_string()).map_err(err)
+        self.0
+            .node()
+            .create_imported(title, origin, tracks)
+            .map(|id| id.to_string())
+            .map_err(err)
     }
 
     pub fn leave(

@@ -1,4 +1,3 @@
-
 use super::*;
 
 const RATE: u32 = 48_000;

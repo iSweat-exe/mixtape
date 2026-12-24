@@ -69,15 +69,7 @@ impl AppShell {
             .flex()
             .flex_col()
             .gap(px(24.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.0))
-                    .child(field)
-                    .child(chips)
-                    .children(refine),
-            )
+            .child(div().flex().flex_col().gap(px(16.0)).child(field).child(chips).children(refine))
             .child(body)
     }
 

@@ -293,7 +293,9 @@ pub(crate) fn version_of(mut cmd: Command) -> Option<String> {
     cmd.arg("--version");
     let out = output_within(cmd, Duration::from_secs(10)).ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
-    out.status.success().then(|| text.lines().next().unwrap_or_default().trim().to_owned())
+    out.status
+        .success()
+        .then(|| text.lines().next().unwrap_or_default().trim().to_owned())
 }
 
 /// The version of a program of the PATH, or of one at a given path.

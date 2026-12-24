@@ -23,11 +23,11 @@ struct Release {
 }
 
 /// The newest release after `current`. Blocking.
-pub fn check_update(
-    current: &str,
-) -> Result<Option<NewVersion>, String> {
-    let agent: ureq::Agent =
-        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(15))).build().into();
+pub fn check_update(current: &str) -> Result<Option<NewVersion>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into();
     let body = agent
         .get(RELEASES)
         // GitHub refuses a request that names no application.

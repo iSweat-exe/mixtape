@@ -285,10 +285,7 @@ impl AppShell {
                             .flex_1()
                             .gap(px(3.0))
                             .child(
-                                div()
-                                    .text_size(px(14.5))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(name),
+                                div().text_size(px(14.5)).font_weight(FontWeight::BOLD).child(name),
                             )
                             .child(
                                 div()

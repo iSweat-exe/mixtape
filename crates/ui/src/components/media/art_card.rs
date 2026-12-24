@@ -21,8 +21,8 @@ use mixtape_theme::Color;
 
 use crate::assets::IconName;
 use crate::components::{Icon, Peer};
-use crate::render::tilt::{self, Thumb};
 use crate::render::scrim;
+use crate::render::tilt::{self, Thumb};
 use crate::{ActiveTheme, ToHsla};
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -83,9 +83,11 @@ impl fmt::Debug for ArtCardFooter {
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
         match self {
-            Self::Presence { peers, label, .. } => {
-                f.debug_struct("Presence").field("peers", &peers.len()).field("label", label).finish()
-            }
+            Self::Presence { peers, label, .. } => f
+                .debug_struct("Presence")
+                .field("peers", &peers.len())
+                .field("label", label)
+                .finish(),
             Self::Note { label, .. } => f.debug_struct("Note").field("label", label).finish(),
         }
     }
@@ -116,7 +118,10 @@ impl fmt::Debug for ArtCard {
         &self,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        f.debug_struct("ArtCard").field("id", &self.id).field("title", &self.title).finish()
+        f.debug_struct("ArtCard")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .finish()
     }
 }
 
@@ -279,7 +284,8 @@ impl RenderOnce for ArtCard {
         // Motion: all of it hangs on the raw hover state, each value with its own curve.
         let motion = interact(&self.id, window, cx);
         let target = f32::from(u8::from(motion.hovered));
-        let key = |name: &'static str| ElementId::NamedChild(Arc::new(self.id.clone()), name.into());
+        let key =
+            |name: &'static str| ElementId::NamedChild(Arc::new(self.id.clone()), name.into());
         let lift = fade(key("lift"), target, 300, window, cx);
         let zoom = fade(key("zoom"), target, 420, window, cx);
         let play_alpha = fade(key("play-alpha"), target, 200, window, cx);
@@ -399,16 +405,19 @@ impl RenderOnce for ArtCard {
                                 (bw - corner, bh - corner),
                             ];
                             for (x, y) in corners {
-                                window.with_content_mask(Some(rect(x, y, corner, corner)), |window| {
-                                    let _ = window.paint_image(
-                                        bounds,
-                                        image_bounds,
-                                        all_corners,
-                                        data.clone(),
-                                        0,
-                                        false,
-                                    );
-                                });
+                                window.with_content_mask(
+                                    Some(rect(x, y, corner, corner)),
+                                    |window| {
+                                        let _ = window.paint_image(
+                                            bounds,
+                                            image_bounds,
+                                            all_corners,
+                                            data.clone(),
+                                            0,
+                                            false,
+                                        );
+                                    },
+                                );
                             }
                         },
                     )
@@ -507,13 +516,14 @@ impl RenderOnce for ArtCard {
                 ArtCardFooter::Presence { peers, dot, label } => {
                     let d = (22.0 * k).max(18.0).round();
                     let ring = rgb(0x1b1b1d);
-                    let stack = div()
-                        .flex()
-                        .items_center()
-                        .mr(px((4.0 * k).round()))
-                        .children(peers.into_iter().take(4).enumerate().map(|(i, peer)| {
-                            let initial: String =
-                                peer.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+                    let stack = div().flex().items_center().mr(px((4.0 * k).round())).children(
+                        peers.into_iter().take(4).enumerate().map(|(i, peer)| {
+                            let initial: String = peer
+                                .name
+                                .chars()
+                                .next()
+                                .map(|c| c.to_uppercase().collect())
+                                .unwrap_or_default();
                             div()
                                 .relative()
                                 .flex_none()
@@ -548,14 +558,17 @@ impl RenderOnce for ArtCard {
                                         .border_2()
                                         .border_color(ring),
                                 )
-                        }));
+                        }),
+                    );
                     row.child(stack)
-                        .child(div().flex_none().size(px((6.0 * k).max(5.0))).rounded_full().bg(dot))
+                        .child(
+                            div().flex_none().size(px((6.0 * k).max(5.0))).rounded_full().bg(dot),
+                        )
                         .child(label)
                 }
-                ArtCardFooter::Note { icon, label } => {
-                    row.when_some(icon, |r, icon| r.child(div().mr(px(-2.0)).child(icon))).child(label)
-                }
+                ArtCardFooter::Note { icon, label } => row
+                    .when_some(icon, |r, icon| r.child(div().mr(px(-2.0)).child(icon)))
+                    .child(label),
             }
         });
         let title = div()
@@ -705,7 +718,11 @@ impl RenderOnce for ArtCard {
 /// Size of a thumbnail of the fan (whole pixels: a window resize must not bake new sprites
 /// for every fraction of a pixel).
 fn fan_thumb(k: f32) -> Thumb {
-    Thumb { width: (60.0 * k).round(), height: (76.0 * k).round(), radius: (14.0 * k).round() }
+    Thumb {
+        width: (60.0 * k).round(),
+        height: (76.0 * k).round(),
+        radius: (14.0 * k).round(),
+    }
 }
 
 /// Paints the fan of thumbnails: left and right ones tilted, the middle one raised. At rest
@@ -774,4 +791,3 @@ fn paint_fan(
         }
     }
 }
-

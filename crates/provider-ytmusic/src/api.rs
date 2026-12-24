@@ -79,9 +79,7 @@ impl Cookies {
         let kept: Vec<&str> = header
             .split(';')
             .map(str::trim)
-            .filter(|pair| {
-                pair.split_once('=').is_some_and(|(name, _)| SESSION.contains(&name))
-            })
+            .filter(|pair| pair.split_once('=').is_some_and(|(name, _)| SESSION.contains(&name)))
             .collect();
         let cookies = Self(kept.join("; "));
         (cookies.is_valid() && cookies.get("SID").is_some()).then_some(cookies)

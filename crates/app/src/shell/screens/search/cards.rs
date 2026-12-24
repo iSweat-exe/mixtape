@@ -151,7 +151,8 @@ impl AppShell {
             .map(|(i, a)| {
                 let photo =
                     self.artist_photo_path(&a.name, a.page.as_deref(), Some(a.track.clone()));
-                self.artist_card(i, &a.name, a.count, a.color, photo, cell, cx).into_any_element()
+                self.artist_card(i, &a.name, a.count, a.color, photo, cell, cx)
+                    .into_any_element()
             })
             .collect()
     }
@@ -218,9 +219,9 @@ impl AppShell {
             })
             .collect();
         match sort {
-            SearchSort::Title => album_tracks.sort_by_key(|t| {
-                t.album.as_deref().unwrap_or_default().to_lowercase()
-            }),
+            SearchSort::Title => {
+                album_tracks.sort_by_key(|t| t.album.as_deref().unwrap_or_default().to_lowercase())
+            }
             SearchSort::Artist => album_tracks.sort_by_key(|t| t.artist.to_lowercase()),
             _ => {}
         }

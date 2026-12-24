@@ -126,9 +126,7 @@ impl RenderOnce for TextField {
             .children(self.icon.map(|i| {
                 div()
                     .flex_none()
-                    .text_color(
-                        c.text_secondary.mix(c.text_primary, 0.5 * hover).hsla(),
-                    )
+                    .text_color(c.text_secondary.mix(c.text_primary, 0.5 * hover).hsla())
                     .child(Icon::new(i).size(px(18.0)))
             }))
             .child(
@@ -204,7 +202,10 @@ pub(crate) fn frame<E: Styled>(
     hover: f32,
 ) -> E {
     let bg = c.surface_raised.mix(c.text_primary, 0.05 * hover).alpha(0.5 + 0.2 * hover);
-    el.rounded(px(radius)).bg(bg).border_1().border_color(c.text_primary.alpha(0.08))
+    el.rounded(px(radius))
+        .bg(bg)
+        .border_1()
+        .border_color(c.text_primary.alpha(0.08))
 }
 
 /// Key hint ("Ctrl K", "Esc"): a translucent pill with no border, in the UI font.
@@ -244,7 +245,9 @@ impl std::fmt::Debug for SearchLauncher {
         &self,
         f: &mut std::fmt::Formatter<'_>,
     ) -> std::fmt::Result {
-        f.debug_struct("SearchLauncher").field("label", &self.label).finish_non_exhaustive()
+        f.debug_struct("SearchLauncher")
+            .field("label", &self.label)
+            .finish_non_exhaustive()
     }
 }
 
@@ -253,7 +256,12 @@ impl SearchLauncher {
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
     ) -> Self {
-        Self { id: id.into(), label: label.into(), hint: None, on_click: None }
+        Self {
+            id: id.into(),
+            label: label.into(),
+            hint: None,
+            on_click: None,
+        }
     }
 
     pub fn hint(

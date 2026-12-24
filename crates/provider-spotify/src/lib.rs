@@ -28,8 +28,8 @@ mod playback;
 pub mod public;
 pub mod web;
 
-use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use async_trait::async_trait;
 use mixtape_provider::{
@@ -240,9 +240,11 @@ impl Spotify {
             });
         #[cfg(feature = "playback")]
         {
-            let streamer = config.secrets.playback.as_ref().and_then(|creds| {
-                playback::Streamer::new(playback::runtime().ok()?, creds)
-            });
+            let streamer = config
+                .secrets
+                .playback
+                .as_ref()
+                .and_then(|creds| playback::Streamer::new(playback::runtime().ok()?, creds));
             let status = if streamer.is_some() {
                 PlaybackStatus::Ready
             } else {

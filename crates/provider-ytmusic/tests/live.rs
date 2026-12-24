@@ -120,6 +120,8 @@ fn equivalent_candidates() {
             }
         }
     }
-    println!("-- decided: {:?}", futures::executor::block_on(matching::find_equivalent(&yt, &want)));
+    println!(
+        "-- decided: {:?}",
+        futures::executor::block_on(matching::find_equivalent(&yt, &want))
+    );
 }
-

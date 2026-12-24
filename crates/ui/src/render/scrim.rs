@@ -44,7 +44,10 @@ pub fn paint_fade_down(
         }
         let (top, bottom) = (edge(i), edge(i + 1));
         window.paint_quad(fill(
-            Bounds { origin: point(bounds.origin.x, top), size: size(bounds.size.width, bottom - top) },
+            Bounds {
+                origin: point(bounds.origin.x, top),
+                size: size(bounds.size.width, bottom - top),
+            },
             color.opacity(alpha),
         ));
     }

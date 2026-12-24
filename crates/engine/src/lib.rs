@@ -11,9 +11,9 @@ mod browse;
 mod controller;
 mod desk;
 mod group_radio;
-mod m3u;
 mod import;
 mod listening;
+mod m3u;
 mod notices;
 mod output;
 mod pairing;
@@ -25,23 +25,20 @@ mod spotify;
 mod tools;
 mod update;
 
-pub use activity::ActivityDto;
 pub use account::{
     YOUTUBE_MUSIC_URL, YOUTUBE_SIGN_IN_URL, is_youtube_session, save_youtube_session,
 };
-pub use update::{NewVersion, check_update};
+pub use activity::ActivityDto;
 pub use browse::{
     AccountLibrary, LikedTrack, LyricLine, LyricsDto, Page, SearchPage, Shelf, Shelves, Tile,
     lyrics,
 };
 pub use controller::{Controller, Job};
-pub use group_radio::RadioRequest;
-pub use m3u::parse_m3u;
-pub use import::{ImportDto, ImportNames, ImportSearch, Importer};
-pub use listening::{
-    Ask, FriendDto, ListenDto, ListenInviteDto, ListenNotice, Listener,
-};
 pub use desk::{Desk, Entry, Follow, HistoryPage, RADIO_BATCH, Ranked, network_from_input};
+pub use group_radio::RadioRequest;
+pub use import::{ImportDto, ImportNames, ImportSearch, Importer};
+pub use listening::{Ask, FriendDto, ListenDto, ListenInviteDto, ListenNotice, Listener};
+pub use m3u::parse_m3u;
 pub use mixtape_userdata::history::Listen;
 pub use notices::{Connection, Feed, Notice, Watcher};
 pub use output::Output;
@@ -55,3 +52,4 @@ pub use spotify::{
     spotify_sign_out,
 };
 pub use tools::{PlaybackTools, install_playback_tools, playback_tools};
+pub use update::{NewVersion, check_update};

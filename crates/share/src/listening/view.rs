@@ -5,8 +5,8 @@
 use mixtape_core::TrackRef;
 
 use crate::acl::PlaylistId;
-use crate::social::Compat;
 use crate::listen::{GuestRights, ListenStatus, PlaybackState, SessionId};
+use crate::social::Compat;
 use crate::{PublicKey, now_ms};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

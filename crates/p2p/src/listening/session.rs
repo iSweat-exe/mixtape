@@ -565,11 +565,8 @@ impl Node {
             is_me: false,
             rights: if *user == l.host { GuestRights::ALL } else { l.rights },
             compat: st.presence.get(user).map_or(Compat::Compatible, |p| Compat::of(p.proto)),
-            app_version: st
-                .presence
-                .get(user)
-                .map(|p| p.app_version.clone())
-                .filter(|v| !v.is_empty()),
+            app_version:
+                st.presence.get(user).map(|p| p.app_version.clone()).filter(|v| !v.is_empty()),
         }));
         participants.sort_by_key(|p| (!p.is_host, !p.is_me));
         Some(ListenView {

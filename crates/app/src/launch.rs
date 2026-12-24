@@ -34,7 +34,10 @@ pub struct Launch {
 /// data (settings, history, sessions, sharing node) is read once at launch, so switching
 /// starts a fresh process rather than swapping everything under a running one.
 pub fn relaunch_choosing_profile() -> std::io::Result<()> {
-    std::process::Command::new(std::env::current_exe()?).arg(CHOOSE_PROFILE_ARG).spawn().map(drop)
+    std::process::Command::new(std::env::current_exe()?)
+        .arg(CHOOSE_PROFILE_ARG)
+        .spawn()
+        .map(drop)
 }
 
 /// Command-line options handled by [`Launch`].

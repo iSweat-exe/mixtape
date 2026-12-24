@@ -265,7 +265,8 @@ fn render(
         }
         let byte = |v: f32| ((v / alpha).clamp(0.0, 1.0) * 255.0).round() as u8;
         // BGRA.
-        *pixel = image::Rgba([byte(rgb[2]), byte(rgb[1]), byte(rgb[0]), (alpha * 255.0).round() as u8]);
+        *pixel =
+            image::Rgba([byte(rgb[2]), byte(rgb[1]), byte(rgb[0]), (alpha * 255.0).round() as u8]);
     }
     out
 }

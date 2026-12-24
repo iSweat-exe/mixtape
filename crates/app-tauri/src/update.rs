@@ -24,8 +24,8 @@ mod desktop {
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
 
-    use mixtape_desktop::update::{Progress, Release, check, download};
     pub use mixtape_desktop::update::feed_url as feed;
+    use mixtape_desktop::update::{Progress, Release, check, download};
 
     use super::{PROJECT, Update};
 

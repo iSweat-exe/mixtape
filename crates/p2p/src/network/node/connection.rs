@@ -208,7 +208,8 @@ impl Inner {
             let spends_nothing = capability.capability.single_use
                 && entry.pl.acl().role(user) >= Some(capability.capability.role);
             if !spends_nothing
-                && entry.pl.ingest_acl([j.clone()]).map(|v| !v.is_empty()).unwrap_or(false) {
+                && entry.pl.ingest_acl([j.clone()]).map(|v| !v.is_empty()).unwrap_or(false)
+            {
                 self.save(entry);
             }
         }
@@ -231,8 +232,7 @@ impl Inner {
     ) {
         let me = self.identity.user();
         for user in removed {
-            let is_removed =
-                self.lock().playlists.get(id).is_some_and(|e| e.pl.is_removed(user));
+            let is_removed = self.lock().playlists.get(id).is_some_and(|e| e.pl.is_removed(user));
             if !is_removed {
                 continue;
             }

@@ -356,9 +356,7 @@ fn merge_history(
     use crate::history::{Listen, MAX_ENTRIES};
     let mut all: Vec<Listen> = serde_json::from_slice(mine).ok()?;
     all.extend(serde_json::from_slice::<Vec<Listen>>(theirs).ok()?);
-    all.sort_by(|a, b| {
-        (a.at, &a.title, &a.artist).cmp(&(b.at, &b.title, &b.artist))
-    });
+    all.sort_by(|a, b| (a.at, &a.title, &a.artist).cmp(&(b.at, &b.title, &b.artist)));
     all.dedup_by(|a, b| a.at == b.at && a.title == b.title && a.artist == b.artist);
     let excess = all.len().saturating_sub(MAX_ENTRIES);
     all.drain(..excess);

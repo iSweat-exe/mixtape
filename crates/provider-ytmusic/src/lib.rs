@@ -30,8 +30,8 @@ use serde_json::json;
 
 pub use api::{Cookies, Endpoints, MUSIC_URL, SIGN_IN_URL};
 pub use model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomePage, HomeShelf,
-    Library, PlaylistSummary, ReleaseKind, SearchResults, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomePage,
+    HomeShelf, Library, PlaylistSummary, ReleaseKind, SearchResults, Song,
 };
 pub use stream::{pick_format, yt_dlp_available};
 

@@ -424,8 +424,9 @@ pub fn playlists(response: &Value) -> Vec<PlaylistSummary> {
 fn home_card(item: &Value) -> Option<HomeItem> {
     let title = item_title(item)?;
     let thumbnail = item.get("thumbnailRenderer").and_then(thumbnail);
-    let watched =
-        item.pointer("/navigationEndpoint/watchEndpoint/videoId").and_then(Value::as_str);
+    let watched = item
+        .pointer("/navigationEndpoint/watchEndpoint/videoId")
+        .and_then(Value::as_str);
     if let Some(video_id) = watched {
         // "Song • Artist • 1.2M views": only the runs linking to an artist are artists.
         let subtitle = item.get("subtitle").map(runs).unwrap_or_default();
@@ -637,18 +638,23 @@ mod tests {
             } })
         };
         let response = json!([
-            shelf("For you", json!([
-                card("One More Time", json!({ "watchEndpoint": { "videoId": "abc" } })),
-                card("Discovery", link("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM")),
-                card("Mix", link("VLRDCLAK1", "MUSIC_PAGE_TYPE_PLAYLIST")),
-                card("Daft Punk", link("UC1", "MUSIC_PAGE_TYPE_ARTIST")),
-            ])),
+            shelf(
+                "For you",
+                json!([
+                    card("One More Time", json!({ "watchEndpoint": { "videoId": "abc" } })),
+                    card("Discovery", link("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM")),
+                    card("Mix", link("VLRDCLAK1", "MUSIC_PAGE_TYPE_PLAYLIST")),
+                    card("Daft Punk", link("UC1", "MUSIC_PAGE_TYPE_ARTIST")),
+                ])
+            ),
             shelf("Nothing playable", json!([])),
         ]);
         let shelves = home(&response);
         assert_eq!(shelves.len(), 1);
         let items = &shelves[0].items;
-        assert!(matches!(&items[0], HomeItem::Song(s) if s.video_id == "abc" && s.artist() == "Daft Punk"));
+        assert!(
+            matches!(&items[0], HomeItem::Song(s) if s.video_id == "abc" && s.artist() == "Daft Punk")
+        );
         assert!(matches!(&items[1], HomeItem::Collection(c) if c.id == "MPREb_1"));
         assert!(matches!(&items[2], HomeItem::Collection(c) if c.id == "RDCLAK1"));
         assert!(matches!(&items[3], HomeItem::Artist(a) if a.id == "UC1"));
@@ -662,7 +668,8 @@ mod tests {
             "continuations": token("page2"),
         } } });
         assert_eq!(home_continuation(&first).as_deref(), Some("page2"));
-        let last = json!({ "continuationContents": { "sectionListContinuation": { "contents": [] } } });
+        let last =
+            json!({ "continuationContents": { "sectionListContinuation": { "contents": [] } } });
         assert_eq!(home_continuation(&last), None);
     }
 

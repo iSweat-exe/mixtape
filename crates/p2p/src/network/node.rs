@@ -707,7 +707,9 @@ mod tests {
     fn a_refusal_from_an_older_build_is_still_read() {
         let old = r#"{"refuse":{"reason":"invitation expired"}}"#;
         let frame: Frame = serde_json::from_str(old).unwrap();
-        assert!(matches!(frame, Frame::Refuse { reason, acl } if reason == "invitation expired" && acl.is_empty()));
+        assert!(
+            matches!(frame, Frame::Refuse { reason, acl } if reason == "invitation expired" && acl.is_empty())
+        );
     }
 
     #[test]
@@ -717,7 +719,9 @@ mod tests {
 
     #[test]
     fn only_known_refusal_reasons_are_repeated() {
-        for known in ["invitation expired", "invitation already used", "not a member of this playlist"] {
+        for known in
+            ["invitation expired", "invitation already used", "not a member of this playlist"]
+        {
             assert_eq!(leak_reason(known.to_owned()), known);
         }
         assert_eq!(leak_reason("<script>".to_owned()), "refused by the host");

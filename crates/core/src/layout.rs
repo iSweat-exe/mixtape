@@ -125,9 +125,7 @@ fn profile_dir(
     root: Option<PathBuf>,
     profile: &str,
 ) -> Option<PathBuf> {
-    root.map(|r| {
-        if profile == DEFAULT_PROFILE { r } else { r.join(names::PROFILES).join(profile) }
-    })
+    root.map(|r| if profile == DEFAULT_PROFILE { r } else { r.join(names::PROFILES).join(profile) })
 }
 
 /// Settings and preferences of the active profile (`%APPDATA%\mixtape`).

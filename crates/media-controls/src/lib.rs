@@ -115,7 +115,7 @@ mod native {
 
 /// `on_command` receives what the system's controls ask for.
 pub fn init<R: Runtime>(
-    on_command: impl Fn(&AppHandle<R>, Command) + Send + Sync + 'static,
+    on_command: impl Fn(&AppHandle<R>, Command) + Send + Sync + 'static
 ) -> TauriPlugin<R> {
     Builder::<R, ()>::new("media-controls")
         .setup(move |app, api| {

@@ -469,10 +469,8 @@ impl Acl {
                         cutoff: BTreeMap::new(),
                     };
                     if capability.capability.single_use {
-                        let rank = (
-                            confirmed.get(user).copied().unwrap_or(u64::MAX),
-                            *user.as_bytes(),
-                        );
+                        let rank =
+                            (confirmed.get(user).copied().unwrap_or(u64::MAX), *user.as_bytes());
                         let nonce = capability.capability.nonce.clone();
                         if single_use.get(&nonce).is_none_or(|(best, ..)| rank < *best) {
                             single_use.insert(nonce, (rank, *user, a));

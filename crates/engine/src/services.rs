@@ -58,8 +58,7 @@ impl Services {
         let cookies = settings::load_chunked(settings::YTMUSIC_COOKIES)
             .map(mixtape_provider_ytmusic::Cookies);
         let saved = Settings::load();
-        let soundcloud =
-            SoundCloud::new(credentials(&saved.soundcloud, settings::load_secret()));
+        let soundcloud = SoundCloud::new(credentials(&saved.soundcloud, settings::load_secret()));
         Self {
             ytmusic: YtMusic::new(cookies),
             deezer: Deezer::new(),
