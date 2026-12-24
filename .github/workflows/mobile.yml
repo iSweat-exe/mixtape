@@ -1,13 +1,14 @@
 # Builds the phone applications: an APK for Android and an unsigned IPA for iOS, to be
 # installed by hand (sideloading). Copy this file to .github/workflows/mobile.yml.
-# Run it from the Actions tab, or push a `mobile/...` branch or a `v...` tag.
+# release.yml calls it for each release. To try a build without publishing, run it from the
+# Actions tab or push a `mobile/...` branch.
 name: Mobile app
 
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: ["mobile/**"]
-    tags: ["v*"]
 
 permissions:
   contents: read

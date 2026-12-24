@@ -50,7 +50,8 @@ secret, or a website client ID. Discord Rich Presence needs an application ID in
 ## Phones
 
 `scripts/ci/mobile-app.yml` builds an APK and an unsigned IPA on GitHub: copy it to
-`.github/workflows/mobile.yml`, then run "Mobile app" from the Actions tab. The APK installs
+`.github/workflows/mobile.yml`, then run "Mobile app" from the Actions tab to try a
+build. Releases build them too (see "Publishing a version"). The APK installs
 directly (allow installation from your browser or file manager); the IPA goes through
 AltStore, SideStore or Sideloadly, which sign it with your Apple ID. For Android updates
 that keep your data, set the secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`
@@ -61,7 +62,6 @@ and a media session on Android, an audio session and "now playing" on iOS.
 
 Limits on a phone:
 
-- these builds have never run on a device;
 - notifications only arrive while Mixtape is running: there is no server to push them;
 - without yt-dlp, a YouTube Music track its web API refuses does not play;
 - no profile switching, file picking (import, export, photo, backgrounds, local files),
@@ -73,9 +73,10 @@ Spotify, signing in to YouTube Music (a session opened by the GPUI application i
 importing Spotify playlists, listening sessions, media keys, tray icon, global shortcuts,
 Last.fm, updates. 
 
-### Publishing a phone version
+### Publishing a version
 
-Set the version in `Cargo.toml` and `tauri.conf.json`, commit, then push the tag
-`mobile-vX.Y.Z`. The workflow publishes the APK, the IPA and the SideStore source. Installed
-applications announce it at their next launch. On iOS, add this source once in SideStore:
+Set the version in `Cargo.toml` and `crates/app-tauri/tauri.conf.json`, run `cargo check` to
+update `Cargo.lock`, commit, then push the tag `vX.Y.Z`. One release gets the computer
+packages, the APK and the IPA, and the SideStore source is updated. Installed applications
+announce it at their next launch. On iOS, add this source once in SideStore:
 `https://github.com/iSweat-exe/mixtape/releases/download/mobile-source/sidestore.json`.

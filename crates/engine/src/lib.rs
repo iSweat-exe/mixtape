@@ -21,7 +21,7 @@ mod update;
 pub use account::{
     YOUTUBE_MUSIC_URL, YOUTUBE_SIGN_IN_URL, is_youtube_session, save_youtube_session,
 };
-pub use update::{COMPUTER_TAG, NewVersion, PHONE_TAG, check_update};
+pub use update::{NewVersion, check_update};
 pub use browse::{
     AccountLibrary, LikedTrack, LyricLine, LyricsDto, Page, SearchPage, Shelf, Shelves, Tile,
     lyrics,

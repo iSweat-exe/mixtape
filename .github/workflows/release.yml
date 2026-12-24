@@ -3,13 +3,16 @@
 #
 # - Windows: the Mixtape installer (crates/installer), signed with ed25519.
 # - macOS, Linux: cargo-packager packages.
+# - Android, iOS: an APK and an unsigned IPA (mobile.yml), in the same release, plus the
+#   SideStore source on the fixed `mobile-source` release.
 # - The `update.json` update feed is regenerated on each release from the
 #   GitHub releases (`mixtape-pack feed`) and uploaded to the fixed `updates`
 #   release, whose address never changes.
 #
 # Repository secret: MIXTAPE_SIGNING_KEY (ed25519 seed, 64 hex characters;
 # `mixtape-pack key` prints the public key). Without it, the installers are not
-# signed (avoid in production).
+# signed (avoid in production). For the phones: ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS.
 name: Release
 
 on:
@@ -48,6 +51,11 @@ jobs:
           project=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           if [ "$project" != "$tag" ]; then
             echo "::error::tag ($tag) does not match the Cargo.toml version ($project)"
+            exit 1
+          fi
+          # The phone applications carry the version of this file.
+          if ! grep -q "\"version\": \"$tag\"" crates/app-tauri/tauri.conf.json; then
+            echo "::error::tag ($tag) does not match the version of tauri.conf.json"
             exit 1
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
@@ -138,13 +146,21 @@ jobs:
           name: package-${{ matrix.platform }}
           path: target/packages/*
 
+  mobile:
+    name: Phones
+    needs: check
+    uses: ./.github/workflows/mobile.yml
+    secrets: inherit
+
+  # Nothing is published unless every platform was built.
   publish:
-    needs: [check, windows, unix]
+    needs: [check, windows, unix, mobile]
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -154,6 +170,19 @@ jobs:
         with:
           name: tool-pack
           path: tool
+      - uses: actions/download-artifact@v4
+        with:
+          path: phones
+          pattern: Mixtape-*
+          merge-multiple: true
+      - name: Phone packages
+        shell: bash
+        run: |
+          version="${{ needs.check.outputs.version }}"
+          apk=$(find phones -name '*.apk' | head -1)
+          ipa=$(find phones -name '*.ipa' | head -1)
+          cp "$apk" "dist/Mixtape_${version}_android.apk"
+          cp "$ipa" "dist/Mixtape_${version}_ios-unsigned.ipa"
       - name: Release
         shell: bash
         run: |
@@ -179,3 +208,16 @@ jobs:
           if [ "${{ needs.check.outputs.prerelease }}" = "false" ]; then
             gh release upload "$GITHUB_REF_NAME" latest.json --clobber
           fi
+      # A fixed release holds the SideStore source, so that its address never changes.
+      - name: SideStore source
+        shell: bash
+        run: |
+          base="https://github.com/$GH_REPO/releases/download"
+          ipa="Mixtape_${{ needs.check.outputs.version }}_ios-unsigned.ipa"
+          cp crates/app-tauri/icons/128x128@2x.png icon.png
+          python scripts/ci/sidestore_source.py "dist/$ipa" \
+            "$base/$GITHUB_REF_NAME/$ipa" "$base/mobile-source/icon.png" sidestore.json
+          gh release view mobile-source >/dev/null 2>&1 || \
+            gh release create mobile-source --title "SideStore source" --latest=false \
+              --prerelease --notes "Files generated on each release. Do not edit."
+          gh release upload mobile-source sidestore.json icon.png --clobber
