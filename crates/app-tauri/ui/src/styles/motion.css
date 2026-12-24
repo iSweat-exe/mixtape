@@ -102,6 +102,9 @@ input {
 .button:active:not(:disabled),
 .icon-button:active:not(:disabled),
 .pills button:active,
+.tabs button:active,
+.top-row > button:active,
+.bottom-nav .nav-item:active,
 .segmented button:active,
 .dropdown:active {
   scale: 0.94;
@@ -124,17 +127,25 @@ input {
 .like.pressed[aria-pressed="true"] .icon {
   animation: beat 0.38s var(--ease);
 }
-.nav-item:hover {
-  color: var(--text);
-  background: var(--fill);
+@media (hover: hover) {
+  .nav-item:hover {
+    color: var(--text);
+    background: var(--fill);
+  }
 }
-.option:hover {
-  background: var(--fill);
+@media (hover: hover) {
+  .option:hover {
+    background: var(--fill);
+  }
 }
 .track .icon-button {
   opacity: 0.55;
 }
-.track:hover .icon-button,
+@media (hover: hover) {
+  .track:hover .icon-button {
+    opacity: 1;
+  }
+}
 .track .icon-button[aria-pressed="true"],
 .track .icon-button:focus-visible {
   opacity: 1;

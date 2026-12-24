@@ -162,8 +162,10 @@
 .lyrics button:disabled {
   opacity: 1;
 }
-.lyrics[data-synced] button:hover {
-  color: color-mix(in srgb, var(--text) 72%, transparent);
+@media (hover: hover) {
+  .lyrics[data-synced] button:hover {
+    color: color-mix(in srgb, var(--text) 72%, transparent);
+  }
 }
 .lyrics[data-synced] [aria-current] button {
   color: var(--text);
@@ -213,8 +215,10 @@
   padding: 8px 10px;
   border-radius: 10px;
 }
-.up-next button:hover {
-  background: var(--chip);
+@media (hover: hover) {
+  .up-next button:hover {
+    background: var(--chip);
+  }
 }
 .up-next .names {
   flex: 1;
@@ -267,6 +271,7 @@
   margin: 4px 0 0;
   font-size: 22px;
   font-weight: 600;
+  -webkit-user-select: text;
   user-select: text;
 }
 @media (max-width: 860px) {

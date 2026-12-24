@@ -9,7 +9,8 @@ import { Card } from "../../ui/layout";
 
 const BANDS = ["31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
 const RANGE = 12;
-const db = (value: number) => `${value > 0 ? "+" : ""}${Math.round(value * 10) / 10} dB`;
+const signed = (value: number) => `${value > 0 ? "+" : ""}${Math.round(value * 10) / 10}`;
+const db = (value: number) => `${signed(value)} dB`;
 
 export function Equalizer() {
   const { api, t } = useServices();
@@ -63,7 +64,10 @@ export function Equalizer() {
           const part = (value: number) => `${((value + RANGE) / (2 * RANGE)) * 100}%`;
           return (
             <label key={name} onDoubleClick={() => band(index, 0)}>
-              <output>{db(gain)}</output>
+              <output>
+                {signed(gain)}
+                <span className="unit"> dB</span>
+              </output>
               <input
                 type="range"
                 min={-RANGE}

@@ -240,7 +240,11 @@ form {
   content-visibility: visible;
   background: var(--raised);
 }
-.track:hover,
+@media (hover: hover) {
+  .track:hover {
+    background: var(--fill);
+  }
+}
 .track[aria-current] {
   background: var(--fill);
 }
@@ -397,8 +401,10 @@ form {
   background: var(--fill);
   font-weight: 700;
 }
-.quick button:hover {
-  background: var(--chip);
+@media (hover: hover) {
+  .quick button:hover {
+    background: var(--chip);
+  }
 }
 .quick .cover {
   width: 68px;
@@ -553,9 +559,11 @@ form {
   border-radius: 10px;
   text-align: left;
 }
-.art-grid.as-list .art-card:hover,
-.grid.as-list .tile:hover:not(:disabled) {
-  background: var(--fill);
+@media (hover: hover) {
+  .art-grid.as-list .art-card:hover,
+  .grid.as-list .tile:hover:not(:disabled) {
+    background: var(--fill);
+  }
 }
 .art-grid.as-list .art-card > .cover,
 .grid.as-list .tile .cover {
@@ -598,8 +606,14 @@ form {
   top: calc(100cqw - 54px);
   right: 8px;
 }
-.tile-box:hover .card-play,
-.art-box:hover .card-play,
+@media (hover: hover) {
+  .tile-box:hover .card-play,
+  .art-box:hover .card-play {
+    opacity: 1;
+    translate: 0;
+    pointer-events: auto;
+  }
+}
 .card-play:focus-visible {
   opacity: 1;
   translate: 0;
@@ -996,6 +1010,8 @@ form {
 }
 .facts div {
   display: flex;
+  /* A value too long for the line of its label goes under it, whole. */
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 16px;
   padding: 6px 0;
@@ -1004,9 +1020,10 @@ form {
   color: var(--muted);
 }
 .facts dd {
-  margin: 0;
+  margin: 0 0 0 auto;
   text-align: right;
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1211,8 +1228,10 @@ details summary {
   padding: 4px 8px;
   border-radius: 20px;
 }
-.online:hover {
-  background: var(--fill);
+@media (hover: hover) {
+  .online:hover {
+    background: var(--fill);
+  }
 }
 
 /* On a phone, the playlist to come back to is its cover, with its name over it. */

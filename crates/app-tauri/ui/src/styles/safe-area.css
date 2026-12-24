@@ -11,13 +11,17 @@
 .shell {
   padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
-/* The pages of a phone scroll behind the status bar, and fade away under it. */
+/* The pages of a phone scroll behind the status bar. */
 :root[data-mobile] .shell {
   padding-top: 0;
 }
-:root[data-mobile] .shell main {
-  padding-top: calc(14px + var(--safe-top));
-  mask-image: linear-gradient(transparent, #000 var(--safe-top));
+/* Wide, nothing covers their top: they fade away under the status bar. A narrow phone has its
+   header there, and `narrow.css` leaves it the room. */
+@media (min-width: 761px) {
+  :root[data-mobile] .shell main {
+    padding-top: calc(14px + var(--safe-top));
+    mask-image: linear-gradient(transparent, #000 var(--safe-top));
+  }
 }
 :root[data-mobile] .shell .sidebar {
   padding-top: calc(12px + var(--safe-top));
@@ -94,6 +98,10 @@
 /* A horizontal drag on a slider moves it, not the page. */
 :root[data-mobile] input[type="range"] {
   touch-action: pan-y;
+}
+/* The bands of the equalizer stand up: a vertical drag moves them. */
+:root[data-mobile] .bands input[type="range"] {
+  touch-action: pan-x;
 }
 /* Under 16px, iOS zooms into the field that is touched. */
 :root[data-mobile] :is(input:not([type="range"], [type="checkbox"]), textarea, select) {

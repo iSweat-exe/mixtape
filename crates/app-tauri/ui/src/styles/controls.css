@@ -44,8 +44,10 @@ button:disabled {
 .button.ghost {
   background: none;
 }
-.button.ghost:hover:not(:disabled) {
-  background: var(--fill);
+@media (hover: hover) {
+  .button.ghost:hover:not(:disabled) {
+    background: var(--fill);
+  }
 }
 .button.tall {
   min-height: 48px;
@@ -67,9 +69,11 @@ button:disabled {
   color: var(--muted);
   flex: none;
 }
-.icon-button:hover:not(:disabled) {
-  background: var(--fill);
-  color: var(--text);
+@media (hover: hover) {
+  .icon-button:hover:not(:disabled) {
+    background: var(--fill);
+    color: var(--text);
+  }
 }
 .icon-button[aria-pressed="true"] {
   color: var(--accent);
@@ -156,11 +160,17 @@ input[type="file"] {
   border-radius: 50%;
   background: var(--text);
 }
-.range:hover:not(:disabled)::-webkit-slider-runnable-track,
+@media (hover: hover) {
+  .range:hover:not(:disabled)::-webkit-slider-runnable-track {
+    height: 8px;
+  }
+  .range:hover:not(:disabled)::-webkit-slider-thumb {
+    margin-top: -3px;
+  }
+}
 .range:focus-visible::-webkit-slider-runnable-track {
   height: 8px;
 }
-.range:hover:not(:disabled)::-webkit-slider-thumb,
 .range:focus-visible::-webkit-slider-thumb {
   margin-top: -3px;
 }
@@ -402,7 +412,11 @@ input[role="switch"]:checked::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.menu button:hover,
+@media (hover: hover) {
+  .menu button:hover {
+    background: var(--fill);
+  }
+}
 .menu button:focus-visible {
   background: var(--fill);
   outline: none;

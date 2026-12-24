@@ -47,13 +47,19 @@ body {
     "Segoe UI",
     sans-serif;
   overflow: hidden;
-  /* An application, not a document: dragging does not select its labels. */
+  /* An application, not a document: dragging does not select its labels, a tap lays no blue
+     box over what is touched, a long press offers no menu of the browser. iOS still wants the
+     prefix. */
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
 }
 input,
 .lyrics,
 .error,
 .toast {
+  -webkit-user-select: text;
   user-select: text;
 }
 img {

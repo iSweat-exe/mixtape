@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useServices } from "../../state/services";
@@ -36,7 +36,15 @@ export function About() {
                 {rows.map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd>{value}</dd>
+                    {/* A path breaks after its separators rather than inside a name. */}
+                    <dd>
+                      {value.split(/(?<=[/\\])/).map((part, i) => (
+                        <Fragment key={i}>
+                          {part}
+                          <wbr />
+                        </Fragment>
+                      ))}
+                    </dd>
                   </div>
                 ))}
               </dl>

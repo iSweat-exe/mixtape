@@ -10,6 +10,14 @@ const PHONES = [
 
 type Insets = (typeof PHONES)[number]["insets"];
 
+// A phone by its user agent too: the styles of phones hang on it.
+test.use({
+  userAgent:
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36",
+  hasTouch: true,
+  isMobile: true,
+});
+
 /** Stands for what the system covers, as the Android side gives it. */
 async function cover(page: Page, insets: Insets) {
   await page.evaluate((sizes) => {

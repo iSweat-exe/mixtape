@@ -36,7 +36,12 @@ class NowPlayingArgs {
 @TauriPlugin
 class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
-        webView.post { SafeArea.follow(webView) }
+        webView.post {
+            SafeArea.follow(webView)
+            // Those of the web view itself, drawn by Android: the styles cannot reach them.
+            webView.isVerticalScrollBarEnabled = false
+            webView.isHorizontalScrollBarEnabled = false
+        }
     }
 
     @Command

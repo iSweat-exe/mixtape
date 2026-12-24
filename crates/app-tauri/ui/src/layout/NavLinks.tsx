@@ -48,7 +48,9 @@ export function NavLinks({ tabs = false }: { tabs?: boolean }) {
             onClick={() => go(link.route)}
           >
             <Icon name={link.icon} filled={route.page === link.page} />
-            {t(link.label ?? (link.page as Exclude<Link["page"], "listen">))}
+            <span className="nav-label">
+              {t(link.label ?? (link.page as Exclude<Link["page"], "listen">))}
+            </span>
             {link.page === "listen" && live && <span className="live" aria-hidden="true" />}
           </button>
           {link.page === "friends" && (
