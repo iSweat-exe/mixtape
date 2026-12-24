@@ -158,6 +158,7 @@ impl AppShell {
         &mut self,
         cx: &mut Context<Self>,
     ) {
+        self.scroll_home(cx);
         // File dragged out of the window without being dropped: the veil disappears.
         if self
             .drag

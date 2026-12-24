@@ -1,0 +1,237 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::{Arc, Mutex};
+
+use mixtape_audio::{Status, TrackInfo};
+
+use super::*;
+
+#[derive(Default)]
+struct Log {
+    calls: Vec<String>,
+    events: Vec<PlayerEvent>,
+    state: Option<PlaybackState>,
+    position: Duration,
+    loads: u64,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Arc<Mutex<Log>>);
+
+impl Fake {
+    fn log(&self) -> std::sync::MutexGuard<'_, Log> {
+        self.0.lock().unwrap()
+    }
+}
+
+impl Output for Fake {
+    fn load(
+        &self,
+        _spec: SourceSpec,
+        _hint: Option<Duration>,
+    ) -> u64 {
+        let mut log = self.log();
+        log.loads += 1;
+        log.calls.push("load".into());
+        log.state = Some(PlaybackState::Playing);
+        log.loads
+    }
+    fn play(&self) {
+        self.log().state = Some(PlaybackState::Playing);
+    }
+    fn pause(&self) {
+        self.log().state = Some(PlaybackState::Paused);
+    }
+    fn stop(&self) {
+        self.log().calls.push("stop".into());
+    }
+    fn seek(
+        &self,
+        position: Duration,
+    ) {
+        self.log().calls.push(format!("seek {}", position.as_millis()));
+    }
+    fn set_volume(
+        &self,
+        volume: f32,
+    ) {
+        self.log().calls.push(format!("volume {volume}"));
+    }
+    fn status(&self) -> Status {
+        let log = self.log();
+        Status {
+            state: log.state.clone().unwrap_or(PlaybackState::Idle),
+            position: log.position,
+            duration: None,
+            info: TrackInfo::default(),
+        }
+    }
+    fn poll_events(&self) -> Vec<PlayerEvent> {
+        std::mem::take(&mut self.log().events)
+    }
+}
+
+fn track(id: &str) -> TrackRef {
+    TrackRef::new(ProviderId::YtMusic, id)
+}
+
+fn ready() -> Result<Resolved, String> {
+    let spec = SourceSpec::Http { url: "http://x".into(), headers: Vec::new() };
+    Ok(Resolved::Ready { spec, via: ProviderId::YtMusic })
+}
+
+fn setup() -> (Controller, Fake) {
+    let fake = Fake::default();
+    (Controller::new(Some(Box::new(fake.clone()))), fake)
+}
+
+/// Starts a list and answers its job.
+fn playing(
+    c: &mut Controller,
+    ids: &[&str],
+) {
+    let job = c.play_list(ids.iter().map(|i| track(i)).collect(), 0).unwrap();
+    c.finish(job.generation, ready());
+}
+
+#[test]
+fn a_played_list_is_loading_then_playing() {
+    let (mut c, _) = setup();
+    let job = c.play_list(vec![track("a"), track("b")], 1).unwrap();
+    assert_eq!(job.track.id, "b");
+    assert!(c.snapshot().loading && !c.snapshot().playing);
+    c.finish(job.generation, ready());
+    let s = c.snapshot();
+    assert!(s.playing && !s.loading);
+    assert_eq!(s.current, Some(1));
+    assert_eq!(s.via, None);
+}
+
+#[test]
+fn an_index_outside_the_list_does_nothing() {
+    let (mut c, _) = setup();
+    assert_eq!(c.play_list(vec![track("a")], 1), None);
+    assert_eq!(c.jump(3), None);
+    assert_eq!(c.remove(3), None);
+}
+
+#[test]
+fn a_late_answer_is_ignored() {
+    let (mut c, fake) = setup();
+    let old = c.play_list(vec![track("a"), track("b")], 0).unwrap();
+    let new = c.skip_next().unwrap();
+    c.finish(old.generation, ready());
+    assert!(c.snapshot().loading);
+    assert!(!fake.log().calls.contains(&"load".to_owned()));
+    c.finish(new.generation, ready());
+    assert!(c.snapshot().playing);
+}
+
+#[test]
+fn the_end_of_a_track_starts_the_next_one() {
+    let (mut c, fake) = setup();
+    playing(&mut c, &["a", "b"]);
+    fake.log().events.push(PlayerEvent::Ended { load_id: 1 });
+    assert_eq!(c.tick().unwrap().track.id, "b");
+}
+
+#[test]
+fn an_old_end_event_is_ignored() {
+    let (mut c, fake) = setup();
+    playing(&mut c, &["a", "b", "c"]);
+    fake.log().events.push(PlayerEvent::Ended { load_id: 99 });
+    assert_eq!(c.tick(), None);
+}
+
+#[test]
+fn a_failure_is_shown_and_play_retries() {
+    let (mut c, fake) = setup();
+    playing(&mut c, &["a"]);
+    fake.log()
+        .events
+        .push(PlayerEvent::Failed { load_id: 1, message: "broken".into() });
+    assert_eq!(c.tick(), None);
+    assert_eq!(c.snapshot().error.as_deref(), Some("broken"));
+    assert_eq!(c.toggle().unwrap().track.id, "a");
+    assert_eq!(c.snapshot().error, None);
+}
+
+#[test]
+fn toggle_pauses_and_resumes() {
+    let (mut c, _) = setup();
+    playing(&mut c, &["a"]);
+    assert_eq!(c.toggle(), None);
+    assert!(!c.snapshot().playing);
+    assert_eq!(c.toggle(), None);
+    assert!(c.snapshot().playing);
+}
+
+#[test]
+fn previous_restarts_a_track_already_under_way() {
+    let (mut c, fake) = setup();
+    playing(&mut c, &["a", "b"]);
+    fake.log().position = Duration::from_secs(10);
+    assert_eq!(c.skip_previous(), None);
+    assert!(fake.log().calls.contains(&"seek 0".to_owned()));
+}
+
+#[test]
+fn removing_the_current_track_moves_on_and_the_last_one_stops() {
+    let (mut c, _) = setup();
+    playing(&mut c, &["a", "b"]);
+    assert_eq!(c.remove(0).unwrap().track.id, "b");
+    assert_eq!(c.remove(0), None);
+    let s = c.snapshot();
+    assert!(s.queue.is_empty() && !s.loading && !s.playing);
+}
+
+#[test]
+fn the_first_queued_track_starts() {
+    let (mut c, _) = setup();
+    assert_eq!(c.enqueue(track("a")).unwrap().track.id, "a");
+    assert_eq!(c.enqueue(track("b")), None);
+    assert_eq!(c.snapshot().queue.len(), 2);
+}
+
+#[test]
+fn look_alikes_wait_for_the_user() {
+    let (mut c, _) = setup();
+    let job = c.play_list(vec![TrackRef::new(ProviderId::Deezer, "1")], 0).unwrap();
+    c.finish(job.generation, Ok(Resolved::Confirm(vec![(track("alike"), 0.7)])));
+    assert_eq!(c.snapshot().choices[0].score, 70);
+    let job = c.choose(Some(0)).unwrap();
+    assert_eq!(job.track.id, "alike");
+    c.finish(job.generation, ready());
+    assert_eq!(c.snapshot().via.as_deref(), Some(ProviderId::YtMusic.as_str()));
+    assert!(c.snapshot().choices.is_empty());
+}
+
+#[test]
+fn volume_stays_in_range_and_reaches_the_output() {
+    let (mut c, fake) = setup();
+    c.set_volume(2.0);
+    assert!((c.snapshot().volume - 1.0).abs() < f32::EPSILON);
+    c.set_volume(f32::NAN);
+    assert!(c.snapshot().volume.abs() < f32::EPSILON);
+    assert!(fake.log().calls.contains(&"volume 0".to_owned()));
+}
+
+#[test]
+fn without_a_sound_device_the_queue_still_works() {
+    let mut c = Controller::new(None);
+    let job = c.play_list(vec![track("a")], 0).unwrap();
+    c.finish(job.generation, ready());
+    assert_eq!(c.snapshot().error.as_deref(), Some("no audio device"));
+    assert_eq!(c.tick(), None);
+}
+
+#[test]
+fn a_track_survives_the_trip_to_the_front_end() {
+    let mut t = track("a");
+    t.title = Some("T".into());
+    t.artist = Some("A".into());
+    let back = TrackDto::from(&t).to_ref().unwrap();
+    assert_eq!(back, t);
+    let unknown = TrackDto { provider: "nope".into(), ..TrackDto::from(&t) };
+    assert_eq!(unknown.to_ref(), None);
+}

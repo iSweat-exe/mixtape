@@ -22,6 +22,7 @@ use crate::shell::{AppShell, Screen};
 
 mod account;
 mod fallback;
+mod home;
 mod pages;
 
 /// Score from which the SoundCloud equivalent of a track refused by YouTube is
@@ -42,6 +43,12 @@ pub struct BrowseState {
     pub artist: Option<View<ArtistPage>>,
     pub album: Option<View<AlbumPage>>,
     pub library: Option<View<Library>>,
+    /// Recommendations shown on the home page.
+    pub home: Option<View<home::HomeFeed>>,
+    /// The recommendations are unfolded and load further pages while scrolling.
+    home_expanded: bool,
+    /// Scroll position of the central area.
+    pub scroll: ScrollHandle,
     /// Screen we came from, for the Back button.
     pub back: Vec<Screen>,
     generation: u64,
@@ -166,7 +173,8 @@ impl AppShell {
             ProviderId::SoundCloud => self.services.soundcloud.is_configured(),
             // Premium account signed in to librespot; otherwise, fallback.
             ProviderId::Spotify => self.services.spotify.can_stream(),
-            // Planned, not wired up yet: their tracks go through the fallback.
+            // No readable stream (Deezer) or not wired up yet: their tracks go through
+            // the fallback.
             ProviderId::AppleMusic | ProviderId::Deezer | ProviderId::Tidal => false,
         }
     }

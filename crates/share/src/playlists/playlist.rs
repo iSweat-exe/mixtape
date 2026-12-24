@@ -511,6 +511,90 @@ impl SharedPlaylist {
         )
     }
 
+    /// Whether someone else already arrived with this single-use capability.
+    pub fn spent_by_other(
+        &self,
+        capability: &SignedCapability,
+        user: &PublicKey,
+    ) -> bool {
+        capability.capability.single_use
+            && self.acl_entries.values().any(|e| {
+                matches!(&e.body, AclBody::Join { user: u, capability: c, .. }
+                    if c == capability && u != user)
+            })
+    }
+
+    /// Whether the owner took this user's membership away.
+    pub fn is_removed(
+        &self,
+        user: &PublicKey,
+    ) -> bool {
+        self.acl.role(user).is_none()
+            && self
+                .acl_entries
+                .values()
+                .any(|e| matches!(&e.body, AclBody::SetRole { user: u, .. } if u == user))
+    }
+
+    /// Entries showing a removed user that they are no longer a member (empty for anyone
+    /// else). They carry the owner's signatures, so the user can check them.
+    pub fn removal_proof(
+        &self,
+        user: &PublicKey,
+    ) -> Vec<AclEntry> {
+        if !self.is_removed(user) {
+            return Vec::new();
+        }
+        self.acl_entries
+            .values()
+            .filter(|e| match &e.body {
+                AclBody::SetRole { user: u, .. } => u == user,
+                AclBody::Transfer { .. } => true,
+                _ => false,
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Owner only: names whoever arrived with a single-use capability, so that a later
+    /// arrival with the same one cannot take their place. Returns the new entries, to
+    /// broadcast (none for other members, or when everyone is already named).
+    pub fn confirm_single_use(&mut self) -> Result<Vec<AclEntry>> {
+        if self.me.user() != self.acl.owner() {
+            return Ok(Vec::new());
+        }
+        let mut named = std::collections::HashSet::new();
+        let mut arrivals: BTreeMap<String, Vec<PublicKey>> = BTreeMap::new();
+        for e in self.acl_entries.values() {
+            match &e.body {
+                AclBody::SetRole { user, .. } => {
+                    named.insert(*user);
+                }
+                AclBody::Join { user, capability, .. } if capability.capability.single_use => {
+                    arrivals.entry(capability.capability.nonce.clone()).or_default().push(*user);
+                }
+                _ => {}
+            }
+        }
+        let mut fresh = Vec::new();
+        for users in arrivals.into_values() {
+            if users.iter().any(|u| named.contains(u)) {
+                continue;
+            }
+            // The same choice as the member log makes without a confirmation.
+            let Some(winner) = users.into_iter().min_by_key(|u| *u.as_bytes()) else {
+                continue;
+            };
+            if let Some(role) = self.acl.role(&winner)
+                && role != Role::Owner
+            {
+                fresh.push(self.set_role(winner, Some(role))?);
+                named.insert(winner);
+            }
+        }
+        Ok(fresh)
+    }
+
     /// `Join` entry that the arrival signs with the received capability.
     pub fn join_entry(
         me: &Identity,

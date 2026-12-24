@@ -33,7 +33,7 @@
 </p>
 
 > [!WARNING]
-> **Version 1.1.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music, Deezer and Tidal only exists as a draft.
+> **Version 1.1.0-rc.1 (pre-release).** The installers are in the [Releases](../../releases); you can also build the application yourself (see [Install](#install)). Support for Apple Music and Tidal only exists as a draft.
 
 ## Why mixtape
 
@@ -79,6 +79,7 @@ The screenshots show a fresh install: fake first name, no account linked.
 | Spotify | A **Premium** account for playback | Unofficial connection ("unofficial" mode) |
 | YouTube Music | An account | Unofficial integration. If a track has no direct stream, mixtape offers to install [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); nothing is downloaded without your consent |
 | SoundCloud | No account | Disabled by default, enable it in the settings. Tracks with an encrypted stream (DRM) switch to YouTube Music |
+| Deezer | No account | Search only, disabled by default, enable it in the settings. Tracks play through YouTube Music |
 
 These integrations are neither official nor guaranteed: a service may break them at any time. See [`docs/providers-futurs.md`](docs/providers-futurs.md) for what comes next.
 
@@ -99,6 +100,10 @@ The command `cargo run -p xtask -- installer` produces a Windows installer local
 > If the build fails on `sccache`, a local `.cargo/config.toml` requires it without the tool being installed: delete that file or install `sccache`.
 
 Where the application stores its files on Windows: settings and playlists in `%APPDATA%\mixtape`, caches in `%LOCALAPPDATA%\mixtape`, secrets in the Windows credential vault.
+
+## New interface in progress (Tauri)
+
+The interface is being moved from GPUI to Tauri 2 and React, for desktop and phones. [`crates/app-tauri`](crates/app-tauri/README.md) has the main screens (home, search, library, queue, shared playlists, settings); its README lists what is still only in the current application.
 
 ## What mixtape does not do
 
@@ -126,6 +131,8 @@ The project is young and changes quickly. The roadmap is in [`docs/roadmap/miles
 | `crates/share` | the sharing model, without network: keys, roles, invitations, documents, listening |
 | `crates/p2p` | peer-to-peer synchronization (iroh transport) |
 | `crates/app-web` | browser prototype (WebAssembly) |
+| `crates/engine` | playback and queue, independent of the interface |
+| `crates/app-tauri` | new interface (Tauri 2, React) |
 
 To explore the components without launching the application: `mixtape --workshop`.
 

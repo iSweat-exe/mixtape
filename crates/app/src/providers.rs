@@ -1,4 +1,4 @@
-//! Planned services, not playable yet: Apple Music, Deezer, Tidal.
+//! Planned services, not playable yet: Apple Music, Tidal.
 //!
 //! Each has its own crate (`crates/provider-<name>`), enabled by a feature of this
 //! crate. Their sign-in and playback are not written yet; they already declare their
@@ -14,8 +14,6 @@ pub fn planned() -> Vec<Box<dyn Provider>> {
     let mut list: Vec<Box<dyn Provider>> = Vec::new();
     #[cfg(feature = "applemusic")]
     list.push(Box::new(mixtape_provider_applemusic::AppleMusic::new(None)));
-    #[cfg(feature = "deezer")]
-    list.push(Box::new(mixtape_provider_deezer::Deezer::new(None)));
     #[cfg(feature = "tidal")]
     list.push(Box::new(mixtape_provider_tidal::Tidal::new(None)));
     list

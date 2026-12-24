@@ -1,0 +1,25 @@
+[package]
+name = "mixtape-engine"
+description = "Playback without an interface: search, queue, resolution and player, driven by any front end"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+mixtape-core.workspace = true
+mixtape-provider.workspace = true
+mixtape-audio.workspace = true
+mixtape-userdata.workspace = true
+mixtape-lyrics.workspace = true
+mixtape-p2p.workspace = true
+mixtape-share.workspace = true
+mixtape-provider-deezer.workspace = true
+mixtape-provider-soundcloud.workspace = true
+# Without the GTK sign-in window: the front end brings its own.
+mixtape-provider-ytmusic = { path = "../provider-ytmusic", default-features = false }
+serde.workspace = true
+futures.workspace = true

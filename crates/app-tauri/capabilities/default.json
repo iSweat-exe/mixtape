@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The interface receives the events, calls the application's commands and asks for files.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized",
+    "core:window:allow-is-focused"
+  ]
+}

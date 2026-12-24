@@ -108,10 +108,12 @@ fn similarity(
     common / (a.len() + b.len()) as f32 * 2.0
 }
 
-/// Main artist of the reference, present among the candidate's artists.
+/// Main artist of the reference, present among the candidate's artists (or, for an upload
+/// named "Artist - Title", in its title).
 fn artist_matches(
     want: &str,
     cand: &[String],
+    cand_title: &str,
 ) -> f32 {
     let want = normalize(want);
     if want.is_empty() {
@@ -122,6 +124,9 @@ fn artist_matches(
     let main = normalize(want.split([',', '&']).next().unwrap_or(&want));
     if !main.is_empty() && cand_all.contains(&main) {
         return 1.0;
+    }
+    if !main.is_empty() && format!(" {} ", normalize(cand_title)).contains(&format!(" {main} ")) {
+        return 0.8;
     }
     similarity(&want, &cand_all)
 }
@@ -139,7 +144,8 @@ pub fn score(
     let want_title = want.title.as_deref().map(core_title).unwrap_or_default();
     let cand_title = core_title(&cand.title);
     let title = if want_title == cand_title { 1.0 } else { similarity(&want_title, &cand_title) };
-    let artist = artist_matches(want.artist.as_deref().unwrap_or_default(), &cand.artists);
+    let artist =
+        artist_matches(want.artist.as_deref().unwrap_or_default(), &cand.artists, &cand.title);
     let duration = match (want.duration_ms, cand.duration_ms) {
         (Some(a), Some(b)) => {
             let diff = a.abs_diff(b);
@@ -160,6 +166,18 @@ pub fn score(
 /// Score below which a candidate is not even proposed.
 const MIN_SCORE: f32 = 0.45;
 
+/// True if the candidate names artists and none has anything to do with the wanted one: the
+/// same title by someone else is another song, not worth proposing.
+fn other_artist(
+    want: &TrackRef,
+    cand: &TrackMeta,
+) -> bool {
+    let wanted = want.artist.as_deref().unwrap_or_default();
+    !normalize(wanted).is_empty()
+        && !cand.artists.is_empty()
+        && artist_matches(wanted, &cand.artists, &cand.title) == 0.0
+}
+
 /// Picks among the candidates returned by the target service.
 pub fn decide(
     want: &TrackRef,
@@ -179,7 +197,7 @@ pub fn decide(
     }
     let options: Vec<(Candidate, f32)> = scored
         .into_iter()
-        .filter(|(_, s, _)| *s >= MIN_SCORE)
+        .filter(|(c, s, _)| *s >= MIN_SCORE && (*s >= 1.0 || !other_artist(want, &c.meta)))
         .take(5)
         .map(|(c, s, _)| (c, s))
         .collect();
@@ -227,8 +245,41 @@ pub async fn find_equivalent(
     let Some(query) = query_for(want) else {
         return Ok(Match::NotFound);
     };
-    let found = tracks(target.search(&query, Kind::Track).await?);
+    let mut found = tracks(target.search(&query, Kind::Track).await?);
+    let first = decide(want, found.clone());
+    if matches!(first, Match::Certain(_)) {
+        return Ok(first);
+    }
+    // Not sure yet: ask otherwise, and decide among everything found. A failure here
+    // leaves what the first search gave.
+    if let Some(reversed) = reversed_query(want)
+        && let Ok(items) = target.search(&reversed, Kind::Track).await
+    {
+        add_new(&mut found, tracks(items));
+    }
+    if let Ok(items) = target.search_wide(&query).await {
+        add_new(&mut found, tracks(items));
+    }
     Ok(decide(want, found))
+}
+
+/// "Artist title": services do not rank both orders the same way.
+fn reversed_query(want: &TrackRef) -> Option<String> {
+    let title = want.title.as_deref()?.trim();
+    let artist = want.artist.as_deref()?.split([',', '&']).next()?.trim();
+    (!title.is_empty() && !artist.is_empty()).then(|| format!("{artist} {title}"))
+}
+
+/// Appends the candidates not already there.
+fn add_new(
+    found: &mut Vec<Candidate>,
+    more: Vec<Candidate>,
+) {
+    for c in more {
+        if !found.iter().any(|f| f.track.id == c.track.id) {
+            found.push(c);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -313,6 +364,142 @@ mod tests {
 
         let w = want("Glass Light", "The Blue Docks", 224);
         let m = decide(&w, vec![cand("z", "Totally Different Song", &["Nobody"], 100_000)]);
+        assert_eq!(m, Match::NotFound);
+    }
+
+    #[test]
+    fn the_same_title_by_someone_else_is_not_proposed() {
+        let w = want("Da Funk", "Daft Punk", 328);
+        let m = decide(&w, vec![cand("graves", "Da Funk", &["Lee Graves"], 356_000)]);
+        assert_eq!(m, Match::NotFound);
+    }
+
+    #[test]
+    fn an_upload_naming_the_artist_in_its_title_is_proposed() {
+        let w = want("Da Funk", "Daft Punk", 328);
+        let m = decide(&w, vec![cand("up", "Daft Punk - Da Funk", &["Some Channel"], 329_000)]);
+        assert!(matches!(m, Match::Uncertain(ref v) if v[0].0.track.id == "up"), "{m:?}");
+    }
+
+    #[test]
+    fn a_candidate_without_artists_is_still_proposed() {
+        let w = want("Da Funk", "Daft Punk", 328);
+        let m = decide(&w, vec![cand("bare", "Da Funk", &[], 328_000)]);
+        assert!(matches!(m, Match::Uncertain(_)), "{m:?}");
+    }
+
+    #[test]
+    fn the_second_query_puts_the_artist_first() {
+        let w = want("Da Funk", "Daft Punk & Friends", 328);
+        assert_eq!(query_for(&w).as_deref(), Some("Da Funk Daft Punk"));
+        assert_eq!(reversed_query(&w).as_deref(), Some("Daft Punk Da Funk"));
+    }
+
+    #[test]
+    fn candidates_are_not_listed_twice() {
+        let mut found = vec![cand("a", "A", &["X"], 1)];
+        add_new(&mut found, vec![cand("a", "A", &["X"], 1), cand("b", "B", &["X"], 1)]);
+        assert_eq!(found.len(), 2);
+    }
+
+    /// A service that answers each query with a fixed list.
+    struct Scripted {
+        by_query: Vec<(&'static str, Candidate)>,
+        wide: Vec<Candidate>,
+    }
+
+    fn items(found: Vec<Candidate>) -> Vec<Item> {
+        found.into_iter().map(|c| Item::Track { track: c.track, meta: c.meta }).collect()
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for Scripted {
+        fn id(&self) -> ProviderId {
+            ProviderId::YtMusic
+        }
+
+        fn capabilities(&self) -> crate::Capabilities {
+            crate::Capabilities {
+                requires_premium: false,
+                requires_login_for_search: false,
+                seek: true,
+                gapless: false,
+                isrc_search: false,
+            }
+        }
+
+        async fn search(
+            &self,
+            query: &str,
+            _kind: Kind,
+        ) -> Result<Vec<Item>> {
+            let found = self.by_query.iter().filter(|(q, _)| *q == query);
+            Ok(items(found.map(|(_, c)| c.clone()).collect()))
+        }
+
+        async fn search_wide(
+            &self,
+            _query: &str,
+        ) -> Result<Vec<Item>> {
+            Ok(items(self.wide.clone()))
+        }
+
+        async fn resolve(
+            &self,
+            _track: &TrackRef,
+        ) -> Result<TrackMeta> {
+            Err(crate::Error::NotFound(String::new()))
+        }
+
+        async fn open_stream(
+            &self,
+            _track: &TrackRef,
+        ) -> Result<crate::AudioSource> {
+            Err(crate::Error::NotFound(String::new()))
+        }
+
+        async fn user_playlists(&self) -> Result<Vec<crate::PlaylistRef>> {
+            Ok(Vec::new())
+        }
+    }
+
+    fn wrong() -> Candidate {
+        cand("graves", "Da Funk", &["Lee Graves"], 356_000)
+    }
+
+    fn right() -> Candidate {
+        cand("daft", "Da Funk", &["Daft Punk"], 329_000)
+    }
+
+    fn found_with(service: Scripted) -> Match {
+        let w = want("Da Funk", "Daft Punk", 328);
+        futures::executor::block_on(find_equivalent(&service, &w)).unwrap()
+    }
+
+    #[test]
+    fn the_reversed_query_finds_what_the_first_one_missed() {
+        let m = found_with(Scripted {
+            by_query: vec![("Da Funk Daft Punk", wrong()), ("Daft Punk Da Funk", right())],
+            wide: Vec::new(),
+        });
+        assert!(matches!(m, Match::Certain(ref c) if c.track.id == "daft"), "{m:?}");
+    }
+
+    #[test]
+    fn the_wide_search_is_the_last_resort() {
+        let m = found_with(Scripted {
+            by_query: vec![("Da Funk Daft Punk", wrong())],
+            wide: vec![right()],
+        });
+        assert!(matches!(m, Match::Certain(ref c) if c.track.id == "daft"), "{m:?}");
+    }
+
+    #[test]
+    fn nothing_by_the_right_artist_is_not_found() {
+        let m = found_with(Scripted {
+            by_query: vec![("Da Funk Daft Punk", wrong())],
+            wide: vec![wrong()],
+        });
         assert_eq!(m, Match::NotFound);
     }
 }

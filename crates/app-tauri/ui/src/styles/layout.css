@@ -1,0 +1,295 @@
+.shell {
+  display: grid;
+  grid-template: "side main" minmax(0, 1fr) "bar bar" auto / 220px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.window {
+  height: 100%;
+}
+/* Over the top of the interface: only the window buttons are painted. */
+.title-bar {
+  position: fixed;
+  z-index: 5;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  height: 36px;
+}
+.title-bar button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+.title-bar[data-focused="false"] button {
+  opacity: 0.45;
+}
+.title-bar button:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+.title-bar button:active {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.title-bar button:last-child:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+.title-bar button:last-child:active {
+  background: #b0281a;
+}
+.title-bar svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+/* The pages start under the strip; the sidebar and the background go up to the edge. */
+.title-bar ~ .shell main {
+  margin-top: 36px;
+  padding-top: 4px;
+}
+.title-bar ~ .shell .sidebar {
+  padding-top: 12px;
+}
+.background {
+  contain: strict;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.background[data-kind="gradient"] {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--accent) 30%, var(--surface)),
+    var(--surface) 65%
+  );
+}
+/* The middle square of a cover, wide enough to fill the window both ways. */
+.background img[data-square] {
+  top: 50%;
+  left: 50%;
+  width: 12.5vmax;
+  height: 12.5vmax;
+  translate: -50% -50%;
+}
+/* Drawn at an eighth of the window, then enlarged; past the edges to hide the pale rim. */
+.background img {
+  position: absolute;
+  top: 43.75%;
+  left: 43.75%;
+  width: 12.5%;
+  height: 12.5%;
+  object-fit: cover;
+  scale: 9.6;
+  will-change: transform, opacity;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.background img[data-loaded="true"] {
+  opacity: 1;
+}
+/* Like the pictures: blurred while small, so that each frame costs little. */
+.background canvas {
+  position: absolute;
+  top: 43.75%;
+  left: 43.75%;
+  width: 12.5%;
+  height: 12.5%;
+  scale: 8.4;
+}
+.background video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1.1;
+}
+.background div {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}
+[data-theme="bobine-light"] .background div {
+  background: #fff;
+}
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-height: 0;
+  padding: 18px 10px 10px;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 38%, transparent);
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 0 8px;
+}
+.logo img {
+  width: 26px;
+  height: 26px;
+}
+/* The pages and the shared playlists, one under the other. */
+.sidebar ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.nav-item[aria-current] {
+  background: var(--glass);
+  color: var(--text);
+}
+.nav-item[aria-current] .icon {
+  color: var(--accent);
+}
+.shared {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.shared header {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+}
+.shared h2 {
+  flex: 1;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.shared .cover {
+  width: 24px;
+}
+.sidebar footer {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.profile {
+  flex: 1;
+  min-width: 0;
+}
+.profile small {
+  display: block;
+}
+main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+  overflow-y: auto;
+  /* The scrollbar's room is kept: content does not shift when a page grows. */
+  scrollbar-gutter: stable;
+  padding: 24px;
+}
+main > * {
+  flex: none;
+}
+.bottom-nav {
+  display: none;
+}
+.player-bar {
+  grid-area: bar;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  height: 88px;
+  align-items: center;
+  gap: var(--gap);
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+.now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.now .cover {
+  width: 56px;
+}
+.centre,
+.transport,
+.timeline,
+.extras,
+.volume {
+  display: flex;
+  align-items: center;
+}
+.centre {
+  width: 100%;
+  max-width: 640px;
+  justify-self: center;
+  flex-direction: column;
+  gap: 4px;
+}
+.transport {
+  gap: 8px;
+}
+.transport .play {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.transport .play:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.transport [data-one] {
+  text-decoration: underline;
+}
+.timeline {
+  gap: 10px;
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline input {
+  flex: 1;
+}
+/* Room for the longest time, so that the slider never changes width. */
+.timeline span {
+  min-width: 44px;
+  text-align: center;
+}
+.extras {
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.volume {
+  gap: 6px;
+}
+.volume .range {
+  width: 90px;
+}

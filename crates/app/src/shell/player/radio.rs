@@ -1,11 +1,13 @@
 //! Autoplay: when the queue is about to run out, similar tracks are added so the music keeps
 //! going (Settings › Playback › Radio).
 //!
-//! "Similar" means what YouTube Music's search finds for the current track's artist and title,
-//! without the tracks already in the queue: no recommendation service is involved.
+//! "Similar" means YouTube Music's own radio of the current track (of its first search
+//! result, for a track from another service). If the radio gives nothing, the search results
+//! for the artist and title are used instead.
 
 use mixtape_audio::PlaybackState;
-use mixtape_core::TrackRef;
+use mixtape_core::{ProviderId, TrackRef};
+use mixtape_provider_ytmusic::{Song, YtMusic};
 use mixtape_ui::components::Tone;
 use mixtape_ui::gpui::*;
 use mixtape_ui::i18n::t;
@@ -38,12 +40,51 @@ fn pick_new(
     out
 }
 
+/// Tracks close to `seed`, best first. Blocking.
+pub(in crate::shell) fn similar(
+    yt: &YtMusic,
+    seed: &TrackRef,
+    query: &str,
+) -> mixtape_provider::Result<Vec<Song>> {
+    // A YouTube Music track has its own radio; any other one borrows that of the first
+    // track found under its name.
+    let mut found = Vec::new();
+    let video = if seed.provider == ProviderId::YtMusic {
+        Some(seed.id.clone())
+    } else {
+        found = yt.search_songs(query)?;
+        found.first().map(|s| s.video_id.clone())
+    };
+    if let Some(video) = video {
+        match yt.radio(&video) {
+            Ok(mut songs) => {
+                // The seed (or its twin on YouTube Music) is what just played.
+                songs.retain(|s| s.video_id != video);
+                if !songs.is_empty() {
+                    return Ok(songs);
+                }
+                tracing::warn!("empty radio, falling back to the search");
+            }
+            Err(e) => tracing::warn!("radio unavailable: {e}; falling back to the search"),
+        }
+    }
+    if found.is_empty() {
+        found = yt.search_songs(query)?;
+    }
+    Ok(found)
+}
+
 impl AppShell {
     /// Called by every tick: starts the radio when the last track of the queue is nearly over.
     pub(in crate::shell) fn radio_tick(
         &mut self,
         cx: &mut Context<Self>,
     ) {
+        // In a shared session the host owns the queue, and the group radio feeds it.
+        let session = self.social.listen.as_ref();
+        if session.is_some_and(|v| !v.am_host || self.social.group_radio.on) {
+            return;
+        }
         if !self.settings.audio.radio || self.playback.radio_busy {
             return;
         }
@@ -71,7 +112,8 @@ impl AppShell {
         self.playback.radio_busy = true;
         let query = format!("{} {}", display.artist, display.title);
         let yt = self.services.ytmusic.clone();
-        let task = cx.background_executor().spawn(async move { yt.search_songs(&query) });
+        let wanted = seed.clone();
+        let task = cx.background_executor().spawn(async move { similar(&yt, &wanted, &query) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |shell, cx| {

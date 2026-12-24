@@ -1,0 +1,199 @@
+/* The player of a phone, after the layout that phones are used to. */
+.full-player[data-layout="phone"] > .stage {
+  position: absolute;
+  inset: 0 0 22%;
+  mask-image: linear-gradient(#000 62%, transparent);
+  animation: fade 0.5s var(--ease);
+}
+.stage .cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+}
+/* Keeps the title of the header and the controls readable over any picture. */
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    color-mix(in srgb, var(--surface) 65%, transparent),
+    transparent 20%,
+    transparent 50%,
+    color-mix(in srgb, var(--surface) 70%, transparent)
+  );
+}
+.full-player[data-layout="phone"] > header {
+  justify-content: space-between;
+  gap: 8px;
+  /* Under the window buttons of a computer. */
+  padding: 40px 12px 0;
+}
+:root[data-mobile] .full-player[data-layout="phone"] > header {
+  padding-top: 12px;
+}
+.full-player[data-layout="phone"] > header .icon-button {
+  position: static;
+  border: 0;
+  background: none;
+}
+.full-player[data-layout="phone"] > header h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+.phone-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  container-type: size;
+}
+.phone-deck {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 14px;
+  min-height: 100cqh;
+  padding: 16px 24px 12px;
+}
+/* The card under the controls shows its head, to say that it is there. */
+.phone-scroll:has(.lyrics-preview) .phone-deck {
+  min-height: calc(100cqh - 64px);
+}
+.phone-art {
+  display: grid;
+  place-items: center;
+  margin-block: auto;
+}
+.phone-art .cover {
+  width: min(100%, 42vh, 360px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+.phone-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.phone-title > .cover {
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+}
+.phone-title .names {
+  flex: 1;
+  min-width: 0;
+}
+.phone-title h1 {
+  font-size: 22px;
+  white-space: nowrap;
+}
+.marquee {
+  overflow: hidden;
+}
+.marquee > * {
+  width: max-content;
+  margin: 0;
+}
+.marquee[data-sliding] {
+  mask-image: linear-gradient(90deg, #000 92%, transparent);
+}
+.marquee[data-sliding] > * {
+  animation: marquee 9s ease-in-out infinite alternate;
+}
+@keyframes marquee {
+  0%,
+  20% {
+    translate: 0;
+  }
+  80%,
+  100% {
+    translate: calc(-1 * var(--beyond));
+  }
+}
+/* The times under the bar: how far it is, and how much is left. */
+.phone-deck .timeline {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.phone-deck .timeline input {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  width: 100%;
+}
+.phone-deck .timeline span {
+  display: block;
+  text-align: left;
+}
+.phone-deck .timeline span:last-child {
+  text-align: right;
+}
+.phone-deck .transport {
+  justify-content: space-between;
+}
+.phone-deck .transport .secondary {
+  display: inline-grid;
+}
+.phone-deck .transport .icon-button {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  color: var(--text);
+}
+.phone-deck .transport .icon-button .icon {
+  width: 24px;
+  height: 24px;
+}
+.phone-deck .transport [aria-pressed="true"] {
+  color: var(--accent);
+}
+.phone-deck .transport [aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.phone-deck .transport .play,
+.phone-deck .transport .play:hover:not(:disabled) {
+  width: 68px;
+  height: 68px;
+  background: var(--text);
+  color: var(--surface);
+}
+.phone-more {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.phone-more > :first-child {
+  margin-right: auto;
+}
+.lyrics-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: calc(100% - 24px);
+  margin: 0 12px 12px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 38%, var(--raised));
+  text-align: left;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+}
+.lyrics-preview strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.lyrics-preview [data-sung] {
+  color: var(--text);
+}

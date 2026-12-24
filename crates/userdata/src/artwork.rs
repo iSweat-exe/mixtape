@@ -145,7 +145,7 @@ impl ArtworkCache {
         if let Some(url) = fallback_url(provider, id) {
             return Some(url);
         }
-        if matches!(provider, ProviderId::SoundCloud | ProviderId::Spotify)
+        if matches!(provider, ProviderId::SoundCloud | ProviderId::Spotify | ProviderId::Deezer)
             && !id.is_empty()
             && self.meta_asked.borrow_mut().insert(key)
         {
@@ -414,6 +414,19 @@ pub fn download(
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
+/// Side of the reduced picture a colour is taken from.
+pub const SAMPLE_SIDE: u32 = 24;
+
+/// RGBA pixels of the middle square of a picture, reduced to [`SAMPLE_SIDE`]: enough to take a
+/// colour from. The sides are left out: the covers of videos have black bands there.
+pub fn sample(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let picture = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    Ok(picture
+        .resize_to_fill(SAMPLE_SIDE, SAMPLE_SIDE, image::imageops::FilterType::Triangle)
+        .to_rgba8()
+        .into_raw())
+}
+
 /// Do the bytes start like an image the display can read?
 fn is_image(bytes: &[u8]) -> bool {
     bytes.len() >= 64
@@ -521,6 +534,22 @@ mod tests {
         cache.remember_artist("Unknown", None);
         assert_eq!(cache.artist_url(q("Unknown")), None);
         assert!(cache.take_artist_wanted().is_empty());
+    }
+
+    #[test]
+    fn a_sample_leaves_out_the_side_bands() {
+        // Black, red, black: only the red middle remains.
+        let picture = image::RgbaImage::from_fn(96, 48, |x, _| {
+            let red = if (24..72).contains(&x) { 255 } else { 0 };
+            image::Rgba([red, 0, 0, 255])
+        });
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let pixels = sample(png.get_ref()).unwrap();
+        assert_eq!(pixels.len(), (SAMPLE_SIDE * SAMPLE_SIDE * 4) as usize);
+        let middle_row = &pixels[12 * 24 * 4..13 * 24 * 4];
+        assert!(middle_row.chunks(4).all(|p| p[0] > 200));
+        assert!(sample(b"not a picture").is_err());
     }
 
     #[test]

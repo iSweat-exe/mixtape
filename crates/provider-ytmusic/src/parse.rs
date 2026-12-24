@@ -8,8 +8,8 @@
 use serde_json::Value;
 
 use crate::model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, PlaylistSummary,
-    ReleaseKind, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomeShelf,
+    PlaylistSummary, ReleaseKind, Song,
 };
 
 /// Separator of subtitles ("Artist • Album • 3:45").
@@ -210,6 +210,87 @@ pub fn songs(response: &Value) -> Vec<Song> {
     out
 }
 
+/// The queue rows of a `next` response. A row may come with its other version (song or
+/// video) under `counterpart`, which is left aside so a track is not listed twice.
+fn queue_rows<'a>(
+    v: &'a Value,
+    out: &mut Vec<&'a Value>,
+) {
+    match v {
+        Value::Object(map) => {
+            if let Some(row) = map.get("playlistPanelVideoRenderer") {
+                out.push(row);
+                return;
+            }
+            for (key, child) in map {
+                if key != "counterpart" {
+                    queue_rows(child, out);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                queue_rows(child, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Track of a queue row (radio).
+fn queue_song(row: &Value) -> Option<Song> {
+    let video_id = row.get("videoId")?.as_str()?.to_owned();
+    let title = row.get("title").and_then(text)?;
+    // "Artist & Artist • Album • 2009", artists and album carrying a link to their page.
+    let byline = row.get("longBylineText").map(runs).unwrap_or_default();
+    let mut artists = Vec::new();
+    let mut album = None;
+    for run in byline {
+        let label = run.get("text").and_then(Value::as_str).unwrap_or_default();
+        match browse(run) {
+            Some((id, page)) if page.contains("ARTIST") || page.contains("USER_CHANNEL") => {
+                artists.push(ArtistRef { id: Some(id), name: label.to_owned() })
+            }
+            Some((id, page)) if page.contains("ALBUM") => {
+                album = Some(AlbumRef { id, title: label.to_owned() })
+            }
+            _ => {}
+        }
+    }
+    // Artist without a link: the text before the first separator.
+    if artists.is_empty() {
+        let name: String = byline
+            .iter()
+            .filter_map(|r| r.get("text").and_then(Value::as_str))
+            .take_while(|t| *t != DOT)
+            .collect();
+        if !name.is_empty() {
+            artists.push(ArtistRef { id: None, name });
+        }
+    }
+    Some(Song {
+        video_id,
+        title,
+        artists,
+        album,
+        duration_ms: row.get("lengthText").and_then(text).and_then(|d| parse_duration(&d)),
+        thumbnail: row.get("thumbnail").and_then(thumbnail),
+    })
+}
+
+/// Tracks of the queue YouTube Music builds around a track (`next`), in its order.
+pub fn queue(response: &Value) -> Vec<Song> {
+    let mut rows = Vec::new();
+    queue_rows(response, &mut rows);
+    let mut out: Vec<Song> = Vec::new();
+    for s in rows.into_iter().filter_map(queue_song) {
+        if !out.iter().any(|o| o.video_id == s.video_id) {
+            out.push(s);
+        }
+    }
+    out
+}
+
 /// List rows that link to a page (artists, albums in search).
 fn browse_items(response: &Value) -> Vec<(String, String, &Value)> {
     let mut items = Vec::new();
@@ -339,6 +420,85 @@ pub fn playlists(response: &Value) -> Vec<PlaylistSummary> {
     out
 }
 
+/// Card of a home carousel: a track, an album, a playlist or an artist.
+fn home_card(item: &Value) -> Option<HomeItem> {
+    let title = item_title(item)?;
+    let thumbnail = item.get("thumbnailRenderer").and_then(thumbnail);
+    let watched =
+        item.pointer("/navigationEndpoint/watchEndpoint/videoId").and_then(Value::as_str);
+    if let Some(video_id) = watched {
+        // "Song • Artist • 1.2M views": only the runs linking to an artist are artists.
+        let subtitle = item.get("subtitle").map(runs).unwrap_or_default();
+        let artists = subtitle
+            .iter()
+            .filter_map(|run| {
+                let (id, page) = browse(run)?;
+                let name = run.get("text")?.as_str()?.to_owned();
+                (page.contains("ARTIST") || page.contains("USER_CHANNEL"))
+                    .then_some(ArtistRef { id: Some(id), name })
+            })
+            .collect();
+        return Some(HomeItem::Song(Song {
+            video_id: video_id.to_owned(),
+            title,
+            artists,
+            album: None,
+            duration_ms: None,
+            thumbnail,
+        }));
+    }
+    let (id, page) = browse(item)?;
+    if page.contains("ARTIST") || page.contains("USER_CHANNEL") {
+        Some(HomeItem::Artist(ArtistSummary { id, name: title, thumbnail }))
+    } else if page.contains("ALBUM") || page.contains("PLAYLIST") {
+        Some(HomeItem::Collection(PlaylistSummary {
+            id: id.strip_prefix("VL").unwrap_or(&id).to_owned(),
+            title,
+            subtitle: item_subtitle(item).join(DOT),
+            thumbnail,
+        }))
+    } else {
+        None
+    }
+}
+
+/// Carousels of the home page, in the service's order. Empty ones are dropped.
+pub fn home(response: &Value) -> Vec<HomeShelf> {
+    let mut carousels = Vec::new();
+    collect(response, "musicCarouselShelfRenderer", &mut carousels);
+    carousels
+        .into_iter()
+        .filter_map(|shelf| {
+            let title = shelf
+                .pointer("/header/musicCarouselShelfBasicHeaderRenderer/title")
+                .and_then(text)?;
+            let items: Vec<HomeItem> = shelf
+                .get("contents")?
+                .as_array()?
+                .iter()
+                .filter_map(|content| {
+                    if let Some(row) = content.get("musicResponsiveListItemRenderer") {
+                        song(row).map(HomeItem::Song)
+                    } else {
+                        content.get("musicTwoRowItemRenderer").and_then(home_card)
+                    }
+                })
+                .collect();
+            (!items.is_empty()).then_some(HomeShelf { title, items })
+        })
+        .collect()
+}
+
+/// Token of the page following this home response, if any. Only the list of carousels is
+/// looked at: a carousel may have a continuation of its own.
+pub fn home_continuation(response: &Value) -> Option<String> {
+    let list = first(response, "sectionListContinuation")
+        .or_else(|| first(response, "sectionListRenderer"))?;
+    list.pointer("/continuations/0/nextContinuationData/continuation")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
 /// Header of a page (album, playlist, artist), whatever its format.
 fn header(response: &Value) -> Option<&Value> {
     [
@@ -417,6 +577,94 @@ pub fn album_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_radio_queue_is_read_in_order_without_counterparts() {
+        let page = |id: &str, kind: &str| {
+            json!({"browseEndpoint": {"browseId": id, "browseEndpointContextSupportedConfigs":
+                {"browseEndpointContextMusicConfig": {"pageType": kind}}}})
+        };
+        let row = |id: &str, byline: Value| {
+            json!({"playlistPanelVideoRenderer": {"videoId": id,
+                "title": {"runs": [{"text": id}]}, "longBylineText": {"runs": byline},
+                "lengthText": {"runs": [{"text": "3:45"}]},
+                "thumbnail": {"thumbnails": [{"url": "//i/x", "width": 1, "height": 1}]}}})
+        };
+        let linked = json!([
+            {"text": "Ana", "navigationEndpoint": page("UC1", "MUSIC_PAGE_TYPE_ARTIST")},
+            {"text": " • "},
+            {"text": "Disc", "navigationEndpoint": page("MPRE1", "MUSIC_PAGE_TYPE_ALBUM")},
+        ]);
+        let plain = json!([{"text": "Bob"}, {"text": " • "}, {"text": "2 M views"}]);
+        let response = json!({"contents": [
+            {"playlistPanelVideoWrapperRenderer": {
+                "primaryRenderer": row("first", linked),
+                "counterpart": [{"counterpartRenderer": row("video-of-first", json!([]))}]}},
+            row("second", plain),
+        ]});
+        let songs = queue(&response);
+        let ids: Vec<&str> = songs.iter().map(|s| s.video_id.as_str()).collect();
+        assert_eq!(ids, ["first", "second"]);
+        assert_eq!(songs[0].artist(), "Ana");
+        assert_eq!(songs[0].album.as_ref().map(|a| a.title.as_str()), Some("Disc"));
+        assert_eq!(songs[0].duration_ms, Some(225_000));
+        assert_eq!(songs[0].thumbnail.as_deref(), Some("https://i/x"));
+        assert_eq!(songs[1].artist(), "Bob");
+        assert!(queue(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn home_carousels_keep_songs_collections_and_artists() {
+        let link = |id: &str, page: &str| {
+            json!({ "browseEndpoint": { "browseId": id, "browseEndpointContextSupportedConfigs":
+                { "browseEndpointContextMusicConfig": { "pageType": page } } } })
+        };
+        let card = |title: &str, endpoint: Value| {
+            json!({ "musicTwoRowItemRenderer": {
+                "title": { "runs": [{ "text": title }] },
+                "subtitle": { "runs": [
+                    { "text": "Daft Punk", "navigationEndpoint": link("UC1", "MUSIC_PAGE_TYPE_ARTIST") }
+                ] },
+                "navigationEndpoint": endpoint,
+            } })
+        };
+        let shelf = |title: &str, contents: Value| {
+            json!({ "musicCarouselShelfRenderer": {
+                "header": { "musicCarouselShelfBasicHeaderRenderer":
+                    { "title": { "runs": [{ "text": title }] } } },
+                "contents": contents,
+            } })
+        };
+        let response = json!([
+            shelf("For you", json!([
+                card("One More Time", json!({ "watchEndpoint": { "videoId": "abc" } })),
+                card("Discovery", link("MPREb_1", "MUSIC_PAGE_TYPE_ALBUM")),
+                card("Mix", link("VLRDCLAK1", "MUSIC_PAGE_TYPE_PLAYLIST")),
+                card("Daft Punk", link("UC1", "MUSIC_PAGE_TYPE_ARTIST")),
+            ])),
+            shelf("Nothing playable", json!([])),
+        ]);
+        let shelves = home(&response);
+        assert_eq!(shelves.len(), 1);
+        let items = &shelves[0].items;
+        assert!(matches!(&items[0], HomeItem::Song(s) if s.video_id == "abc" && s.artist() == "Daft Punk"));
+        assert!(matches!(&items[1], HomeItem::Collection(c) if c.id == "MPREb_1"));
+        assert!(matches!(&items[2], HomeItem::Collection(c) if c.id == "RDCLAK1"));
+        assert!(matches!(&items[3], HomeItem::Artist(a) if a.id == "UC1"));
+    }
+
+    #[test]
+    fn the_next_home_page_token_is_the_one_of_the_list() {
+        let token = |t: &str| json!([{ "nextContinuationData": { "continuation": t } }]);
+        let first = json!({ "contents": { "sectionListRenderer": {
+            "contents": [{ "musicCarouselShelfRenderer": { "continuations": token("shelf") } }],
+            "continuations": token("page2"),
+        } } });
+        assert_eq!(home_continuation(&first).as_deref(), Some("page2"));
+        let last = json!({ "continuationContents": { "sectionListContinuation": { "contents": [] } } });
+        assert_eq!(home_continuation(&last), None);
+    }
 
     #[test]
     fn durations() {

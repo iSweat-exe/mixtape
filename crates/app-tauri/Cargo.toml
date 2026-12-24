@@ -1,0 +1,42 @@
+[package]
+name = "mixtape-app-tauri"
+description = "Mixtape with a web interface (Tauri 2), for desktop, Android and iOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+# `_lib`: a library and a binary of the same name clash on Windows.
+name = "mixtape_app_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "mixtape-tauri"
+path = "src/main.rs"
+
+[features]
+# Set by `tauri build`: serves the files of `ui/dist` instead of the development server.
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+mixtape-engine.workspace = true
+mixtape-audio.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+# Does nothing on a computer.
+tauri-plugin-media-controls = { path = "../media-controls" }
+mixtape-core.workspace = true
+mixtape-userdata.workspace = true
+serde.workspace = true
+
+# Discord Rich Presence talks to the Discord application of this computer.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+mixtape-desktop.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

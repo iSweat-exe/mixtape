@@ -1,0 +1,7 @@
+# Bun runs, tests, lints and formats the interface: no other tool to install.
+[test]
+root = "./src"
+preload = ["./src/test/setup.ts"]
+
+[fmt]
+printWidth = 100

@@ -12,7 +12,6 @@ workspace = true
 [features]
 # Planned services: declared (login, capabilities), not playable yet.
 applemusic = ["dep:mixtape-provider-applemusic"]
-deezer = ["dep:mixtape-provider-deezer"]
 tidal = ["dep:mixtape-provider-tidal"]
 
 [dependencies]
@@ -29,7 +28,7 @@ mixtape-provider-spotify.workspace = true
 mixtape-provider-ytmusic.workspace = true
 mixtape-provider-soundcloud.workspace = true
 mixtape-provider-applemusic = { workspace = true, optional = true }
-mixtape-provider-deezer = { workspace = true, optional = true }
+mixtape-provider-deezer = { workspace = true }
 mixtape-provider-tidal = { workspace = true, optional = true }
 serde_json.workspace = true
 futures.workspace = true

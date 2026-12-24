@@ -1,0 +1,50 @@
+/* The themes of the desktop application (assets/themes). */
+:root,
+[data-theme="bobine-dark"] {
+  --base-surface: #121110;
+  --base-raised: #1b1a18;
+  --text: #f1ece4;
+  --muted: #a39b8f;
+  --theme-accent: #f0a23b;
+  --theme-on-accent: #1a1206;
+  --base-border: #2e2b27;
+  color-scheme: dark;
+}
+[data-theme="bobine-light"] {
+  --base-surface: #f7f4ee;
+  --base-raised: #ffffff;
+  --text: #1d1a16;
+  --muted: #6b645a;
+  --theme-accent: #f0a23b;
+  --theme-on-accent: #1a1206;
+  --base-border: #e3ddd1;
+  color-scheme: light;
+}
+[data-theme="aurora"] {
+  --base-surface: #0e1016;
+  --base-raised: #161923;
+  --text: #eceef4;
+  --muted: #9aa0b4;
+  --theme-accent: #7052f2;
+  --theme-on-accent: #ffffff;
+  --base-border: #282c3a;
+  color-scheme: dark;
+}
+/* What the theme gives, tinted with the accent when it comes from a cover. */
+:root,
+[data-theme] {
+  --accent: var(--theme-accent);
+  --on-accent: var(--theme-on-accent);
+  --tint: 0%;
+  --surface: color-mix(in srgb, var(--accent) var(--tint), var(--base-surface));
+  --raised: color-mix(in srgb, var(--accent) var(--tint), var(--base-raised));
+  --border: color-mix(in srgb, var(--accent) var(--tint), var(--base-border));
+}
+:root[data-tinted] {
+  --tint: 13%;
+}
+:root {
+  --glass: color-mix(in srgb, var(--raised) 56%, transparent);
+  --radius: 12px;
+  --gap: 16px;
+}

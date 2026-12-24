@@ -1,0 +1,128 @@
+import { useState } from "react";
+
+import type { SearchPage as Results } from "../api/types";
+import { ServiceBadge } from "../components/ServiceBadge";
+import { PageCards } from "../components/Tiles";
+import { TrackList } from "../components/TrackList";
+import { useAsync } from "../hooks/useAsync";
+import { searchable, SERVICES, type Service } from "../lib/format";
+import { useNavigation } from "../state/navigation";
+import { useServices } from "../state/services";
+import { useSettings } from "../state/settings";
+import { Pills } from "../ui/choices";
+import { Icon } from "../ui/Icon";
+import { EmptyState, Loaded, Section } from "../ui/layout";
+
+type Filter = "all" | Service;
+/** Waits for a pause in typing before asking the services. */
+const PAUSE_MS = 350;
+const EMPTY: Results = { tracks: [], albums: [], artists: [] };
+let lastQuery = "";
+
+export function SearchPage() {
+  const { api, t } = useServices();
+  const { back } = useNavigation();
+  const { settings } = useSettings();
+  const [text, setText] = useState(lastQuery);
+  const [query, setQuery] = useState(lastQuery);
+  const [timer, setTimer] = useState<ReturnType<typeof setTimeout>>();
+  const [filter, setFilter] = useState<Filter>("all");
+
+  const searched = searchable(settings);
+  const load = async () => {
+    if (query.length < 2) return [];
+    const answers = await Promise.allSettled(searched.map((s) => api.catalog.search(s, query)));
+    // One service failing does not hide what the others found.
+    if (answers.every((a) => a.status === "rejected")) {
+      throw (answers[0] as PromiseRejectedResult).reason;
+    }
+    return answers.map((a, i) => ({
+      service: searched[i] as Service,
+      page: a.status === "fulfilled" ? a.value : EMPTY,
+    }));
+  };
+  const results = useAsync(`search:${query}:${searched.join()}`, load, { keepPrevious: true });
+
+  function type(next: string) {
+    setText(next);
+    clearTimeout(timer);
+    setTimer(
+      setTimeout(() => {
+        lastQuery = next.trim();
+        setQuery(lastQuery);
+      }, PAUSE_MS),
+    );
+  }
+
+  const found = results.data ?? [];
+  const shown = found.filter((f) => filter === "all" || f.service === filter);
+  const tracks = shown.flatMap((f) => f.page.tracks);
+  const artists = shown.flatMap((f) => f.page.artists);
+  const albums = shown.flatMap((f) => f.page.albums);
+  const count = (service: Filter) =>
+    found
+      .filter((f) => service === "all" || f.service === service)
+      .reduce((n, f) => n + f.page.tracks.length, 0);
+
+  return (
+    <>
+      <label className="search-box">
+        <Icon name="search" />
+        <input
+          type="search"
+          value={text}
+          placeholder={t("searchEverything")}
+          aria-label={t("searchEverything")}
+          autoFocus
+          onChange={(event) => type(event.target.value)}
+          onKeyDown={(event) => event.key === "Escape" && (text ? type("") : back?.())}
+        />
+        <button type="button" onClick={() => (text ? type("") : back?.())}>
+          Esc
+        </button>
+      </label>
+      <Pills
+        label={t("services")}
+        value={filter}
+        onChange={setFilter}
+        options={(["all", ...SERVICES] as const).map((value) => ({
+          value,
+          label: value === "all" ? t("all") : <ServiceBadge provider={value} />,
+          count: count(value),
+          disabled: value !== "all" && !searched.includes(value),
+        }))}
+      />
+      {query.length < 2 ? (
+        <EmptyState icon="search" title={t("searchTitle")} body={t("searchBody")} />
+      ) : (
+        <Loaded from={results}>
+          {() =>
+            tracks.length + artists.length + albums.length === 0 ? (
+              <p className="muted">{t("noResults")}</p>
+            ) : (
+              <>
+                {artists.length > 0 && (
+                  <Section title={t("artists")}>
+                    <div className="shelf">
+                      <PageCards tiles={artists} />
+                    </div>
+                  </Section>
+                )}
+                <Section title={t("tracks")}>
+                  <TrackList tracks={tracks} />
+                </Section>
+                {albums.length > 0 && (
+                  <Section title={t("albums")}>
+                    <div className="shelf">
+                      <PageCards tiles={albums} />
+                    </div>
+                  </Section>
+                )}
+              </>
+            )
+          }
+        </Loaded>
+      )}
+    </>
+  );
+}

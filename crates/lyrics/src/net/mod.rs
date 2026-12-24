@@ -11,6 +11,8 @@ mod lrclib;
 mod testutil;
 mod unison;
 
+use std::sync::mpsc;
+
 use crate::{Lyrics, Query, pick};
 
 /// Looks up lyrics (blocking: run in the background). `Ok(None)`: no known lyrics
@@ -40,6 +42,13 @@ fn fetch_with(
     if offline {
         return Ok(None);
     }
+    // Both sources are asked at once: a slow one then costs no more than its own delay.
+    let (answer, lrclib_answer) = mpsc::channel();
+    let (base, asked) = (lrclib_base.to_owned(), q.clone());
+    std::thread::spawn(move || {
+        // Nobody listens anymore when Unison alone was enough.
+        let _ = answer.send(lrclib::fetch(&base, &asked));
+    });
     let unison = unison::fetch(unison_base, &q);
     // Word by word from Unison: nothing better to look for.
     if let Ok(Some(found)) = &unison
@@ -48,7 +57,7 @@ fn fetch_with(
         cache::store(cache_dir, &q, Some(found));
         return Ok(Some(found.clone()));
     }
-    let lrclib = lrclib::fetch(lrclib_base, &q);
+    let lrclib = lrclib_answer.recv().unwrap_or_else(|_| Err("LRCLIB: no answer".into()));
     let both_answered = unison.is_ok() && lrclib.is_ok();
     let result = pick(unison, lrclib)?;
     // An absence is only remembered if both sources answered.

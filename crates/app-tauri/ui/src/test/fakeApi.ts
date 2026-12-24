@@ -1,0 +1,236 @@
+// An application that answers from memory and records what it was asked.
+import type { Api } from "../api/api";
+import type { Notice, Settings, Snapshot, Track } from "../api/types";
+import { IDLE } from "../state/playerStore";
+
+export const track = (id: string, title = `Title ${id}`): Track => ({
+  provider: "ytmusic",
+  id,
+  title,
+  artist: "Artist",
+  durationMs: 185_000,
+  artworkUrl: null,
+  isrc: null,
+});
+
+const SETTINGS: Settings = {
+  deezer: { enabled: true },
+  soundcloud: { mode: "off", client_id: "" },
+  appearance: {
+    background: null,
+    dim: 0.35,
+    blur: 28,
+    accent_from_artwork: false,
+    reduce_motion: false,
+    image_path: null,
+    video_path: null,
+  },
+  backup: { enabled: false, folder: null },
+  network: { relay: { mode: "default" }, dns: { mode: "default" }, pseudo: "", offline: false },
+  audio: {
+    output: null,
+    crossfade: true,
+    crossfade_secs: 5,
+    normalize: false,
+    limiter: true,
+    equalizer: { enabled: false, preamp_db: 0, gains_db: Array<number>(10).fill(0) },
+    speed: 1,
+    preserve_pitch: true,
+    semitones: 0,
+    radio: false,
+  },
+  system: { history: true },
+  notifications: {
+    friend_joined: true,
+    new_tracks: true,
+    connection_lost: true,
+    quiet_while_playing: false,
+  },
+  discord: {
+    enabled: false,
+    show_title: true,
+    show_artist: true,
+    show_artwork: true,
+    show_progress: true,
+    show_service: true,
+    show_link: true,
+    keep_when_paused: true,
+    share_local_files: true,
+  },
+};
+
+export interface Fake {
+  api: Api;
+  calls: unknown[][];
+  /** Sends a new playback state, as the application does. */
+  emit: (state: Partial<Snapshot>) => void;
+  /** Tells the interface something happened in a shared playlist. */
+  tell: (notice: Notice) => void;
+}
+
+export function fakeApi(
+  given: {
+    state?: Partial<Snapshot>;
+    search?: Track[];
+    profiles?: number;
+    confirms?: boolean;
+  } = {},
+): Fake {
+  const calls: unknown[][] = [];
+  const listeners = new Set<(state: Snapshot) => void>();
+  const watchers = new Set<(notice: Notice) => void>();
+  let state: Snapshot = { ...IDLE, ...given.state };
+  const record =
+    <T>(name: string, answer: T) =>
+    (...args: unknown[]) => {
+      calls.push([name, ...args]);
+      return Promise.resolve(answer);
+    };
+  const nothing = (name: string) => record(name, undefined);
+  const stop = () => Promise.resolve(() => {});
+  const profiles = Array.from({ length: given.profiles ?? 1 }, (_, i) => ({
+    id: `p${i}`,
+    name: `User ${i}`,
+  }));
+
+  const api: Api = {
+    player: {
+      snapshot: () => Promise.resolve(state),
+      spectrum: record("spectrum", [0.2, 0.9, 0.5]),
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return Promise.resolve(() => void listeners.delete(listener));
+      },
+      playList: nothing("playList"),
+      playNext: nothing("playNext"),
+      enqueue: nothing("enqueue"),
+      jump: nothing("jump"),
+      remove: nothing("remove"),
+      move: nothing("move"),
+      clearUpcoming: nothing("clearUpcoming"),
+      next: nothing("next"),
+      previous: nothing("previous"),
+      toggle: nothing("toggle"),
+      seek: nothing("seek"),
+      setVolume: nothing("setVolume"),
+      toggleShuffle: nothing("toggleShuffle"),
+      cycleRepeat: nothing("cycleRepeat"),
+      choose: nothing("choose"),
+    },
+    catalog: {
+      search: (provider) =>
+        Promise.resolve({
+          tracks: provider === "ytmusic" ? (given.search ?? []) : [],
+          albums: [],
+          artists: [],
+        }),
+      home: record("home", { shelves: [], next: null }),
+      artist: record("artist", { title: "", subtitle: "", image: null, tracks: [], albums: [] }),
+      album: record("album", { title: "", subtitle: "", image: null, tracks: [], albums: [] }),
+      artistPhoto: record("artistPhoto", null),
+      accountLibrary: () => Promise.resolve({ playlists: [], liked: [] }),
+      signOut: nothing("signOut"),
+      setSoundcloud: record("setSoundcloud", 5),
+      lyrics: record("lyrics", null),
+      artworkSample: record("artworkSample", [200, 30, 90, 255]),
+    },
+    library: {
+      likes: () => Promise.resolve([]),
+      toggleLike: record("toggleLike", true),
+      history: record("history", {
+        listens: 0,
+        minutes: 0,
+        distinctTracks: 0,
+        topArtists: [],
+        topTracks: [],
+        recent: [],
+      }),
+      clearHistory: nothing("clearHistory"),
+      pickAudioFiles: record("pickAudioFiles", []),
+    },
+    playlists: {
+      subscribe: stop,
+      list: () => Promise.resolve({ state: "ready", items: [] }),
+      get: record("get", {
+        id: "x",
+        title: "Mix",
+        description: "",
+        myRole: "owner" as const,
+        tracks: [],
+        members: [],
+      }),
+      recentAdditions: () => Promise.resolve([]),
+      create: record("create", "new-id"),
+      leave: nothing("leave"),
+      rename: nothing("rename"),
+      add: nothing("add"),
+      remove: nothing("playlistRemove"),
+      move: nothing("playlistMove"),
+      invite: record("invite", "mixtape://join/abc"),
+      join: record("join", "x"),
+      setRole: nothing("setRole"),
+    },
+    profile: {
+      export: record("export", true),
+      import: record("import", null),
+      remove: record("removeProfile", profiles),
+      cloudFolders: () => Promise.resolve([]),
+      chooseFolder: record("chooseFolder", null),
+      backupNow: record("backupNow", "file"),
+      background: () => Promise.resolve(null),
+      chooseBackground: record("chooseBackground", null),
+      photo: () => Promise.resolve(null),
+      choosePhoto: record("choosePhoto", null),
+      removePhoto: nothing("removePhoto"),
+      openSource: nothing("openSource"),
+    },
+    window: {
+      minimize: nothing("minimize"),
+      toggleMaximize: nothing("toggleMaximize"),
+      close: nothing("close"),
+      subscribe: stop,
+    },
+    integrations: {
+      onNotice: (listener) => {
+        watchers.add(listener);
+        return Promise.resolve(() => void watchers.delete(listener));
+      },
+      notify: nothing("notify"),
+      discordAvailable: () => Promise.resolve(true),
+      discordPresence: record("discordPresence", null),
+    },
+    app: {
+      confirm: record("confirm", given.confirms ?? true),
+      boot: () =>
+        Promise.resolve({
+          profiles,
+          active: profiles.length === 1 ? (profiles[0]?.id ?? "") : null,
+        }),
+      openProfile: nothing("openProfile"),
+      addProfile: record("addProfile", profiles),
+      renameProfile: nothing("renameProfile"),
+      switchProfile: nothing("switchProfile"),
+      settings: () => Promise.resolve({ settings: structuredClone(SETTINGS), signed_in: false }),
+      setSettings: nothing("setSettings"),
+      applyNetwork: nothing("applyNetwork"),
+      diagnostics: () => Promise.resolve([["peers", "0"]] as [string, string][]),
+      outputs: () => Promise.resolve([]),
+      playbackTools: () => Promise.resolve({ ytDlp: null, runtime: null, canInstall: true }),
+      installPlaybackTools: () =>
+        Promise.resolve({ ytDlp: "2026.12.12", runtime: "deno 2.9.0", canInstall: true }),
+      equalizerPresets: () => Promise.resolve([]),
+      about: record("about", { version: "1", channel: "rc", platform: "test", folders: [] }),
+    },
+  };
+  return {
+    api,
+    calls,
+    tell: (notice) => {
+      for (const watcher of watchers) watcher(notice);
+    },
+    emit: (change) => {
+      state = { ...state, ...change };
+      for (const listener of listeners) listener(state);
+    },
+  };
+}

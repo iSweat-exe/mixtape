@@ -170,6 +170,21 @@ impl AppShell {
                 )
                 .into_any_element()
             })
+            .children(view.am_host.then(|| {
+                let on = self.social.group_radio.on;
+                div()
+                    .id("listen-group-radio")
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.social.group_radio.on = !on;
+                        cx.notify();
+                    }))
+                    .child(setting_row(
+                        t!("listen-group-radio"),
+                        if on { t!("listen-group-radio-on") } else { t!("listen-group-radio-off") },
+                        cx,
+                    ))
+            }))
             .child(setting_row(t!("listen-missing"), t!("listen-missing-equivalent"), cx))
             .child(
                 Button::new("listen-leave")

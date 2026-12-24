@@ -80,7 +80,10 @@ impl AppShell {
                     .ml_auto()
                     .child(pill(ProviderId::Spotify, spotify))
                     .child(pill(ProviderId::YtMusic, t!("status-ytmusic")))
-                    .child(pill(ProviderId::SoundCloud, soundcloud)),
+                    .child(pill(ProviderId::SoundCloud, soundcloud))
+                    .when(self.settings.deezer.enabled, |d| {
+                        d.child(pill(ProviderId::Deezer, t!("status-deezer")))
+                    }),
             )
     }
 
@@ -321,6 +324,7 @@ impl AppShell {
         let aside = if side_by_side { (width - 520.0 - 24.0).min(400.0) } else { width };
 
         let header = self.home_header(cx).into_any_element();
+        let recommendations = self.home_recommendations(cx);
         let cards: Vec<AnyElement> = (0..self.lib.playlists.len().min(6))
             .map(|i| self.playlist_art_card(("plcard", i), i, cell, cx).into_any_element())
             .collect();
@@ -413,6 +417,7 @@ impl AppShell {
                     )
                     .child(peers),
             )
+            .children(recommendations)
     }
 }
 

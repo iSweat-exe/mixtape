@@ -89,3 +89,37 @@ fn artist_photos_are_found_by_name() {
         None
     );
 }
+
+/// What the search for an equivalent sees, to understand a wrong or missing match.
+/// Change the three values to the track that fails.
+#[test]
+#[ignore]
+fn equivalent_candidates() {
+    use mixtape_provider::{Kind, Provider, TrackRef, matching};
+
+    let want = TrackRef {
+        title: Some("Da Funk".into()),
+        artist: Some("Daft Punk".into()),
+        duration_ms: Some(328_000),
+        ..TrackRef::new(mixtape_provider::ProviderId::Deezer, "0")
+    };
+    let yt = YtMusic::new(None);
+    let query = matching::query_for(&want).unwrap();
+    for (name, items) in [
+        ("songs", futures::executor::block_on(yt.search(&query, Kind::Track))),
+        ("wide", futures::executor::block_on(yt.search_wide(&query))),
+    ] {
+        println!("-- {name}");
+        for item in items.expect("search") {
+            if let mixtape_provider::Item::Track { track, meta } = item {
+                let (score, _) = matching::score(&want, &meta);
+                println!(
+                    "{score:.2} {} — {:?} {:?} {}",
+                    meta.title, meta.artists, meta.duration_ms, track.id
+                );
+            }
+        }
+    }
+    println!("-- decided: {:?}", futures::executor::block_on(matching::find_equivalent(&yt, &want)));
+}
+

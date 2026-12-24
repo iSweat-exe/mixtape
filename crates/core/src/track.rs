@@ -43,11 +43,11 @@ impl ProviderId {
 
     /// Planned services, not playable yet: no login and no playback. Their tracks
     /// (coming from a friend) go through the fallback to a playable service.
-    pub const PLANNED: [ProviderId; 3] = [Self::AppleMusic, Self::Deezer, Self::Tidal];
+    pub const PLANNED: [ProviderId; 2] = [Self::AppleMusic, Self::Tidal];
 
     /// True if the service is planned but not yet integrated.
     pub const fn is_planned(self) -> bool {
-        matches!(self, Self::AppleMusic | Self::Deezer | Self::Tidal)
+        matches!(self, Self::AppleMusic | Self::Tidal)
     }
 
     /// True if a track from this source can travel in a shared playlist.

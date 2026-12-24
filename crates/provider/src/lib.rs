@@ -213,7 +213,7 @@ impl AuthMode {
 /// Integration status of a service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Maturity {
-    /// Search, playback and sign-in work.
+    /// Search, playback (direct or through an equivalent) and any sign-in work.
     Ready,
     /// Skeleton: types, sign-in modes and entry points are in place, but not the
     /// communication with the service.
@@ -237,6 +237,14 @@ pub trait Provider: Send + Sync {
         query: &str,
         kind: Kind,
     ) -> Result<Vec<Item>>;
+    /// Tracks from a wider search (videos, unfiltered results), used when looking for the
+    /// equivalent of a track and [`Self::search`] found nothing sure. Empty by default.
+    async fn search_wide(
+        &self,
+        _query: &str,
+    ) -> Result<Vec<Item>> {
+        Ok(Vec::new())
+    }
     async fn resolve(
         &self,
         track: &TrackRef,

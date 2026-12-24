@@ -292,10 +292,27 @@ impl AppShell {
         use MenuAction::*;
         match sub {
             Submenu::Playlists => Vec::new(),
-            Submenu::Services => [ProviderId::Spotify, ProviderId::YtMusic, ProviderId::SoundCloud]
-                .into_iter()
-                .map(|p| item(IconName::External, crate::shell::provider_label(p), PlayOn(p)))
-                .collect(),
+            Submenu::Services => {
+                let mut items: Vec<Spec> =
+                    [ProviderId::Spotify, ProviderId::YtMusic, ProviderId::SoundCloud]
+                        .into_iter()
+                        .map(|p| {
+                            item(IconName::External, crate::shell::provider_label(p), PlayOn(p))
+                        })
+                        .collect();
+                // Deezer streams are not read: its entry opens the website.
+                if self.settings.deezer.enabled {
+                    items.push(
+                        item(
+                            IconName::External,
+                            crate::shell::provider_label(ProviderId::Deezer),
+                            PlayOn(ProviderId::Deezer),
+                        )
+                        .detail(t!("menu-opens-browser")),
+                    );
+                }
+                items
+            }
             Submenu::Share => {
                 vec![item(IconName::Link, t!("menu-copy-link"), CopyLink)]
             }

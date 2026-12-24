@@ -1,0 +1,23 @@
+[package]
+name = "tauri-plugin-media-controls"
+description = "Phones: playback that goes on in the background, with the system's media controls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+# Required by Tauri for a plugin with native code.
+links = "tauri-plugin-media-controls"
+
+[lints]
+workspace = true
+
+[dependencies]
+tauri = "2"
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+plist = "1"

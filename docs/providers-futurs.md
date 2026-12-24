@@ -8,14 +8,16 @@ from the web, flagged "unofficial" in the settings). See section 2 of
 > Points marked **(to verify)** come from my knowledge of the services, not from
 > testing: API terms, quotas and terms of service change. To check before coding.
 
-## Code status: Apple Music, Deezer, Tidal are planned
+## Code status: Deezer search is in place, Apple Music and Tidal are planned
+
+Deezer (`crates/provider-deezer`) searches the public API without an account. Its
+streams are not read: its tracks play through the fallback.
 
 Stubs in place (2026-12-02), **with no communication with the services**:
 
 | Service | Crate | Official connection | Unofficial connection |
 | --- | --- | --- | --- |
 | Apple Music | `crates/provider-applemusic` | Developer token signed with its own MusicKit key (`DeveloperToken`) | none planned |
-| Deezer | `crates/provider-deezer` | App created by the user, OAuth 2 (`OAuthCode`) | `arl` cookie from a web session (`WebviewCookies`) |
 | Tidal | `crates/provider-tidal` | Client ID, OAuth PKCE (`OAuthPkce`) | Device code (`DeviceCode`) |
 
 What already exists:

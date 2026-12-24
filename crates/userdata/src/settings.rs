@@ -31,6 +31,14 @@ pub struct SoundCloudSettings {
     pub client_id: String,
 }
 
+/// Deezer: public catalog, no account.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeezerSettings {
+    /// Include Deezer in the search.
+    pub enabled: bool,
+}
+
 /// How to connect to Spotify.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -339,6 +347,7 @@ impl Default for DiscordSettings {
 #[serde(default)]
 pub struct Settings {
     pub soundcloud: SoundCloudSettings,
+    pub deezer: DeezerSettings,
     pub spotify: SpotifySettings,
     pub appearance: AppearanceSettings,
     pub network: NetworkSettings,
@@ -540,6 +549,7 @@ mod tests {
                 mode: SoundCloudMode::Official,
                 client_id: "app-id".into(),
             },
+            deezer: DeezerSettings { enabled: true },
             spotify: SpotifySettings {
                 mode: SpotifyMode::Unofficial,
                 client_id: "spotify-app".into(),

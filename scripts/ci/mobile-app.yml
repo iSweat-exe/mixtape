@@ -1,0 +1,101 @@
+# Builds the phone applications: an APK for Android and an unsigned IPA for iOS, to be
+# installed by hand (sideloading). Copy this file to .github/workflows/mobile.yml.
+# Run it from the Actions tab, or push a `mobile/...` branch or a `v...` tag.
+name: Mobile app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["mobile/**"]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/app-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install tauri-cli --version "^2" --locked
+      - run: bun install --cwd ui --frozen-lockfile
+      - name: Point Tauri at the NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: cargo tauri android init --ci
+      - run: cargo tauri icon icons/icon.png
+      - run: cargo tauri android build --apk --target aarch64 --ci
+      # Android refuses to install an unsigned package. Without your own key, each build is
+      # signed with a new one, and installing it means removing the previous one (and its
+      # data) first. Set the three secrets to keep the same key.
+      - name: Sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          keystore="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$keystore"
+          else
+            echo "::warning::No signing key: this APK cannot update an installed one."
+            export KEYSTORE_PASSWORD=throwaway KEY_ALIAS=mixtape
+            keytool -genkeypair -keystore "$keystore" -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=Mixtape CI"
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          built=$(find gen/android/app/build/outputs/apk -name '*unsigned.apk' | head -1)
+          "$tools/zipalign" -p -f 4 "$built" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --out Mixtape.apk "$RUNNER_TEMP/aligned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mixtape-android
+          path: crates/app-tauri/Mixtape.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS IPA (unsigned)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: crates/app-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install tauri-cli --version "^2" --locked
+      - run: bun install --cwd ui --frozen-lockfile
+      - run: cargo tauri ios init --ci
+      - run: cargo tauri icon icons/icon.png
+      # Sideloading tools (AltStore, SideStore, Sideloadly) sign it with your Apple ID.
+      - run: cargo tauri ios build --ci --target aarch64 --no-sign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mixtape-ios-unsigned
+          path: crates/app-tauri/gen/apple/build/**/*.ipa
+          if-no-files-found: error

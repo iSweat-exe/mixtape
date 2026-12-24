@@ -6,7 +6,7 @@
 //! what the app writes.
 
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 
 pub const APP_NAME: &str = "Mixtape";
 /// Name of the app's folders, under the system data folders.
@@ -96,8 +96,17 @@ pub fn keyring_service_of(profile: &str) -> String {
     }
 }
 
-fn app_dir(base: Option<PathBuf>) -> Option<PathBuf> {
-    base.map(|b| b.join(APP_DIR))
+/// The application's own folder, on phones: the system gives one, and there are no others.
+static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keeps every file under `base`. To call before anything is read; only once.
+pub fn set_base_dir(base: PathBuf) {
+    // A second call would move files already read: it is ignored.
+    let _ = BASE_DIR.set(base);
+}
+
+fn app_dir(system: Option<PathBuf>) -> Option<PathBuf> {
+    BASE_DIR.get().cloned().or(system).map(|b| b.join(APP_DIR))
 }
 
 /// Settings shared by every profile of this device (`%APPDATA%\mixtape`): the list of
@@ -154,7 +163,11 @@ pub fn local_data_dir() -> Option<PathBuf> {
 
 /// Caches, safe to clear without loss (`%LOCALAPPDATA%\mixtape`).
 pub fn cache_dir() -> Option<PathBuf> {
-    app_dir(dirs::cache_dir())
+    // Under the given folder, the caches must not be mistaken for the data.
+    match BASE_DIR.get() {
+        Some(base) => Some(base.join("cache").join(APP_DIR)),
+        None => app_dir(dirs::cache_dir()),
+    }
 }
 
 /// The user's home folder (where cloud drives usually mount their folder).

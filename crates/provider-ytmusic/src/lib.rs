@@ -30,8 +30,8 @@ use serde_json::json;
 
 pub use api::{Cookies, Endpoints};
 pub use model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Library,
-    PlaylistSummary, ReleaseKind, SearchResults, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomePage, HomeShelf,
+    Library, PlaylistSummary, ReleaseKind, SearchResults, Song,
 };
 pub use stream::{pick_format, yt_dlp_available};
 
@@ -112,6 +112,59 @@ impl YtMusic {
         let songs = parse::songs(&r);
         self.remember(&songs);
         Ok(songs)
+    }
+
+    /// The radio of a video: what YouTube Music would play after it, the video itself
+    /// usually first. Blocking.
+    pub fn radio(
+        &self,
+        video_id: &str,
+    ) -> Result<Vec<Song>> {
+        let r = self.call(
+            "next",
+            json!({
+                "videoId": video_id,
+                // The automatic "radio" playlist of this video.
+                "playlistId": format!("RDAMVM{video_id}"),
+                "params": "wAEB",
+                "isAudioOnly": true,
+                "enablePersistentPlaylistPanel": true,
+            }),
+        )?;
+        let songs = parse::queue(&r);
+        self.remember(&songs);
+        Ok(songs)
+    }
+
+    /// Recommendations of the home page: personal ones when signed in. Blocking.
+    pub fn home(&self) -> Result<HomePage> {
+        self.home_page(json!({ "browseId": "FEmusic_home" }))
+    }
+
+    /// The page following another one, from its [`HomePage::next`] token. Blocking.
+    pub fn home_more(
+        &self,
+        token: &str,
+    ) -> Result<HomePage> {
+        self.home_page(json!({ "continuation": token }))
+    }
+
+    fn home_page(
+        &self,
+        body: serde_json::Value,
+    ) -> Result<HomePage> {
+        let r = self.call("browse", body)?;
+        let shelves = parse::home(&r);
+        let songs: Vec<Song> = shelves
+            .iter()
+            .flat_map(|s| &s.items)
+            .filter_map(|item| match item {
+                HomeItem::Song(song) => Some(song.clone()),
+                _ => None,
+            })
+            .collect();
+        self.remember(&songs);
+        Ok(HomePage { shelves, next: parse::home_continuation(&r) })
     }
 
     /// Tracks, albums and artists. Blocking.
@@ -263,6 +316,16 @@ impl YtMusic {
         self.call("browse", json!({ "browseId": browse_id }))
     }
 
+    /// Raw response of any call (used to record the responses replayed by the tests).
+    #[doc(hidden)]
+    pub fn debug_call(
+        &self,
+        method: &str,
+        body: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        self.call(method, body)
+    }
+
     pub fn cached(
         &self,
         video_id: &str,
@@ -293,6 +356,19 @@ impl Provider for YtMusic {
             // No documented ISRC search at YouTube Music.
             isrc_search: false,
         }
+    }
+
+    async fn search_wide(
+        &self,
+        query: &str,
+    ) -> Result<Vec<Item>> {
+        let r = self.call("search", json!({ "query": query }))?;
+        let songs = parse::songs(&r);
+        self.remember(&songs);
+        Ok(songs
+            .into_iter()
+            .map(|s| Item::Track { track: s.track_ref(), meta: s.meta() })
+            .collect())
     }
 
     async fn search(

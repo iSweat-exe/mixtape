@@ -20,7 +20,8 @@ const EXTENSIONS: &[&str] = &["rs", "md", "toml", "yml", "yaml", "html", "ps1"];
 /// Files that keep accented letters on purpose.
 const ALLOWED: &[(&str, &str)] = &[
     ("crates/app-web/src/demo.rs", "URL-encoding test data"),
-    ("crates/app/src/views/dialogs.rs", "OS device-name keywords and a Unicode uppercase test"),
+    ("crates/app/src/views/dialogs.rs", "a Unicode uppercase test"),
+    ("crates/app/src/views/dialogs/palette.rs", "OS device-name keywords"),
     ("crates/desktop/src/discord/activity.rs", "Unicode truncation test data"),
     ("crates/i18n/src/lib.rs", "doc examples of the French locale"),
     ("crates/i18n/tests/localizer.rs", "expected output of the French locale"),
@@ -37,6 +38,7 @@ const ALLOWED: &[(&str, &str)] = &[
     ("crates/provider-soundcloud/tests/mock_api.rs", "search query with an accent"),
     ("crates/provider-ytmusic/src/parse.rs", "localized labels returned by YouTube Music"),
     ("crates/provider/src/matching.rs", "accent folding table and its tests"),
+    ("crates/share/tests/formats.rs", "Unicode round-trip test data"),
     ("crates/theme/src/color.rs", "invalid color test data"),
     ("crates/userdata/src/settings.rs", "Unicode truncation test data"),
     ("docs/architecture.md", "Fluent example in French"),

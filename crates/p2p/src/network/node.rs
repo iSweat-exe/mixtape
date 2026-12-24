@@ -74,6 +74,9 @@ pub(crate) enum Frame {
     },
     Refuse {
         reason: String,
+        /// For a removed member: the owner's entries proving it.
+        #[serde(default)]
+        acl: Vec<AclEntry>,
     },
     Acl {
         entries: Vec<AclEntry>,
@@ -644,6 +647,7 @@ fn leak_reason(reason: String) -> &'static str {
         "invitation expired" => "invitation expired",
         "not a member of this playlist" => "not a member of this playlist",
         "unknown playlist" => "unknown playlist at the host",
+        "invitation already used" => "invitation already used",
         _ => "refused by the host",
     }
 }
@@ -697,6 +701,26 @@ mod tests {
             host: EndpointAddr::new(SecretKey::generate().public()),
             capability: SignedCapability::issue(issuer, id, Role::Editor, expires, true).unwrap(),
         }
+    }
+
+    #[test]
+    fn a_refusal_from_an_older_build_is_still_read() {
+        let old = r#"{"refuse":{"reason":"invitation expired"}}"#;
+        let frame: Frame = serde_json::from_str(old).unwrap();
+        assert!(matches!(frame, Frame::Refuse { reason, acl } if reason == "invitation expired" && acl.is_empty()));
+    }
+
+    #[test]
+    fn a_frame_from_a_newer_build_is_not_mistaken_for_another() {
+        assert!(serde_json::from_str::<Frame>(r#"{"brand_new":{}}"#).is_err());
+    }
+
+    #[test]
+    fn only_known_refusal_reasons_are_repeated() {
+        for known in ["invitation expired", "invitation already used", "not a member of this playlist"] {
+            assert_eq!(leak_reason(known.to_owned()), known);
+        }
+        assert_eq!(leak_reason("<script>".to_owned()), "refused by the host");
     }
 
     #[test]

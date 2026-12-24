@@ -16,6 +16,10 @@ use sha2::{Digest, Sha256};
 
 /// Latest version published by the project.
 const RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
+/// Deno runs the JavaScript puzzles of YouTube for yt-dlp.
+const RUNTIME_RELEASES: &str = "https://github.com/denoland/deno/releases/latest/download";
+/// Oldest Node that yt-dlp accepts.
+const OLDEST_NODE: u32 = 22;
 
 /// Progress of a download, readable from the UI.
 #[derive(Debug, Default)]
@@ -81,24 +85,134 @@ fn agent() -> ureq::Agent {
 pub fn install(progress: &Progress) -> Result<PathBuf, String> {
     let asset = asset_name().ok_or("no yt-dlp binary published for this machine")?;
     let target = local_path().ok_or("data folder not found")?;
-    let dir = target.parent().ok_or("data folder not found")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let agent = agent();
-
     // Expected hash, before downloading anything.
-    let sums = agent
-        .get(&format!("{RELEASES}/SHA2-256SUMS"))
+    let sums = text(&agent, &format!("{RELEASES}/SHA2-256SUMS"))?;
+    let expected = expected_hash(&sums, asset).ok_or("yt-dlp hash not found")?;
+    let partial = download(&agent, &format!("{RELEASES}/{asset}"), &target, &expected, progress)?;
+    make_executable(&partial)?;
+    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
+    Ok(target)
+}
+
+/// Name of the Deno archive published for this machine, if there is one.
+pub fn runtime_asset() -> Option<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Some("deno-x86_64-pc-windows-msvc.zip"),
+        ("windows", "aarch64") => Some("deno-aarch64-pc-windows-msvc.zip"),
+        ("macos", "x86_64") => Some("deno-x86_64-apple-darwin.zip"),
+        ("macos", "aarch64") => Some("deno-aarch64-apple-darwin.zip"),
+        ("linux", "x86_64") => Some("deno-x86_64-unknown-linux-gnu.zip"),
+        ("linux", "aarch64") => Some("deno-aarch64-unknown-linux-gnu.zip"),
+        _ => None,
+    }
+}
+
+/// Path of the local copy of Deno, whether or not it exists.
+pub fn runtime_path() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "deno.exe" } else { "deno" };
+    install_dir().map(|d| d.join(name))
+}
+
+/// The hash in a `.sha256sum` file of Deno: `hash  name`, or on Windows the table that
+/// PowerShell prints, in capitals.
+pub fn published_hash(sums: &str) -> Option<String> {
+    sums.split_whitespace()
+        .find(|word| word.len() == 64 && word.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
+}
+
+/// Downloads Deno, verifies it and keeps it next to `yt-dlp`. Blocking.
+pub fn install_runtime(progress: &Progress) -> Result<PathBuf, String> {
+    let asset = runtime_asset().ok_or("no Deno binary published for this machine")?;
+    let target = runtime_path().ok_or("data folder not found")?;
+    let agent = agent();
+    let sums = text(&agent, &format!("{RUNTIME_RELEASES}/{asset}.sha256sum"))?;
+    let expected = published_hash(&sums).ok_or("Deno hash not found")?;
+    let url = format!("{RUNTIME_RELEASES}/{asset}");
+    let archive = download(&agent, &url, &target.with_extension("zip"), &expected, progress)?;
+    let unpacked = unpack(&archive, &target);
+    // Only the program is kept.
+    let _ = std::fs::remove_file(&archive);
+    unpacked.map(|()| target)
+}
+
+/// Writes the file of `archive` that has the name of `target` at its place.
+fn unpack(
+    archive: &std::path::Path,
+    target: &std::path::Path,
+) -> Result<(), String> {
+    let name = target.file_name().and_then(|n| n.to_str()).ok_or("data folder not found")?;
+    let file = std::fs::File::open(archive).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut entry = zip.by_name(name).map_err(|e| e.to_string())?;
+    let partial = target.with_extension("part");
+    let mut out = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
+    std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+    drop(out);
+    make_executable(&partial)?;
+    std::fs::rename(&partial, target).map_err(|e| e.to_string())
+}
+
+/// What is there to play what the direct addresses do not give.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tools {
+    pub yt_dlp: Option<String>,
+    /// Name and version, such as `deno 2.9.0`.
+    pub runtime: Option<String>,
+}
+
+/// Runs the programs to ask them their version. Blocking.
+pub fn tools() -> Tools {
+    Tools { yt_dlp: crate::stream::version_of(crate::stream::command()), runtime: js_runtime() }
+}
+
+pub fn has_js_runtime() -> bool {
+    js_runtime().is_some()
+}
+
+fn js_runtime() -> Option<String> {
+    let local = runtime_path().filter(|p| p.is_file());
+    if let Some(found) = local.and_then(crate::stream::program_version) {
+        return Some(found);
+    }
+    if let Some(found) = crate::stream::program_version("deno") {
+        return Some(found);
+    }
+    crate::stream::program_version("node").filter(|v| new_enough_node(v)).map(|v| format!("node {v}"))
+}
+
+/// `node --version` answers `v22.1.0`.
+fn new_enough_node(version: &str) -> bool {
+    let major = version.trim_start_matches('v').split('.').next();
+    major.and_then(|m| m.parse::<u32>().ok()).is_some_and(|m| m >= OLDEST_NODE)
+}
+
+fn text(
+    agent: &ureq::Agent,
+    url: &str,
+) -> Result<String, String> {
+    agent
+        .get(url)
         .call()
-        .map_err(|e| format!("yt-dlp hashes: {e}"))?
+        .map_err(|e| format!("download: {e}"))?
         .body_mut()
         .read_to_string()
-        .map_err(|e| e.to_string())?;
-    let expected = expected_hash(&sums, asset).ok_or("yt-dlp hash not found")?;
+        .map_err(|e| e.to_string())
+}
 
-    let mut response = agent
-        .get(&format!("{RELEASES}/{asset}"))
-        .call()
-        .map_err(|e| format!("yt-dlp download: {e}"))?;
+/// Downloads `url` next to `target` and checks it against `expected`: returns the path of
+/// the partial file, for the caller to put in place.
+fn download(
+    agent: &ureq::Agent,
+    url: &str,
+    target: &std::path::Path,
+    expected: &str,
+    progress: &Progress,
+) -> Result<PathBuf, String> {
+    let dir = target.parent().ok_or("data folder not found")?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut response = agent.get(url).call().map_err(|e| format!("download: {e}"))?;
     let total = response
         .headers()
         .get("content-length")
@@ -107,7 +221,9 @@ pub fn install(progress: &Progress) -> Result<PathBuf, String> {
         .unwrap_or(0);
     progress.total.store(total, Ordering::SeqCst);
 
-    let partial = target.with_extension("part");
+    let mut name = target.file_name().unwrap_or_default().to_owned();
+    name.push(".part");
+    let partial = target.with_file_name(name);
     let mut file = std::fs::File::create(&partial).map_err(|e| e.to_string())?;
     let mut reader = response.body_mut().as_reader();
     let mut hasher = Sha256::new();
@@ -146,9 +262,7 @@ pub fn install(progress: &Progress) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&partial);
         return Err("SHA-256 hash mismatch: file refused".into());
     }
-    make_executable(&partial)?;
-    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
-    Ok(target)
+    Ok(partial)
 }
 
 #[cfg(unix)]
@@ -180,6 +294,27 @@ mod tests {
         );
         assert_eq!(expected_hash(&sums, "yt-dlp_macos"), None, "hash too short");
         assert_eq!(expected_hash(&sums, "absent"), None);
+    }
+
+    #[test]
+    fn reads_both_forms_of_deno_hashes() {
+        let hash = "a1".repeat(32);
+        let unix = format!("{hash}  deno-x86_64-unknown-linux-gnu.zip\n");
+        let windows = format!(
+            "\r\nAlgorithm : SHA256\r\nHash      : {}\r\nPath      : C:\\a\\deno.zip\r\n",
+            hash.to_uppercase()
+        );
+        assert_eq!(published_hash(&unix), Some(hash.clone()));
+        assert_eq!(published_hash(&windows), Some(hash));
+        assert_eq!(published_hash("not found"), None);
+    }
+
+    #[test]
+    fn old_node_is_not_a_runtime() {
+        assert!(new_enough_node("v22.0.0"));
+        assert!(new_enough_node("v26.1.3"));
+        assert!(!new_enough_node("v20.11.1"));
+        assert!(!new_enough_node("command not found"));
     }
 
     #[test]

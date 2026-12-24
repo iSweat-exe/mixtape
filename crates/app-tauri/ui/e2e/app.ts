@@ -1,0 +1,212 @@
+// The application the interface talks to, pretended inside the page: it takes the place of
+// Tauri's bridge, answers each command and remembers what was asked.
+import { expect, type Page, test as base } from "@playwright/test";
+
+type Call = [command: string, args: Record<string, unknown>];
+
+declare global {
+  interface Window {
+    __CALLS__: Call[];
+  }
+}
+
+function install() {
+  const track = (i: number, title: string, provider = "ytmusic") => ({
+    provider,
+    id: `${i}`,
+    title,
+    artist: i === 2 ? "An artist with a remarkably long name & friends" : `Artist ${i}`,
+    durationMs: 185_000,
+    artworkUrl: null,
+    isrc: null,
+  });
+  const tracks = [
+    track(1, "First song"),
+    track(2, "A title long enough to need two lines, or an ellipsis, on a narrow screen"),
+    track(3, "Third song", "deezer"),
+    track(4, "Fourth song", "soundcloud"),
+  ];
+  const tile = (i: number) => ({
+    id: `t${i}`,
+    kind: "album",
+    title: `Mix ${i}`,
+    subtitle: "Playlist",
+    image: null,
+  });
+  const settings = {
+    deezer: { enabled: true },
+    soundcloud: { mode: "off", client_id: "" },
+    appearance: {
+      background: null,
+      dim: 0.35,
+      blur: 28,
+      accent_from_artwork: false,
+      reduce_motion: false,
+      image_path: null,
+      video_path: null,
+    },
+    backup: { enabled: false, folder: null },
+    network: { relay: { mode: "default" }, dns: { mode: "default" }, pseudo: "", offline: false },
+    audio: {
+      output: null,
+      crossfade: true,
+      crossfade_secs: 5,
+      normalize: false,
+      limiter: true,
+      equalizer: { enabled: false, preamp_db: 0, gains_db: Array(10).fill(0) },
+      speed: 1,
+      preserve_pitch: true,
+      semitones: 0,
+      radio: false,
+    },
+    system: { history: true },
+    notifications: {
+      friend_joined: true,
+      new_tracks: true,
+      connection_lost: true,
+      quiet_while_playing: false,
+    },
+    discord: {
+      enabled: false,
+      show_title: true,
+      show_artist: true,
+      show_artwork: true,
+      show_progress: true,
+      show_service: true,
+      show_link: true,
+      keep_when_paused: true,
+      share_local_files: true,
+    },
+  };
+  const answers: Record<string, unknown> = {
+    boot: { profiles: [{ id: "p", name: "Sam" }], active: "p" },
+    snapshot: {
+      queue: tracks,
+      current: 0,
+      loading: false,
+      playing: false,
+      positionMs: 41_000,
+      durationMs: 185_000,
+      volume: 0.5,
+      shuffle: false,
+      repeat: "off",
+      via: null,
+      error: null,
+      choices: [],
+    },
+    settings: { signed_in: true, settings },
+    home: {
+      next: "more",
+      shelves: [
+        { title: "Quick picks", tracks, tiles: [1, 2, 3, 4, 5, 6, 7, 8].map(tile) },
+        { title: "New releases", tracks: [], tiles: [9, 10, 11, 12, 13, 14].map(tile) },
+      ],
+    },
+    search: { tracks, albums: [1, 2, 3].map(tile), artists: [] },
+    likes: tracks.slice(0, 2),
+    history: {
+      listens: 12,
+      minutes: 40,
+      distinctTracks: 4,
+      topArtists: [{ name: "Artist 1", detail: "", listens: 5 }],
+      topTracks: [{ name: "First song", detail: "Artist 1", listens: 4 }],
+      recent: [{ track: tracks[0], at: 1_700_000_000 }],
+    },
+    account_library: { playlists: [1, 2, 3].map(tile), liked: [] },
+    playlists: {
+      state: "ready",
+      items: [{ id: "road", title: "Road trip", trackCount: 4, members: 2, image: null }],
+    },
+    playlist: {
+      id: "road",
+      title: "Road trip",
+      description: "Songs for the long way round",
+      myRole: "owner",
+      tracks,
+      members: [
+        { user: "a", name: "Sam", role: "owner", me: true, online: true },
+        { user: "b", name: "Lea", role: "editor", me: false, online: false },
+      ],
+    },
+    recent_additions: [
+      { track: tracks[1], by: "Lea", playlistId: "road", playlist: "Road trip", at: 1 },
+    ],
+    diagnostics: [
+      ["user", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"],
+      ["peers", "1"],
+    ],
+    outputs: ["Speakers (High Definition Audio Device with a long name)"],
+    playback_tools: { ytDlp: "2025.01.01", runtime: null, canInstall: true },
+    equalizer_presets: [{ id: "flat", gains_db: Array(10).fill(0), preamp_db: 0 }],
+    cloud_folders: [{ service: "OneDrive", path: "C:/Users/sam/OneDrive" }],
+    about: {
+      version: "1.1.0",
+      channel: "rc",
+      platform: "windows-x86_64",
+      folders: [["settings", "C:/Users/sam/AppData/Roaming/mixtape/settings.toml"]],
+    },
+    photo: null,
+    background_file: null,
+    lyrics: {
+      source: "Sample",
+      submitter: null,
+      lines: [
+        { startMs: 40_000, text: "A line of the sample", words: [] },
+        { startMs: 44_000, text: "And the one after it", words: [] },
+      ],
+    },
+    discord_available: true,
+    discord_presence: null,
+    set_soundcloud: 5,
+    spectrum: Array(32).fill(0.4),
+    artwork_sample: [200, 30, 90, 255],
+    local_files: [],
+  };
+  window.__CALLS__ = [];
+  Object.assign(window, {
+    __TAURI_INTERNALS__: {
+      metadata: {
+        currentWindow: { label: "main" },
+        currentWebview: { label: "main", windowLabel: "main" },
+      },
+      transformCallback: () => 1,
+      unregisterCallback: () => {},
+      invoke: (command: string, args: Record<string, unknown> = {}) => {
+        window.__CALLS__.push([command, args]);
+        // What the next visit reads is what was just saved.
+        if (command === "set_settings") {
+          answers.settings = { signed_in: true, settings: args.settings };
+        }
+        if (command.startsWith("plugin:")) return Promise.resolve(1);
+        return Promise.resolve(structuredClone(answers[command] ?? null));
+      },
+    },
+    __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+  });
+}
+
+/** Every test starts on the home page, and fails on any error of the page. */
+export const test = base.extend<{ app: Page }>({
+  app: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.addInitScript(install);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await use(page);
+    expect(errors).toEqual([]);
+  },
+});
+
+export { expect };
+
+/** The arguments of each time `command` was asked. */
+export function asked(page: Page, command: string): Promise<Record<string, unknown>[]> {
+  return page.evaluate(
+    (name) => window.__CALLS__.filter(([c]) => c === name).map(([, args]) => args),
+    command,
+  );
+}

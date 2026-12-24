@@ -17,6 +17,7 @@ impl AppShell {
         };
         // Votes: the most requested track moves to the top of the upcoming list.
         self.apply_votes(view);
+        self.group_radio_tick(view, cx);
         let now = now_ms();
         let np = self.now_playing();
         let state = self.queue.current().and_then(|t| self.enrich(t)).map(|track| {

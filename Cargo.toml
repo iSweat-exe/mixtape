@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/app-desktop",
+    "crates/media-controls",
     "crates/installer",
     "crates/ui",
     "crates/motion",
@@ -24,6 +25,8 @@ members = [
     "crates/provider-tidal",
     "crates/platform",
     "crates/app-web",
+    "crates/engine",
+    "crates/app-tauri",
     "xtask",
 ]
 default-members = ["crates/app-desktop"]
@@ -48,6 +51,7 @@ mixtape-lyrics = { path = "crates/lyrics" }
 mixtape-userdata = { path = "crates/userdata" }
 mixtape-desktop = { path = "crates/desktop" }
 mixtape-app = { path = "crates/app" }
+mixtape-engine = { path = "crates/engine" }
 mixtape-provider = { path = "crates/provider" }
 mixtape-provider-spotify = { path = "crates/provider-spotify" }
 mixtape-provider-ytmusic = { path = "crates/provider-ytmusic" }

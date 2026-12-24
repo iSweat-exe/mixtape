@@ -38,6 +38,22 @@ jobs:
       - name: Hardcoded text in the ui crate
         run: cargo test -p mixtape-ui --test no_hardcoded_text
 
+  # The React interface of `crates/app-tauri`: types, lint, format and tests.
+  ui:
+    name: Interface (Bun)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/app-tauri/ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run verify
+      - run: bun run build
+
   # Dependency layers (docs/crates.md) and English-only text. Linux only, no system
   # dependencies: a misplaced crate or a French comment fails this job quickly, without
   # waiting for clippy or the tests.
@@ -76,3 +92,67 @@ jobs:
             -p mixtape-core -p mixtape-theme -p mixtape-i18n -p mixtape-motion \
             -p mixtape-ui -p mixtape-platform -p mixtape-audio -p mixtape-lyrics \
             -p mixtape-share -p mixtape-userdata -p mixtape-desktop
+
+  # Does the shared Rust code compile for phones? Never passed yet, so a failure is shown
+  # without turning the whole run red. Remove `continue-on-error` once both are green.
+  android:
+    name: Android (arm64)
+    continue-on-error: true
+    env:
+      # Sharing, lyrics, storage and audio: the code both applications need first.
+      CORE: >-
+        -p mixtape-core -p mixtape-share -p mixtape-platform -p mixtape-userdata
+        -p mixtape-lyrics -p mixtape-audio -p mixtape-provider -p mixtape-provider-deezer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+      # One step per group: all of them run, so one run shows everything that fails.
+      - name: Core
+        run: cargo ndk -t arm64-v8a check $CORE
+      - name: Peer-to-peer
+        if: ${{ !cancelled() }}
+        run: cargo ndk -t arm64-v8a check -p mixtape-p2p
+      - name: YouTube Music
+        if: ${{ !cancelled() }}
+        run: cargo ndk -t arm64-v8a check -p mixtape-provider-ytmusic --no-default-features
+      - name: SoundCloud
+        if: ${{ !cancelled() }}
+        run: cargo ndk -t arm64-v8a check -p mixtape-provider-soundcloud
+      - name: Spotify
+        if: ${{ !cancelled() }}
+        run: cargo ndk -t arm64-v8a check -p mixtape-provider-spotify
+
+  ios:
+    name: iOS (arm64)
+    continue-on-error: true
+    env:
+      # Sharing, lyrics, storage and audio: the code both applications need first.
+      CORE: >-
+        -p mixtape-core -p mixtape-share -p mixtape-platform -p mixtape-userdata
+        -p mixtape-lyrics -p mixtape-audio -p mixtape-provider -p mixtape-provider-deezer
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - name: Core
+        run: cargo check --target aarch64-apple-ios $CORE
+      - name: Peer-to-peer
+        if: ${{ !cancelled() }}
+        run: cargo check --target aarch64-apple-ios -p mixtape-p2p
+      - name: YouTube Music
+        if: ${{ !cancelled() }}
+        run: cargo check --target aarch64-apple-ios -p mixtape-provider-ytmusic --no-default-features
+      - name: SoundCloud
+        if: ${{ !cancelled() }}
+        run: cargo check --target aarch64-apple-ios -p mixtape-provider-soundcloud
+      - name: Spotify
+        if: ${{ !cancelled() }}
+        run: cargo check --target aarch64-apple-ios -p mixtape-provider-spotify

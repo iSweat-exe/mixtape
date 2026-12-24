@@ -331,6 +331,58 @@ impl AppShell {
             .child(self.spotify_account_card(cx))
             .child(self.ytmusic_account_card(cx))
             .child(card)
+            .child(self.deezer_account_card(cx))
             .children(self.planned_providers_card(cx))
+    }
+
+    /// Deezer needs no account: a single switch adds it to the search.
+    fn deezer_account_card(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = cx.theme();
+        let c = &theme.colors;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.0))
+            .p(px(20.0))
+            .rounded(px(theme.shape.radius_md))
+            .bg(c.surface_raised.alpha(theme.background.glass))
+            .border_1()
+            .border_color(c.text_primary.alpha(0.06))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .child(icons::service_icon(mixtape_core::ProviderId::Deezer))
+                    .child(
+                        div().text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).child("Deezer"),
+                    ),
+            )
+            .child(
+                Switch::new("sw-deezer", self.settings.deezer.enabled)
+                    .label(t!("deezer-enable"))
+                    .description(t!("deezer-enable-desc"))
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_deezer(cx))),
+            )
+    }
+
+    fn toggle_deezer(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings.deezer.enabled = !self.settings.deezer.enabled;
+        // The chip disappears with the service: do not stay filtered on it.
+        if !self.settings.deezer.enabled
+            && self.search.filter == Some(mixtape_core::ProviderId::Deezer)
+        {
+            self.set_search_filter(None, cx);
+        }
+        if let Err(e) = self.settings.save() {
+            tracing::warn!("settings not saved: {e}");
+        }
+        cx.notify();
     }
 }

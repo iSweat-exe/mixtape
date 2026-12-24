@@ -594,7 +594,7 @@ impl AppShell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = cx.theme().colors.clone();
-        let rows = [
+        let mut rows = vec![
             (
                 ProviderId::Spotify,
                 if self.services.spotify.can_stream() {
@@ -622,6 +622,9 @@ impl AppShell {
                 },
             ),
         ];
+        if self.settings.deezer.enabled {
+            rows.push((ProviderId::Deezer, (t!("diag-svc-search-only"), Tone::Info)));
+        }
         card(cx)
             .child(heading(t!("diag-services")))
             .children(rows.into_iter().map(|(p, (state, tone))| {

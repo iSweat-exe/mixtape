@@ -52,8 +52,8 @@ const CLIENTS: &[PlayerClient] = &[
     PlayerClient {
         name: "IOS",
         id: "5",
-        version: "20.10.4",
-        user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        version: "21.26.4",
+        user_agent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
         extra: || {
             json!({ "deviceMake": "Apple", "deviceModel": "iPhone16,2",
                     "osName": "iPhone", "osVersion": "18.3.2.22D82" })
@@ -246,11 +246,19 @@ pub fn open(
         }
         // No audio stream offered any more: too many requests from this address,
         // or stream reserved for the official player ("SABR"). Usually temporary.
-        Err(YtDlp::Failed(e)) if e.contains("Requested format is not available") => {
+        // An old yt-dlp, or one without a JavaScript runtime, ends the same way.
+        Err(YtDlp::Failed(e))
+            if e.contains("Requested format is not available") || e.contains("no such option") =>
+        {
             Err(Error::Other(
-                "YouTube provides no audio stream for this track right now (too many requests \
-             or protected stream): try again later"
-                    .into(),
+                if crate::ytdlp::has_js_runtime() {
+                    "YouTube gave no audio for this track: update the playback tools in \
+                     Settings › Playback, or try again later"
+                } else {
+                    "YouTube gave no audio for this track: install the playback tools in \
+                     Settings › Playback (a JavaScript runtime is missing)"
+                }
+                .into(),
             ))
         }
         Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp: {e}"))),
@@ -278,6 +286,19 @@ const YT_DLP_TIMEOUT: Duration = Duration::from_secs(45);
 enum YtDlp {
     Missing,
     Failed(String),
+}
+
+/// What `program --version` says, if it runs.
+pub(crate) fn version_of(mut cmd: Command) -> Option<String> {
+    cmd.arg("--version");
+    let out = output_within(cmd, Duration::from_secs(10)).ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    out.status.success().then(|| text.lines().next().unwrap_or_default().trim().to_owned())
+}
+
+/// The version of a program of the PATH, or of one at a given path.
+pub(crate) fn program_version(program: impl AsRef<std::ffi::OsStr>) -> Option<String> {
+    version_of(quiet(program))
 }
 
 /// True if `yt-dlp` responds in the PATH.
@@ -331,15 +352,21 @@ fn output_within(
     })
 }
 
-fn command() -> Command {
+pub(crate) fn command() -> Command {
     // The copy installed by the application first, then the one on the PATH.
     let exe = crate::ytdlp::local_path()
         .filter(|p| p.is_file())
         .unwrap_or_else(|| "yt-dlp".into());
-    #[allow(unused_mut)]
-    let mut cmd = Command::new(exe);
+    let mut cmd = quiet(exe);
     // UTF-8 messages even on a Windows console (otherwise "you�re").
     cmd.env("PYTHONIOENCODING", "utf-8");
+    cmd
+}
+
+/// A program run in the background.
+fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -401,11 +428,21 @@ fn yt_dlp(
     if let Some(f) = &cookie_file {
         cmd.arg("--cookies").arg(&f.0);
     }
+    // YouTube hides its formats behind JavaScript puzzles. yt-dlp only looks for Deno by
+    // itself: the copy installed by the application is pointed out, and Node is allowed.
+    if let Some(deno) = crate::ytdlp::runtime_path().filter(|p| p.is_file()) {
+        let mut runtime = std::ffi::OsString::from("deno:");
+        runtime.push(deno);
+        cmd.arg("--js-runtimes").arg(runtime);
+    }
     cmd.args([
+        "--js-runtimes",
+        "node",
         "--no-warnings",
         "--no-playlist",
         "-f",
-        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/bestaudio",
+        // AAC first; then a picture with AAC sound, of which only the sound is read.
+        "bestaudio[ext=m4a]/bestaudio[acodec^=mp4a]/best[ext=mp4][acodec^=mp4a]/bestaudio",
         "--print",
         "urls",
         "--",

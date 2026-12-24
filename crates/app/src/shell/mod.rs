@@ -418,6 +418,9 @@ impl AppShell {
         self.screen = screen;
         self.full_player = None;
         self.rebuild_rows();
+        if screen == Screen::Home {
+            self.load_home(false, cx);
+        }
         if screen == Screen::Library {
             self.load_spotify_library(false, cx);
             self.load_library(false, cx);
@@ -697,6 +700,7 @@ impl Render for AppShell {
             }
             self.maybe_whats_new(window, cx);
             self.check_update(cx);
+            self.load_home(false, cx);
             self.start_lastfm();
             self.sys.os.attach(window, window.window_handle());
         }
@@ -798,6 +802,7 @@ impl Render for AppShell {
                         .child(
                             div()
                                 .id("main")
+                                .track_scroll(&self.browse.scroll)
                                 .flex_1()
                                 .min_w_0()
                                 .overflow_y_scroll()

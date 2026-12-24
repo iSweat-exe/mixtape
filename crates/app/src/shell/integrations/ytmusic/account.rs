@@ -65,6 +65,7 @@ impl AppShell {
                                 shell.services.ytmusic = Arc::new(YtMusic::new(Some(cookies)));
                                 shell.browse.library = None;
                                 shell.load_library(true, cx);
+                                shell.load_home(true, cx);
                                 (true, t!("ytm-signed-in"))
                             }
                             Err(e) => (false, e),
@@ -86,6 +87,7 @@ impl AppShell {
         let result = crate::shell::credentials::store_ytmusic_cookies(None);
         self.services.ytmusic = Arc::new(YtMusic::new(None));
         self.browse.library = None;
+        self.load_home(true, cx);
         self.browse.account_message = Some(match result {
             Ok(()) => (true, t!("ytm-signed-out")),
             Err(e) => (false, e),

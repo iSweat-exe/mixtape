@@ -101,6 +101,10 @@ impl Inner {
         let st = self.lock();
         let mut out = Vec::new();
         for (id, entry) in &st.playlists {
+            // Removed from it: nobody would answer us.
+            if entry.pl.is_removed(&self.identity.user()) {
+                continue;
+            }
             for (device, _) in entry.pl.devices() {
                 let key = (*id, device);
                 if device == me || st.sessions.contains_key(&key) || st.connecting.contains(&key) {

@@ -1,0 +1,282 @@
+/* Movement: what appears rises into place, what is pressed gives way. Turned off with
+   "reduce motion". Only opacity and transforms move, which cost no layout. */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+@keyframes slide-up {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes slide-down {
+  to {
+    translate: 0 100%;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes beat {
+  40% {
+    scale: 1.35;
+  }
+}
+@keyframes bar {
+  from {
+    height: 20%;
+  }
+  to {
+    height: 100%;
+  }
+}
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* A page arrives block after block. */
+main > * {
+  animation: rise 0.42s var(--ease) backwards;
+}
+main > :nth-child(2) {
+  animation-delay: 40ms;
+}
+main > :nth-child(3) {
+  animation-delay: 80ms;
+}
+main > :nth-child(n + 4) {
+  animation-delay: 120ms;
+}
+.grid > *,
+.art-grid > *,
+.shelf > * {
+  animation: rise 0.36s var(--ease) backwards;
+}
+/* The full screen player comes up from the bottom of the window, and goes back down. */
+.full-player {
+  animation: slide-up 0.42s var(--ease);
+}
+.full-player[data-closing] {
+  pointer-events: none;
+  animation: slide-down 0.34s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+.full-art,
+.now {
+  animation: rise 0.45s var(--ease);
+}
+.full-panel,
+.toast,
+.banner {
+  animation: rise 0.3s var(--ease);
+}
+
+button,
+.tile,
+.art-card,
+.track,
+.option,
+.search-box,
+input {
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    color 0.18s,
+    opacity 0.18s,
+    scale 0.18s var(--ease),
+    translate 0.22s var(--ease),
+    box-shadow 0.22s;
+}
+.button:hover:not(:disabled) {
+  translate: 0 -1px;
+}
+.button:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.pills button:active,
+.segmented button:active,
+.dropdown:active {
+  scale: 0.94;
+}
+.transport .play:hover:not(:disabled) {
+  scale: 1.07;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.transport .play:active:not(:disabled) {
+  scale: 0.95;
+}
+.transport .play[aria-busy="true"] {
+  position: relative;
+}
+.transport .play[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 2px solid transparent;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.like.pressed[aria-pressed="true"] .icon {
+  animation: beat 0.38s var(--ease);
+}
+.nav-item .icon {
+  transition: scale 0.2s var(--ease);
+}
+.nav-item:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--glass) 60%, transparent);
+}
+.nav-item:hover .icon {
+  scale: 1.14;
+}
+/* Cards lift and their picture grows inside its frame. */
+.tile-box:hover > .tile:not(:disabled),
+.art-box:hover > .art-card,
+.option:hover {
+  translate: 0 -3px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.art-card > .cover {
+  transition: scale 0.45s var(--ease);
+}
+.art-box:hover .art-card > .cover {
+  scale: 1.06;
+}
+.art-grid.as-list .art-box:hover > .art-card,
+.grid.as-list .tile-box:hover > .tile {
+  translate: 0;
+}
+.art-grid.as-list .art-box:hover .art-card > .cover {
+  scale: 1;
+}
+.track .icon-button {
+  opacity: 0.55;
+}
+.track:hover .icon-button,
+.track .icon-button[aria-pressed="true"],
+.track .icon-button:focus-visible {
+  opacity: 1;
+}
+.track .main:active {
+  scale: 0.995;
+}
+.now-cover {
+  flex: none;
+  border-radius: 8px;
+}
+.now-cover:hover {
+  scale: 1.07;
+}
+
+.card-play:hover {
+  scale: 1.1;
+}
+.tile-box:hover .card-play,
+.art-box:hover .card-play {
+  translate: 0 -3px;
+}
+
+/* The track being played. */
+.art {
+  position: relative;
+  flex: none;
+}
+.bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 11px;
+  border-radius: 6px;
+  background: #0008;
+}
+.bars i {
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: bar 0.5s ease-in-out infinite alternate;
+}
+.bars i:nth-child(2) {
+  animation-duration: 0.36s;
+  animation-delay: -0.2s;
+}
+.bars i:nth-child(3) {
+  animation-duration: 0.62s;
+  animation-delay: -0.4s;
+}
+.bars[data-paused] i {
+  animation-play-state: paused;
+}
+
+/* Menus and dialogs grow into place, and leave the same way. */
+.menu,
+.modal {
+  opacity: 0;
+  scale: 0.92;
+  transition:
+    opacity 0.16s,
+    scale 0.16s var(--ease),
+    display 0.16s allow-discrete,
+    overlay 0.16s allow-discrete;
+}
+.menu:popover-open,
+.modal[open] {
+  opacity: 1;
+  scale: 1;
+}
+@starting-style {
+  .menu:popover-open,
+  .modal[open] {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+/* The theme follows the cover without a jump. */
+.sidebar,
+.player-bar {
+  transition: background-color 0.6s;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 620px;
+  padding: 8px 0;
+}
+.skeleton i {
+  height: 22px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--glass) 30%, var(--border) 50%, var(--glass) 70%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton i:nth-child(2) {
+  width: 82%;
+}
+.skeleton i:nth-child(3) {
+  width: 91%;
+}
+.skeleton i:nth-child(4) {
+  width: 64%;
+}
+.skeleton i:nth-child(5) {
+  width: 76%;
+}

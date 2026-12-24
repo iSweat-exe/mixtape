@@ -38,6 +38,7 @@ use crate::shell::{AppShell, Screen};
 mod activity;
 mod dialogs;
 mod friends;
+mod group_radio;
 mod listen;
 mod listen_page;
 mod notifications;
@@ -115,6 +116,7 @@ pub struct Social {
     offline_since: Option<u64>,
     offline_notified: bool,
     ticks: u32,
+    pub group_radio: group_radio::GroupRadio,
     pub message: Option<(bool, String)>,
     /// Friends whose notifications are no longer wanted.
     pub muted: HashSet<PublicKey>,
@@ -336,11 +338,17 @@ impl AppShell {
                     self.pending_offer = Some(invite.playlist);
                     self.on_offer(invite, None, cx);
                 }
-                SyncEvent::ListenCommand { cmd, .. } => self.apply_listen_command(cmd, cx),
+                SyncEvent::ListenCommand { from, cmd, .. } => {
+                    if let Command::Add(track) | Command::Play(track) = &cmd {
+                        self.social.group_radio.remember(from, track.0.clone());
+                    }
+                    self.apply_listen_command(cmd, cx);
+                }
                 SyncEvent::ListenResync => self.social.resync = true,
                 SyncEvent::ListenEnded => {
                     self.social.following = None;
                     self.social.published = None;
+                    self.social.group_radio = Default::default();
                 }
                 SyncEvent::PlaylistChanged(id) => {
                     self.check_activity(id);

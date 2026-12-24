@@ -135,6 +135,11 @@ impl AppShell {
                     cx.write_to_clipboard(ClipboardItem::new_string(track_link(&r.track)));
                 }
             }
+            (MenuTarget::PlaylistRow(row), PlayOn(ProviderId::Deezer)) => {
+                if let Some(r) = self.lib.playlist_rows.get(row) {
+                    cx.open_url(&deezer_page(&r.track, &r.artist, &r.title));
+                }
+            }
             (MenuTarget::PlaylistRow(row), SearchEquivalent | PlayOn(_)) => {
                 self.open_modal(Modal::Replace { row, remember: true }, window, cx);
             }
@@ -270,5 +275,35 @@ impl AppShell {
             _ => {}
         }
         cx.notify();
+    }
+}
+
+/// The track's page on Deezer's website, or a search for it if it comes from elsewhere.
+fn deezer_page(
+    track: &mixtape_core::TrackRef,
+    artist: &str,
+    title: &str,
+) -> String {
+    if track.provider == ProviderId::Deezer {
+        format!("https://www.deezer.com/track/{}", track.id)
+    } else {
+        let query = mixtape_provider::percent_encode(&format!("{artist} {title}"));
+        format!("https://www.deezer.com/search/{query}")
+    }
+}
+
+#[cfg(test)]
+mod deezer_tests {
+    use mixtape_core::{ProviderId, TrackRef};
+
+    use super::deezer_page;
+
+    #[test]
+    fn the_deezer_page_is_the_track_or_a_search() {
+        let own = TrackRef::new(ProviderId::Deezer, "3135556");
+        assert_eq!(deezer_page(&own, "A", "B"), "https://www.deezer.com/track/3135556");
+        let other = TrackRef::new(ProviderId::Spotify, "x");
+        let url = deezer_page(&other, "AC/DC", "T N T");
+        assert!(url.starts_with("https://www.deezer.com/search/AC%2FDC"), "{url}");
     }
 }

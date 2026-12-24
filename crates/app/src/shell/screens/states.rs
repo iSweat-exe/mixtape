@@ -226,7 +226,7 @@ impl AppShell {
     /// No-result search: count per service and a "Clear search" button.
     pub(in crate::shell) fn search_empty(
         &self,
-        counts: [(ProviderId, usize); 3],
+        counts: &[(ProviderId, usize)],
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let c = cx.theme().colors.clone();

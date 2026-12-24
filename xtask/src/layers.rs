@@ -34,10 +34,12 @@ const LAYERS: &[(&str, u8)] = &[
     ("provider-deezer", 3),
     ("provider-tidal", 3),
     ("ui", 4),
+    ("engine", 4),
     ("app", 5),
     ("desktop", 5),
     ("app-desktop", 6),
     ("app-web", 6),
+    ("app-tauri", 6),
     ("installer", 6),
 ];
 
@@ -48,7 +50,7 @@ const PORTABLE_EXTRA: &str = "ui";
 const PORTABLE_FORBIDDEN: &[&str] = &["tokio", "iroh", "ureq", "cpal", "keyring", "mio"];
 
 /// Rule 3: entry points, which no crate may depend on (normal and build dependencies).
-const ENTRY_POINTS: &[&str] = &["app-desktop", "app-web", "installer"];
+const ENTRY_POINTS: &[&str] = &["app-desktop", "app-web", "app-tauri", "installer"];
 
 /// Rule 4: forbidden external dependencies, direct and unconditional, for `app`.
 /// Known exception (seam of phase B): `app` still depends on `desktop`, `p2p` and

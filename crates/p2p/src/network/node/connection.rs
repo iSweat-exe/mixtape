@@ -75,7 +75,8 @@ impl Inner {
                 self.learn(&id, [addr]);
                 (vv, acl_ids)
             }
-            Frame::Refuse { reason } => {
+            Frame::Refuse { reason, acl } => {
+                self.learn_removal(&id, acl);
                 conn.close(0u32.into(), b"refused");
                 return Err(Error::Forbidden(leak_reason(reason)));
             }
@@ -117,7 +118,7 @@ impl Inner {
         else {
             return Err(Error::Protocol(INCOMPATIBLE.into()));
         };
-        let refuse = |reason: &str| Frame::Refuse { reason: reason.to_owned() };
+        let refuse = |reason: &str| Frame::Refuse { reason: reason.to_owned(), acl: Vec::new() };
         // QUIC proves the device key; the certificate attaches it to the user.
         if cert.device != conn.remote_id() || cert.verify().is_err() {
             write_frame(&mut send, &refuse("invalid device attestation")).await?;
@@ -149,13 +150,24 @@ impl Inner {
         let welcome = match verdict {
             Ok(w) => w,
             Err(reason) => {
-                write_frame(&mut send, &refuse(reason)).await?;
+                let acl = self
+                    .lock()
+                    .playlists
+                    .get(&playlist)
+                    .map(|e| e.pl.removal_proof(&cert.user))
+                    .unwrap_or_default();
+                write_frame(&mut send, &Frame::Refuse { reason: reason.to_owned(), acl }).await?;
+                // Wait for the other side to hang up, or the reply could be cut short.
+                let _ = tokio::time::timeout(CONNECT_TIMEOUT, conn.closed()).await;
                 return Ok(());
             }
         };
         if let Some(j) = join {
-            // Other peers learn of the arrival right away.
-            self.broadcast(&playlist, Some(cert.device), Frame::Acl { entries: vec![j] });
+            // Other peers learn of the arrival right away. The newcomer receives the
+            // confirmation with the rest of what it is missing.
+            let mut entries = vec![j];
+            entries.extend(self.confirm_single_use(&playlist));
+            self.broadcast(&playlist, Some(cert.device), Frame::Acl { entries });
             self.emit(Event::PlaylistChanged(playlist));
         }
         write_frame(&mut send, &welcome).await?;
@@ -189,7 +201,14 @@ impl Inner {
             if capability.is_expired(now_ms()) {
                 return Err("invitation expired");
             }
-            if entry.pl.ingest_acl([j.clone()]).map(|v| !v.is_empty()).unwrap_or(false) {
+            if entry.pl.spent_by_other(capability, user) {
+                return Err("invitation already used");
+            }
+            // A member who gains nothing from a single-use link does not spend it.
+            let spends_nothing = capability.capability.single_use
+                && entry.pl.acl().role(user) >= Some(capability.capability.role);
+            if !spends_nothing
+                && entry.pl.ingest_acl([j.clone()]).map(|v| !v.is_empty()).unwrap_or(false) {
                 self.save(entry);
             }
         }
@@ -201,6 +220,82 @@ impl Inner {
             }),
             None => Err("not a member of this playlist"),
         }
+    }
+
+    /// Hangs up on removed members, after they were sent the news. If we are the one
+    /// removed, closes every connection of the playlist.
+    fn after_removals(
+        &self,
+        id: &PlaylistId,
+        removed: &[PublicKey],
+    ) {
+        let me = self.identity.user();
+        for user in removed {
+            let is_removed =
+                self.lock().playlists.get(id).is_some_and(|e| e.pl.is_removed(user));
+            if !is_removed {
+                continue;
+            }
+            if *user == me {
+                self.lock().sessions.retain(|(p, _), s| {
+                    let keep = p != id;
+                    if !keep {
+                        s.conn.close(0u32.into(), b"removed");
+                    }
+                    keep
+                });
+            } else {
+                self.drop_sessions_of(id, user);
+            }
+        }
+    }
+
+    /// Names the arrivals through single-use links, if the playlist is ours.
+    fn confirm_single_use(
+        &self,
+        id: &PlaylistId,
+    ) -> Vec<AclEntry> {
+        let mut st = self.lock();
+        let Some(entry) = st.playlists.get_mut(id) else {
+            return Vec::new();
+        };
+        let fresh = entry.pl.confirm_single_use().unwrap_or_default();
+        if !fresh.is_empty() {
+            self.save(entry);
+        }
+        fresh
+    }
+
+    /// Records what a host sent to show we were removed from a playlist.
+    fn learn_removal(
+        &self,
+        id: &PlaylistId,
+        acl: Vec<AclEntry>,
+    ) {
+        if acl.is_empty() {
+            return;
+        }
+        {
+            let mut st = self.lock();
+            let Some(entry) = st.playlists.get_mut(id) else {
+                return;
+            };
+            if entry.pl.ingest_acl(acl).map(|v| v.is_empty()).unwrap_or(true) {
+                return;
+            }
+            self.save(entry);
+        }
+        self.emit(Event::PlaylistChanged(*id));
+    }
+
+    /// Ends the sessions of a playlist with a user's devices once what is queued for them
+    /// has been sent: the connection itself is left for them to close.
+    pub(super) fn drop_sessions_of(
+        &self,
+        id: &PlaylistId,
+        user: &PublicKey,
+    ) {
+        self.lock().sessions.retain(|(p, _), s| p != id || s.user != *user);
     }
 
     /// Registers the session, sends what the other is missing, then returns the read loop (to
@@ -401,8 +496,36 @@ impl Inner {
             relay
         };
         if let Some(frame) = relay {
-            self.broadcast(&id, Some(from), frame);
-            self.emit(Event::PlaylistChanged(id));
+            self.relay(id, from, frame);
         }
+    }
+
+    /// Passes on what a peer's frame taught us, and applies what follows from it.
+    fn relay(
+        &self,
+        id: PlaylistId,
+        from: PublicKey,
+        frame: Frame,
+    ) {
+        let removed: Vec<PublicKey> = match &frame {
+            Frame::Acl { entries } => entries
+                .iter()
+                .filter_map(|e| match &e.body {
+                    AclBody::SetRole { user, role: None, .. } => Some(*user),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let acl_changed = matches!(frame, Frame::Acl { .. });
+        self.broadcast(&id, Some(from), frame);
+        if acl_changed {
+            let entries = self.confirm_single_use(&id);
+            if !entries.is_empty() {
+                self.broadcast(&id, None, Frame::Acl { entries });
+            }
+        }
+        self.after_removals(&id, &removed);
+        self.emit(Event::PlaylistChanged(id));
     }
 }

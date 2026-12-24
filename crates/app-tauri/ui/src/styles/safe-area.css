@@ -1,0 +1,53 @@
+/* Notches, rounded corners, the status bar and the gesture bar of phones. Backgrounds go to
+   the edges, what can be read or touched stays inside. All of it is zero on a computer. */
+:root {
+  /* `env()` is enough on iOS. Android WebViews before version 140 answer it wrongly: the
+     application then gives the sizes itself, and the larger of the two is right. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--native-inset-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--native-inset-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--native-inset-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--native-inset-left, 0px));
+}
+.shell {
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+}
+.full-player,
+.picker {
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+/* Wide: the player is the last line, and its surface goes down to the edge. */
+.player-bar {
+  height: calc(88px + var(--safe-bottom));
+  padding-bottom: calc(10px + var(--safe-bottom));
+}
+.toast {
+  right: calc(16px + var(--safe-right));
+  bottom: calc(104px + var(--safe-bottom));
+}
+/* A dialog is centred in the window: the deeper of the two insets is kept clear twice. */
+.modal {
+  max-width: calc(100vw - 2 * max(var(--safe-left), var(--safe-right)) - 16px);
+  max-height: min(88vh, calc(100dvh - 2 * max(var(--safe-top), var(--safe-bottom)) - 16px));
+}
+.menu {
+  max-height: min(340px, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px));
+  /* Read by the menu opened under the finger, to stay clear of the edges. */
+  scroll-margin: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+/* The status bar already gives the room that the top of the player leaves to the window. */
+:root[data-mobile] .full-player[data-layout="wide"] > header {
+  padding-top: 12px;
+}
+/* Narrow: the navigation is the last line. */
+@media (max-width: 760px) {
+  .player-bar {
+    height: auto;
+    padding-bottom: 10px;
+  }
+  .bottom-nav {
+    padding-bottom: var(--safe-bottom);
+  }
+  .toast {
+    bottom: calc(220px + var(--safe-bottom));
+  }
+}

@@ -125,3 +125,27 @@ pub struct Library {
     pub liked: Vec<Song>,
     pub playlists: Vec<PlaylistSummary>,
 }
+
+/// One page of the home recommendations.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HomePage {
+    pub shelves: Vec<HomeShelf>,
+    /// Token of the following page, if there is one.
+    pub next: Option<String>,
+}
+
+/// A row of the YouTube Music home page ("Quick picks", "Mixed for you"...).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HomeShelf {
+    /// Title given by the service.
+    pub title: String,
+    pub items: Vec<HomeItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HomeItem {
+    Song(Song),
+    /// Album or playlist.
+    Collection(PlaylistSummary),
+    Artist(ArtistSummary),
+}

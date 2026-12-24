@@ -1,0 +1,125 @@
+// What the screens may ask of the application. Tauri implements it (tauri.ts); tests fake it.
+import type * as T from "./types";
+
+export type Unsubscribe = () => void;
+export interface WindowState {
+  maximized: boolean;
+  focused: boolean;
+}
+
+export interface Api {
+  player: {
+    snapshot(): Promise<T.Snapshot>;
+    /** Levels from 0 to 1, bass to treble, of what is being heard. */
+    spectrum(): Promise<number[]>;
+    subscribe(listener: (state: T.Snapshot) => void): Promise<Unsubscribe>;
+    playList(tracks: T.Track[], index: number): Promise<void>;
+    playNext(track: T.Track): Promise<void>;
+    enqueue(track: T.Track): Promise<void>;
+    jump(index: number): Promise<void>;
+    remove(index: number): Promise<void>;
+    move(from: number, to: number): Promise<void>;
+    clearUpcoming(): Promise<void>;
+    next(): Promise<void>;
+    previous(): Promise<void>;
+    toggle(): Promise<void>;
+    seek(ms: number): Promise<void>;
+    setVolume(volume: number): Promise<void>;
+    toggleShuffle(): Promise<void>;
+    cycleRepeat(): Promise<void>;
+    choose(index: number | null): Promise<void>;
+  };
+  catalog: {
+    search(provider: string, query: string): Promise<T.SearchPage>;
+    home(next: string | null): Promise<T.Shelves>;
+    artist(id: string): Promise<T.Page>;
+    album(id: string): Promise<T.Page>;
+    artistPhoto(name: string): Promise<T.Tile | null>;
+    accountLibrary(): Promise<T.AccountLibrary>;
+    signOut(): Promise<void>;
+    /** Saves and tries the SoundCloud access: tracks found, or null when it is off. */
+    setSoundcloud(account: T.SoundCloudSettings, secret: string): Promise<number | null>;
+    lyrics(track: T.Track): Promise<T.Lyrics | null>;
+    /** RGBA pixels of a reduced cover, to take a colour from. */
+    artworkSample(url: string): Promise<number[]>;
+  };
+  library: {
+    likes(): Promise<T.Track[]>;
+    toggleLike(track: T.Track): Promise<boolean>;
+    history(period: T.Period): Promise<T.History>;
+    clearHistory(): Promise<void>;
+    pickAudioFiles(): Promise<T.Track[]>;
+  };
+  playlists: {
+    subscribe(listener: () => void): Promise<Unsubscribe>;
+    list(): Promise<T.PlaylistList>;
+    get(id: string): Promise<T.Playlist>;
+    recentAdditions(): Promise<T.Addition[]>;
+    create(title: string): Promise<string>;
+    leave(id: string): Promise<void>;
+    rename(id: string, title: string, description: string): Promise<void>;
+    add(id: string, track: T.Track): Promise<void>;
+    remove(id: string, index: number): Promise<void>;
+    move(id: string, from: number, to: number): Promise<void>;
+    invite(id: string, role: "editor" | "reader"): Promise<string>;
+    join(link: string): Promise<string>;
+    setRole(id: string, user: string, role: "editor" | "reader" | ""): Promise<void>;
+  };
+  profile: {
+    /** Asks where to save, then writes the profile there. False when cancelled. */
+    export(): Promise<boolean>;
+    /** Asks for a profile file; the profiles afterwards, or null when cancelled. */
+    import(): Promise<T.Profile[] | null>;
+    remove(id: string): Promise<T.Profile[]>;
+    cloudFolders(): Promise<T.CloudFolder[]>;
+    chooseFolder(): Promise<string | null>;
+    backupNow(): Promise<string>;
+    /** Address of the chosen background picture or video. */
+    background(video: boolean): Promise<string | null>;
+    chooseBackground(video: boolean): Promise<string | null>;
+    photo(): Promise<string | null>;
+    /** Asks for a picture; null when cancelled. */
+    choosePhoto(): Promise<string | null>;
+    removePhoto(): Promise<void>;
+    openSource(): Promise<void>;
+  };
+  window: {
+    minimize(): Promise<void>;
+    toggleMaximize(): Promise<void>;
+    close(): Promise<void>;
+    /** Calls the listener with the current state, then on each change. */
+    subscribe(listener: (state: WindowState) => void): Promise<Unsubscribe>;
+  };
+  integrations: {
+    onNotice(listener: (notice: T.Notice) => void): Promise<Unsubscribe>;
+    /** A notification of the system. */
+    notify(title: string, body: string): Promise<void>;
+    discordAvailable(): Promise<boolean>;
+    /** Shows what plays on Discord, or with `preview` only says how it would look. */
+    discordPresence(
+      listening: T.Listening | null,
+      texts: T.PresenceTexts,
+      settings: T.DiscordSettings,
+      preview: boolean,
+    ): Promise<T.PresenceCard | null>;
+  };
+  app: {
+    /** A native yes or no question. `window.confirm` does not wait for the answer in Tauri. */
+    confirm(message: string): Promise<boolean>;
+    boot(): Promise<T.Boot>;
+    openProfile(id: string): Promise<void>;
+    addProfile(name: string): Promise<T.Profile[]>;
+    renameProfile(name: string): Promise<void>;
+    switchProfile(): Promise<void>;
+    settings(): Promise<T.SettingsState>;
+    setSettings(settings: T.Settings): Promise<void>;
+    applyNetwork(relays: string, dns: string, pseudo: string): Promise<void>;
+    diagnostics(): Promise<[string, string][]>;
+    outputs(): Promise<string[]>;
+    playbackTools(): Promise<T.PlaybackTools>;
+    /** Downloads `yt-dlp` and what it needs: only when the user asks. */
+    installPlaybackTools(): Promise<T.PlaybackTools>;
+    equalizerPresets(): Promise<T.EqualizerPreset[]>;
+    about(): Promise<T.About>;
+  };
+}

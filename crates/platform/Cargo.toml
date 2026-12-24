@@ -19,6 +19,15 @@ mixtape-core.workspace = true
 ureq.workspace = true
 keyring.workspace = true
 
+# Phones: the Keystore of Android, the Keychain of iOS.
+[target.'cfg(target_os = "android")'.dependencies]
+keyring-core = "1"
+android-native-keyring-store = "1"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+
 # Browser: localStorage, fetch.
 [target.'cfg(target_family = "wasm")'.dependencies]
 data-encoding = "2"

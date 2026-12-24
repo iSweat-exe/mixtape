@@ -49,6 +49,7 @@ impl AppShell {
             .child(
                 div()
                     .id("main-narrow")
+                    .track_scroll(&self.browse.scroll)
                     .flex()
                     .flex_col()
                     .flex_1()

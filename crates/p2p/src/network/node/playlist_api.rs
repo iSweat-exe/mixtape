@@ -185,22 +185,11 @@ impl Node {
         role: Option<Role>,
     ) -> Result<()> {
         let entry = self.commit_acl(id, |pl| pl.set_role(user, role))?;
-        if role.is_none() {
-            // Nothing more to exchange with its devices.
-            let mut st = self.inner.lock();
-            let gone: Vec<_> = st
-                .sessions
-                .iter()
-                .filter(|((p, _), s)| p == id && s.user == user)
-                .map(|(k, _)| *k)
-                .collect();
-            for k in gone {
-                if let Some(s) = st.sessions.remove(&k) {
-                    s.conn.close(0u32.into(), b"revoked");
-                }
-            }
-        }
         self.publish_acl(id, entry);
+        if role.is_none() {
+            // Told first, then nothing more to exchange with its devices.
+            self.inner.drop_sessions_of(id, &user);
+        }
         Ok(())
     }
 

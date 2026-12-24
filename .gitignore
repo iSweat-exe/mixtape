@@ -4,3 +4,13 @@
 /.key
 /dist
 /crates/app-web/www/pkg
+
+# Local Cargo settings (sccache wrapper)
+/.cargo/
+
+# Tauri interface: packages, build output and generated mobile projects
+node_modules/
+/crates/app-tauri/ui/dist
+/crates/app-tauri/gen
+/crates/app-tauri/ui/test-results
+/crates/app-tauri/ui/playwright-report

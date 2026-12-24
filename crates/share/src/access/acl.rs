@@ -10,8 +10,9 @@
 //!    the arrival and the capability is signed by the owner. Expiry is checked by
 //!    the device that welcomes the arrival, at that moment; afterwards the entry
 //!    holds for everyone.
-//! 3. A single-use capability used twice in parallel: only the entry of the arrival
-//!    with the smallest key (byte by byte) counts.
+//! 3. A single-use capability used by several arrivals counts for one of them only: the
+//!    one the owner confirmed first (a `SetRole`, rule 4), and failing any confirmation
+//!    the one with the smallest key (byte by byte).
 //! 4. An owner's `SetRole` carries an increasing number and a **cutoff**: for each
 //!    device of the member, the last Loro counter the owner had seen. An update from
 //!    device `p` starting at counter `s` is judged on the assignment with the
@@ -365,8 +366,9 @@ impl Acl {
         let mut assignments: HashMap<PublicKey, Vec<Assignment>> = HashMap::new();
         let mut pseudos = HashMap::new();
         let mut created_at_ms = 0;
-        // Single use: nonce -> (winning key, assignment).
-        let mut single_use: HashMap<String, (PublicKey, Assignment)> = HashMap::new();
+        // Single use: nonce -> (rank, winning key, assignment).
+        type Rank = (u64, [u8; 32]);
+        let mut single_use: HashMap<String, (Rank, PublicKey, Assignment)> = HashMap::new();
 
         let mut sorted: Vec<&AclEntry> = entries.into_iter().collect();
         sorted.sort_by_key(|e| e.id());
@@ -429,6 +431,17 @@ impl Acl {
             }
         }
 
+        // First number under which the owner named each user.
+        let mut confirmed: HashMap<PublicKey, u64> = HashMap::new();
+        for e in &sorted {
+            if let AclBody::SetRole { user, seq, .. } = &e.body
+                && e.signer == owner_at(*seq)
+            {
+                let first = confirmed.entry(*user).or_insert(*seq);
+                *first = (*first).min(*seq);
+            }
+        }
+
         for entry in sorted {
             match &entry.body {
                 AclBody::Genesis { pseudo, created_at_ms: at, .. } => {
@@ -456,16 +469,13 @@ impl Acl {
                         cutoff: BTreeMap::new(),
                     };
                     if capability.capability.single_use {
-                        let slot = single_use.entry(capability.capability.nonce.clone());
-                        match slot {
-                            std::collections::hash_map::Entry::Vacant(v) => {
-                                v.insert((*user, a));
-                            }
-                            std::collections::hash_map::Entry::Occupied(mut o) => {
-                                if user.as_bytes() < o.get().0.as_bytes() {
-                                    o.insert((*user, a));
-                                }
-                            }
+                        let rank = (
+                            confirmed.get(user).copied().unwrap_or(u64::MAX),
+                            *user.as_bytes(),
+                        );
+                        let nonce = capability.capability.nonce.clone();
+                        if single_use.get(&nonce).is_none_or(|(best, ..)| rank < *best) {
+                            single_use.insert(nonce, (rank, *user, a));
                         }
                     } else {
                         assignments.entry(*user).or_default().push(a);
@@ -486,7 +496,7 @@ impl Acl {
                 AclBody::Transfer { .. } | AclBody::RevokeLinks { .. } => {}
             }
         }
-        for (_, (user, a)) in single_use {
+        for (_, user, a) in single_use.into_values() {
             assignments.entry(user).or_default().push(a);
         }
         for list in assignments.values_mut() {

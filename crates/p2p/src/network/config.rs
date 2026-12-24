@@ -53,3 +53,19 @@ impl NetworkConfigExt for NetworkConfig {
         Ok(b)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relay_choices_become_iroh_modes() {
+        assert!(matches!(relay_mode(&RelayChoice::Disabled), Ok(RelayMode::Disabled)));
+        assert!(matches!(relay_mode(&RelayChoice::Default), Ok(RelayMode::Default)));
+        assert!(matches!(relay_mode(&RelayChoice::Custom(Vec::new())), Ok(RelayMode::Disabled)));
+        let custom = RelayChoice::Custom(vec!["https://relay.example.org".into()]);
+        assert!(matches!(relay_mode(&custom), Ok(RelayMode::Custom(_))));
+        let bad = RelayChoice::Custom(vec!["not a url".into()]);
+        assert!(matches!(relay_mode(&bad), Err(Error::Config(_))));
+    }
+}
