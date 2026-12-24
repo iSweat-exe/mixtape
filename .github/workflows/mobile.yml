@@ -90,9 +90,9 @@ jobs:
         with:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
-      # Downloads the released tool: building it takes five minutes.
-      - uses: cargo-bins/cargo-binstall@main
-      - run: cargo binstall tauri-cli --version "^2" --locked --no-confirm
+      # Built here: a downloaded binary may be the Intel one, which runs under Rosetta and
+      # then cannot install `xcodegen` with Homebrew.
+      - run: cargo install tauri-cli --version "^2" --locked
       - run: bun install --cwd ui --frozen-lockfile
       - run: cargo tauri ios init --ci
       # The peer-to-peer network reads the DNS servers through `libresolv`, which the Xcode
