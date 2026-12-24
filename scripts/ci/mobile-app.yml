@@ -35,7 +35,9 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install tauri-cli --version "^2" --locked
+      # Downloads the released tool: building it takes five minutes.
+      - uses: cargo-bins/cargo-binstall@main
+      - run: cargo binstall tauri-cli --version "^2" --locked --no-confirm
       - run: bun install --cwd ui --frozen-lockfile
       - name: Point Tauri at the NDK
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
@@ -88,9 +90,18 @@ jobs:
         with:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
-      - run: cargo install tauri-cli --version "^2" --locked
+      # Downloads the released tool: building it takes five minutes.
+      - uses: cargo-bins/cargo-binstall@main
+      - run: cargo binstall tauri-cli --version "^2" --locked --no-confirm
       - run: bun install --cwd ui --frozen-lockfile
       - run: cargo tauri ios init --ci
+      # The peer-to-peer network reads the DNS servers through `libresolv`, which the Xcode
+      # project does not link and `tauri.conf.json` cannot name.
+      - name: Link libresolv
+        run: |
+          perl -pi -e 's/^(\s*)- sdk: WebKit\.framework$/$&\n$1- sdk: libresolv.tbd/' gen/apple/project.yml
+          grep -q "libresolv.tbd" gen/apple/project.yml
+          cd gen/apple && xcodegen generate
       - run: cargo tauri icon icons/icon.png
       # Sideloading tools (AltStore, SideStore, Sideloadly) sign it with your Apple ID.
       - run: cargo tauri ios build --ci --target aarch64 --no-sign
