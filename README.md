@@ -32,8 +32,8 @@
   <img src="assets/readme/themes.gif" alt="mixtape settings: the theme switches from Bobine dark to Aurora, then to Bobine light, the live preview follows" width="860" />
 </p>
 
-> [!WARNING]
-> Mixtape is in **pre-release**. Things change quickly and some of them break. Support for Apple Music and Tidal only exists as a draft.
+> [!NOTE]
+> Mixtape is young: things change quickly. Support for Apple Music and Tidal only exists as a draft.
 
 **[Download](#download-and-install)** | [First steps](#first-steps) | [Features](#features) | [Services](#supported-services) | [Phones](#on-a-phone) | [Shortcuts](#keyboard-shortcuts) | [Your data](#your-data-and-privacy) | [Troubleshooting](#troubleshooting) | [Build it yourself](#for-developers)
 
