@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef, layout};
 use mixtape_engine::{
-    AccountLibrary, ActivityDto, AdditionDto, EpisodesDto, HistoryPage, LyricsDto, OfferDto, Page,
-    PeerDto, PlaybackTools, PlaylistDto, PlaylistSummaryDto, Playlists, PodcastDto, SearchPage,
-    Services, Shelves, Show, Tile, TrackDto, provider_from_str,
+    AccountLibrary, ActivityDto, AdditionDto, EpisodeDto, EpisodesDto, HistoryPage, LyricsDto,
+    OfferDto, OwnDeviceDto, Page, PeerDto, PlaybackTools, PlaylistDto, PlaylistSummaryDto,
+    Playlists, PodcastDto, SearchPage, Services, Shelves, Show, Tile, TrackDto, is_podcast,
+    provider_from_str,
 };
 use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::{
@@ -133,7 +134,13 @@ pub async fn search(
     query: String,
 ) -> Result<SearchPage, String> {
     let provider = service(&provider)?;
-    catalog(core, move |s| s.search_page(provider, query.trim())).await
+    let desk = running(&core)?.desk;
+    catalog(core, move |s| {
+        let page = s.search_page(provider, query.trim())?;
+        desk.saw_episodes(&page.episodes);
+        Ok(page)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -157,7 +164,15 @@ pub async fn album(
     core: State<'_, Core>,
     id: String,
 ) -> Result<Page, String> {
-    catalog(core, move |s| s.album(&id)).await
+    let desk = running(&core)?.desk;
+    catalog(core, move |s| {
+        let page = s.album(&id)?;
+        if is_podcast(&id) {
+            desk.saw_episodes(&page.tracks);
+        }
+        Ok(page)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -165,7 +180,13 @@ pub async fn podcast(
     core: State<'_, Core>,
     id: String,
 ) -> Result<PodcastDto, String> {
-    catalog(core, move |s| s.podcast(&id)).await
+    let desk = running(&core)?.desk;
+    catalog(core, move |s| {
+        let page = s.podcast(&id)?;
+        desk.saw_episodes(&page.latest.tracks);
+        Ok(page)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -174,7 +195,13 @@ pub async fn podcast_more(
     show: String,
     next: String,
 ) -> Result<EpisodesDto, String> {
-    catalog(core, move |s| s.podcast_more(&show, &next)).await
+    let desk = running(&core)?.desk;
+    catalog(core, move |s| {
+        let more = s.podcast_more(&show, &next)?;
+        desk.saw_episodes(&more.tracks);
+        Ok(more)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -215,6 +242,12 @@ pub fn toggle_like(
 #[tauri::command]
 pub fn podcasts(core: State<'_, Core>) -> Result<Vec<Tile>, String> {
     Ok(core.get()?.desk.podcasts())
+}
+
+/// Where each podcast episode was left.
+#[tauri::command]
+pub fn episodes(core: State<'_, Core>) -> Result<Vec<EpisodeDto>, String> {
+    Ok(core.get()?.desk.episodes())
 }
 
 #[tauri::command]
@@ -423,6 +456,8 @@ playlist_command!(decline_offer(id: String) -> (), |p| p.decline_offer(&id));
 playlist_command!(playlist_activity(id: String) -> Vec<ActivityDto>, |p| p.changes(&id));
 playlist_command!(undo_activity(id: String, activity: String) -> (), |p| p.undo(&id, &activity));
 playlist_command!(diagnostics() -> Vec<(String, String)>, |p| Ok(p.diagnostics()));
+playlist_command!(own_devices() -> Vec<OwnDeviceDto>, |p| Ok(p.own_devices()));
+playlist_command!(sync_own_devices() -> usize, |p| Ok(p.sync_own_devices(true)));
 playlist_command!(peers() -> Vec<PeerDto>, |p| Ok(p.peers()));
 
 #[derive(Serialize)]

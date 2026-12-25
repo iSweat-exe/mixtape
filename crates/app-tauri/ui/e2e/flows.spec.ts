@@ -70,6 +70,9 @@ test("a podcast is found, followed and gives its older episodes", async ({ app }
   await expect(app.getByRole("button", { name: "Show more" })).toHaveCount(0);
   expect(await asked(app, "podcast_more")).toEqual([{ show: "The Show", next: "older" }]);
 
+  // It was left ten minutes in.
+  await expect(app.locator(".track").filter({ hasText: "20 min left" })).toHaveCount(1);
+
   // The sample one is followed already.
   await app.getByRole("button", { name: "Following" }).click();
   expect(await asked(app, "toggle_podcast")).toEqual([

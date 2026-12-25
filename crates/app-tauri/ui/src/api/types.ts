@@ -27,6 +27,24 @@ export interface Snapshot {
   choices: { track: Track; score: number }[];
 }
 
+/** Where a podcast episode was left. */
+export interface Episode {
+  /** Service and id, as `trackKey` gives them. */
+  key: string;
+  positionMs: number;
+  durationMs: number | null;
+  done: boolean;
+}
+
+/** Another device of the same person. */
+export interface OwnDevice {
+  id: string;
+  /** `windows`, `android`…; empty before the first exchange. */
+  system: string;
+  /** Milliseconds since the Unix epoch. */
+  syncedAt: number | null;
+}
+
 export interface Tile {
   id: string;
   kind: "album" | "artist" | "podcast";

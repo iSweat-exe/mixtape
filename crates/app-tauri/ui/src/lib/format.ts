@@ -12,6 +12,17 @@ export function duration(ms: number | null): string {
     : `${minutes}:${seconds}`;
 }
 
+/** `5 minutes ago`, in the language of the interface. */
+export function ago(at: number, now: number, language: string): string {
+  const text = new Intl.RelativeTimeFormat(language === "system" ? undefined : language, {
+    numeric: "auto",
+  });
+  const minutes = Math.min(0, Math.round((at - now) / 60_000));
+  if (minutes > -60) return text.format(minutes, "minute");
+  if (minutes > -24 * 60) return text.format(Math.round(minutes / 60), "hour");
+  return text.format(Math.round(minutes / 60 / 24), "day");
+}
+
 export const SERVICES = ["spotify", "ytmusic", "soundcloud", "deezer"] as const;
 export type Service = (typeof SERVICES)[number];
 

@@ -53,6 +53,15 @@ impl Podcasts {
         Ok(follows)
     }
 
+    /// Replaces the whole list, most recent first, and saves it.
+    pub fn replace(
+        &mut self,
+        shows: Vec<Show>,
+    ) -> Result<(), String> {
+        self.shows = shows;
+        self.save()
+    }
+
     fn save(&self) -> Result<(), String> {
         let Some(path) = &self.path else {
             return Ok(());

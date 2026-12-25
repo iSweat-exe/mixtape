@@ -64,6 +64,15 @@ impl Likes {
         Ok(liked)
     }
 
+    /// Replaces the whole list, most recent first, and saves it.
+    pub fn replace(
+        &mut self,
+        tracks: Vec<TrackRef>,
+    ) -> Result<(), String> {
+        self.tracks = tracks;
+        self.save()
+    }
+
     fn save(&self) -> Result<(), String> {
         let Some(path) = &self.path else {
             return Ok(());

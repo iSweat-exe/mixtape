@@ -27,6 +27,10 @@ pub mod names {
     pub const AVATAR: &str = "avatar.jpg";
     pub const RESUME: &str = "resume.json";
     pub const HISTORY: &str = "history.json";
+    /// Where each podcast episode was left.
+    pub const EPISODES: &str = "episodes.json";
+    /// What this device tells the other devices of the same person.
+    pub const OWN_DEVICES: &str = "own-devices.json";
     pub const IMPORT: &str = "import.json";
     pub const PLAYLISTS: &str = "playlists";
     pub const ARTWORK: &str = "artwork";
@@ -195,6 +199,14 @@ pub fn history_file() -> Option<PathBuf> {
     data_dir().map(|d| d.join(names::HISTORY))
 }
 
+pub fn episodes_file() -> Option<PathBuf> {
+    data_dir().map(|d| d.join(names::EPISODES))
+}
+
+pub fn own_devices_file() -> Option<PathBuf> {
+    data_dir().map(|d| d.join(names::OWN_DEVICES))
+}
+
 pub fn import_file() -> Option<PathBuf> {
     data_dir().map(|d| d.join(names::IMPORT))
 }
@@ -259,6 +271,8 @@ mod tests {
             avatar_file(),
             resume_file(),
             history_file(),
+            episodes_file(),
+            own_devices_file(),
             import_file(),
             playlists_dir(),
             artwork_dir(),

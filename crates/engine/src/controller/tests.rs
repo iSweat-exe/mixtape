@@ -331,3 +331,85 @@ fn next_pressed_on_the_last_track_is_done_once_something_is_found() {
     c.seek(0);
     assert_eq!(c.fill(vec![track("c")]), None);
 }
+
+/// Episode "b" was left at one minute, "done" was heard to the end.
+fn with_points() -> (Controller, Fake) {
+    let (mut c, out) = setup();
+    c.resume_from(Arc::new(|t| match t.id.as_str() {
+        "b" => Some(Duration::from_secs(60)),
+        "done" => Some(Duration::ZERO),
+        _ => None,
+    }));
+    out.log().calls.clear();
+    (c, out)
+}
+
+fn seeks(out: &Fake) -> Vec<String> {
+    let calls = std::mem::take(&mut out.log().calls);
+    calls.into_iter().filter(|c| c.starts_with("seek")).collect()
+}
+
+#[test]
+fn an_episode_starts_where_it_was_left_however_it_is_reached() {
+    let (mut c, out) = with_points();
+    let job = c.play_list(vec![track("a"), track("b"), track("done")], 0).unwrap();
+    c.finish(job.generation, ready());
+    assert!(seeks(&out).is_empty());
+    let job = c.skip_next().unwrap();
+    assert_eq!(c.snapshot().position_ms, 60_000, "shown while it loads");
+    c.finish(job.generation, ready());
+    assert_eq!(seeks(&out), ["seek 60000"]);
+    let job = c.skip_next().unwrap();
+    assert_eq!(c.snapshot().position_ms, 0);
+    c.finish(job.generation, ready());
+    assert!(seeks(&out).is_empty());
+    let job = c.jump(1).unwrap();
+    c.finish(job.generation, ready());
+    assert_eq!(seeks(&out), ["seek 60000"]);
+}
+
+#[test]
+fn a_shared_session_ignores_where_the_episode_was_left() {
+    let (mut c, out) = with_points();
+    let job = c.play_shared(track("b")).unwrap();
+    c.finish(job.generation, ready());
+    assert!(seeks(&out).is_empty());
+}
+
+#[test]
+fn a_seek_made_while_loading_is_kept() {
+    let (mut c, out) = with_points();
+    let job = c.play_list(vec![track("b")], 0).unwrap();
+    c.seek(5_000);
+    c.finish(job.generation, ready());
+    assert_eq!(seeks(&out), ["seek 5000"]);
+}
+
+#[test]
+fn the_position_of_the_last_session_does_not_leak_to_another_track() {
+    let (mut c, out) = with_points();
+    c.restore(Some(track("a")), 42_000, 1.0);
+    c.remove(0);
+    let job = c.enqueue(track("c")).unwrap();
+    c.finish(job.generation, ready());
+    assert!(seeks(&out).is_empty());
+}
+
+#[test]
+fn an_episode_to_resume_is_not_opened_ahead() {
+    let (mut c, out) = with_points();
+    let job = c.play_list(vec![track("a"), track("b")], 0).unwrap();
+    c.finish(job.generation, ready());
+    {
+        let mut log = out.log();
+        log.duration = Some(Duration::from_secs(200));
+        log.position = Duration::from_secs(195);
+    }
+    assert!(c.tick().is_none());
+    let load_id = out.log().loads;
+    out.log().events.push(PlayerEvent::Ended { load_id });
+    let job = c.tick().unwrap();
+    assert_eq!(job.track.id, "b");
+    c.finish(job.generation, ready());
+    assert_eq!(seeks(&out), ["seek 60000"]);
+}

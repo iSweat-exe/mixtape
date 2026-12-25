@@ -10,6 +10,7 @@ import { Toggle } from "../../ui/fields";
 import { Card } from "../../ui/layout";
 import { AddDevice } from "./AddDevice";
 import { FromComputer } from "./FromComputer";
+import { MyDevices } from "./MyDevices";
 import { Photo } from "./Photo";
 
 export function Profile({ name }: { name: string }) {
@@ -22,6 +23,7 @@ export function Profile({ name }: { name: string }) {
       <div className="phone-only">
         <FromComputer />
       </div>
+      <MyDevices />
       {/* Files and folders are chosen by path, which phones do not give. */}
       <div className="desktop-only">
         <Transfer />

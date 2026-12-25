@@ -19,6 +19,21 @@ use crate::update::SignedUpdate;
 
 /// Social log file, next to the playlists (ignored by `load_all`).
 const SOCIAL: &str = "social.json";
+/// The person's other devices. Not a `.json` file: it belongs to this device, and pairing
+/// hands the `.json` files over.
+const OWN_DEVICES: &str = "own-devices";
+
+/// Another device of the same person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnDevice {
+    pub addr: EndpointAddr,
+    /// Its operating system; empty as long as it was never reached.
+    #[serde(default)]
+    pub system: String,
+    /// Last complete exchange, in milliseconds since the Unix epoch.
+    #[serde(default)]
+    pub synced_at_ms: Option<u64>,
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct StoredPlaylist {
@@ -125,6 +140,33 @@ impl Store {
         log: &crate::social::SocialLog,
     ) -> Result<()> {
         Ok(atomic_write(&self.dir.join(SOCIAL), &serde_json::to_vec(log)?)?)
+    }
+
+    pub fn load_own_devices(&self) -> Vec<OwnDevice> {
+        // Unreadable: the devices are met again, through a playlist or a pairing.
+        fs::read(self.dir.join(OWN_DEVICES))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_own_devices(
+        &self,
+        devices: &[OwnDevice],
+    ) -> Result<()> {
+        Ok(atomic_write(&self.dir.join(OWN_DEVICES), &serde_json::to_vec(devices)?)?)
+    }
+
+    /// Adds the device whose address card this is (see `Node::address_card`).
+    pub fn add_own_device(
+        &self,
+        card: &str,
+    ) -> Result<()> {
+        let addr: EndpointAddr = serde_json::from_str(card)?;
+        let mut devices = self.load_own_devices();
+        devices.retain(|d| d.addr.id != addr.id);
+        devices.insert(0, OwnDevice { addr, system: String::new(), synced_at_ms: None });
+        self.save_own_devices(&devices)
     }
 
     pub fn remove(

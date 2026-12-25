@@ -198,7 +198,7 @@
   "reset": "Reset",
   "preamp": "Preamp",
   "keepHistory": "Listening history",
-  "keepHistoryHint": "Kept on this device only.",
+  "keepHistoryHint": "Kept on your own devices only.",
   "signedIn": "Signed in",
   "signOut": "Sign out",
   "deezerHint": "Include Deezer in the search.",
@@ -584,5 +584,17 @@
   "playlistToShare": "Playlist to share",
   "gotLink": "Got a link?",
   "chooseFiles": "Choose the files",
-  "delete": "Delete"
+  "delete": "Delete",
+  "episodePlayed": "Played",
+  "episodeLeft": "{minutes} min left",
+  "episodeAt": "Stopped at {time}",
+  "myDevices": "My devices",
+  "myDevicesNote": "Your paired devices keep your likes, followed podcasts, episode positions, history and most settings alike, directly from one to the other. Accounts, theme, sound output and network settings stay on each device.",
+  "noDevices": "No other device yet. Pair your phone with your computer to add one.",
+  "unknownDevice": "Device",
+  "deviceSynced": "Synced {when}",
+  "deviceNeverSynced": "Not reached yet",
+  "syncNow": "Sync now",
+  "syncing": "Syncing…",
+  "noDeviceReached": "None of your devices could be reached. Open Mixtape on them, then try again."
 }

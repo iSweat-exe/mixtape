@@ -1,7 +1,7 @@
 // The one way tracks are listed, with the same menu everywhere.
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { Track } from "../api/types";
+import type { Episode, Track } from "../api/types";
 import { startDrag } from "../lib/drag";
 import { duration } from "../lib/format";
 import { useContextMenu } from "../hooks/useContextMenu";
@@ -113,6 +113,12 @@ function TrackRow({
   const { menu, onContextMenu } = useContextMenu();
   const playing = current !== null && trackKey(current) === trackKey(track);
   const drop = useDropOnPlaylist(track);
+  const episode = useLibrary().episodes.get(trackKey(track));
+  const left = ({ done, positionMs, durationMs }: Episode) => {
+    if (done) return t("episodePlayed");
+    if (durationMs === null) return t("episodeAt", { time: duration(positionMs) });
+    return t("episodeLeft", { minutes: Math.ceil((durationMs - positionMs) / 60_000) });
+  };
   return (
     <li className="track" aria-current={playing || undefined} onContextMenu={onContextMenu}>
       <button
@@ -130,6 +136,7 @@ function TrackRow({
           <span className="muted">
             {track.artist}
             {/* A phone has no room for their picture: their name follows the artist's. */}
+            {episode && <> · {left(episode)}</>}
             {author && <span className="narrow-by"> · {author.me ? t("you") : author.name}</span>}
           </span>
         </span>

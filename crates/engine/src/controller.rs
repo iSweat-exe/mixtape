@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mixtape_audio::{PlaybackState, PlayerEvent, SourceSpec};
@@ -21,6 +22,10 @@ struct Ahead {
     failed: bool,
 }
 
+/// Where a track is to be started from: `None` when nothing is known of it, zero for an
+/// episode heard to the end.
+pub type ResumePoints = Arc<dyn Fn(&TrackRef) -> Option<Duration> + Send + Sync>;
+
 /// The audio of a track is wanted: resolve it and give the answer to [`Controller::finish`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
@@ -42,8 +47,10 @@ pub struct Controller {
     choices: Vec<(TrackRef, f32)>,
     /// Audio settings, applied again when the output changes.
     audio: AudioSettings,
-    /// Position to restart from once the resumed track is loaded.
+    /// Position to start from once the current track is loaded.
     resume_at: Option<Duration>,
+    /// Where podcast episodes were left.
+    points: Option<ResumePoints>,
     ahead: Option<Ahead>,
     /// The queue ran out: what [`Controller::fill`] brings is played at once.
     ran_out: bool,
@@ -75,9 +82,25 @@ impl Controller {
             choices: Vec::new(),
             audio: AudioSettings::default(),
             resume_at: None,
+            points: None,
             ahead: None,
             ran_out: false,
         }
+    }
+
+    /// From now on, tracks start where `points` says.
+    pub fn resume_from(
+        &mut self,
+        points: ResumePoints,
+    ) {
+        self.points = Some(points);
+    }
+
+    fn resume_point(
+        &self,
+        track: &TrackRef,
+    ) -> Option<Duration> {
+        self.points.as_ref().and_then(|points| points(track))
     }
 
     pub fn configure(
@@ -128,6 +151,16 @@ impl Controller {
             Some(o) => o.status().position,
             None => self.resume_at.unwrap_or_default(),
         }
+    }
+
+    /// Length of the current track, when it is known.
+    pub fn duration_ms(&self) -> Option<u64> {
+        self.output
+            .as_ref()
+            .filter(|_| self.loaded.is_some())
+            .and_then(|o| o.status().duration)
+            .map(|d| d.as_millis() as u64)
+            .or_else(|| self.queue.current().and_then(|t| t.duration_ms).map(u64::from))
     }
 
     pub fn is_playing(&self) -> bool {
@@ -191,7 +224,7 @@ impl Controller {
     ) -> Option<Job> {
         self.queue.insert_next(track);
         if self.queue.current().is_none() && self.queue.advance().is_some() {
-            return self.start();
+            return self.begin();
         }
         None
     }
@@ -217,8 +250,17 @@ impl Controller {
         if first >= tracks.len() {
             return None;
         }
-        self.resume_at = None;
         self.queue.play_next_collection(tracks, first);
+        self.begin()
+    }
+
+    /// Plays the track of a shared session: the host says where it is, not what was heard here.
+    pub fn play_shared(
+        &mut self,
+        track: TrackRef,
+    ) -> Option<Job> {
+        self.queue.play_next_collection(vec![track], 0);
+        self.resume_at = Some(Duration::ZERO);
         self.start()
     }
 
@@ -229,7 +271,7 @@ impl Controller {
     ) -> Option<Job> {
         self.queue.add_to_queue(track);
         if self.queue.current().is_none() && self.queue.advance().is_some() {
-            return self.start();
+            return self.begin();
         }
         None
     }
@@ -239,8 +281,7 @@ impl Controller {
         index: usize,
     ) -> Option<Job> {
         self.queue.jump_to(index)?;
-        self.resume_at = None;
-        self.start()
+        self.begin()
     }
 
     pub fn remove(
@@ -256,8 +297,9 @@ impl Controller {
             return None;
         }
         if self.queue.current().is_some() {
-            return self.start();
+            return self.begin();
         }
+        self.resume_at = None;
         self.halt();
         None
     }
@@ -267,8 +309,7 @@ impl Controller {
             self.ran_out = self.queue.current().is_some();
             return None;
         }
-        self.resume_at = None;
-        self.start()
+        self.begin()
     }
 
     pub fn skip_previous(&mut self) -> Option<Job> {
@@ -278,8 +319,7 @@ impl Controller {
             return None;
         }
         self.queue.back()?;
-        self.resume_at = None;
-        self.start()
+        self.begin()
     }
 
     /// Play or pause. Retries the current track if it is not loaded (after an error).
@@ -289,6 +329,9 @@ impl Controller {
             return None;
         }
         let Some(output) = self.output.as_ref().filter(|_| self.loaded.is_some()) else {
+            // The episode of the last session may have gone further on another device since.
+            let point = self.queue.current().and_then(|t| self.resume_point(t));
+            self.resume_at = point.or(self.resume_at);
             return self.start();
         };
         match output.status().state {
@@ -309,6 +352,8 @@ impl Controller {
         self.drop_ahead();
         if let Some(o) = self.output.as_ref().filter(|_| self.loaded.is_some()) {
             o.seek(Duration::from_millis(position_ms));
+        } else if self.loading {
+            self.resume_at = Some(Duration::from_millis(position_ms));
         }
     }
 
@@ -377,7 +422,7 @@ impl Controller {
             match event {
                 PlayerEvent::Ended { load_id } if Some(load_id) == self.loaded => {
                     if self.queue.advance_auto().is_some() {
-                        return self.start();
+                        return self.begin();
                     }
                     self.ran_out = true;
                 }
@@ -415,7 +460,8 @@ impl Controller {
         if self.ahead.is_some() || self.loading {
             return None;
         }
-        let track = next?;
+        // What is opened ahead starts from the beginning: an episode to resume waits its turn.
+        let track = next.filter(|t| self.resume_point(t).is_none_or(|at| at.is_zero()))?;
         let status = self.output.as_ref().filter(|_| self.loaded.is_some())?.status();
         let window = self.audio.crossfade_length() + LEAD;
         if status.state != PlaybackState::Playing
@@ -462,7 +508,7 @@ impl Controller {
         self.queue.advance_auto()?;
         // The queue changed in the meantime: what it says now wins.
         if self.queue.current() != Some(&ahead.track) {
-            return self.start();
+            return self.begin();
         }
         self.loaded = Some(load_id);
         self.via = Some(via);
@@ -488,11 +534,7 @@ impl Controller {
             loading: self.loading,
             playing: status.as_ref().is_some_and(|s| s.state == PlaybackState::Playing),
             position_ms: self.position().as_millis() as u64,
-            duration_ms: status
-                .as_ref()
-                .and_then(|s| s.duration)
-                .map(|d| d.as_millis() as u64)
-                .or_else(|| current.and_then(|t| t.duration_ms).map(u64::from)),
+            duration_ms: self.duration_ms(),
             volume: self.volume,
             shuffle: self.queue.shuffle(),
             repeat: match self.queue.repeat() {
@@ -527,7 +569,14 @@ impl Controller {
         }
     }
 
-    /// The current track changed: silence, then ask for its audio.
+    /// The current track changed: it starts where it was left if it is an episode, from its
+    /// beginning otherwise.
+    fn begin(&mut self) -> Option<Job> {
+        self.resume_at = self.queue.current().and_then(|t| self.resume_point(t));
+        self.start()
+    }
+
+    /// Silence, then asks for the audio of the current track, to play from `resume_at`.
     fn start(&mut self) -> Option<Job> {
         self.halt();
         let track = self.queue.current()?.clone();

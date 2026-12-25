@@ -74,6 +74,8 @@ export const tauriApi: Api = {
     likes: () => invoke("likes"),
     toggleLike: (track) => invoke("toggle_like", { track }),
     podcasts: () => invoke("podcasts"),
+    episodes: () => invoke("episodes"),
+    onReceived: (listener) => listen("library", () => listener()),
     togglePodcast: (show) => invoke("toggle_podcast", { show }),
     history: (period) => invoke("history", { period }),
     clearHistory: () => invoke("clear_history"),
@@ -220,6 +222,10 @@ export const tauriApi: Api = {
       invoke("lastfm_connect", { apiKey, sharedSecret, username, password }),
     disconnect: () => invoke("lastfm_disconnect"),
     onLost: (listener) => listen("lastfm-lost", () => listener()),
+  },
+  devices: {
+    list: () => invoke("own_devices"),
+    sync: () => invoke("sync_own_devices"),
   },
   pairing: {
     start: () => invoke("pairing_start"),

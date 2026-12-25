@@ -532,7 +532,7 @@ impl Listener {
                 start
             };
             if start {
-                player.act(|c| c.play_list(vec![wanted], 0));
+                player.act(|c| c.play_shared(wanted));
             }
             node.report_listen_status(ListenStatus::Buffering, None, None, false);
             return;

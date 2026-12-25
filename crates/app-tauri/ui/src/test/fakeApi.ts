@@ -1,6 +1,6 @@
 // An application that answers from memory and records what it was asked.
 import type { Api } from "../api/api";
-import type { Notice, Settings, Snapshot, Track } from "../api/types";
+import type { Episode, Notice, OwnDevice, Settings, Snapshot, Track } from "../api/types";
 import { IDLE } from "../state/playerStore";
 
 export const track = (id: string, title = `Title ${id}`): Track => ({
@@ -68,6 +68,8 @@ export interface Fake {
   emit: (state: Partial<Snapshot>) => void;
   /** Tells the interface something happened in a shared playlist. */
   tell: (notice: Notice) => void;
+  /** Tells the interface that another device sent something. */
+  receive: () => void;
 }
 
 export function fakeApi(
@@ -75,10 +77,13 @@ export function fakeApi(
     state?: Partial<Snapshot>;
     search?: Track[];
     profiles?: number;
+    episodes?: Episode[];
+    devices?: OwnDevice[];
   } = {},
 ): Fake {
   const calls: unknown[][] = [];
   const listeners = new Set<(state: Snapshot) => void>();
+  const receivers = new Set<() => void>();
   const watchers = new Set<(notice: Notice) => void>();
   let state: Snapshot = { ...IDLE, ...given.state };
   const record =
@@ -145,6 +150,11 @@ export function fakeApi(
       likes: () => Promise.resolve([]),
       toggleLike: record("toggleLike", true),
       podcasts: () => Promise.resolve([]),
+      episodes: () => Promise.resolve(given.episodes ?? []),
+      onReceived: (listener) => {
+        receivers.add(listener);
+        return Promise.resolve(() => receivers.delete(listener));
+      },
       togglePodcast: record("togglePodcast", true),
       history: record("history", {
         listens: 0,
@@ -298,6 +308,10 @@ export function fakeApi(
       disconnect: nothing("lastfmDisconnect"),
       onLost: stop,
     },
+    devices: {
+      list: () => Promise.resolve(given.devices ?? []),
+      sync: record("syncDevices", 1),
+    },
     pairing: {
       start: record("pairingStart", { link: "mixtape://pair/test", image: "<svg></svg>" }),
       state: () => Promise.resolve({ state: "asking" as const, code: "123 456" }),
@@ -347,6 +361,9 @@ export function fakeApi(
     calls,
     tell: (notice) => {
       for (const watcher of watchers) watcher(notice);
+    },
+    receive: () => {
+      for (const receiver of receivers) receiver();
     },
     emit: (change) => {
       state = { ...state, ...change };

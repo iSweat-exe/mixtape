@@ -55,6 +55,10 @@ export interface Api {
     toggleLike(track: T.Track): Promise<boolean>;
     /** Followed podcasts. */
     podcasts(): Promise<T.Tile[]>;
+    /** Podcast episodes started or finished. */
+    episodes(): Promise<T.Episode[]>;
+    /** Likes, podcasts, history or settings came from another device of this person. */
+    onReceived(listener: () => void): Promise<Unsubscribe>;
     /** Follows a podcast or stops following it. */
     togglePodcast(show: T.Show): Promise<boolean>;
     history(period: T.Period): Promise<T.History>;
@@ -183,6 +187,12 @@ export interface Api {
     disconnect(): Promise<void>;
     /** Last.fm stopped accepting the account. */
     onLost(listener: () => void): Promise<Unsubscribe>;
+  };
+  /** The person's other devices. */
+  devices: {
+    list(): Promise<T.OwnDevice[]>;
+    /** Exchanges with them now; answers how many were reached. */
+    sync(): Promise<number>;
   };
   pairing: {
     /** On a computer: shows a new code. */

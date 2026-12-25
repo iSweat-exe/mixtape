@@ -946,6 +946,17 @@ form {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.devices li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+}
 .stat {
   display: flex;
   flex-direction: column;

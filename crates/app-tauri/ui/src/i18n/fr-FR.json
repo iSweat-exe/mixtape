@@ -198,7 +198,7 @@
   "reset": "Réinitialiser",
   "preamp": "Préampli",
   "keepHistory": "Historique d’écoute",
-  "keepHistoryHint": "Conservé uniquement sur cet appareil.",
+  "keepHistoryHint": "Conservé uniquement sur vos appareils.",
   "signedIn": "Connecté",
   "signOut": "Se déconnecter",
   "deezerHint": "Inclure Deezer dans la recherche.",
@@ -584,5 +584,17 @@
   "playlistToShare": "Playlist à partager",
   "gotLink": "Vous avez reçu un lien ?",
   "chooseFiles": "Choisir les fichiers",
-  "delete": "Supprimer"
+  "delete": "Supprimer",
+  "episodePlayed": "Écouté",
+  "episodeLeft": "{minutes} min restantes",
+  "episodeAt": "Arrêté à {time}",
+  "myDevices": "Mes appareils",
+  "myDevicesNote": "Vos appareils appairés gardent les mêmes likes, podcasts suivis, positions d’épisode, historique et la plupart des réglages, directement de l’un à l’autre. Les comptes, le thème, la sortie audio et le réseau restent propres à chaque appareil.",
+  "noDevices": "Aucun autre appareil. Appairez votre téléphone avec votre ordinateur pour en ajouter un.",
+  "unknownDevice": "Appareil",
+  "deviceSynced": "Synchronisé {when}",
+  "deviceNeverSynced": "Pas encore joint",
+  "syncNow": "Synchroniser",
+  "syncing": "Synchronisation…",
+  "noDeviceReached": "Aucun de vos appareils n’a pu être joint. Ouvrez Mixtape dessus, puis réessayez."
 }

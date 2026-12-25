@@ -12,6 +12,7 @@ import {
 import type { Settings } from "../api/types";
 import { useArtworkAccent } from "../hooks/useArtworkAccent";
 import { useAsync } from "../hooks/useAsync";
+import { useSubscription } from "../hooks/useSubscription";
 import { inkOn } from "../lib/color";
 import { load, save } from "../lib/storage";
 import { useCurrentTrack, useServices } from "./services";
@@ -77,6 +78,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [shown, reduceMotion, accent]);
 
+  // Another device changed a setting. A change being made here is saved first: it is the last.
+  useSubscription(api.library.onReceived, () => {
+    if (saving.current !== undefined) return;
+    run(async () => {
+      const fresh = await api.app.settings();
+      if (saving.current === undefined) setEdited(fresh.settings);
+    });
+  });
+
   if (!settings) return loaded.error ? <p role="alert">{loaded.error}</p> : null;
 
   const store: SettingsStore = {
@@ -87,7 +97,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       change(next);
       setEdited(next);
       clearTimeout(saving.current);
-      saving.current = setTimeout(() => run(() => api.app.setSettings(next)), SAVE_AFTER_MS);
+      saving.current = setTimeout(() => {
+        saving.current = undefined;
+        run(() => api.app.setSettings(next));
+      }, SAVE_AFTER_MS);
     },
     reload: () => {
       setEdited(undefined);

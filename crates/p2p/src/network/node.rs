@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
 use super::config::NetworkConfigExt;
+use super::own_devices::{self, Own};
 use crate::acl::{AclBody, AclEntry, PlaylistId, Role};
 use crate::config::{NetworkConfig, RelayChoice};
 use crate::invite::Invite;
@@ -214,7 +215,7 @@ pub(crate) struct Session {
 
 pub(crate) struct Entry {
     pub(crate) pl: SharedPlaylist,
-    hints: Vec<EndpointAddr>,
+    pub(super) hints: Vec<EndpointAddr>,
 }
 
 #[derive(Default)]
@@ -246,7 +247,7 @@ pub(crate) struct Inner {
     pub(crate) pseudo: Option<String>,
     config: NetworkConfig,
     pub(crate) endpoint: Endpoint,
-    store: Option<Store>,
+    pub(super) store: Option<Store>,
     state: Mutex<State>,
     events: broadcast::Sender<Event>,
     online: AtomicBool,
@@ -254,6 +255,7 @@ pub(crate) struct Inner {
     /// Addresses learned (links, peers): gossip only knows keys.
     memory: MemoryLookup,
     pub(crate) my_presence: Mutex<Presence>,
+    pub(super) own: Own,
 }
 
 impl std::fmt::Debug for Inner {
@@ -267,6 +269,9 @@ impl std::fmt::Debug for Inner {
 
 #[derive(Debug, Clone)]
 struct SyncProtocol(Arc<Inner>);
+
+#[derive(Debug, Clone)]
+struct OwnProtocol(Arc<Inner>);
 
 /// A device's sharing node. Cloneable; all methods are asynchronous and must run in a tokio
 /// runtime.
@@ -288,7 +293,7 @@ impl Node {
         let endpoint = config
             .builder()?
             .secret_key(identity.device_secret().clone())
-            .alpns(vec![ALPN.to_vec(), iroh_gossip::ALPN.to_vec()])
+            .alpns(vec![ALPN.to_vec(), own_devices::ALPN.to_vec(), iroh_gossip::ALPN.to_vec()])
             .bind()
             .await
             .map_err(|e| Error::Network(e.to_string()))?;
@@ -298,6 +303,7 @@ impl Node {
         }
         let mut state = State::default();
         let mut corrupt = Vec::new();
+        let own = Own::new(store.as_ref().map(Store::load_own_devices).unwrap_or_default());
         if let Some(store) = &store {
             let (loaded, bad) = store.load_all(&identity);
             corrupt = bad;
@@ -329,9 +335,11 @@ impl Node {
             gossip: gossip.clone(),
             memory,
             my_presence,
+            own,
         });
         let router = Router::builder(endpoint)
             .accept(ALPN, SyncProtocol(inner.clone()))
+            .accept(own_devices::ALPN, OwnProtocol(inner.clone()))
             .accept(iroh_gossip::ALPN, gossip)
             .spawn();
         let node = Self { inner, router: Arc::new(router) };
@@ -426,7 +434,7 @@ impl Node {
     }
 
     pub fn is_online(&self) -> bool {
-        self.inner.online.load(Ordering::SeqCst)
+        self.inner.is_up()
     }
 
     /// Goes offline (closes all connections and refuses incoming ones) or back online (and
@@ -560,6 +568,10 @@ impl Inner {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    pub(super) fn is_up(&self) -> bool {
+        self.online.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn emit(
         &self,
         e: Event,
@@ -625,6 +637,15 @@ impl ProtocolHandler for SyncProtocol {
         conn: Connection,
     ) -> Result<(), AcceptError> {
         self.0.clone().accept(conn).await.map_err(AcceptError::from_err)
+    }
+}
+
+impl ProtocolHandler for OwnProtocol {
+    async fn accept(
+        &self,
+        conn: Connection,
+    ) -> Result<(), AcceptError> {
+        self.0.clone().accept_own(conn).await.map_err(AcceptError::from_err)
     }
 }
 

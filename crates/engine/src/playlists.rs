@@ -2,11 +2,13 @@
 //! application (same identity, same copy on disk).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use data_encoding::BASE64;
-use mixtape_p2p::Service;
+use mixtape_p2p::{OwnDeviceStatus, Service};
 use mixtape_share::PublicKey;
+use mixtape_share::personal::Personal;
 use mixtape_share::{
     ActivityKind, LinkKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility,
 };
@@ -93,6 +95,17 @@ fn nearest(links: impl Iterator<Item = (String, LinkKind, Option<u32>)>) -> Vec<
         }
     }
     found.into_values().collect()
+}
+
+/// Another device of the same person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnDeviceDto {
+    pub id: String,
+    /// `windows`, `macos`, `linux`, `android`, `ios`; empty before the first exchange.
+    pub system: String,
+    /// Last exchange, in milliseconds since the Unix epoch.
+    pub synced_at: Option<u64>,
 }
 
 /// A track someone else added to one of the shared playlists.
@@ -198,6 +211,37 @@ impl Playlists {
             service.block_on(service.node().set_online(false));
         }
         Ok(Self(service))
+    }
+
+    /// Keeps this data alike on the person's devices, from now on.
+    pub fn follow_own_devices(
+        &self,
+        data: Arc<dyn Personal>,
+    ) {
+        self.0.node().follow_own_devices(data);
+    }
+
+    /// Exchanges with the person's other devices; returns how many were reached. `force` also
+    /// tries those that did not answer lately. Blocking.
+    pub fn sync_own_devices(
+        &self,
+        force: bool,
+    ) -> usize {
+        self.0.block_on(self.0.node().sync_own_devices(force))
+    }
+
+    pub fn own_devices(&self) -> Vec<OwnDeviceDto> {
+        let dto = |d: OwnDeviceStatus| OwnDeviceDto {
+            id: d.device.to_string(),
+            system: d.system,
+            synced_at: d.synced_at_ms,
+        };
+        self.0.node().own_devices().into_iter().map(dto).collect()
+    }
+
+    /// Where this device is reached, for the one being paired.
+    pub fn address_card(&self) -> Option<String> {
+        self.0.node().address_card().ok()
     }
 
     pub fn list(&self) -> Vec<PlaylistSummaryDto> {

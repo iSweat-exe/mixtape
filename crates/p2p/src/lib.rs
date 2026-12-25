@@ -23,6 +23,7 @@ pub use network::node;
 use listening::session;
 use network::service;
 
+pub use network::OwnDeviceStatus;
 pub use node::{Event, JournalEntry, JournalKind, NetDiagnostics, Node, PeerStatus};
 pub use service::Service;
 

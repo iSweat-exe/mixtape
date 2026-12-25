@@ -145,6 +145,31 @@ impl History {
         self.save()
     }
 
+    /// Adds listens made on another device, in the order of time, and saves the file.
+    pub fn merge(
+        &mut self,
+        listens: Vec<Listen>,
+    ) -> Result<(), String> {
+        self.entries.extend(listens);
+        // The same order everywhere, so that every device drops the same oldest ones.
+        self.entries
+            .sort_by(|a, b| (a.at, &a.title, &a.artist).cmp(&(b.at, &b.title, &b.artist)));
+        self.entries
+            .dedup_by(|a, b| (a.at, &a.title, &a.artist) == (b.at, &b.title, &b.artist));
+        let excess = self.entries.len().saturating_sub(MAX_ENTRIES);
+        self.entries.drain(..excess);
+        self.save()
+    }
+
+    /// Erases the listens started up to `at` (seconds since the Unix epoch).
+    pub fn forget_until(
+        &mut self,
+        at: u64,
+    ) -> Result<(), String> {
+        self.entries.retain(|l| l.at > at);
+        self.save()
+    }
+
     /// Totals and rankings over `period`, `now` being the current time in seconds.
     pub fn stats(
         &self,
