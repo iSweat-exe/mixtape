@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:">
+<script>
+  // Android's page for a foreign script (see ScriptPage.kt). It runs in a worker, which finds
+  // neither `host` nor the network, and which leaves the interface free: every web view of
+  // an application shares one thread.
+  const work = `onmessage = ({ data: [script, input] }) => {
+    try {
+      postMessage({ text: String(new Function("input", script)(input)) });
+    } catch (error) {
+      postMessage({ error: String(error) });
+    }
+  };`;
+  try {
+    const worker = new Worker(URL.createObjectURL(new Blob([work], { type: "text/javascript" })));
+    worker.onmessage = ({ data }) => (data.error ? host.failed(data.error) : host.done(data.text));
+    worker.onerror = (event) => host.failed(event.message || "the script did not start");
+    worker.postMessage([host.script(), host.input()]);
+  } catch (error) {
+    host.failed(String(error));
+  }
+</script>

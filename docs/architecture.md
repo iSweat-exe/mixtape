@@ -45,7 +45,11 @@ librespot is a Rust library (MIT) that turns our app into a Spotify Connect devi
 - **Useful extras**: Spotify playlist import with confirmation of uncertain matches, synchronized lyrics (LRCLib, Musixmatch...), SponsorBlock, Last.fm, Discord Rich Presence, 27 themes. The project's README says itself that any change on YouTube's side can break playback or login.
 - **License**: GPL-3.0. We study the approach, but we do not copy code into a project under a permissive license. If we want to reuse code, our project must then also be GPL-3.0: **decision to make upstream**.
 
-Our choice: the same access principle, but behind the `Provider` trait, with `yt-dlp` as a fallback outside the binary (optional subprocess) rather than embedded.
+Our choice: the same access principle, but behind the `Provider` trait, in three steps:
+
+1. Application clients that give direct addresses. Which ones is data (`crates/provider-ytmusic/clients.json`), and a newer signed list can replace the built-in one without a new version of the application: see [`crates/provider-ytmusic/README.md`](../crates/provider-ytmusic/README.md).
+2. The television client, whose addresses are read by yt-dlp's EJS scripts. They need a JavaScript engine: phones run them in a hidden web view without network. This is the only way to tracks reserved for adults on a phone, with an adult account.
+3. On computers, `yt-dlp` as a fallback outside the binary (optional subprocess) rather than embedded.
 
 ### SoundCloud
 

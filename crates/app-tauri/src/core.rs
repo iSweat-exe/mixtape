@@ -241,15 +241,17 @@ impl Running {
             // the place of the host's.
             if let Some(seed) = noticed.radio.filter(|_| !guest && !self.listener.group_radio()) {
                 let services = read(&self.services);
-                let session = self.session.clone();
+                let (session, desk) = (self.session.clone(), self.desk.clone());
                 thread::spawn(move || {
-                    // Without similar tracks the music simply stops at the end.
-                    if let Ok(found) = services.similar(&seed) {
-                        session.act(|c| {
-                            c.append(found, RADIO_BATCH);
-                            None
-                        });
-                    }
+                    let mut queue = Vec::new();
+                    session.act(|c| {
+                        queue = c.tracks().to_vec();
+                        None
+                    });
+                    // Nothing found, even among the favorites: it is asked again later.
+                    let found = services.next_up(&seed, &queue, &desk.tastes(), RADIO_BATCH);
+                    desk.proposed(&found);
+                    session.act(|c| c.fill(found));
                 });
             }
             if ticks.is_multiple_of(BACKUP_EVERY) && self.desk.settings().backup.enabled {

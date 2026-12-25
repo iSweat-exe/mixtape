@@ -64,7 +64,8 @@ and a media session on Android, an audio session and "now playing" on iOS.
 Limits on a phone:
 
 - notifications only arrive while Mixtape is running: there is no server to push them;
-- without yt-dlp, a YouTube Music track its web API refuses does not play;
+- yt-dlp cannot run: a YouTube track without a direct address is read by yt-dlp's own scripts
+  in a hidden web view (`ScriptPage`), and starts a few seconds later;
 - no profile switching, file picking (import, export, photo, backgrounds, local files),
   cloud backup or Discord.
 

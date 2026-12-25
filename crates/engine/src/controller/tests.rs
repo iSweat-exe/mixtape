@@ -296,3 +296,38 @@ fn a_late_answer_for_the_next_track_is_ignored_after_a_skip() {
     assert!(!fake.log().calls.iter().any(|call| call == "preload"));
     assert_eq!(job.track, track("b"));
 }
+
+#[test]
+fn something_always_follows_the_last_track() {
+    let (mut c, fake) = setup();
+    assert_eq!(c.last_track(), None, "nothing is playing");
+    playing(&mut c, &["a", "b"]);
+    assert_eq!(c.last_track(), None, "b follows");
+    let job = c.skip_next().unwrap();
+    c.finish(job.generation, ready());
+    assert_eq!(c.last_track(), Some(&track("b")));
+    // Found while b plays: it goes on, and a late second answer adds nothing.
+    assert_eq!(c.fill(vec![track("c")]), None);
+    assert_eq!(c.fill(vec![track("d")]), None);
+    assert_eq!(c.tracks(), [track("a"), track("b"), track("c")]);
+    // Found after the end: it starts by itself.
+    let job = c.skip_next().unwrap();
+    c.finish(job.generation, ready());
+    let load_id = fake.log().loads;
+    fake.log().events.push(PlayerEvent::Ended { load_id });
+    assert_eq!(c.tick(), None);
+    assert_eq!(c.fill(Vec::new()), None, "nothing found yet");
+    assert_eq!(c.fill(vec![track("e")]).unwrap().track, track("e"));
+}
+
+#[test]
+fn next_pressed_on_the_last_track_is_done_once_something_is_found() {
+    let (mut c, _) = setup();
+    playing(&mut c, &["a"]);
+    assert_eq!(c.skip_next(), None);
+    assert_eq!(c.fill(vec![track("b")]).unwrap().track, track("b"));
+    // Not when the user went back to the track meanwhile.
+    assert_eq!(c.skip_next(), None);
+    c.seek(0);
+    assert_eq!(c.fill(vec![track("c")]), None);
+}

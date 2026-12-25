@@ -45,6 +45,8 @@ pub struct Controller {
     /// Position to restart from once the resumed track is loaded.
     resume_at: Option<Duration>,
     ahead: Option<Ahead>,
+    /// The queue ran out: what [`Controller::fill`] brings is played at once.
+    ran_out: bool,
 }
 
 impl std::fmt::Debug for Controller {
@@ -74,6 +76,7 @@ impl Controller {
             audio: AudioSettings::default(),
             resume_at: None,
             ahead: None,
+            ran_out: false,
         }
     }
 
@@ -144,17 +147,24 @@ impl Controller {
         self.volume
     }
 
-    /// The track to look for similar ones from: the last of the queue, nearly over.
-    pub fn radio_seed(
-        &self,
-        lead: Duration,
-    ) -> Option<TrackRef> {
-        if !self.is_playing() || self.queue.peek_next_auto().is_some() {
-            return None;
-        }
-        let status = self.output.as_ref()?.status();
-        let near = status.duration.is_none_or(|d| d.saturating_sub(status.position) <= lead);
-        near.then(|| self.queue.current().cloned()).flatten()
+    /// The current track, when nothing follows it: the one to look for others from.
+    pub fn last_track(&self) -> Option<&TrackRef> {
+        self.queue.current().filter(|_| self.queue.peek_next_auto().is_none())
+    }
+
+    pub fn tracks(&self) -> &[TrackRef] {
+        self.queue.tracks()
+    }
+
+    /// Adds what follows the last track, unless something does by now. Plays it if it was
+    /// waited for.
+    pub fn fill(
+        &mut self,
+        tracks: Vec<TrackRef>,
+    ) -> Option<Job> {
+        self.last_track()?;
+        self.append(tracks, usize::MAX);
+        if self.ran_out { self.skip_next() } else { None }
     }
 
     /// Adds tracks at the very end of the queue, skipping those already there.
@@ -253,7 +263,10 @@ impl Controller {
     }
 
     pub fn skip_next(&mut self) -> Option<Job> {
-        self.queue.advance()?;
+        if self.queue.advance().is_none() {
+            self.ran_out = self.queue.current().is_some();
+            return None;
+        }
         self.resume_at = None;
         self.start()
     }
@@ -271,6 +284,7 @@ impl Controller {
 
     /// Play or pause. Retries the current track if it is not loaded (after an error).
     pub fn toggle(&mut self) -> Option<Job> {
+        self.ran_out = false;
         if self.loading || self.queue.current().is_none() {
             return None;
         }
@@ -289,6 +303,7 @@ impl Controller {
         &mut self,
         position_ms: u64,
     ) {
+        self.ran_out = false;
         // The output drops what was opened ahead when the seek falls in a crossfade: it is
         // opened again near the end.
         self.drop_ahead();
@@ -364,6 +379,7 @@ impl Controller {
                     if self.queue.advance_auto().is_some() {
                         return self.start();
                     }
+                    self.ran_out = true;
                 }
                 PlayerEvent::Advanced { load_id } => {
                     if let Some(job) = self.advanced(load_id) {
@@ -499,6 +515,7 @@ impl Controller {
 
     fn halt(&mut self) {
         self.drop_ahead();
+        self.ran_out = false;
         self.generation += 1;
         self.loading = false;
         self.loaded = None;

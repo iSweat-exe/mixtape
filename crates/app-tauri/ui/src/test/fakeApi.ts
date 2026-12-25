@@ -37,7 +37,7 @@ const SETTINGS: Settings = {
     speed: 1,
     preserve_pitch: true,
     semitones: 0,
-    radio: false,
+    keep_playing: true,
   },
   system: { history: true, media_keys: true, tray_icon: false, global_shortcuts: false },
   spotify: { mode: "official", client_id: "" },

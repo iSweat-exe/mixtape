@@ -146,7 +146,7 @@ export interface Settings {
     speed: number;
     preserve_pitch: boolean;
     semitones: number;
-    radio: boolean;
+    keep_playing: boolean;
   };
   backup: { enabled: boolean; folder: string | null };
   system: {

@@ -13,6 +13,15 @@ struct SignInArgs: Decodable {
   let site: String
 }
 
+struct RunScriptArgs: Decodable {
+  let script: String
+  let input: String
+}
+
+private struct ScriptAnswer: Encodable {
+  let text: String
+}
+
 private struct SignedIn: Encodable {
   let cookies: String?
 }
@@ -104,6 +113,19 @@ class MediaPlugin: Plugin {
       SignInScreen(url: url, site: args.site) { cookies in
         invoke.resolve(SignedIn(cookies: cookies))
       }.present(over: front)
+    }
+  }
+
+  @objc public func runScript(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(RunScriptArgs.self)
+    DispatchQueue.main.async {
+      ScriptPage(script: args.script, input: args.input) { text, error in
+        if let text = text {
+          invoke.resolve(ScriptAnswer(text: text))
+        } else {
+          invoke.reject(error ?? "the script failed")
+        }
+      }.start(in: self.manager.viewController?.view)
     }
   }
 

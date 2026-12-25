@@ -112,3 +112,13 @@ Added on 2 December 2026 (`crates/lyrics/`). New dependencies: `roxmltree` (MIT 
 
 - [ ] Confirm that the project (GPL-3.0, public source) falls within the uses permitted by Unison's data license.
 - [ ] Rights to the texts themselves: they belong to the authors and publishers; Mixtape only stores them in a local cache (30 days) and does not redistribute them.
+
+## Scripts embedded in the application (outside the crates)
+
+Added on 25 December 2026 (`crates/provider-ytmusic/js/`).
+
+| Source | Data | License |
+| --- | --- | --- |
+| [yt-dlp/ejs](https://github.com/yt-dlp/ejs) 0.9.0 | `yt.solver.core.min.js`, `yt.solver.lib.min.js` | Unlicense |
+| astring 1.9.0 (inside `yt.solver.lib.min.js`) | JavaScript code generator | MIT (notice kept in the file) |
+| meriyah (inside `yt.solver.lib.min.js`) | JavaScript parser | ISC (notice kept in the file) |

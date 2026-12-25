@@ -38,6 +38,7 @@ pub mod names {
     pub const LYRICS: &str = "lyrics";
     pub const COVERS: &str = "covers";
     pub const LOGS: &str = "logs";
+    pub const YOUTUBE_CLIENTS: &str = "youtube-clients.json";
     /// External tools downloaded on demand (yt-dlp).
     pub const TOOLS: &str = "bin";
     /// Sub-folder holding the profiles other than the default one.
@@ -231,6 +232,11 @@ pub fn covers_dir() -> Option<PathBuf> {
     cache_dir().map(|d| d.join(names::COVERS))
 }
 
+/// The last list of YouTube clients that was published (see `mixtape-provider-ytmusic`).
+pub fn youtube_clients_file() -> Option<PathBuf> {
+    cache_dir().map(|d| d.join(names::YOUTUBE_CLIENTS))
+}
+
 pub fn logs_dir() -> Option<PathBuf> {
     local_data_dir().map(|d| d.join(names::LOGS))
 }
@@ -256,6 +262,7 @@ pub fn user_data_entries() -> Vec<PathBuf> {
             avatars_dir(),
             lyrics_cache_dir(),
             covers_dir(),
+            youtube_clients_file(),
             logs_dir(),
             tools_dir(),
         ]
@@ -297,6 +304,7 @@ mod tests {
             avatars_dir(),
             lyrics_cache_dir(),
             covers_dir(),
+            youtube_clients_file(),
             logs_dir(),
             tools_dir(),
         ];

@@ -23,6 +23,13 @@ class SignInArgs {
 }
 
 @InvokeArg
+class RunScriptArgs {
+    lateinit var page: String
+    lateinit var script: String
+    lateinit var input: String
+}
+
+@InvokeArg
 class NowPlayingArgs {
     var title: String = ""
     var artist: String = ""
@@ -64,6 +71,27 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
                 val answer = JSObject()
                 if (cookies != null) answer.put("cookies", cookies)
                 invoke.resolve(answer)
+            }
+        }
+    }
+
+    @Command
+    fun runScript(invoke: Invoke) {
+        val args = invoke.parseArgs(RunScriptArgs::class.java)
+        activity.runOnUiThread {
+            try {
+                ScriptPage(activity, args.page, args.script, args.input) { text, error ->
+                    if (text != null) {
+                        val answer = JSObject()
+                        answer.put("text", text)
+                        invoke.resolve(answer)
+                    } else {
+                        invoke.reject(error)
+                    }
+                }.start()
+            } catch (missing: RuntimeException) {
+                // The system's web view is being updated, or was removed.
+                invoke.reject(missing.message)
             }
         }
     }

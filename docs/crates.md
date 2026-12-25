@@ -25,7 +25,7 @@
 | L3 | `mixtape-p2p` | P2P transport: iroh node, gossip, listening session (re-exports `mixtape-share`) | no |
 | L3 | `mixtape-provider` | `Provider` trait common to services, track import and matching | no |
 | L3 | `mixtape-provider-spotify` | Spotify: Web API (OAuth PKCE), librespot playback | no |
-| L3 | `mixtape-provider-ytmusic` | YouTube Music: internal web API, audio streams, `yt-dlp` as fallback | no |
+| L3 | `mixtape-provider-ytmusic` | YouTube Music: internal web API, audio streams (application clients, then the television one, then `yt-dlp`) | no |
 | L3 | `mixtape-provider-soundcloud` | SoundCloud: official API or entered `client_id` | no |
 | L3 | `mixtape-provider-applemusic` | Stub (no communication with the service yet) | no |
 | L3 | `mixtape-provider-deezer` | Stub (no communication with the service yet) | no |

@@ -203,6 +203,29 @@ fn get_text(
         .map_err(|e| Error::Open(format!("{url}: {e}")))
 }
 
+/// YouTube slows a request for more than this down to the speed of the music.
+#[cfg(not(target_family = "wasm"))]
+const PIECE: u64 = 10 * 1024 * 1024;
+
+/// The length of a file whose address asks for all of it (`&range=0-<last byte>`, as those of
+/// YouTube do), and the addresses of its pieces. `None` when it is short enough, or asked
+/// for in another way.
+#[cfg(not(target_family = "wasm"))]
+fn pieces(url: &str) -> Option<(u64, Vec<String>)> {
+    let (start, rest) = url.split_once("&range=0-")?;
+    let (last, end) = rest.split_at(rest.find('&').unwrap_or(rest.len()));
+    let len = last.parse::<u64>().ok()?.checked_add(1)?;
+    // Longer than what is kept in memory: it would be refused later anyway.
+    if len <= PIECE || len > MAX_BUFFER as u64 {
+        return None;
+    }
+    let piece = |from: u64| {
+        let to = (from + PIECE).min(len) - 1;
+        format!("{start}&range={from}-{to}{end}")
+    };
+    Some((len, (0..len).step_by(PIECE as usize).map(piece).collect()))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HlsPlaylist {
     /// Variants (master playlist): URLs of the segment playlists.
@@ -345,6 +368,10 @@ impl StreamSource {
         url: &str,
         headers: &[(String, String)],
     ) -> Result<Self, Error> {
+        if let Some((len, mut pieces)) = pieces(url) {
+            let first = get(&pieces.remove(0), headers)?;
+            return Ok(Self::spawn(Some(len), Some(first), pieces, headers.to_vec()));
+        }
         let response = get(url, headers)?;
         let len = response.body().content_length();
         Ok(Self::spawn(len, Some(response), Vec::new(), headers.to_vec()))
@@ -553,6 +580,23 @@ mod tests {
             StreamSource::spawn(None, None, vec!["http://127.0.0.1:9/x".into()], Vec::new());
         let mut buf = [0u8; 8];
         assert!(s.read(&mut buf).is_err());
+    }
+
+    #[test]
+    fn a_long_file_is_asked_for_in_pieces() {
+        let (len, urls) = pieces("https://g/v?a=1&range=0-20971520&n=2").unwrap();
+        assert_eq!(len, 20_971_521);
+        assert_eq!(
+            urls,
+            [
+                "https://g/v?a=1&range=0-10485759&n=2",
+                "https://g/v?a=1&range=10485760-20971519&n=2",
+                "https://g/v?a=1&range=20971520-20971520&n=2",
+            ]
+        );
+        for whole in ["https://g/v?a=1", "https://g/v?a=1&range=0-10485759", "g&range=0-x"] {
+            assert_eq!(pieces(whole), None, "{whole}");
+        }
     }
 
     #[test]

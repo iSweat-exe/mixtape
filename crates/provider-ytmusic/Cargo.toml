@@ -1,6 +1,6 @@
 [package]
 name = "mixtape-provider-ytmusic"
-description = "YouTube Music provider: internal web API of music.youtube.com, audio streams, yt-dlp as fallback"
+description = "YouTube Music provider: internal web API of music.youtube.com, audio streams"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,11 +19,15 @@ login-webview = ["dep:wry", "dep:tao"]
 mixtape-core.workspace = true
 mixtape-provider.workspace = true
 async-trait.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 # Verification of the downloaded yt-dlp binary.
 sha2 = "0.10"
 sha1_smol = "1"
+# Signature of the published list of clients.
+ed25519-dalek.workspace = true
+url = "2"
 # The JavaScript runtime comes as an archive.
 zip.workspace = true
 wry = { version = "0.58", optional = true }

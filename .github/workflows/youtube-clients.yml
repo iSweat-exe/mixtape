@@ -1,0 +1,55 @@
+# Publishes the list of YouTube clients, signed, next to the update feed: installed
+# applications take it without being updated. See crates/provider-ytmusic/README.md.
+#
+# Repository secret: MIXTAPE_CLIENTS_KEY. Without it, nothing is published.
+name: YouTube clients
+
+on:
+  push:
+    branches: [main]
+    paths: [crates/provider-ytmusic/clients.json]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: write
+
+concurrency: youtube-clients
+
+jobs:
+  publish:
+    name: Sign and publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Built before the key is there.
+      - name: Signing tool
+        run: >
+          cargo build --locked -p mixtape-provider-ytmusic --no-default-features
+          --bin youtube-clients
+      - name: Sign
+        id: sign
+        env:
+          MIXTAPE_CLIENTS_KEY: ${{ secrets.MIXTAPE_CLIENTS_KEY }}
+        run: |
+          if [ -z "$MIXTAPE_CLIENTS_KEY" ]; then
+            echo "::notice::MIXTAPE_CLIENTS_KEY is not set: nothing published"
+            exit 0
+          fi
+          target/debug/youtube-clients sign youtube-clients.json
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view updates >/dev/null 2>&1 || \
+            gh release create updates --title "Update feed" --latest=false --prerelease \
+              --notes "Files read by the applications. Not a version."
+          gh release upload updates youtube-clients.json --clobber

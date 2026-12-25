@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "serial": 2026122500,
+  "clients": [
+    {
+      "key": "visionos-0.1",
+      "name": "VISIONOS",
+      "id": "101",
+      "version": "0.1",
+      "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
+      "device": {
+        "deviceMake": "Apple",
+        "deviceModel": "RealityDevice14,1",
+        "osName": "VISION_OS",
+        "osVersion": "1.3",
+        "platform": "MOBILE"
+      }
+    },
+    {
+      "key": "ios-producer",
+      "name": "IOS_PRODUCER",
+      "id": "92",
+      "version": "0.147.945",
+      "user_agent": "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      "device": {
+        "deviceMake": "Apple",
+        "deviceModel": "iPhone16,2",
+        "osName": "iPhone",
+        "osVersion": "18.3.2.22D82"
+      }
+    }
+  ],
+  "ciphered": {
+    "player": "player_ias_tcl.vflset/en_US/base.js",
+    "client": {
+      "key": "tv",
+      "name": "TVHTML5",
+      "id": "7",
+      "version": "5.20260707",
+      "user_agent": "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+    }
+  }
+}

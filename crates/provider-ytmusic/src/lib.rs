@@ -4,22 +4,26 @@
 //!   website. Search and artist or album pages work without signing in.
 //! - **Library**: requires the cookies of a Google session, obtained through the sign-in
 //!   window ([`login`]) and kept in the system keychain.
-//! - **Streams**: direct addresses from application clients; otherwise `yt-dlp`, if it is
-//!   installed (optional external fallback).
+//! - **Streams**: direct addresses from application clients; otherwise the television client,
+//!   whose addresses need a JavaScript engine (see [`ScriptRunner`]); otherwise `yt-dlp`, if
+//!   it is installed (optional external fallback, on computers only).
 //!
 //! YouTube changes its protections regularly: everything touching the response format is
-//! isolated in `parse` and `stream`.
+//! isolated in `parse`, `clients`, `stream` and `solver`.
 
 mod api;
+mod clients;
 #[cfg(feature = "login-webview")]
 pub mod login;
 mod model;
 pub mod parse;
+mod solver;
 mod stream;
 pub mod ytdlp;
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use mixtape_provider::{
@@ -29,13 +33,19 @@ use mixtape_provider::{
 use serde_json::json;
 
 pub use api::{Cookies, Endpoints, MUSIC_URL, SIGN_IN_URL};
+#[doc(hidden)]
+pub use clients::{public_key, signed_list};
 pub use model::{
     AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomePage,
     HomeShelf, Library, PlaylistSummary, ReleaseKind, SearchResults, Song,
 };
+pub use solver::{ScriptRunner, set_script_runner};
 pub use stream::{pick_format, yt_dlp_available};
 
 pub const ID: ProviderId = ProviderId::YtMusic;
+
+/// How often the published list of clients is asked for while music plays.
+const CLIENTS_AGE: Duration = Duration::from_secs(12 * 3600);
 
 #[derive(Debug)]
 pub struct YtMusic {
@@ -45,8 +55,10 @@ pub struct YtMusic {
     visitor: Mutex<Option<String>>,
     /// Recently seen tracks, for `resolve` without a new call.
     seen: Mutex<HashMap<String, Song>>,
-    /// Which application clients currently work (see [`stream`]).
-    clients: stream::ClientHealth,
+    /// The application clients to ask for a stream, and which ones currently work.
+    clients: Arc<clients::ClientSource>,
+    health: stream::ClientHealth,
+    solver: solver::Solver,
 }
 
 impl YtMusic {
@@ -59,11 +71,13 @@ impl YtMusic {
         endpoints: Endpoints,
     ) -> Self {
         Self {
+            clients: Arc::new(clients::ClientSource::new(endpoints.clients.as_deref())),
             endpoints,
             cookies: cookies.filter(Cookies::is_valid),
             visitor: Mutex::new(None),
             seen: Mutex::new(HashMap::new()),
-            clients: stream::ClientHealth::default(),
+            health: stream::ClientHealth::default(),
+            solver: solver::Solver::default(),
         }
     }
 
@@ -291,14 +305,37 @@ impl YtMusic {
         {
             return Err(Error::NotFound(video_id.to_owned()));
         }
+        let clients = self.clients.clone();
+        // On the side: the track does not wait for it.
+        std::thread::spawn(move || clients.refresh(CLIENTS_AGE));
         let visitor = self.ensure_visitor();
-        stream::open(
-            &self.endpoints,
+        self.request(video_id, visitor.as_deref())
+            .open(&self.clients, &self.health, &self.solver)
+    }
+
+    fn request<'a>(
+        &'a self,
+        video_id: &'a str,
+        visitor: Option<&'a str>,
+    ) -> stream::Request<'a> {
+        stream::Request {
+            endpoints: &self.endpoints,
             video_id,
-            visitor.as_deref(),
-            self.cookies.as_ref(),
-            &self.clients,
-        )
+            visitor,
+            cookies: self.cookies.as_ref(),
+        }
+    }
+
+    /// The stream as the television client gives it, whatever the others say (diagnostics).
+    /// Needs a [`ScriptRunner`].
+    #[doc(hidden)]
+    pub fn debug_solved_stream(
+        &self,
+        video_id: &str,
+    ) -> Result<AudioSource> {
+        let visitor = self.ensure_visitor();
+        self.request(video_id, visitor.as_deref())
+            .solved_only(&self.clients, &self.solver)
     }
 
     /// `visitorData` of the session. Without it (playback started before any

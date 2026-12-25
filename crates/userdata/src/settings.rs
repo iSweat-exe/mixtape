@@ -219,7 +219,9 @@ pub struct AudioSettings {
     pub preserve_pitch: bool,
     /// Pitch shift in semitones.
     pub semitones: f32,
-    /// When the queue ends, go on with similar tracks.
+    /// When the queue ends, go on with recommended tracks. It was off by default under its
+    /// first name, `radio`: the new one turns it on for everybody, once.
+    #[serde(rename = "keep_playing")]
     pub radio: bool,
 }
 
@@ -235,7 +237,7 @@ impl Default for AudioSettings {
             speed: 1.0,
             preserve_pitch: true,
             semitones: 0.0,
-            radio: false,
+            radio: true,
         }
     }
 }
@@ -582,7 +584,7 @@ mod tests {
                 speed: 1.25,
                 preserve_pitch: false,
                 semitones: -2.0,
-                radio: true,
+                radio: false,
                 ..Default::default()
             },
             system: SystemSettings {
@@ -622,15 +624,15 @@ mod tests {
     }
 
     #[test]
-    fn audio_defaults_keep_the_old_behaviour_except_the_crossfade() {
-        let s: Settings = toml::from_str("[audio]\noutput = \"Casque\"\n").unwrap();
+    fn audio_defaults_keep_the_old_behaviour_except_the_crossfade_and_what_follows() {
+        let s: Settings = toml::from_str("[audio]\noutput = \"Casque\"\nradio = false\n").unwrap();
         assert_eq!(s.audio.output.as_deref(), Some("Casque"));
         assert!(s.audio.crossfade, "the crossfade is on by default");
         assert!(s.audio.limiter);
         assert!(!s.audio.normalize);
         assert!(!s.audio.equalizer.enabled);
         assert!(s.audio.tuning().is_neutral());
-        assert!(!s.audio.radio);
+        assert!(s.audio.radio, "on by default, even where the former setting was off");
         assert_eq!(s.audio.crossfade_length(), std::time::Duration::from_secs(5));
     }
 

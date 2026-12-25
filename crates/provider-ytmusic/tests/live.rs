@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use mixtape_provider::AudioSource;
-use mixtape_provider_ytmusic::YtMusic;
+use mixtape_provider_ytmusic::{Cookies, YtMusic};
 
 #[test]
 #[ignore]
@@ -124,4 +124,116 @@ fn equivalent_candidates() {
         "-- decided: {:?}",
         futures::executor::block_on(matching::find_equivalent(&yt, &want))
     );
+}
+
+/// The source must come from our own requests: `yt-dlp`, if it is installed, would hide that
+/// YouTube no longer serves any of our clients. It gives no header.
+fn decode_ours(source: AudioSource) -> Result<std::time::Duration, String> {
+    let AudioSource::Http { url, headers } = source else {
+        return Err("not an address".into());
+    };
+    if headers.is_empty() {
+        return Err("played by yt-dlp only".into());
+    }
+    let info = mixtape_audio::probe(&mixtape_audio::SourceSpec::Http { url, headers })
+        .map_err(|e| e.to_string())?;
+    info.duration.ok_or_else(|| "no duration".into())
+}
+
+/// Tracks of all kinds. One may disappear: YouTube has a problem with us when several fail.
+#[test]
+#[ignore]
+fn direct_streams() {
+    let yt = YtMusic::new(None);
+    let videos = [
+        "dQw4w9WgXcQ",
+        "kJQP7kiw5Fk",
+        "fJ9rUzIMcZQ",
+        "9bZkp7q19f0",
+        "JGwWNGJdvx8",
+        "60ItHLz5WEA",
+        // Twenty minutes: a file that has to be fetched in pieces.
+        "UBMk30rjy0o",
+        "XqZsoesa55w",
+        "hTWKbfoikeg",
+    ];
+    let play = |video: &str| {
+        let start = std::time::Instant::now();
+        let source = yt.stream(video).map_err(|e| e.to_string());
+        let opened = start.elapsed();
+        let found = source.and_then(decode_ours);
+        println!("{video}: {found:?}, opened in {opened:?}, read in {:?}", start.elapsed());
+        found.is_err()
+    };
+    // Two at a time: reading the length of a track downloads it.
+    let failed: usize = std::thread::scope(|scope| {
+        let halves: Vec<_> = videos
+            .chunks(videos.len() / 2)
+            .map(|half| scope.spawn(|| half.iter().filter(|video| play(video)).count()))
+            .collect();
+        halves.into_iter().map(|half| half.join().unwrap()).sum()
+    });
+    assert!(failed <= 2, "{failed} of {} tracks do not play", videos.len());
+}
+
+/// Bun in the place of a phone's web view: the same engine as on iPhone.
+#[derive(Debug)]
+struct Bun;
+
+impl mixtape_provider_ytmusic::ScriptRunner for Bun {
+    fn run(
+        &self,
+        script: &str,
+        input: &str,
+    ) -> Result<String, String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        // A context of its own: the player finds nothing of Bun in it.
+        const HOST: &str = "const vm = require('node:vm'); \
+            const [script, input] = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); \
+            const context = vm.createContext({ input, URL, URLSearchParams }); \
+            process.stdout.write(vm.runInContext(`(function (input) {${script}\n})(input)`, context));";
+        let mut bun = Command::new("bun")
+            .args(["-e", HOST])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .map_err(|e| format!("bun: {e}"))?;
+        let question = serde_json::to_vec(&[script, input]).unwrap();
+        bun.stdin.take().unwrap().write_all(&question).map_err(|e| e.to_string())?;
+        let output = bun.wait_with_output().map_err(|e| e.to_string())?;
+        String::from_utf8(output.stdout).map_err(|e| e.to_string())
+    }
+}
+
+/// The addresses that YouTube's own player has to read. Needs Bun.
+#[test]
+#[ignore]
+fn solved_streams() {
+    mixtape_provider_ytmusic::set_script_runner(std::sync::Arc::new(Bun));
+    let yt = YtMusic::new(None);
+    for video in ["dQw4w9WgXcQ", "kJQP7kiw5Fk"] {
+        let start = std::time::Instant::now();
+        let source = yt.debug_solved_stream(video).expect("solved");
+        println!("{video}: solved in {:?}", start.elapsed());
+        println!("{video}: {:?}", decode_ours(source).expect("decodable"));
+    }
+}
+
+/// A track reserved for adults, with the account whose `Cookie` header is in
+/// `MIXTAPE_YT_COOKIE`. Checks nothing without it.
+#[test]
+#[ignore]
+fn restricted_stream() {
+    let Some(cookies) = std::env::var("MIXTAPE_YT_COOKIE")
+        .ok()
+        .and_then(|header| Cookies::session(&header))
+    else {
+        println!("MIXTAPE_YT_COOKIE is not set: nothing checked");
+        return;
+    };
+    mixtape_provider_ytmusic::set_script_runner(std::sync::Arc::new(Bun));
+    let source = YtMusic::new(Some(cookies)).debug_solved_stream("UBS4Gi1y_nc").expect("solved");
+    println!("{:?}", decode_ours(source).expect("decodable"));
 }

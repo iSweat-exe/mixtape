@@ -12,6 +12,8 @@ pub struct Endpoints {
     pub music: String,
     /// `https://www.youtube.com`: stream description (`player`).
     pub player: String,
+    /// The signed list of clients (see `clients`), or `None` to use the built-in one.
+    pub clients: Option<String>,
 }
 
 impl Default for Endpoints {
@@ -19,6 +21,7 @@ impl Default for Endpoints {
         Self {
             music: "https://music.youtube.com".into(),
             player: "https://www.youtube.com".into(),
+            clients: Some(crate::clients::PUBLISHED.into()),
         }
     }
 }
@@ -104,17 +107,34 @@ impl Cookies {
         self.get("__Secure-3PAPISID").or_else(|| self.get("SAPISID"))
     }
 
-    /// `Authorization` header expected by the website: `SAPISIDHASH ts_sha1(ts sapisid origin)`.
+    /// `Authorization` header expected by the site at `origin`:
+    /// `SAPISIDHASH ts_sha1(ts sapisid origin)`.
     pub fn authorization(
         &self,
+        origin: &str,
         now_secs: u64,
     ) -> Option<String> {
         let sapisid = self.sapisid()?;
-        let digest = sha1_smol::Sha1::from(format!("{now_secs} {sapisid} {ORIGIN}"))
+        let digest = sha1_smol::Sha1::from(format!("{now_secs} {sapisid} {origin}"))
             .digest()
             .to_string();
         Some(format!("SAPISIDHASH {now_secs}_{digest}"))
     }
+}
+
+/// Headers that make a call to the site at `origin` on behalf of the account.
+pub fn session_headers(
+    cookies: &Cookies,
+    origin: &str,
+) -> Vec<(&'static str, String)> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut headers = vec![
+        ("Cookie", cookies.0.clone()),
+        ("X-Goog-AuthUser", "0".to_owned()),
+        ("X-Origin", origin.to_owned()),
+    ];
+    headers.extend(cookies.authorization(origin, now).map(|a| ("Authorization", a)));
+    headers
 }
 
 pub fn agent() -> ureq::Agent {
@@ -189,13 +209,7 @@ pub fn music_call(
         headers.push(("X-Goog-Visitor-Id", v.to_owned()));
     }
     if let Some(c) = cookies {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        headers.push(("Cookie", c.0.clone()));
-        headers.push(("X-Goog-AuthUser", "0".to_owned()));
-        headers.push(("X-Origin", ORIGIN.to_owned()));
-        if let Some(a) = c.authorization(now) {
-            headers.push(("Authorization", a));
-        }
+        headers.extend(session_headers(c, ORIGIN));
     }
     let url = format!("{}/youtubei/v1/{method}?prettyPrint=false", endpoints.music);
     post_json(&url, &headers, &body)
@@ -241,7 +255,7 @@ mod tests {
     #[test]
     fn sapisid_hash() {
         let c = Cookies("PREF=x; SAPISID=abc; other=1".into());
-        let a = c.authorization(1700000000).unwrap();
+        let a = c.authorization(ORIGIN, 1700000000).unwrap();
         let expected = sha1_smol::Sha1::from("1700000000 abc https://music.youtube.com")
             .digest()
             .to_string();

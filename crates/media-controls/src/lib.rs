@@ -1,7 +1,8 @@
 //! What only the native side of a phone can do. Keeping the music playing once the
 //! application is left: on Android a foreground service with a media session, on iOS an audio
 //! session and the "now playing" centre (the sound itself is still made by `mixtape-audio`).
-//! And a web sign-in whose cookies can be read. On a computer the plugin does nothing.
+//! And a web sign-in whose cookies can be read, and a web view that runs a foreign script.
+//! On a computer the plugin does nothing.
 
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
@@ -101,6 +102,32 @@ mod native {
             .map_err(|e| e.to_string())
     }
 
+    #[derive(Serialize)]
+    struct RunScript<'a> {
+        /// Used on Android only: iOS runs the script directly in an empty page.
+        page: &'a str,
+        script: &'a str,
+        input: &'a str,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct ScriptAnswer {
+        text: String,
+    }
+
+    pub fn run_script<R: Runtime>(
+        handle: &Handle<R>,
+        script: &str,
+        input: &str,
+    ) -> Result<String, String> {
+        let page = include_str!("script.html");
+        handle
+            .0
+            .run_mobile_plugin::<ScriptAnswer>("runScript", RunScript { page, script, input })
+            .map(|answer| answer.text)
+            .map_err(|e| e.to_string())
+    }
+
     pub fn show<R: Runtime>(
         handle: &Handle<R>,
         now: Option<&NowPlaying>,
@@ -156,4 +183,18 @@ pub fn sign_in<R: Runtime>(
 ) -> Result<Option<String>, String> {
     let handle = app.try_state::<native::Handle<R>>().ok_or("the phone's side is missing")?;
     native::sign_in(&handle, url, site)
+}
+
+/// Runs `script`, the body of a function of one argument `input`, and returns the text it
+/// returns. It runs in a web view of its own, out of sight, which reaches neither the network
+/// nor the application, and which is stopped after 45 seconds. Blocks until then: not to be
+/// called from the main thread.
+#[cfg(mobile)]
+pub fn run_script<R: Runtime>(
+    app: &AppHandle<R>,
+    script: &str,
+    input: &str,
+) -> Result<String, String> {
+    let handle = app.try_state::<native::Handle<R>>().ok_or("the phone's side is missing")?;
+    native::run_script(&handle, script, input)
 }

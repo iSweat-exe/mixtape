@@ -32,7 +32,17 @@ jobs:
       - name: YouTube Music (search, album, artist, decodable stream)
         run: >
           cargo test -p mixtape-provider-ytmusic --test live
-          search_album_artist_stream artist_photos_are_found_by_name
+          search_album_artist_stream artist_photos_are_found_by_name direct_streams
+          -- --ignored --nocapture
+      # The way in of phones when the direct addresses fail. Bun stands for their web view.
+      - uses: oven-sh/setup-bun@v2
+        if: always()
+        with:
+          bun-version: 1.5.0
+      - name: YouTube (addresses read by its own player)
+        if: always()
+        run: >
+          cargo test -p mixtape-provider-ytmusic --test live solved_streams
           -- --ignored --nocapture
       - name: SoundCloud (search, decodable stream)
         env:

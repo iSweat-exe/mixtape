@@ -20,6 +20,8 @@ mod media;
 mod mini;
 mod pairing;
 mod profile;
+#[cfg(mobile)]
+mod script;
 mod spotify;
 #[cfg(desktop)]
 mod system;
@@ -68,6 +70,11 @@ pub fn run() -> Result<(), Error> {
             app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
             #[cfg(mobile)]
             mixtape_core::layout::set_base_dir(app.path().app_data_dir()?);
+            // Before any profile is opened: playback may start with it.
+            #[cfg(mobile)]
+            mixtape_engine::set_script_runner(std::sync::Arc::new(script::Page(
+                app.handle().clone(),
+            )));
             let _ = core::APP.set(app.handle().clone());
             app.manage(core::Core::default());
             Ok(())

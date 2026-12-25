@@ -12,10 +12,15 @@ use mixtape_userdata::resume::{self, Resume};
 use mixtape_userdata::settings::{NetworkSettings, Settings};
 use serde::Serialize;
 
-use crate::{Controller, TrackDto};
+use crate::{Controller, Tastes, TrackDto};
 
-/// How long before the end of the last track the radio looks for more, and how many.
-const RADIO_LEAD: Duration = Duration::from_secs(45);
+/// When nothing was found to follow the last track, it is looked for again after this time.
+const RADIO_RETRY: Duration = Duration::from_secs(20);
+/// Tracks heard or proposed lately, which are not proposed again.
+const LATELY: usize = 60;
+/// How many favorites are given to find what comes next.
+const FAVORITES: usize = 10;
+/// How many tracks are added when the queue ends.
 pub const RADIO_BATCH: usize = 10;
 /// The network settings from what was typed: empty for the defaults, `off` to disable.
 pub fn network_from_input(
@@ -52,7 +57,10 @@ struct State {
     history: History,
     settings: Settings,
     listening: Option<Listening>,
-    radio_seed: Option<TrackRef>,
+    /// The track something must follow, and when that was last asked.
+    radio_seed: Option<(TrackRef, Instant)>,
+    /// What was proposed since the start, the oldest first.
+    proposed: Vec<TrackRef>,
     saved: Option<Resume>,
     ticks: u32,
 }
@@ -71,7 +79,7 @@ impl std::fmt::Debug for Desk {
 /// What the last tick noticed about playback.
 #[derive(Debug, Default)]
 pub struct Follow {
-    /// The radio must now be started from this track (once per track).
+    /// Nothing follows this track, the current one: more must be found.
     pub radio: Option<TrackRef>,
     /// A track starts being heard, at this time (seconds since the Unix epoch).
     pub started: Option<(TrackRef, u64)>,
@@ -126,6 +134,7 @@ impl Desk {
             settings: Settings::load(),
             listening: None,
             radio_seed: None,
+            proposed: Vec::new(),
             saved: None,
             ticks: 0,
         }))
@@ -246,18 +255,66 @@ impl Desk {
                 state.saved = Some(now);
             }
         }
-        if state.settings.audio.radio
-            && let Some(seed) = controller.radio_seed(RADIO_LEAD)
-            && state.radio_seed.as_ref() != Some(&seed)
-        {
-            state.radio_seed = Some(seed.clone());
-            noticed.radio = Some(seed);
-        }
+        noticed.radio = state.wants_more(controller.last_track(), Instant::now());
         noticed
+    }
+
+    /// What helps to choose the next tracks. The favorites change from one time to the next.
+    pub fn tastes(&self) -> Tastes {
+        let state = self.state();
+        let mut lately: Vec<TrackRef> = state.proposed.clone();
+        lately.extend(state.history.recent().take(LATELY).map(|l| l.track_ref().clone()));
+        let mut favorites: Vec<TrackRef> = state.likes.tracks().to_vec();
+        let top = state.history.stats(Period::Month, now_secs(), FAVORITES).top_tracks;
+        for listen in state.history.recent() {
+            let often = top
+                .iter()
+                .any(|(title, artist, _)| *title == listen.title && *artist == listen.artist);
+            if often && !favorites.iter().any(|t| t.same_track(listen.track_ref())) {
+                favorites.push(listen.track_ref().clone());
+            }
+        }
+        if !favorites.is_empty() {
+            let start = now_secs() as usize % favorites.len();
+            favorites.rotate_left(start);
+            favorites.truncate(FAVORITES);
+        }
+        Tastes { favorites, lately }
+    }
+
+    /// These tracks were added after the queue: others will be proposed next time.
+    pub fn proposed(
+        &self,
+        tracks: &[TrackRef],
+    ) {
+        let mut state = self.state();
+        state.proposed.extend_from_slice(tracks);
+        let extra = state.proposed.len().saturating_sub(LATELY);
+        state.proposed.drain(..extra);
     }
 }
 
 impl State {
+    /// `last` is the current track when nothing follows it. Asked at once, then again from
+    /// time to time as long as nothing was found.
+    fn wants_more(
+        &mut self,
+        last: Option<&TrackRef>,
+        now: Instant,
+    ) -> Option<TrackRef> {
+        let Some(last) = last.filter(|_| self.settings.audio.radio) else {
+            self.radio_seed = None;
+            return None;
+        };
+        if self.radio_seed.as_ref().is_some_and(|(seed, at)| {
+            seed.same_track(last) && now.saturating_duration_since(*at) < RADIO_RETRY
+        }) {
+            return None;
+        }
+        self.radio_seed = Some((last.clone(), now));
+        Some(last.clone())
+    }
+
     fn count(
         &mut self,
         track: Option<&TrackRef>,
@@ -310,5 +367,39 @@ impl State {
             let _ = self.history.record(listen.clone());
         }
         noticed.listened = Some(listen);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mixtape_core::ProviderId;
+
+    use super::*;
+
+    #[test]
+    fn more_is_asked_at_once_then_again_until_something_follows() {
+        let mut state = State {
+            likes: Likes::default(),
+            history: History::default(),
+            settings: Settings::default(),
+            listening: None,
+            radio_seed: None,
+            proposed: Vec::new(),
+            saved: None,
+            ticks: 0,
+        };
+        let (a, b) =
+            (TrackRef::new(ProviderId::YtMusic, "a"), TrackRef::new(ProviderId::YtMusic, "b"));
+        let start = Instant::now();
+        assert_eq!(state.wants_more(Some(&a), start), Some(a.clone()));
+        assert_eq!(state.wants_more(Some(&a), start + Duration::from_secs(1)), None);
+        assert_eq!(state.wants_more(Some(&a), start + RADIO_RETRY), Some(a.clone()));
+        // Another last track does not wait.
+        assert_eq!(state.wants_more(Some(&b), start + RADIO_RETRY), Some(b.clone()));
+        // Something followed, then was removed.
+        assert_eq!(state.wants_more(None, start + RADIO_RETRY), None);
+        assert_eq!(state.wants_more(Some(&b), start + RADIO_RETRY), Some(b));
+        state.settings.audio.radio = false;
+        assert_eq!(state.wants_more(Some(&a), start + RADIO_RETRY * 9), None);
     }
 }

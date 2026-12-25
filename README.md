@@ -81,7 +81,7 @@ Windows is the reference platform. macOS and Linux are less tested.
 - One search across your services, with a filter per service; artist and album pages.
 - Queue, shuffle, repeat, volume, resume where you left off, local audio files.
 - 10-band equalizer with presets, crossfade or gapless playback, volume normalization, limiter, playback speed with or without changing the pitch.
-- Autoplay: when the queue ends, similar tracks keep the music going (off by default).
+- Autoplay: there is always a next track; when the queue ends, recommendations based on what you play and like follow (can be turned off).
 - Lyrics, and a visualizer as a background.
 - Listening history and statistics, kept on your device. Last.fm scrobbling with your own API key.
 
@@ -119,7 +119,7 @@ Windows is the reference platform. macOS and Linux are less tested.
 | Service | What you need | Notes |
 |---|---|---|
 | Spotify | A Spotify account; **Premium** to play from Spotify | Without Premium, and on phones, the tracks are played from YouTube Music. For search and your library, create your own application on the Spotify developer dashboard and paste its Client ID; "Playback only" needs none |
-| YouTube Music | An account for your library | Unofficial. If a track has no direct stream, a computer offers to install [`yt-dlp`](https://github.com/yt-dlp/yt-dlp); nothing is downloaded without your consent |
+| YouTube Music | An account for your library | Unofficial. Tracks reserved for adults need an adult account. On a computer, [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) can be installed in Settings > Playback for the tracks that do not play otherwise; it is not downloaded without your consent |
 | SoundCloud | Your application's ID and secret, or a website client ID | Off by default. Tracks with an encrypted stream (DRM) are played from YouTube Music |
 | Deezer | Nothing | Search only, off by default. Tracks are played from YouTube Music |
 
@@ -132,7 +132,7 @@ These integrations are neither official nor guaranteed: a service may break them
 What a phone does not do:
 
 - Spotify tracks are played from YouTube Music.
-- No yt-dlp: a few YouTube Music tracks may not play.
+- yt-dlp cannot run there. A phone reads the more protected tracks itself; they may take a few seconds to start.
 - Notifications only arrive while Mixtape is running.
 - No profile switching, local files, file import and export, cloud backup, Discord or mini player.
 
@@ -160,13 +160,13 @@ Mixtape has no server of its own and no account. Your library, history and playl
 
 Passwords, tokens and your sharing identity are kept in the system's credential vault.
 
-What leaves your device: requests to the music services you use and to lyrics providers; a check for updates on GitHub; shared playlists and listening sessions, sent encrypted to the other members (directly, or through a relay when no direct connection is possible; you can set your own relays in Settings > Network); and, only if you turn them on, Last.fm and Discord.
+What leaves your device: requests to the music services you use and to lyrics providers; a check for updates on GitHub, and for the list of clients YouTube accepts; shared playlists and listening sessions, sent encrypted to the other members (directly, or through a relay when no direct connection is possible; you can set your own relays in Settings > Network); and, only if you turn them on, Last.fm and Discord.
 
 ## Troubleshooting
 
 | Problem | What to try |
 |---|---|
-| A track does not play | Accept the yt-dlp installation if Mixtape offers it, or pick the track from another service |
+| A track does not play | Install the playback tools in Settings > Playback (on a computer), or pick the track from another service |
 | Spotify plays through YouTube Music | Playing from Spotify needs Premium and a computer; sign in again in Settings > Accounts |
 | A friend's changes do not arrive | Both applications must be running at the same time; check Settings > Network |
 | A `mixtape://` link does nothing when clicked | Copy it and paste it in **Join with a link** |

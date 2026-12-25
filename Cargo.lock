@@ -6561,17 +6561,20 @@ name = "mixtape-provider-ytmusic"
 version = "1.1.0-rc.5"
 dependencies = [
  "async-trait",
+ "ed25519-dalek",
  "futures",
  "keyring",
  "mixtape-audio",
  "mixtape-core",
  "mixtape-provider",
  "mixtape-provider-spotify",
+ "serde",
  "serde_json",
  "sha1_smol",
  "sha2 0.10.9",
  "tao",
  "ureq",
+ "url",
  "wry",
  "zip",
 ]

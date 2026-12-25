@@ -1,65 +1,21 @@
 //! Audio stream of a video.
 //!
 //! We ask for the stream description (`player`) with application clients that return
-//! direct addresses. visionOS first: in November 2026, it is the only one for which
-//! googlevideo serves the whole file without an anti-bot token (same choice as ytm-rs
-//! and yt-dlp's `visionos` client). The Android VR and iOS clients remain as fallbacks,
-//! before `yt-dlp` (4 to 5 s per track). We decrypt no signature: when no client gives a
-//! direct address, we hand over to `yt-dlp`, if it is installed (optional external
-//! fallback, never bundled).
+//! direct addresses: which ones is data, kept in `clients`, because YouTube stops serving
+//! them one after the other. When none gives an address that works, the television client is
+//! asked, whose addresses are read by `solver` where a JavaScript engine is available; then
+//! `yt-dlp`, if it is installed (optional external fallback, never bundled, and impossible
+//! on phones).
 
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mixtape_provider::{AudioSource, Error, Result};
 use serde_json::{Value, json};
 
-use crate::api::{Endpoints, post_json};
-
-const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
-
-/// Application client used for the `player` request.
-#[derive(Debug, Clone, Copy)]
-struct PlayerClient {
-    name: &'static str,
-    id: &'static str,
-    version: &'static str,
-    user_agent: &'static str,
-    extra: fn() -> Value,
-}
-
-const CLIENTS: &[PlayerClient] = &[
-    PlayerClient {
-        name: "VISIONOS",
-        id: "101",
-        version: "1.02",
-        user_agent: VISIONOS_UA,
-        extra: || {
-            json!({ "deviceMake": "Apple", "deviceModel": "RealityDevice17,1",
-                    "userAgent": VISIONOS_UA, "osName": "visionOS", "osVersion": "26.5.23O471" })
-        },
-    },
-    PlayerClient {
-        name: "ANDROID_VR",
-        id: "28",
-        version: "1.65.10",
-        user_agent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-        extra: || {
-            json!({ "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": 32,
-                    "osName": "Android", "osVersion": "12L" })
-        },
-    },
-    PlayerClient {
-        name: "IOS",
-        id: "5",
-        version: "21.26.4",
-        user_agent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-        extra: || {
-            json!({ "deviceMake": "Apple", "deviceModel": "iPhone16,2",
-                    "osName": "iPhone", "osVersion": "18.3.2.22D82" })
-        },
-    },
-];
+use crate::api::{Cookies, Endpoints, post_json, session_headers};
+use crate::clients::{Ciphered, ClientSource, PlayerClient};
+use crate::solver::{ScriptRunner, Solver};
 
 /// Audio format kept from a `player` response.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +24,8 @@ pub struct Format {
     pub url: String,
     pub mime: String,
     pub bitrate: u64,
+    /// Size of the file, when the service tells it.
+    pub length: Option<u64>,
 }
 
 /// Why a `player` response is not playable.
@@ -82,6 +40,15 @@ pub enum Unplayable {
 /// Best audio stream with a direct address. We prefer AAC (`audio/mp4`), which the
 /// engine decodes everywhere, over Opus in WebM.
 pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> {
+    pick(response, "url")
+}
+
+/// Best audio stream whose address is in `field`: `url`, or `signatureCipher` when it has
+/// to be solved. Without one, a picture with its sound, of which only the sound is read.
+fn pick(
+    response: &Value,
+    field: &str,
+) -> std::result::Result<Format, Unplayable> {
     let status = response
         .pointer("/playabilityStatus/status")
         .and_then(Value::as_str)
@@ -94,30 +61,48 @@ pub fn pick_format(response: &Value) -> std::result::Result<Format, Unplayable> 
             .to_owned();
         return Err(Unplayable::Refused { status: status.to_owned(), reason });
     }
-    let formats = response
-        .pointer("/streamingData/adaptiveFormats")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-    formats
-        .iter()
-        .filter_map(|f| {
-            let mime = f.get("mimeType")?.as_str()?;
-            if !mime.starts_with("audio/mp4") {
-                return None;
-            }
-            Some(Format {
-                itag: f.get("itag").and_then(Value::as_u64).unwrap_or(0),
-                url: f.get("url")?.as_str()?.to_owned(),
-                mime: mime.to_owned(),
-                bitrate: f.get("bitrate").and_then(Value::as_u64).unwrap_or(0),
-            })
+    let list = |name: &str| {
+        response
+            .pointer(&format!("/streamingData/{name}"))
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
+    let read = |f: &Value| {
+        Some(Format {
+            itag: f.get("itag").and_then(Value::as_u64).unwrap_or(0),
+            url: f.get(field)?.as_str()?.to_owned(),
+            mime: f.get("mimeType")?.as_str()?.to_owned(),
+            bitrate: f.get("bitrate").and_then(Value::as_u64).unwrap_or(0),
+            length: f.get("contentLength").and_then(|n| n.as_str()?.parse().ok()),
         })
-        .max_by_key(|f| f.bitrate)
-        .ok_or(Unplayable::NoDirectUrl)
+    };
+    // A dubbed video comes with a track for each language, and quiet tracks may come with a
+    // levelled copy: the original goes first.
+    let original = |f: &Value| {
+        let is = |path| f.pointer(path).and_then(Value::as_bool);
+        (is("/audioTrack/audioIsDefault") != Some(false), is("/isDrc") != Some(true))
+    };
+    let sound = list("adaptiveFormats")
+        .iter()
+        .filter_map(|f| Some((original(f), read(f)?)))
+        .filter(|(_, f)| f.mime.starts_with("audio/mp4"))
+        .max_by_key(|(original, f)| (*original, f.bitrate))
+        .map(|(_, f)| f);
+    let picture = || {
+        list("formats")
+            .iter()
+            .filter_map(read)
+            .filter(|f| f.mime.starts_with("video/mp4") && f.mime.contains("mp4a"))
+            // Only the sound is wanted: the lightest picture.
+            .min_by_key(|f| f.bitrate)
+    };
+    sound.or_else(picture).ok_or(Unplayable::NoDirectUrl)
 }
 
 /// Time during which a client whose address was refused goes after the others.
 const CLIENT_COOLDOWN: Duration = Duration::from_secs(180);
+/// When nothing plays, the published list of clients is asked for again after this time.
+const RETRY_LIST: Duration = Duration::from_secs(10 * 60);
 
 /// Memory of application clients: the one that succeeded last is tried first, those
 /// whose address was just refused (anti-bot token) go after. Avoids repeating, track
@@ -129,21 +114,24 @@ pub struct ClientHealth {
 
 #[derive(Debug, Default)]
 struct Health {
-    last_ok: Option<&'static str>,
-    failed: std::collections::HashMap<&'static str, std::time::Instant>,
+    last_ok: Option<String>,
+    failed: std::collections::HashMap<String, Instant>,
 }
 
 impl ClientHealth {
     /// Clients in trial order. None is ever excluded: while cooling down, a client only
     /// goes last.
-    fn order(&self) -> Vec<PlayerClient> {
+    fn order<'a>(
+        &self,
+        clients: &'a [PlayerClient],
+    ) -> Vec<&'a PlayerClient> {
         let health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let cooling = |c: &PlayerClient| {
-            health.failed.get(c.name).is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
+            health.failed.get(&c.key).is_some_and(|t| t.elapsed() < CLIENT_COOLDOWN)
         };
-        let mut clients: Vec<PlayerClient> = CLIENTS.to_vec();
+        let mut clients: Vec<&PlayerClient> = clients.iter().collect();
         // Stable sort: last successful, then original order, then clients in cooldown.
-        clients.sort_by_key(|c| (cooling(c), health.last_ok != Some(c.name)));
+        clients.sort_by_key(|c| (cooling(c), health.last_ok.as_ref() != Some(&c.key)));
         clients
     }
 
@@ -152,8 +140,8 @@ impl ClientHealth {
         client: &PlayerClient,
     ) {
         let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        health.last_ok = Some(client.name);
-        health.failed.remove(client.name);
+        health.last_ok = Some(client.key.clone());
+        health.failed.remove(&client.key);
     }
 
     fn rejected(
@@ -161,122 +149,362 @@ impl ClientHealth {
         client: &PlayerClient,
     ) {
         let mut health = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        health.failed.insert(client.name, std::time::Instant::now());
-        if health.last_ok == Some(client.name) {
+        health.failed.insert(client.key.clone(), Instant::now());
+        if health.last_ok.as_ref() == Some(&client.key) {
             health.last_ok = None;
         }
     }
 }
 
-/// Audio stream of a video: application clients, then `yt-dlp`.
-pub fn open(
-    endpoints: &Endpoints,
-    video_id: &str,
-    visitor: Option<&str>,
-    cookies: Option<&crate::api::Cookies>,
-    health: &ClientHealth,
-) -> Result<AudioSource> {
-    for client in &health.order() {
-        let mut c = json!({
-            "clientName": client.name,
-            "clientVersion": client.version,
-            "hl": "en",
-            "gl": "US",
-        });
-        if let (Value::Object(c), Value::Object(e)) = (&mut c, (client.extra)()) {
-            c.extend(e);
-        }
-        if let Some(v) = visitor {
-            c["visitorData"] = json!(v);
-        }
-        let body = json!({
-            "context": { "client": c },
-            "videoId": video_id,
-            "contentCheckOk": true,
-            "racyCheckOk": true,
-        });
-        let mut headers = vec![
-            ("User-Agent", client.user_agent.to_owned()),
-            ("X-Youtube-Client-Name", client.id.to_owned()),
-            ("X-Youtube-Client-Version", client.version.to_owned()),
-        ];
-        if let Some(v) = visitor {
-            headers.push(("X-Goog-Visitor-Id", v.to_owned()));
-        }
-        let url = format!("{}/youtubei/v1/player?prettyPrint=false", endpoints.player);
-        match post_json(&url, &headers, &body).map(|r| pick_format(&r)) {
-            // YouTube often cuts these addresses (anti-bot token required beyond the first
-            // megabyte, or from the first request): we check before.
-            Ok(Ok(format)) if direct_url_works(&format.url, client.user_agent) => {
-                health.succeeded(client);
-                return Ok(AudioSource::Http {
-                    url: unthrottled(&format.url),
-                    headers: vec![("User-Agent".into(), client.user_agent.into())],
-                });
-            }
-            // Address refused: this client goes after the others for a while.
-            Ok(Ok(_)) => health.rejected(client),
-            // Video refused or error response: next client, then `yt-dlp`.
-            Ok(Err(_)) | Err(_) => {}
+/// What to say when a track does not play, from the least to the most telling.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Obstacle {
+    /// The service could not be reached.
+    Network(String),
+    /// No address, or one that is not served.
+    NoAudio,
+    /// The addresses could not be read.
+    Unsolved(String),
+    Refused(String),
+    /// A session is needed to prove we are not a robot.
+    SignIn,
+    /// Video reserved for adults: only an adult account session can play it.
+    Age,
+}
+
+impl Obstacle {
+    /// From the words of YouTube, or of `yt-dlp` repeating them.
+    fn from_reason(reason: &str) -> Option<Self> {
+        let has = |words: &str| reason.contains(words);
+        if has("age-restricted") || has("confirm your age") || has("inappropriate for some users") {
+            Some(Self::Age)
+        } else if has("Sign in to confirm") {
+            Some(Self::SignIn)
+        } else {
+            None
         }
     }
-    match yt_dlp(video_id, cookies) {
-        Ok(source) => Ok(source),
-        // The application then offers to install it (see `crate::ytdlp`).
-        Err(YtDlp::Missing) => Err(Error::ToolMissing("yt-dlp")),
-        // YouTube requires a session to prove we are not a robot.
-        Err(YtDlp::Failed(e)) if e.contains("Sign in to confirm") && !e.contains("your age") => {
-            Err(Error::Other(if cookies.is_some() {
-                "YouTube asks for verification: sign in to YouTube Music again in Settings › Accounts".into()
-            } else {
-                "YouTube asks for sign-in: connect YouTube Music in Settings › Accounts".into()
-            }))
+
+    fn from_answer(answer: &Unplayable) -> Self {
+        match answer {
+            Unplayable::NoDirectUrl => Self::NoAudio,
+            Unplayable::Refused { status, reason } => {
+                Self::from_reason(reason).unwrap_or_else(|| {
+                    Self::Refused(if reason.is_empty() { status } else { reason }.clone())
+                })
+            }
         }
-        // Video reserved for adults: only an adult account session can play it.
-        Err(YtDlp::Failed(e)) if e.contains("age-restricted") || e.contains("confirm your age") => {
-            Err(Error::Other(if cookies.is_some() {
+    }
+
+    fn into_error(
+        self,
+        signed_in: bool,
+    ) -> Error {
+        Error::Other(match self {
+            Self::Network(e) => return Error::Network(e),
+            Self::NoAudio => "YouTube gave no audio for this track: try again later".into(),
+            Self::Unsolved(e) => e,
+            Self::Refused(reason) => format!("YouTube refuses this track: {reason}"),
+            Self::SignIn if signed_in => {
+                "YouTube asks for verification: sign in to YouTube Music again in Settings › \
+                 Accounts"
+                    .into()
+            }
+            Self::SignIn => {
+                "YouTube asks for sign-in: connect YouTube Music in Settings › Accounts".into()
+            }
+            Self::Age if signed_in => {
                 "Track restricted to adults on YouTube: the connected YouTube Music account \
                  is not verified as an adult (and no equivalent found on SoundCloud)"
                     .into()
-            } else {
+            }
+            Self::Age => {
                 "Track restricted to adults on YouTube: connect an adult YouTube Music account \
                  in Settings › Accounts (no equivalent found on SoundCloud)"
                     .into()
-            }))
-        }
-        // No audio stream offered any more: too many requests from this address,
-        // or stream reserved for the official player ("SABR"). Usually temporary.
-        // An old yt-dlp, or one without a JavaScript runtime, ends the same way.
-        Err(YtDlp::Failed(e))
-            if e.contains("Requested format is not available") || e.contains("no such option") =>
-        {
-            Err(Error::Other(
-                if crate::ytdlp::has_js_runtime() {
-                    "YouTube gave no audio for this track: update the playback tools in \
-                     Settings › Playback, or try again later"
-                } else {
-                    "YouTube gave no audio for this track: install the playback tools in \
-                     Settings › Playback (a JavaScript runtime is missing)"
-                }
-                .into(),
-            ))
-        }
-        Err(YtDlp::Failed(e)) => Err(Error::Other(format!("yt-dlp: {e}"))),
+            }
+        })
     }
 }
 
-/// True if the address serves the file beyond the first megabyte. An address
-/// refused right away also fails: one request instead of two.
-fn direct_url_works(
+/// An address that comes with an advertisement only opens once its time has passed: about
+/// five seconds when it can be skipped. As `yt-dlp` does, we wait, at most this long.
+const ADVERT: Duration = Duration::from_secs(30);
+
+/// Does an advertisement come before the video?
+fn announces(response: &Value) -> bool {
+    ["adPlacements", "adSlots"]
+        .iter()
+        .any(|name| response.get(name).and_then(Value::as_array).is_some_and(|ads| !ads.is_empty()))
+}
+
+/// Phones cannot run another program.
+const YT_DLP_POSSIBLE: bool = !cfg!(any(target_os = "android", target_os = "ios"));
+
+/// The audio stream of a video, to be opened.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Request<'a> {
+    pub endpoints: &'a Endpoints,
+    pub video_id: &'a str,
+    pub visitor: Option<&'a str>,
+    pub cookies: Option<&'a Cookies>,
+}
+
+impl Request<'_> {
+    /// Application clients, then the television one, then `yt-dlp`.
+    pub fn open(
+        &self,
+        clients: &ClientSource,
+        health: &ClientHealth,
+        solver: &Solver,
+    ) -> Result<AudioSource> {
+        let mut obstacle = match self.direct(&clients.list().clients, health) {
+            Ok(source) => return Ok(source),
+            Err(obstacle) => obstacle,
+        };
+        // Perhaps YouTube stopped serving them, and a newer list says which ones to ask. A
+        // refused track is refused to all of them.
+        if obstacle <= Obstacle::NoAudio && clients.refresh(RETRY_LIST) {
+            match self.direct(&clients.list().clients, health) {
+                Ok(source) => return Ok(source),
+                Err(again) => obstacle = again,
+            }
+        }
+        if let Some(runner) = crate::solver::runner()
+            && let Some(ciphered) = &clients.list().ciphered
+        {
+            match self.ciphered(ciphered, solver, &*runner, &obstacle) {
+                Ok(source) => return Ok(source),
+                Err(other) => obstacle = obstacle.max(other),
+            }
+        }
+        if YT_DLP_POSSIBLE {
+            self.with_yt_dlp(obstacle)
+        } else {
+            Err(obstacle.into_error(self.cookies.is_some()))
+        }
+    }
+
+    /// The television client alone.
+    pub fn solved_only(
+        &self,
+        clients: &ClientSource,
+        solver: &Solver,
+    ) -> Result<AudioSource> {
+        let runner = crate::solver::runner().ok_or(Error::ToolMissing("a JavaScript engine"))?;
+        let list = clients.list();
+        let ciphered = list.ciphered.as_ref().ok_or(Error::Unsupported("no such client"))?;
+        self.ciphered(ciphered, solver, &*runner, &Obstacle::NoAudio)
+            .map_err(|obstacle| obstacle.into_error(self.cookies.is_some()))
+    }
+
+    /// The first client that gives a direct address, if it is really served.
+    fn direct(
+        &self,
+        clients: &[PlayerClient],
+        health: &ClientHealth,
+    ) -> std::result::Result<AudioSource, Obstacle> {
+        let mut obstacle = None;
+        for client in health.order(clients) {
+            let met = match self.describe(client, None, None).map(|r| pick_format(&r)) {
+                Ok(Ok(format)) if served(&format.url, format.length, &client.user_agent) => {
+                    health.succeeded(client);
+                    return Ok(source(&format.url, client));
+                }
+                // Address refused: this client goes after the others for a while.
+                Ok(Ok(_)) => {
+                    health.rejected(client);
+                    Obstacle::NoAudio
+                }
+                Ok(Err(answer)) => Obstacle::from_answer(&answer),
+                Err(e) => Obstacle::Network(e.to_string()),
+            };
+            obstacle = obstacle.max(Some(met));
+        }
+        Err(obstacle.unwrap_or(Obstacle::NoAudio))
+    }
+
+    /// The television client, first without the account: YouTube frowns upon accounts used
+    /// by other applications, so ours is only shown when the track demands it.
+    fn ciphered(
+        &self,
+        ciphered: &Ciphered,
+        solver: &Solver,
+        runner: &dyn ScriptRunner,
+        before: &Obstacle,
+    ) -> std::result::Result<AudioSource, Obstacle> {
+        let mut obstacle = None;
+        if *before < Obstacle::SignIn {
+            match self.solved(ciphered, None, solver, runner) {
+                Ok(source) => return Ok(source),
+                Err(met) => obstacle = Some(met),
+            }
+        }
+        if obstacle.as_ref().is_none_or(|met| *met >= Obstacle::SignIn)
+            && let Some(cookies) = self.cookies
+        {
+            match self.solved(ciphered, Some(cookies), solver, runner) {
+                Ok(source) => return Ok(source),
+                // What the account is told counts more than what a stranger is.
+                Err(met) => obstacle = Some(met),
+            }
+        }
+        Err(obstacle.unwrap_or(Obstacle::NoAudio))
+    }
+
+    fn solved(
+        &self,
+        ciphered: &Ciphered,
+        cookies: Option<&Cookies>,
+        solver: &Solver,
+        runner: &dyn ScriptRunner,
+    ) -> std::result::Result<AudioSource, Obstacle> {
+        let Ciphered { client, player } = ciphered;
+        let unsolved = |e: Error| match e {
+            Error::Network(e) => Obstacle::Network(e),
+            e => Obstacle::Unsolved(e.to_string()),
+        };
+        let timestamp = solver.timestamp(self.endpoints, player).map_err(unsolved)?;
+        let response = self
+            .describe(client, Some(timestamp), cookies)
+            .map_err(|e| Obstacle::Network(e.to_string()))?;
+        let format =
+            pick(&response, "signatureCipher").map_err(|answer| Obstacle::from_answer(&answer))?;
+        let url = solver.address(self.endpoints, player, &format.url, runner).map_err(unsolved)?;
+        let deadline = Instant::now() + if announces(&response) { ADVERT } else { Duration::ZERO };
+        loop {
+            if served(&url, format.length, &client.user_agent) {
+                return Ok(source(&url, client));
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        // The player is perhaps too old: the next track starts from a new one.
+        solver.forget();
+        Err(Obstacle::NoAudio)
+    }
+
+    /// What `client` is told about the video. `timestamp` is the date of the player that
+    /// will read the addresses.
+    fn describe(
+        &self,
+        client: &PlayerClient,
+        timestamp: Option<u64>,
+        cookies: Option<&Cookies>,
+    ) -> Result<Value> {
+        let mut c = client.device.clone();
+        for (key, value) in [
+            ("clientName", client.name.as_str()),
+            ("clientVersion", client.version.as_str()),
+            ("userAgent", client.user_agent.as_str()),
+            ("hl", "en"),
+            ("gl", "US"),
+        ] {
+            c.insert(key.into(), value.into());
+        }
+        let mut headers = vec![
+            ("User-Agent", client.user_agent.clone()),
+            ("X-Youtube-Client-Name", client.id.clone()),
+            ("X-Youtube-Client-Version", client.version.clone()),
+        ];
+        if let Some(v) = self.visitor {
+            c.insert("visitorData".into(), v.into());
+            headers.push(("X-Goog-Visitor-Id", v.to_owned()));
+        }
+        if let Some(cookies) = cookies {
+            const SITE: &str = "https://www.youtube.com";
+            headers.push(("Origin", SITE.to_owned()));
+            headers.extend(session_headers(cookies, SITE));
+        }
+        let mut body = json!({
+            "context": { "client": c },
+            "videoId": self.video_id,
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        });
+        if let Some(timestamp) = timestamp {
+            body["playbackContext"] = json!({ "contentPlaybackContext": {
+                "html5Preference": "HTML5_PREF_WANTS", "signatureTimestamp": timestamp } });
+        }
+        let url = format!("{}/youtubei/v1/player?prettyPrint=false", self.endpoints.player);
+        post_json(&url, &headers, &body)
+    }
+
+    fn with_yt_dlp(
+        &self,
+        obstacle: Obstacle,
+    ) -> Result<AudioSource> {
+        let signed_in = self.cookies.is_some();
+        match yt_dlp(self.video_id, self.cookies) {
+            Ok(source) => Ok(source),
+            // It would not play it either without an account.
+            Err(YtDlp::Missing) if obstacle == Obstacle::Age && !signed_in => {
+                Err(obstacle.into_error(signed_in))
+            }
+            // The application then offers to install it (see `crate::ytdlp`).
+            Err(YtDlp::Missing) => Err(Error::ToolMissing("yt-dlp")),
+            Err(YtDlp::Failed(e)) => Err(match Obstacle::from_reason(&e) {
+                Some(obstacle) => obstacle.into_error(signed_in),
+                // No audio stream offered any more: too many requests from this address,
+                // or stream reserved for the official player ("SABR"). Usually temporary.
+                // An old yt-dlp, or one without a JavaScript runtime, ends the same way.
+                None if e.contains("Requested format is not available")
+                    || e.contains("no such option") =>
+                {
+                    Error::Other(
+                        if crate::ytdlp::has_js_runtime() {
+                            "YouTube gave no audio for this track: update the playback tools in \
+                             Settings › Playback, or try again later"
+                        } else {
+                            "YouTube gave no audio for this track: install the playback tools in \
+                             Settings › Playback (a JavaScript runtime is missing)"
+                        }
+                        .into(),
+                    )
+                }
+                None => Error::Other(format!("yt-dlp: {e}")),
+            }),
+        }
+    }
+}
+
+fn source(
     url: &str,
+    client: &PlayerClient,
+) -> AudioSource {
+    AudioSource::Http {
+        url: unthrottled(url),
+        headers: vec![("User-Agent".into(), client.user_agent.clone())],
+    }
+}
+
+/// True if the address serves the file to its end. When YouTube wants an anti-bot token, it
+/// serves about the first megabyte and refuses the rest: only the last byte tells. A stream
+/// of unknown length is asked for beyond that megabyte.
+fn served(
+    url: &str,
+    length: Option<u64>,
     user_agent: &str,
 ) -> bool {
+    let range = match length.or_else(|| length_in(url)) {
+        Some(length) if length > 0 => format!("bytes={0}-{0}", length - 1),
+        _ => "bytes=1500000-1500099".to_owned(),
+    };
     crate::api::agent()
         .get(url)
         .header("User-Agent", user_agent)
-        .header("Range", "bytes=1500000-1500099")
+        .header("Range", range)
         .call()
         .is_ok_and(|r| matches!(r.status().as_u16(), 206 | 416))
+}
+
+/// The length of the file, which googlevideo writes in its addresses.
+fn length_in(url: &str) -> Option<u64> {
+    url.split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix("clen="))
+        .and_then(|v| v.parse().ok())
 }
 
 /// Time given to yt-dlp to find the stream address.
@@ -332,12 +560,12 @@ fn output_within(
     };
     let out = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let err = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
-    let deadline = std::time::Instant::now() + limit;
+    let deadline = Instant::now() + limit;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if std::time::Instant::now() >= deadline {
+        if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
             return Err(std::io::Error::new(
@@ -382,7 +610,7 @@ fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
 /// YouTube Music session cookies in Netscape format, which yt-dlp reads with
 /// `--cookies`: without them, YouTube often blocks with "Sign in to
 /// confirm you're not a bot".
-fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
+fn netscape_cookies(cookies: &Cookies) -> String {
     let mut out = String::from("# Netscape HTTP Cookie File\n");
     for kv in cookies.0.split(';') {
         let Some((name, value)) = kv.trim().split_once('=') else {
@@ -401,7 +629,7 @@ fn netscape_cookies(cookies: &crate::api::Cookies) -> String {
 struct CookieFile(std::path::PathBuf);
 
 impl CookieFile {
-    fn write(cookies: &crate::api::Cookies) -> Option<Self> {
+    fn write(cookies: &Cookies) -> Option<Self> {
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -420,7 +648,7 @@ impl Drop for CookieFile {
 
 fn yt_dlp(
     video_id: &str,
-    cookies: Option<&crate::api::Cookies>,
+    cookies: Option<&Cookies>,
 ) -> std::result::Result<AudioSource, YtDlp> {
     // ID passed alone after `--`: never interpreted as an option.
     let url = format!("https://music.youtube.com/watch?v={video_id}");
@@ -474,11 +702,7 @@ pub fn unthrottled(url: &str) -> String {
     if url.contains("&range=") || url.contains("?range=") {
         return url.to_owned();
     }
-    let clen = url
-        .split(['?', '&'])
-        .find_map(|kv| kv.strip_prefix("clen="))
-        .and_then(|v| v.parse::<u64>().ok());
-    match clen {
+    match length_in(url) {
         Some(n) if n > 0 => format!("{url}&range=0-{}", n - 1),
         _ => url.to_owned(),
     }
@@ -490,7 +714,7 @@ mod tests {
 
     #[test]
     fn cookies_are_written_for_yt_dlp() {
-        let c = crate::api::Cookies("SAPISID=abc; __Secure-3PSID=x=y; bad; =v".into());
+        let c = Cookies("SAPISID=abc; __Secure-3PSID=x=y; bad; =v".into());
         let text = netscape_cookies(&c);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "# Netscape HTTP Cookie File");
@@ -515,18 +739,74 @@ mod tests {
     }
 
     #[test]
+    fn the_original_sound_goes_before_dubs_and_levelled_copies() {
+        let sound = |url: &str, bitrate: u32, more: Value| {
+            let mut f = json!({"itag": 140, "mimeType": "audio/mp4", "bitrate": bitrate,
+                               "url": url, "contentLength": "42"});
+            f.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            f
+        };
+        let r = json!({"streamingData": {"adaptiveFormats": [
+            sound("dub", 140_000, json!({"audioTrack": {"audioIsDefault": false}})),
+            sound("levelled", 131_000, json!({"audioTrack": {"audioIsDefault": true}, "isDrc": true})),
+            sound("original", 130_000, json!({"audioTrack": {"audioIsDefault": true}})),
+        ]}});
+        let picked = pick_format(&r).unwrap();
+        assert_eq!((picked.url.as_str(), picked.length), ("original", Some(42)));
+    }
+
+    #[test]
+    fn a_picture_is_kept_for_its_sound_when_there_is_nothing_else() {
+        let muxed = json!([
+            {"itag": 22, "mimeType": "video/mp4; codecs=\"avc1, mp4a.40.2\"", "bitrate": 900, "url": "big"},
+            {"itag": 18, "mimeType": "video/mp4; codecs=\"avc1, mp4a.40.2\"", "bitrate": 500, "url": "small"},
+            {"itag": 1, "mimeType": "video/mp4; codecs=\"avc1\"", "bitrate": 1, "url": "silent"}]);
+        let r = json!({"streamingData": {"formats": muxed, "adaptiveFormats": []}});
+        assert_eq!(pick_format(&r).unwrap().url, "small");
+        let sound = json!([{"itag": 140, "mimeType": "audio/mp4", "url": "sound"}]);
+        let r = json!({"streamingData": {"formats": muxed, "adaptiveFormats": sound}});
+        assert_eq!(pick_format(&r).unwrap().url, "sound");
+    }
+
+    #[test]
     fn clients_are_ordered_by_health() {
+        // Two versions of the same application are told apart.
+        let client = |key: &str| PlayerClient {
+            key: key.into(),
+            name: "VISIONOS".into(),
+            id: "101".into(),
+            version: "1".into(),
+            user_agent: "a".into(),
+            device: serde_json::Map::new(),
+        };
+        let clients = ["a", "b", "c"].map(client);
         let health = ClientHealth::default();
-        let names = |h: &ClientHealth| h.order().iter().map(|c| c.name).collect::<Vec<_>>();
-        assert_eq!(names(&health), ["VISIONOS", "ANDROID_VR", "IOS"]);
+        let keys = || health.order(&clients).iter().map(|c| c.key.clone()).collect::<Vec<_>>();
+        assert_eq!(keys(), ["a", "b", "c"]);
         // The last successful one goes first.
-        health.succeeded(&CLIENTS[1]);
-        assert_eq!(names(&health), ["ANDROID_VR", "VISIONOS", "IOS"]);
+        health.succeeded(&clients[1]);
+        assert_eq!(keys(), ["b", "a", "c"]);
         // A rejected client goes last, without being excluded.
-        health.rejected(&CLIENTS[1]);
-        assert_eq!(names(&health), ["VISIONOS", "IOS", "ANDROID_VR"]);
-        health.succeeded(&CLIENTS[1]);
-        assert_eq!(names(&health)[0], "ANDROID_VR");
+        health.rejected(&clients[1]);
+        assert_eq!(keys(), ["a", "c", "b"]);
+        health.succeeded(&clients[1]);
+        assert_eq!(keys()[0], "b");
+    }
+
+    #[test]
+    fn the_most_telling_obstacle_is_reported() {
+        let refused = |reason: &str| {
+            Obstacle::from_answer(&Unplayable::Refused {
+                status: "LOGIN_REQUIRED".into(),
+                reason: reason.into(),
+            })
+        };
+        let age = refused("Sign in to confirm your age");
+        assert_eq!(age, Obstacle::Age);
+        assert_eq!(refused("Sign in to confirm you\u{2019}re not a bot"), Obstacle::SignIn);
+        assert_eq!(refused(""), Obstacle::Refused("LOGIN_REQUIRED".into()));
+        assert!(age > Obstacle::NoAudio && Obstacle::NoAudio > Obstacle::Network("x".into()));
+        assert!(age.into_error(false).to_string().contains("connect an adult"));
     }
 
     #[test]

@@ -50,8 +50,8 @@ export function Playback() {
         <Toggle
           title={t("radio")}
           hint={t("radioHint")}
-          checked={audio.radio}
-          onChange={(on) => set((a) => void (a.radio = on))}
+          checked={audio.keep_playing}
+          onChange={(on) => set((a) => void (a.keep_playing = on))}
         />
         <Slider
           label={t("speed")}
