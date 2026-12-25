@@ -17,7 +17,7 @@
     <img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue.svg">
   </a>
   <img alt="Rust" src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FiSweat-exe%2Fmixtape%2Fmain%2FCargo.toml&query=%24.workspace.package.rust-version&label=Rust&color=orange&logo=rust&logoColor=white">
-  <img alt="GPUI" src="https://img.shields.io/badge/UI-GPUI-333333">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/UI-Tauri%202-24C8D8?logo=tauri&logoColor=white">
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 > [!NOTE]
 > mixtape is an independent project and is not affiliated with any of the integrated music services. Spotify, YouTube Music and SoundCloud are trademarks of their respective owners.
 <p align="center">
-  <img src="assets/readme/themes.gif" alt="mixtape settings: the theme switches from Bobine dark to Aurora, then to Bobine light, the live preview follows" width="860" />
+  <img src="assets/readme/playlist.png" alt="A shared playlist in Mixtape: its tracks, who added each of them, and the player" width="860" />
 </p>
 
 > [!NOTE]
@@ -82,8 +82,9 @@ Windows is the reference platform. macOS and Linux are less tested.
 - Queue, shuffle, repeat, volume, resume where you left off, local audio files.
 - 10-band equalizer with presets, crossfade or gapless playback, volume normalization, limiter, playback speed with or without changing the pitch.
 - Autoplay: there is always a next track; when the queue ends, recommendations based on what you play and like follow (can be turned off).
+- Podcasts: each episode starts again where you left it, and lists show how much is left.
 - Lyrics, and a visualizer as a background.
-- Listening history and statistics, kept on your device. Last.fm scrobbling with your own API key.
+- Listening history and statistics, kept on your own devices. Last.fm scrobbling with your own API key.
 
 **With friends**
 
@@ -99,18 +100,19 @@ Windows is the reference platform. macOS and Linux are less tested.
 - Drag a track onto a playlist in the sidebar. Drop files on the window: audio files go to the queue, `.m3u` lists become playlists, Spotify export files are imported.
 - Media keys, the system's now-playing panel, a tray icon and global shortcuts (Settings > System).
 - Three themes (Bobine dark, Bobine light, Aurora), backgrounds (gradient, image, video, visualizer, cover of the current track) and an accent taken from the artwork.
+- Your paired devices keep the same likes, podcasts, history and settings (see [On a phone](#on-a-phone)).
 - Several profiles on one computer, each with its own settings, likes, history, accounts and identity.
 - Export a profile to a file, or back it up automatically to a folder synced by Google Drive, OneDrive, Dropbox, iCloud Drive or another service. Account sessions are never included.
 - English and French.
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/settings-dark.png" alt="Settings, Appearance tab, Bobine dark theme" /></td>
-    <td width="50%"><img src="assets/readme/background-visualizer.png" alt="Settings with the \"Visualizer\" background selected" /></td>
+    <td width="50%"><img src="assets/readme/search.png" alt="Search results from several services in one list" /></td>
+    <td width="50%"><img src="assets/readme/settings-light.png" alt="Settings, Appearance tab, Bobine light theme" /></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/readme/search.png" alt="Search page shared by Spotify, YouTube Music and SoundCloud" /></td>
-    <td width="50%"><img src="assets/readme/welcome.png" alt="Welcome screen on first launch: name, services, first steps" /></td>
+    <td width="50%"><img src="assets/readme/podcast.png" alt="A podcast: one episode shows how many minutes are left" /></td>
+    <td width="50%"><img src="assets/readme/phones.png" alt="Mixtape on a phone: the home page, a playlist and the player" /></td>
   </tr>
 </table>
 
@@ -128,6 +130,12 @@ These integrations are neither official nor guaranteed: a service may break them
 ## On a phone
 
 **Already set up on a computer?** On the computer, open Settings > Profile > **Add a device**: a QR code appears. Scan it from the phone (on the welcome screen, or Settings > Profile). Compare the number shown on both screens and accept on the computer. The phone receives your settings, likes, history, picture, shared playlists and identity, so your friends see the same person. Streaming accounts stay on each device: sign in to them on the phone. The code works once, for five minutes.
+
+**Then both stay alike.** A like, a followed podcast, the position in an episode, a listen or a setting changed on one device reaches the other within seconds when both are running, or the next time they are. The devices talk to each other directly and only accept each other. Settings > Profile > **My devices** shows when each was last reached. If the same thing changed on both, the latest change wins, by the clock of each device.
+
+These stay on each device: accounts and their keys, theme and language, sound output, network and backup settings, profile name and picture, local files. A playlist created after pairing does not appear on the other device by itself: invite it with a link.
+
+A phone paired before version 1.1.1 is found through a playlist both devices hold. Without one, pair it again.
 
 What a phone does not do:
 
@@ -160,7 +168,7 @@ Mixtape has no server of its own and no account. Your library, history and playl
 
 Passwords, tokens and your sharing identity are kept in the system's credential vault.
 
-What leaves your device: requests to the music services you use and to lyrics providers; a check for updates on GitHub, and for the list of clients YouTube accepts; shared playlists and listening sessions, sent encrypted to the other members (directly, or through a relay when no direct connection is possible; you can set your own relays in Settings > Network); and, only if you turn them on, Last.fm and Discord.
+What leaves your device: requests to the music services you use and to lyrics providers; a check for updates on GitHub, and for the list of clients YouTube accepts; shared playlists and listening sessions, sent encrypted to the other members, and what your own devices tell each other (directly, or through a relay when no direct connection is possible; you can set your own relays in Settings > Network); and, only if you turn them on, Last.fm and Discord.
 
 ## Troubleshooting
 
@@ -169,6 +177,7 @@ What leaves your device: requests to the music services you use and to lyrics pr
 | A track does not play | Install the playback tools in Settings > Playback (on a computer), or pick the track from another service |
 | Spotify plays through YouTube Music | Playing from Spotify needs Premium and a computer; sign in again in Settings > Accounts |
 | A friend's changes do not arrive | Both applications must be running at the same time; check Settings > Network |
+| My devices do not sync | Mixtape must be running on both; press **Sync now** in Settings > Profile |
 | A `mixtape://` link does nothing when clicked | Copy it and paste it in **Join with a link** |
 | Global shortcuts do not work on Linux | They are not available on Wayland |
 | The tray icon is missing on Linux | It depends on your desktop environment |
@@ -192,7 +201,7 @@ bun install --cwd ui
 ./ui/node_modules/.bin/tauri dev
 ```
 
-`tauri build` makes the installable application. See [`crates/app-tauri`](crates/app-tauri/README.md) for tests, phones, pairing and publishing, [CONTRIBUTING.md](CONTRIBUTING.md), [`docs/architecture.md`](docs/architecture.md) and the [roadmap](docs/roadmap/milestones.md). The previous interface, written with GPUI, is still in the repository until it is removed.
+`tauri build` makes the installable application. See [`crates/app-tauri`](crates/app-tauri/README.md) for tests, phones, pairing and publishing, [CONTRIBUTING.md](CONTRIBUTING.md), [`docs/architecture.md`](docs/architecture.md) and the [roadmap](docs/roadmap/milestones.md).
 
 > [!TIP]
 > If the build fails on `sccache`, a local `.cargo/config.toml` requires it without the tool being installed: delete that file or install `sccache`.
@@ -204,12 +213,11 @@ bun install --cwd ui
 | `crates/audio` | decoding, equalizer, limiter, crossfade, loudness normalization, time stretching |
 | `crates/provider-*` | the music services |
 | `crates/share` | the sharing model, without network: keys, roles, invitations, documents, listening |
-| `crates/p2p` | peer-to-peer synchronization and device pairing (iroh) |
-| `crates/userdata` | settings, liked tracks, listening history, cover art, avatars |
+| `crates/p2p` | peer-to-peer synchronization with friends and between your own devices, pairing (iroh) |
+| `crates/userdata` | settings, liked tracks, podcasts, listening history, cover art, avatars |
 | `crates/lyrics` | lyrics readers and sources |
 | `crates/desktop` | Discord, Last.fm, media keys, shortcuts, notifications, updates |
-| `crates/app`, `crates/ui`, `crates/app-desktop` | the previous GPUI interface |
-| `crates/app-web` | browser prototype with fake data |
+| `crates/media-controls` | playback in the background and now-playing controls on phones |
 
 ## License
 

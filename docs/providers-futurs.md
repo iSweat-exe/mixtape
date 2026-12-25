@@ -29,16 +29,13 @@ What already exists:
   `Provider::auth_modes()` / `Provider::maturity()`.
 - One crate per service (credential types without secrets in logs,
   capabilities, trait entry points that answer "not available yet"),
-  behind a feature of the `app` crate (`applemusic`, `deezer`, `tidal`).
-- `crates/app/src/providers.rs` (`planned()`), and the "Coming soon" card of
-  Settings › Accounts, which shows the login modes, with the unofficial flag.
+  not used by the application yet, except Deezer (search only).
 - Icons and display names.
 
 To finish a service: write search, metadata and streams in its crate, set
-`maturity()` to `Ready`, add its case to `provider_usable`
-(`shell/integrations/ytmusic.rs`) and to `load_current` (`shell/player/playback.rs`), replace its
-line in the "Coming soon" card with a real login card, and store secrets in the
-system vault (`keyring`).
+`maturity()` to `Ready`, use it in `crates/engine/src/services.rs`, add its card to
+the Accounts page (`crates/app-tauri/ui/src/pages/settings`), and store secrets in the
+system vault.
 
 **Apple Music: hard point.** The stream is protected (DRM) and only read by
 Apple's kits. Without a legal way to play for a Rust player, this provider
@@ -70,9 +67,9 @@ binary (an open source app cannot hide one).
 
 `AuthKind` / `AuthMode` already exist in `mixtape-provider` (see above). For each new
 service: a variant of `ProviderId` (`crates/core/src/track.rs`, including `ALL` and
-`SERVICES`), a crate `crates/provider-<name>` behind a feature of the `app` crate, an
-icon in `assets/icons/` and in `crates/ui/src/foundation/icons.rs`, the name in
-`shell/chrome/player_bar.rs`, the i18n strings, and a card on the Accounts page. Secrets
+`SERVICES`), a crate `crates/provider-<name>` used by `crates/engine/src/services.rs`, an
+icon in `assets/icons/`, the name in `crates/app-tauri/ui/src/lib/format.ts`
+(`SERVICES`), the texts in `ui/src/i18n`, and a card on the Accounts page. Secrets
 go in the system vault (`keyring`), never in `settings.toml`.
 
 ## Candidates, by order of interest

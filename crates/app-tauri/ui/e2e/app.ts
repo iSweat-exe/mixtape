@@ -161,7 +161,7 @@ function install() {
     equalizer_presets: [{ id: "flat", gains_db: Array(10).fill(0), preamp_db: 0 }],
     cloud_folders: [{ service: "OneDrive", path: "C:/Users/sam/OneDrive" }],
     about: {
-      version: "1.1.0",
+      version: "1.1.1",
       channel: "rc",
       platform: "windows-x86_64",
       folders: [["settings", "C:/Users/sam/AppData/Roaming/mixtape/settings.toml"]],

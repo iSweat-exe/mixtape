@@ -1,4 +1,4 @@
-Interface fonts, loaded at startup:
+Interface fonts, bundled with the application:
 
 | Files | Version | Source | License |
 | --- | --- | --- | --- |
@@ -6,4 +6,4 @@ Interface fonts, loaded at startup:
 | `JetBrainsMono-{Regular,Medium}.ttf` | 2.304 | <https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304> | SIL OFL 1.1 (`JetBrainsMono-OFL.txt`) |
 
 Only the weights used by the mockup (400, 500, 600, 700) are kept.
-Without these files, GPUI falls back to the system font.
+The interface loads them from `crates/app-tauri/ui/src/styles/base.css`.

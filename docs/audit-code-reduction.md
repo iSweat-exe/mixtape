@@ -1,5 +1,8 @@
 # Code reduction audit (Rust)
 
+> [!NOTE]
+> Historical. This was written about the GPUI interface, removed in version 1.1.1: most of the files it names are gone. What it says about the crates below the interface may still apply.
+
 Audit of 2026-12-03, at commit `58d437d`. Goal: **fewer lines, identical application**. Nothing was
 changed in the source: this document only lists what can be shortened, removed or merged, how much it
 saves, how risky it is and how to check it.
