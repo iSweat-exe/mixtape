@@ -33,6 +33,8 @@ function install() {
     subtitle: "Playlist",
     image: null,
   });
+  const show = { ...tile(0), id: "MPSP1", kind: "podcast", title: "The Show", subtitle: "Ana" };
+  const episodes = [track(7, "Episode 3"), track(8, "Episode 2")];
   const settings = {
     deezer: { enabled: true },
     soundcloud: { mode: "off", client_id: "" },
@@ -57,7 +59,7 @@ function install() {
       speed: 1,
       preserve_pitch: true,
       semitones: 0,
-      radio: false,
+      keep_playing: true,
     },
     system: { history: true, media_keys: true, tray_icon: false, global_shortcuts: false },
     spotify: { mode: "official", client_id: "" },
@@ -106,7 +108,11 @@ function install() {
         { title: "New releases", tracks: [], tiles: [9, 10, 11, 12, 13, 14].map(tile) },
       ],
     },
-    search: { tracks, albums: [1, 2, 3].map(tile), artists: [] },
+    search: { tracks, albums: [1, 2, 3].map(tile), artists: [], podcasts: [show], episodes },
+    podcasts: [show],
+    podcast: { title: "The Show", author: "Ana", image: null, tracks: episodes, next: "older" },
+    podcast_more: { tracks: [track(9, "Episode 1")], next: null },
+    toggle_podcast: true,
     likes: tracks.slice(0, 2),
     history: {
       listens: 12,

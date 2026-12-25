@@ -2,6 +2,8 @@
 // springs back, and a swipe that runs into the end bounces off it. For Android only: a computer
 // keeps its plain end, and iOS does this by itself.
 
+import { isSwiping } from "./swipe";
+
 /** The furthest the content can be pulled, in pixels. */
 const REACH = 96;
 /** How much of the finger's move is followed, before the pull gets harder. */
@@ -88,6 +90,13 @@ export function installRubberBand(): () => void {
   const move = (event: TouchEvent) => {
     const touch = event.touches[0];
     if (!finger || !touch) return;
+    if (isSwiping()) {
+      // This finger is moving something else: what was pulled goes back.
+      finger = null;
+      for (const band of bands.values()) band.held = false;
+      if (bands.size) run();
+      return;
+    }
     const dx = touch.clientX - finger.x;
     const dy = touch.clientY - finger.y;
     if (!finger.axis) {

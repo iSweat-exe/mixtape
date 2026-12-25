@@ -1,10 +1,12 @@
 // The only file that knows about Tauri.
+import { onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
+import { ANDROID } from "../lib/platform";
 import type { Api } from "./api";
 
 const AUDIO = ["mp3", "flac", "ogg", "opus", "wav", "m4a", "aac"];
@@ -57,6 +59,8 @@ export const tauriApi: Api = {
     home: (next) => invoke("home", { next }),
     artist: (id) => invoke("artist", { id }),
     album: (id) => invoke("album", { id }),
+    podcast: (id) => invoke("podcast", { id }),
+    podcastMore: (show, next) => invoke("podcast_more", { show, next }),
     artistPhoto: (name) => invoke("artist_photo", { name }),
     accountLibrary: () => invoke("account_library"),
     signOut: () => invoke("sign_out"),
@@ -69,6 +73,8 @@ export const tauriApi: Api = {
   library: {
     likes: () => invoke("likes"),
     toggleLike: (track) => invoke("toggle_like", { track }),
+    podcasts: () => invoke("podcasts"),
+    togglePodcast: (show) => invoke("toggle_podcast", { show }),
     history: (period) => invoke("history", { period }),
     clearHistory: () => invoke("clear_history"),
     pickAudioFiles: async () => {
@@ -143,6 +149,11 @@ export const tauriApi: Api = {
     minimize: () => getCurrentWindow().minimize(),
     toggleMaximize: () => getCurrentWindow().toggleMaximize(),
     close: () => getCurrentWindow().close(),
+    onBack: async (listener) => {
+      if (!ANDROID) return () => {};
+      const registered = await onBackButtonPress(listener);
+      return () => void registered.unregister();
+    },
     subscribe: async (listener) => {
       const current = getCurrentWindow();
       const report = async () =>

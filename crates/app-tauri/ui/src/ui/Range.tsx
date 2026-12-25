@@ -1,4 +1,11 @@
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from "react";
 
 /** The thumb is this wide: its middle travels the track less one thumb. */
 export const THUMB = 14;
@@ -16,6 +23,7 @@ export function Range({
   max = 100,
   mark,
   bubble,
+  onCommit,
   ...rest
 }: ComponentProps<"input"> & {
   value: number;
@@ -23,7 +31,21 @@ export function Range({
   max?: number;
   mark?: number;
   bubble?: { part: number; text: ReactNode } | null;
+  /**
+   * The value chosen, once the slider is let go. Not the same as the finger leaving: on an iPhone
+   * a tap only moves the slider after that.
+   */
+  onCommit?: (value: number) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const commit = useEffectEvent((value: number) => onCommit?.(value));
+  useEffect(() => {
+    // React's `onChange` is the browser's `input`: its `change` has to be listened to directly.
+    const slider = input.current;
+    const change = () => slider && commit(Number(slider.value));
+    slider?.addEventListener("change", change);
+    return () => slider?.removeEventListener("change", change);
+  }, []);
   const span = max - min;
   const fill = span > 0 ? (value - min) / span : 0;
   return (
@@ -32,6 +54,7 @@ export function Range({
         <i className="range-mark" style={{ left: at((mark - min) / span) }} />
       )}
       <input
+        ref={input}
         type="range"
         className="range"
         value={value}

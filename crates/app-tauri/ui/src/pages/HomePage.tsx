@@ -6,6 +6,7 @@ import { ServiceBadge } from "../components/ServiceBadge";
 import { PageCards, TrackCard, TrackCards } from "../components/Tiles";
 import { useAsync } from "../hooks/useAsync";
 import { searchable, SERVICES } from "../lib/format";
+import { MOBILE } from "../lib/platform";
 import { trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
 import { useListening } from "../state/listening";
@@ -31,7 +32,7 @@ export function HomePage({ name }: { name: string }) {
         <button type="button" className="search-pill" onClick={() => go({ page: "search" })}>
           <Icon name="search" />
           <span>{t("searchEverything")}</span>
-          <kbd>Ctrl K</kbd>
+          {!MOBILE && <kbd>Ctrl K</kbd>}
         </button>
         <ServiceStatus />
       </div>

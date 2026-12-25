@@ -1,5 +1,7 @@
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 
+import { opened } from "../lib/overlays";
+import { sheetSwipe } from "../lib/swipe";
 import { useServices } from "../state/services";
 import { IconButton } from "./Button";
 
@@ -15,10 +17,18 @@ export function Modal({
 }) {
   const { t } = useServices();
   const dialog = useRef<HTMLDialogElement>(null);
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
+    if (!element) return;
+    element.showModal();
+    const closed = opened(close);
+    const unwatch = sheetSwipe(element, close);
+    return () => {
+      closed();
+      unwatch();
+      element.close();
+    };
   }, []);
   return (
     <dialog

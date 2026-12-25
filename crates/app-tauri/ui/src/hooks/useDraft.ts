@@ -16,11 +16,9 @@ export function useDraft(actual: number) {
       clearTimeout(timer.current);
       setDraft(value);
     },
-    /** Returns the value released, if the slider was moved. */
-    release(): number | null {
+    release() {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setDraft(null), SETTLE_MS);
-      return draft;
     },
   };
 }

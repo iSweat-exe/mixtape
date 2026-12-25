@@ -20,6 +20,7 @@ pub mod cloud;
 pub mod history;
 pub mod library;
 pub mod likes;
+pub mod podcasts;
 pub mod profiles;
 pub mod resume;
 pub mod settings;

@@ -4,8 +4,10 @@ import { createContext, type ReactNode, use, useState } from "react";
 import type {
   AccountLibrary,
   PlaylistList,
+  Show,
   SpotifyLibrary,
   SpotifyStatus,
+  Tile,
   Track,
 } from "../api/types";
 import { type Async, useAsync } from "../hooks/useAsync";
@@ -17,6 +19,9 @@ interface Library {
   likes: Track[];
   isLiked: (track: Track) => boolean;
   toggleLike: (track: Track) => void;
+  /** Followed podcasts. */
+  podcasts: Tile[];
+  togglePodcast: (show: Show) => void;
   playlists: PlaylistList;
   /** Changes each time a playlist or a peer does. */
   revision: number;
@@ -34,6 +39,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const { api, run } = useServices();
   const [revision, setRevision] = useState(0);
   const likes = useAsync("likes", () => api.library.likes());
+  const podcasts = useAsync("podcasts", () => api.library.podcasts());
   const playlists = useAsync("playlists", () => api.playlists.list(), { revision });
   const account = useAsync("account", () => api.catalog.accountLibrary());
   const spotify = useAsync("spotify", () => api.spotify.status());
@@ -48,6 +54,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       run(async () => {
         await api.library.toggleLike(track);
         likes.reload();
+      }),
+    podcasts: podcasts.data ?? [],
+    togglePodcast: (show) =>
+      run(async () => {
+        await api.library.togglePodcast(show);
+        podcasts.reload();
       }),
     playlists: playlists.data ?? STARTING,
     revision,

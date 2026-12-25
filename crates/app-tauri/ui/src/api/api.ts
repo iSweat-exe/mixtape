@@ -34,6 +34,9 @@ export interface Api {
     home(next: string | null): Promise<T.Shelves>;
     artist(id: string): Promise<T.Page>;
     album(id: string): Promise<T.Page>;
+    podcast(id: string): Promise<T.Podcast>;
+    /** Episodes older than those already read of the podcast named `show`. */
+    podcastMore(show: string, next: string): Promise<T.Episodes>;
     artistPhoto(name: string): Promise<T.Tile | null>;
     accountLibrary(): Promise<T.AccountLibrary>;
     signOut(): Promise<void>;
@@ -50,6 +53,10 @@ export interface Api {
   library: {
     likes(): Promise<T.Track[]>;
     toggleLike(track: T.Track): Promise<boolean>;
+    /** Followed podcasts. */
+    podcasts(): Promise<T.Tile[]>;
+    /** Follows a podcast or stops following it. */
+    togglePodcast(show: T.Show): Promise<boolean>;
     history(period: T.Period): Promise<T.History>;
     clearHistory(): Promise<void>;
     pickAudioFiles(): Promise<T.Track[]>;
@@ -113,6 +120,8 @@ export interface Api {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
     close(): Promise<void>;
+    /** Android's back gesture or button; the system no longer handles it meanwhile. */
+    onBack(listener: () => void): Promise<Unsubscribe>;
     /** Calls the listener with the current state, then on each change. */
     subscribe(listener: (state: WindowState) => void): Promise<Unsubscribe>;
   };

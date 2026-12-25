@@ -55,3 +55,50 @@ test("a setting is saved and kept from one page to the next", async ({ app }) =>
   await app.getByRole("button", { name: "Notifications", exact: true }).click();
   await expect(quiet).toBeChecked();
 });
+
+test("a podcast is found, followed and gives its older episodes", async ({ app }) => {
+  await app.locator(".sidebar").getByRole("button", { name: "Search", exact: true }).click();
+  await app.getByRole("searchbox").fill("show");
+  await app
+    .getByRole("button", { name: /The Show/ })
+    .first()
+    .click();
+  await expect(app.getByRole("heading", { level: 1, name: "The Show" })).toBeVisible();
+
+  await app.getByRole("button", { name: "Show more" }).click();
+  await expect(app.locator(".track")).toHaveCount(3);
+  await expect(app.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  expect(await asked(app, "podcast_more")).toEqual([{ show: "The Show", next: "older" }]);
+
+  // The sample one is followed already.
+  await app.getByRole("button", { name: "Following" }).click();
+  expect(await asked(app, "toggle_podcast")).toEqual([
+    { show: { id: "MPSP1", title: "The Show", author: "Ana", image: null } },
+  ]);
+
+  await app.locator(".sidebar").getByRole("button", { name: "Library", exact: true }).click();
+  await app.getByRole("button", { name: "Podcasts" }).click();
+  await expect(app.locator(".grid .tile")).toHaveCount(1);
+});
+
+test("one click on the timeline is enough to move", async ({ app }) => {
+  const slider = app.locator(".player-bar .timeline input");
+  const box = (await slider.boundingBox())!;
+  await app.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const [first, ...others] = await asked(app, "seek");
+  expect(others).toEqual([]);
+  expect(Math.abs((first!.ms as number) - 92_500)).toBeLessThan(2_000);
+
+  // An iPhone moves the slider after the finger has left, not before.
+  await slider.evaluate((input: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    input.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+    set.call(input, "20000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect((await asked(app, "seek")).slice(1)).toEqual([{ ms: 20_000 }]);
+  // The position actually played is shown again soon after.
+  await expect(slider).toHaveValue("41000");
+});

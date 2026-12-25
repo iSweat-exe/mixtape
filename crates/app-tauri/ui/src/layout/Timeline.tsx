@@ -16,9 +16,9 @@ export function Timeline({ remaining = false }: { remaining?: boolean }) {
   const shown = Math.min(draft.value, total ?? 0);
   const [hover, setHover] = useState<number | null>(null);
 
-  function release() {
-    const target = draft.release();
-    if (target !== null) run(() => api.player.seek(target));
+  function seek(target: number) {
+    draft.release();
+    run(() => api.player.seek(target));
   }
 
   function point(event: PointerEvent<HTMLElement>) {
@@ -43,8 +43,7 @@ export function Timeline({ remaining = false }: { remaining?: boolean }) {
           aria-label={t("position")}
           aria-valuetext={duration(shown)}
           onChange={(event) => draft.change(Number(event.target.value))}
-          onPointerUp={release}
-          onKeyUp={release}
+          onCommit={seek}
           bubble={
             hover === null || total === null ? null : { part: hover, text: duration(hover * total) }
           }

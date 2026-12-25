@@ -31,8 +31,8 @@ pub use account::{
 };
 pub use activity::ActivityDto;
 pub use browse::{
-    AccountLibrary, LikedTrack, LyricLine, LyricsDto, Page, SearchPage, Shelf, Shelves, Tile,
-    lyrics,
+    AccountLibrary, EpisodesDto, LikedTrack, LyricLine, LyricsDto, Page, PodcastDto, SearchPage,
+    Shelf, Shelves, Tile, lyrics,
 };
 pub use controller::{Controller, Job};
 pub use desk::{Desk, Entry, Follow, HistoryPage, RADIO_BATCH, Ranked, network_from_input};
@@ -42,6 +42,7 @@ pub use listening::{Ask, FriendDto, ListenDto, ListenInviteDto, ListenNotice, Li
 pub use m3u::parse_m3u;
 pub use mixtape_provider_ytmusic::{ScriptRunner, set_script_runner};
 pub use mixtape_userdata::history::Listen;
+pub use mixtape_userdata::podcasts::Show;
 pub use next_up::Tastes;
 pub use notices::{Connection, Feed, Notice, Watcher};
 pub use output::Output;

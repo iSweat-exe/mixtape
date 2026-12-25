@@ -6,6 +6,7 @@ import { ImportPage } from "./ImportPage";
 import { ListenPage } from "./ListenPage";
 import { LibraryPage } from "./library/LibraryPage";
 import { PlaylistPage } from "./PlaylistPage";
+import { PodcastPage } from "./PodcastPage";
 import { QueuePage } from "./QueuePage";
 import { SearchPage } from "./SearchPage";
 import { SettingsPage } from "./settings/SettingsPage";
@@ -31,6 +32,8 @@ export function Router({ name }: { name: string }) {
       return <ListenPage />;
     case "playlist":
       return <PlaylistPage id={route.id} />;
+    case "podcast":
+      return <PodcastPage key={route.id} id={route.id} />;
     case "artist":
     case "album":
     case "spotify":

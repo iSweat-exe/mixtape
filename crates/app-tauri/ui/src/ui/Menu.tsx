@@ -4,11 +4,15 @@ import {
   type PointerEvent,
   type ReactNode,
   type Ref,
+  type ToggleEvent,
+  useEffect,
   useId,
   useImperativeHandle,
   useRef,
 } from "react";
 
+import { opened } from "../lib/overlays";
+import { release, sheetSwipe } from "../lib/swipe";
 import { Icon, type IconName } from "./Icon";
 
 export interface MenuItem {
@@ -82,7 +86,11 @@ export function Menu({ label, items, heading, trigger, bare, ref }: Props) {
     },
   }));
 
-  function toggled() {
+  const sheet = useSheet();
+
+  function toggled(event: ToggleEvent<HTMLElement>) {
+    sheet(event);
+    if (event.target !== event.currentTarget) return;
     const element = menu.current;
     if (!element) return;
     if (element.matches(":popover-open")) {
@@ -122,6 +130,7 @@ export function Menu({ label, items, heading, trigger, bare, ref }: Props) {
         style={{ positionAnchor: anchor } as CSSProperties}
         onKeyDown={walk}
         onPointerOver={closeOtherLists}
+        onBeforeToggle={putBack}
         onToggle={toggled}
         // A click in the menu is not a click on what lies under it.
         onClick={(event) => event.stopPropagation()}
@@ -135,6 +144,36 @@ export function Menu({ label, items, heading, trigger, bare, ref }: Props) {
       </div>
     </>
   );
+}
+
+/** While a menu is open, going back or pulling it down closes it. */
+function useSheet() {
+  const close = useRef<() => void>(undefined);
+  useEffect(() => () => close.current?.(), []);
+  return (event: ToggleEvent<HTMLElement>) => {
+    const element = event.currentTarget;
+    // The event of a list goes through the menu it is in.
+    if (event.target !== element) return;
+    close.current?.();
+    close.current = undefined;
+    if (!element.matches(":popover-open")) return;
+    const hide = () => {
+      if (element.matches(":popover-open")) element.hidePopover();
+    };
+    const closed = opened(hide);
+    const unwatch = sheetSwipe(element, hide);
+    close.current = () => {
+      closed();
+      unwatch();
+    };
+  };
+}
+
+/** Where the last swipe left it, a sheet would open out of sight. */
+function putBack(event: ToggleEvent<HTMLElement>) {
+  if (event.target === event.currentTarget && event.newState === "open") {
+    release(event.currentTarget);
+  }
 }
 
 /** The point the menu appears from, in its own coordinates. */
@@ -200,6 +239,7 @@ function SubMenu({ item, root }: { item: MenuItem; root: string }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const sheet = useSheet();
   const anchor = `--${CSS.escape(id)}`;
   const open = () => {
     if (!list.current?.matches(":popover-open")) list.current?.showPopover();
@@ -238,6 +278,8 @@ function SubMenu({ item, root }: { item: MenuItem; root: string }) {
           button.current?.focus();
         }}
         onPointerOver={(event) => event.stopPropagation()}
+        onBeforeToggle={putBack}
+        onToggle={sheet}
       >
         <Entries items={item.items ?? []} root={root} />
       </div>

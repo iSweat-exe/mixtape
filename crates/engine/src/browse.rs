@@ -1,19 +1,21 @@
 //! Pages of YouTube Music (home, search, artist, album) and lyrics, as plain data.
 
 use mixtape_core::{ProviderId, TrackRef};
+use mixtape_provider_ytmusic::parse::is_podcast;
 use mixtape_provider_ytmusic::{
-    AlbumSummary, ArtistSummary, HomeItem, HomePage, PlaylistSummary, Song,
+    AlbumSummary, ArtistSummary, Episodes, HomeItem, HomePage, PlaylistSummary, Song,
 };
+use mixtape_userdata::podcasts::Show;
 use serde::Serialize;
 
 use crate::services::song_ref;
 use crate::{Services, TrackDto};
 
-/// Something that opens a page: an album, a playlist or an artist.
+/// Something that opens a page: an album, a playlist, an artist or a podcast.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Tile {
     pub id: String,
-    /// `album` (also playlists) or `artist`.
+    /// `album` (also playlists), `artist` or `podcast`.
     pub kind: &'static str,
     pub title: String,
     pub subtitle: String,
@@ -47,10 +49,20 @@ fn artist_tile(a: &ArtistSummary) -> Tile {
 fn playlist_tile(p: &PlaylistSummary) -> Tile {
     Tile {
         id: p.id.clone(),
-        kind: "album",
+        kind: if is_podcast(&p.id) { "podcast" } else { "album" },
         title: p.title.clone(),
         subtitle: p.subtitle.clone(),
         image: p.thumbnail.clone(),
+    }
+}
+
+pub(crate) fn show_tile(show: &Show) -> Tile {
+    Tile {
+        id: show.id.clone(),
+        kind: "podcast",
+        title: show.title.clone(),
+        subtitle: show.author.clone(),
+        image: show.image.clone(),
     }
 }
 
@@ -125,6 +137,29 @@ pub struct SearchPage {
     pub tracks: Vec<TrackDto>,
     pub albums: Vec<Tile>,
     pub artists: Vec<Tile>,
+    pub podcasts: Vec<Tile>,
+    pub episodes: Vec<TrackDto>,
+}
+
+/// Episodes of a podcast, the latest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EpisodesDto {
+    pub tracks: Vec<TrackDto>,
+    /// Token of the older ones.
+    pub next: Option<String>,
+}
+
+fn episodes(found: Episodes) -> EpisodesDto {
+    EpisodesDto { tracks: tracks(&found.episodes), next: found.next }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PodcastDto {
+    pub title: String,
+    pub author: String,
+    pub image: Option<String>,
+    #[serde(flatten)]
+    pub latest: EpisodesDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -190,12 +225,43 @@ impl Services {
             let tracks = found.iter().map(TrackDto::from).collect();
             return Ok(SearchPage { tracks, ..SearchPage::default() });
         }
-        let found = self.ytmusic.search_all(query).map_err(|e| e.to_string())?;
+        // Music decides whether the search worked: podcasts only add to it.
+        let (found, podcasts, episodes) = std::thread::scope(|s| {
+            let podcasts = s.spawn(|| self.ytmusic.search_podcasts(query).unwrap_or_default());
+            let episodes = s.spawn(|| self.ytmusic.search_episodes(query).unwrap_or_default());
+            let found = self.ytmusic.search_all(query);
+            (found, podcasts.join().unwrap_or_default(), episodes.join().unwrap_or_default())
+        });
+        let found = found.map_err(|e| e.to_string())?;
         Ok(SearchPage {
             tracks: tracks(&found.songs),
             albums: found.albums.iter().map(album_tile).collect(),
             artists: found.artists.iter().map(artist_tile).collect(),
+            podcasts: podcasts.iter().map(playlist_tile).collect(),
+            episodes: tracks(&episodes),
         })
+    }
+
+    pub fn podcast(
+        &self,
+        id: &str,
+    ) -> Result<PodcastDto, String> {
+        let page = self.ytmusic.podcast(id).map_err(|e| e.to_string())?;
+        Ok(PodcastDto {
+            title: page.title,
+            author: page.author,
+            image: page.thumbnail,
+            latest: episodes(page.latest),
+        })
+    }
+
+    /// Older episodes of the podcast named `show`.
+    pub fn podcast_more(
+        &self,
+        show: &str,
+        next: &str,
+    ) -> Result<EpisodesDto, String> {
+        self.ytmusic.podcast_more(show, next).map(episodes).map_err(|e| e.to_string())
     }
 
     pub fn artist(

@@ -1,11 +1,12 @@
 // The bar under every page. Each part reads only what it shows.
-import { type TouchEvent, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 
 import type { Track } from "../api/types";
 import { LikeButton } from "../components/TrackList";
 import { useContextMenu } from "../hooks/useContextMenu";
 import { MOBILE } from "../lib/platform";
 import { useTrackMenu } from "../hooks/useTrackMenu";
+import { follow, glide, onSwipe, type Way } from "../lib/swipe";
 import { trackKey } from "../lib/tracks";
 import { useListening } from "../state/listening";
 import { useNavigation } from "../state/navigation";
@@ -44,9 +45,10 @@ function Playing({ track }: { track: Track }) {
     extra: [{ label: t("openPlayer"), icon: "lyrics", run: () => showPlayer("now") }],
   });
   const { menu, onContextMenu } = useContextMenu();
-  const swipe = useSwipe();
+  const card = useRef<HTMLDivElement>(null);
+  useSwipes(card);
   return (
-    <div className="now" onContextMenu={onContextMenu} {...swipe}>
+    <div ref={card} className="now" onContextMenu={onContextMenu}>
       <button
         type="button"
         className="now-cover"
@@ -73,28 +75,28 @@ function Playing({ track }: { track: Track }) {
   );
 }
 
-/** How far a finger goes along the small player to change track, in pixels. */
-const SWIPE = 60;
-
-/** Swept to the left, the next track; to the right, the one before. */
-function useSwipe() {
+/** Swept to the left, the next track; to the right, the one before; up, the large player. */
+function useSwipes(card: RefObject<HTMLElement | null>) {
   const { api, run } = useServices();
-  const from = useRef<{ x: number; y: number }>(null);
-  return {
-    onTouchStart: (event: TouchEvent) => {
-      const touch = event.touches[0];
-      from.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
-    },
-    onTouchEnd: (event: TouchEvent) => {
-      const start = from.current;
-      const end = event.changedTouches[0];
-      from.current = null;
-      if (!start || !end) return;
-      const along = end.clientX - start.x;
-      if (Math.abs(along) < SWIPE || Math.abs(along) < 2 * Math.abs(end.clientY - start.y)) return;
-      run(() => (along < 0 ? api.player.next() : api.player.previous()));
-    },
-  };
+  const { showPlayer } = useNavigation();
+  const finish = useEffectEvent((way: Way) => {
+    if (way === "up") showPlayer("now");
+    else run(() => (way === "left" ? api.player.next() : api.player.previous()));
+  });
+  useEffect(() => {
+    const element = card.current;
+    if (!element) return;
+    return onSwipe(element, {
+      ways: ["left", "right", "up"],
+      move: (distance, way) => {
+        if (way !== "up") follow(element, (way === "right" ? distance : -distance) * 0.5, 0);
+      },
+      end: (done, way) => {
+        void glide(element);
+        if (done) finish(way);
+      },
+    });
+  }, [card]);
 }
 
 function Extras() {

@@ -111,6 +111,24 @@ pub struct AlbumPage {
     pub tracks: Vec<Song>,
 }
 
+/// Episodes of a podcast, the latest first.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Episodes {
+    pub episodes: Vec<Song>,
+    /// Token of the older ones, if there are any.
+    pub next: Option<String>,
+}
+
+/// A show. Its episodes are ordinary tracks, whose artist is the show.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PodcastPage {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub thumbnail: Option<String>,
+    pub latest: Episodes,
+}
+
 /// Search results, by type.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SearchResults {

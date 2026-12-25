@@ -404,6 +404,7 @@ div.desktop-only {
     justify-content: center;
     width: 52px;
     height: 52px;
+    gap: 0;
     padding: 0;
     border-radius: 50%;
     font-size: 0;
@@ -492,6 +493,8 @@ div.desktop-only {
     justify-content: center;
     width: 42px;
     height: 42px;
+    /* Its hidden name would still push the icon off the middle. */
+    gap: 0;
     padding: 0;
     border-radius: 50%;
     font-size: 0;

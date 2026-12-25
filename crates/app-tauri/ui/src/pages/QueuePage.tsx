@@ -62,6 +62,7 @@ export function QueuePage() {
             tracks={upcoming}
             onPlay={(index) => run(() => api.player.jump(offset + index))}
             onReorder={(from, to) => run(() => api.player.move(offset + from, offset + to))}
+            onRemove={(index) => run(() => api.player.remove(offset + index))}
             extra={(index) =>
               orderItems(
                 t,

@@ -29,7 +29,7 @@ export interface Snapshot {
 
 export interface Tile {
   id: string;
-  kind: "album" | "artist";
+  kind: "album" | "artist" | "podcast";
   title: string;
   subtitle: string;
   image: string | null;
@@ -50,6 +50,28 @@ export interface SearchPage {
   tracks: Track[];
   albums: Tile[];
   artists: Tile[];
+  podcasts: Tile[];
+  episodes: Track[];
+}
+
+/** Episodes of a podcast, the latest first; `next` asks for the older ones. */
+export interface Episodes {
+  tracks: Track[];
+  next: string | null;
+}
+
+export interface Podcast extends Episodes {
+  title: string;
+  author: string;
+  image: string | null;
+}
+
+/** What is kept of a followed podcast. */
+export interface Show {
+  id: string;
+  title: string;
+  author: string;
+  image: string | null;
 }
 
 export interface Page {

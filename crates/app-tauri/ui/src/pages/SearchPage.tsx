@@ -6,10 +6,12 @@ import { PageCards } from "../components/Tiles";
 import { TrackList } from "../components/TrackList";
 import { useAsync } from "../hooks/useAsync";
 import { searchable, SERVICES, type Service } from "../lib/format";
+import { MOBILE } from "../lib/platform";
 import { useLibrary } from "../state/library";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
+import { IconButton } from "../ui/Button";
 import { Pills } from "../ui/choices";
 import { Icon } from "../ui/Icon";
 import { EmptyState, Loaded, Section } from "../ui/layout";
@@ -17,7 +19,7 @@ import { EmptyState, Loaded, Section } from "../ui/layout";
 type Filter = "all" | Service;
 /** Waits for a pause in typing before asking the services. */
 const PAUSE_MS = 350;
-const EMPTY: Results = { tracks: [], albums: [], artists: [] };
+const EMPTY: Results = { tracks: [], albums: [], artists: [], podcasts: [], episodes: [] };
 let lastQuery = "";
 
 export function SearchPage() {
@@ -61,6 +63,9 @@ export function SearchPage() {
   const tracks = shown.flatMap((f) => f.page.tracks);
   const artists = shown.flatMap((f) => f.page.artists);
   const albums = shown.flatMap((f) => f.page.albums);
+  const podcasts = shown.flatMap((f) => f.page.podcasts);
+  const episodes = shown.flatMap((f) => f.page.episodes);
+  const nothing = !(tracks.length + artists.length + albums.length + podcasts.length);
   const count = (service: Filter) =>
     found
       .filter((f) => service === "all" || f.service === service)
@@ -79,9 +84,21 @@ export function SearchPage() {
           onChange={(event) => type(event.target.value)}
           onKeyDown={(event) => event.key === "Escape" && (text ? type("") : back?.())}
         />
-        <button type="button" onClick={() => (text ? type("") : back?.())}>
-          Esc
-        </button>
+        {MOBILE ? (
+          text && (
+            <IconButton
+              icon="close"
+              label={t("clearSearch")}
+              // The keyboard stays open: the next search is typed at once.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => type("")}
+            />
+          )
+        ) : (
+          <button type="button" onClick={() => (text ? type("") : back?.())}>
+            Esc
+          </button>
+        )}
       </label>
       <Pills
         label={t("services")}
@@ -99,7 +116,7 @@ export function SearchPage() {
       ) : (
         <Loaded from={results}>
           {() =>
-            tracks.length + artists.length + albums.length === 0 ? (
+            nothing && !episodes.length ? (
               <p className="muted">{t("noResults")}</p>
             ) : (
               <>
@@ -124,6 +141,18 @@ export function SearchPage() {
                 {tracks.length > 0 && (
                   <Section title={t("tracks")}>
                     <TrackList tracks={tracks} />
+                  </Section>
+                )}
+                {podcasts.length > 0 && (
+                  <Section title={t("podcasts")}>
+                    <div className="shelf">
+                      <PageCards tiles={podcasts} />
+                    </div>
+                  </Section>
+                )}
+                {episodes.length > 0 && (
+                  <Section title={t("episodes")}>
+                    <TrackList tracks={episodes} />
                   </Section>
                 )}
               </>

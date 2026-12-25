@@ -36,8 +36,8 @@ pub use api::{Cookies, Endpoints, MUSIC_URL, SIGN_IN_URL};
 #[doc(hidden)]
 pub use clients::{public_key, signed_list};
 pub use model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomePage,
-    HomeShelf, Library, PlaylistSummary, ReleaseKind, SearchResults, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Episodes, HomeItem,
+    HomePage, HomeShelf, Library, PlaylistSummary, PodcastPage, ReleaseKind, SearchResults, Song,
 };
 pub use solver::{ScriptRunner, set_script_runner};
 pub use stream::{pick_format, yt_dlp_available};
@@ -195,6 +195,49 @@ impl YtMusic {
         Ok(SearchResults { songs, albums, artists })
     }
 
+    /// Podcasts, by name. Blocking.
+    pub fn search_podcasts(
+        &self,
+        query: &str,
+    ) -> Result<Vec<PlaylistSummary>> {
+        let r = self.call("search", json!({ "query": query, "params": api::FILTER_PODCASTS }))?;
+        Ok(parse::podcasts(&r))
+    }
+
+    /// Podcast episodes. The service does not say how long they last here. Blocking.
+    pub fn search_episodes(
+        &self,
+        query: &str,
+    ) -> Result<Vec<Song>> {
+        let r = self.call("search", json!({ "query": query, "params": api::FILTER_EPISODES }))?;
+        let episodes = parse::songs(&r);
+        self.remember(&episodes);
+        Ok(episodes)
+    }
+
+    /// Page of a podcast (`MPSP...`), with its latest episodes. Blocking.
+    pub fn podcast(
+        &self,
+        id: &str,
+    ) -> Result<PodcastPage> {
+        let r = self.call("browse", json!({ "browseId": id }))?;
+        let page = parse::podcast_page(id, &r);
+        self.remember(&page.latest.episodes);
+        Ok(page)
+    }
+
+    /// Older episodes of the show named `show`, from an [`Episodes::next`] token. Blocking.
+    pub fn podcast_more(
+        &self,
+        show: &str,
+        token: &str,
+    ) -> Result<Episodes> {
+        let r = self.call("browse", json!({ "continuation": token }))?;
+        let more = parse::episodes(show, &r);
+        self.remember(&more.episodes);
+        Ok(more)
+    }
+
     /// Artist photo: that of their page if we know it, otherwise that of the first artist
     /// found under this exact name (case and spaces ignored). Blocking.
     pub fn artist_photo(
@@ -233,11 +276,22 @@ impl YtMusic {
         Ok(page)
     }
 
-    /// Album page (`MPREb_...`) or playlist (ID without `VL`). Blocking.
+    /// Album page (`MPREb_...`), playlist (ID without `VL`) or podcast. Blocking.
     pub fn album(
         &self,
         id: &str,
     ) -> Result<AlbumPage> {
+        if parse::is_podcast(id) {
+            let show = self.podcast(id)?;
+            return Ok(AlbumPage {
+                id: show.id,
+                title: show.title,
+                artist: show.author,
+                year: None,
+                thumbnail: show.thumbnail,
+                tracks: show.latest.episodes,
+            });
+        }
         let browse_id = if id.starts_with("MPRE") || id.starts_with("VL") {
             id.to_owned()
         } else {

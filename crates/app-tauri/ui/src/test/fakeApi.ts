@@ -124,10 +124,14 @@ export function fakeApi(
           tracks: provider === "ytmusic" ? (given.search ?? []) : [],
           albums: [],
           artists: [],
+          podcasts: [],
+          episodes: [],
         }),
       home: record("home", { shelves: [], next: null }),
       artist: record("artist", { title: "", subtitle: "", image: null, tracks: [], albums: [] }),
       album: record("album", { title: "", subtitle: "", image: null, tracks: [], albums: [] }),
+      podcast: record("podcast", { title: "", author: "", image: null, tracks: [], next: null }),
+      podcastMore: record("podcastMore", { tracks: [], next: null }),
       artistPhoto: record("artistPhoto", null),
       accountLibrary: () => Promise.resolve({ playlists: [], liked: [] }),
       signOut: nothing("signOut"),
@@ -140,6 +144,8 @@ export function fakeApi(
     library: {
       likes: () => Promise.resolve([]),
       toggleLike: record("toggleLike", true),
+      podcasts: () => Promise.resolve([]),
+      togglePodcast: record("togglePodcast", true),
       history: record("history", {
         listens: 0,
         minutes: 0,
@@ -210,6 +216,7 @@ export function fakeApi(
       minimize: nothing("minimize"),
       toggleMaximize: nothing("toggleMaximize"),
       close: nothing("close"),
+      onBack: stop,
       subscribe: stop,
     },
     integrations: {

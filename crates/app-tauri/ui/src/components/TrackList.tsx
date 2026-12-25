@@ -1,12 +1,14 @@
 // The one way tracks are listed, with the same menu everywhere.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { Track } from "../api/types";
 import { startDrag } from "../lib/drag";
 import { duration } from "../lib/format";
 import { useContextMenu } from "../hooks/useContextMenu";
+import { useRowSwipes } from "../hooks/useRowSwipes";
 import { useTrackMenu } from "../hooks/useTrackMenu";
-import { trackKey } from "../lib/tracks";
+import { settle } from "../lib/reorder";
+import { rowKeys, trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
 import { useCurrentTrack, usePlayer, useServices } from "../state/services";
 import { IconButton } from "../ui/Button";
@@ -26,17 +28,37 @@ interface Props {
   author?: (index: number) => { name: string; me: boolean } | null | undefined;
   /** The list can be reordered: a phone shows a handle on each line. */
   onReorder?: (from: number, to: number) => void;
+  /** Takes a track away: on a phone, a swipe to the left. */
+  onRemove?: (index: number) => void;
 }
 
-export function TrackList({ tracks, onPlay, extra, within, author, onReorder }: Props) {
-  const { api, run } = useServices();
+export function TrackList({ tracks, onPlay, extra, within, author, onReorder, onRemove }: Props) {
+  const { api, t, run, notify } = useServices();
   const play = onPlay ?? ((index: number) => run(() => api.player.playList(tracks, index)));
+  const list = useRef<HTMLUListElement>(null);
+  const keys = rowKeys(tracks);
+  const order = keys.join();
+  useLayoutEffect(() => {
+    if (list.current) settle(list.current);
+  }, [order]);
+  useRowSwipes(list, {
+    right: {
+      label: t("addToQueue"),
+      run: (index) =>
+        run(async () => {
+          const track = tracks[index];
+          if (!track) return;
+          await api.player.enqueue(track);
+          notify(t("queued", { title: track.title }));
+        }),
+    },
+    left: onRemove && { label: t("removeFromQueue"), run: onRemove },
+  });
   return (
-    <ul className="tracks" data-reorder={onReorder ? true : undefined}>
+    <ul ref={list} className="tracks" data-reorder={onReorder ? true : undefined}>
       {tracks.map((track, index) => (
         <TrackRow
-          // A queue or a playlist may hold the same track twice.
-          key={`${trackKey(track)}:${index}`}
+          key={keys[index]}
           track={track}
           onPlay={() => play(index)}
           extra={extra?.(index)}

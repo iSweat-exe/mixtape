@@ -119,7 +119,7 @@ Windows is the reference platform. macOS and Linux are less tested.
 | Service | What you need | Notes |
 |---|---|---|
 | Spotify | A Spotify account; **Premium** to play from Spotify | Without Premium, and on phones, the tracks are played from YouTube Music. For search and your library, create your own application on the Spotify developer dashboard and paste its Client ID; "Playback only" needs none |
-| YouTube Music | An account for your library | Unofficial. Tracks reserved for adults need an adult account. On a computer, [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) can be installed in Settings > Playback for the tracks that do not play otherwise; it is not downloaded without your consent |
+| YouTube Music | An account for your library | Unofficial. Podcasts included: search, episodes, and the ones you follow in Library > Podcasts. Tracks reserved for adults need an adult account. On a computer, [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) can be installed in Settings > Playback for the tracks that do not play otherwise; it is not downloaded without your consent |
 | SoundCloud | Your application's ID and secret, or a website client ID | Off by default. Tracks with an encrypted stream (DRM) are played from YouTube Music |
 | Deezer | Nothing | Search only, off by default. Tracks are played from YouTube Music |
 

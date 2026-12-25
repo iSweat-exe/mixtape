@@ -3,7 +3,14 @@ import { createContext, type ReactNode, use, useState } from "react";
 
 import type { Track } from "../api/types";
 
-export const LIBRARY_TABS = ["playlists", "liked", "albums", "artists", "history"] as const;
+export const LIBRARY_TABS = [
+  "playlists",
+  "liked",
+  "albums",
+  "artists",
+  "podcasts",
+  "history",
+] as const;
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
 
 export const SETTINGS_TABS = [
@@ -30,7 +37,7 @@ export type Route =
   | { page: "listen" }
   | { page: "settings"; tab: SettingsTab }
   | { page: "playlist"; id: string }
-  | { page: "artist" | "album" | "spotify"; id: string };
+  | { page: "artist" | "album" | "podcast" | "spotify"; id: string };
 
 /** "now" is the cover and the controls: a tab of its own only where they do not fit beside. */
 export const PLAYER_TABS = ["now", "lyrics", "queue", "credits"] as const;

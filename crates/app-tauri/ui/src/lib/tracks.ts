@@ -8,6 +8,20 @@ export function sameTracks(a: readonly Track[], b: readonly Track[]): boolean {
   return a.length === b.length && a.every((t, i) => trackKey(t) === trackKey(b[i] as Track));
 }
 
+/**
+ * One key per row, which follows its track when the list is reordered. A queue or a playlist may
+ * hold the same track twice: each time has its own.
+ */
+export function rowKeys(tracks: readonly Track[]): string[] {
+  const times = new Map<string, number>();
+  return tracks.map((track) => {
+    const key = trackKey(track);
+    const time = times.get(key) ?? 0;
+    times.set(key, time + 1);
+    return `${key}:${time}`;
+  });
+}
+
 /** Likes of this device first, then those of the account that are not among them. */
 export function allLiked(local: readonly Track[], account: readonly LikedTrack[]): Track[] {
   const seen = new Set(local.map(trackKey));

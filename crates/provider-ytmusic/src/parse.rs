@@ -8,8 +8,8 @@
 use serde_json::Value;
 
 use crate::model::{
-    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, HomeItem, HomeShelf,
-    PlaylistSummary, ReleaseKind, Song,
+    AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Episodes, HomeItem,
+    HomeShelf, PlaylistSummary, PodcastPage, ReleaseKind, Song,
 };
 
 /// Separator of subtitles ("Artist • Album • 3:45").
@@ -104,6 +104,27 @@ pub fn parse_duration(s: &str) -> Option<u32> {
     total.checked_mul(1000)
 }
 
+/// "1 h 5 min" or "12 min 9 s", as podcasts write it, in milliseconds.
+pub fn parse_long_duration(s: &str) -> Option<u32> {
+    let mut words = s.split_whitespace();
+    let mut total: u32 = 0;
+    while let Some(number) = words.next() {
+        let seconds = match words.next()?.as_bytes().first()? {
+            b'h' => 3600,
+            b'm' => 60,
+            b's' => 1,
+            _ => return None,
+        };
+        total = total.checked_add(number.parse::<u32>().ok()?.checked_mul(seconds)?)?;
+    }
+    total.checked_mul(1000).filter(|ms| *ms > 0)
+}
+
+/// Whether this is the page of a podcast.
+pub fn is_podcast(id: &str) -> bool {
+    id.starts_with("MPSP")
+}
+
 fn flex_column(
     item: &Value,
     i: usize,
@@ -158,6 +179,10 @@ pub fn song(item: &Value) -> Option<Song> {
             }
             Some((id, page)) if page.contains("ALBUM") => {
                 album = Some(AlbumRef { id, title: label.to_owned() })
+            }
+            // An episode: its show stands for the artist, but has no artist page.
+            Some((id, _)) if is_podcast(&id) => {
+                artists.push(ArtistRef { id: None, name: label.to_owned() })
             }
             _ => {
                 if let Some(d) = parse_duration(label) {
@@ -451,7 +476,7 @@ fn home_card(item: &Value) -> Option<HomeItem> {
     let (id, page) = browse(item)?;
     if page.contains("ARTIST") || page.contains("USER_CHANNEL") {
         Some(HomeItem::Artist(ArtistSummary { id, name: title, thumbnail }))
-    } else if page.contains("ALBUM") || page.contains("PLAYLIST") {
+    } else if page.contains("ALBUM") || page.contains("PLAYLIST") || is_podcast(&id) {
         Some(HomeItem::Collection(PlaylistSummary {
             id: id.strip_prefix("VL").unwrap_or(&id).to_owned(),
             title,
@@ -575,6 +600,79 @@ pub fn album_page(
     }
 }
 
+/// Shows found by a search.
+pub fn podcasts(response: &Value) -> Vec<PlaylistSummary> {
+    let mut rows = Vec::new();
+    collect(response, "musicResponsiveListItemRenderer", &mut rows);
+    rows.into_iter()
+        .filter_map(|row| {
+            let (id, _) = browse(row).filter(|(id, _)| is_podcast(id))?;
+            Some(PlaylistSummary {
+                id,
+                title: flex_column(row, 0).and_then(text)?,
+                subtitle: flex_column(row, 1).and_then(text).unwrap_or_default(),
+                thumbnail: row.get("thumbnail").and_then(thumbnail),
+            })
+        })
+        .collect()
+}
+
+/// Episode of the page of `show`. The ones that cannot be played yet have no video.
+fn episode(
+    show: &str,
+    row: &Value,
+) -> Option<Song> {
+    let length = row
+        .pointer("/playbackProgress/musicPlaybackProgressRenderer/durationText")
+        .map(runs)
+        .unwrap_or_default();
+    Some(Song {
+        video_id: row.pointer("/onTap/watchEndpoint/videoId")?.as_str()?.to_owned(),
+        title: row.get("title").and_then(text)?,
+        artists: vec![ArtistRef { id: None, name: show.to_owned() }],
+        album: None,
+        duration_ms: length
+            .iter()
+            .filter_map(|run| run.get("text")?.as_str())
+            .find_map(|s| parse_long_duration(s).or_else(|| parse_duration(s))),
+        thumbnail: row.get("thumbnail").and_then(thumbnail),
+    })
+}
+
+/// Episodes of the page of `show`, or of its continuation.
+pub fn episodes(
+    show: &str,
+    response: &Value,
+) -> Episodes {
+    let mut rows = Vec::new();
+    collect(response, "musicMultiRowListItemRenderer", &mut rows);
+    let list =
+        first(response, "musicShelfContinuation").or_else(|| first(response, "musicShelfRenderer"));
+    Episodes {
+        episodes: rows.into_iter().filter_map(|row| episode(show, row)).collect(),
+        next: list
+            .and_then(|l| l.pointer("/continuations/0/nextContinuationData/continuation"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    }
+}
+
+/// Page of a podcast: header and latest episodes.
+pub fn podcast_page(
+    id: &str,
+    response: &Value,
+) -> PodcastPage {
+    let head = header(response);
+    let title = head.and_then(|h| h.get("title")).and_then(text).unwrap_or_default();
+    PodcastPage {
+        id: id.to_owned(),
+        author: head.and_then(|h| h.get("straplineTextOne")).and_then(text).unwrap_or_default(),
+        thumbnail: head.and_then(|h| h.get("thumbnail")).and_then(thumbnail),
+        latest: episodes(&title, response),
+        title,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,7 +772,76 @@ mod tests {
     }
 
     #[test]
+    fn a_podcast_page_gives_its_episodes_and_the_token_of_the_older_ones() {
+        let row = json!({ "musicMultiRowListItemRenderer": {
+            "title": { "runs": [{ "text": "Episode 2" }] },
+            "onTap": { "watchEndpoint": { "videoId": "ep2" } },
+            "playbackProgress": { "musicPlaybackProgressRenderer": { "durationText":
+                { "runs": [{ "text": " • " }, { "text": "1\u{a0}h 5\u{a0}min" }] } } },
+            "thumbnail": { "thumbnails": [{ "url": "//i/2", "width": 1, "height": 1 }] },
+        } });
+        let announced = json!({ "musicMultiRowListItemRenderer":
+            { "title": { "runs": [{ "text": "Soon" }] } } });
+        let token = json!([{ "nextContinuationData": { "continuation": "older" } }]);
+        let page = podcast_page(
+            "MPSPPL1",
+            &json!([
+                { "musicResponsiveHeaderRenderer": {
+                    "straplineTextOne": { "runs": [{ "text": "Ana" }] },
+                    "straplineThumbnail": { "thumbnails": [{ "url": "//i/ana", "width": 9, "height": 9 }] },
+                    "thumbnail": { "thumbnails": [{ "url": "//i/show", "width": 1, "height": 1 }] },
+                    "title": { "runs": [{ "text": "The Show" }] } } },
+                { "musicShelfRenderer": { "contents": [row, announced], "continuations": token } },
+            ]),
+        );
+        assert_eq!((page.title.as_str(), page.author.as_str()), ("The Show", "Ana"));
+        assert_eq!(page.thumbnail.as_deref(), Some("https://i/show"));
+        assert_eq!(page.latest.next.as_deref(), Some("older"));
+        let [only] = page.latest.episodes.as_slice() else {
+            panic!("one episode can be played: {:?}", page.latest.episodes);
+        };
+        assert_eq!((only.video_id.as_str(), only.artist().as_str()), ("ep2", "The Show"));
+        assert_eq!(only.duration_ms, Some(3_900_000));
+        let last = episodes("The Show", &json!({ "musicShelfContinuation": { "contents": [] } }));
+        assert_eq!(last, Episodes::default());
+    }
+
+    #[test]
+    fn a_search_tells_shows_from_episodes() {
+        let link = |id: &str| json!({ "browseEndpoint": { "browseId": id } });
+        let column = |runs: Value| json!({ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": runs } } });
+        let show = json!({ "musicResponsiveListItemRenderer": {
+            "navigationEndpoint": link("MPSPPL1"),
+            "flexColumns": [
+                column(json!([{ "text": "The Show" }])),
+                column(json!([{ "text": "Ana", "navigationEndpoint": link("UC1") }])),
+            ] } });
+        let episode = json!({ "musicResponsiveListItemRenderer": {
+            "playlistItemData": { "videoId": "ep1" },
+            "flexColumns": [
+                column(json!([{ "text": "Episode 1", "navigationEndpoint": link("MPEDep1") }])),
+                column(json!([
+                    { "text": "il y a 9 h" },
+                    { "text": " • " },
+                    { "text": "The Show", "navigationEndpoint": link("MPSPPL1") },
+                ])),
+            ] } });
+        let found = podcasts(&json!([show, episode]));
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].id.as_str(), found[0].subtitle.as_str()), ("MPSPPL1", "Ana"));
+        let heard = songs(&json!([episode]));
+        assert_eq!(
+            (heard[0].title.as_str(), heard[0].artist().as_str()),
+            ("Episode 1", "The Show")
+        );
+    }
+
+    #[test]
     fn durations() {
+        assert_eq!(parse_long_duration("12\u{a0}min 9\u{202f}s"), Some(729_000));
+        assert_eq!(parse_long_duration("1 hr 5 min"), Some(3_900_000));
+        assert_eq!(parse_long_duration("116 k vues"), None);
+        assert_eq!(parse_long_duration(" • "), None);
         assert_eq!(parse_duration("3:45"), Some(225_000));
         assert_eq!(parse_duration("1:02:03"), Some(3_723_000));
         assert_eq!(parse_duration("Album"), None);

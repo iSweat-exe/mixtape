@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use mixtape_core::{ProviderId, TrackRef, layout};
 use mixtape_engine::{
-    AccountLibrary, ActivityDto, AdditionDto, HistoryPage, LyricsDto, OfferDto, Page, PeerDto,
-    PlaybackTools, PlaylistDto, PlaylistSummaryDto, Playlists, SearchPage, Services, Shelves, Tile,
-    TrackDto, provider_from_str,
+    AccountLibrary, ActivityDto, AdditionDto, EpisodesDto, HistoryPage, LyricsDto, OfferDto, Page,
+    PeerDto, PlaybackTools, PlaylistDto, PlaylistSummaryDto, Playlists, PodcastDto, SearchPage,
+    Services, Shelves, Show, Tile, TrackDto, provider_from_str,
 };
 use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::{
@@ -161,6 +161,23 @@ pub async fn album(
 }
 
 #[tauri::command]
+pub async fn podcast(
+    core: State<'_, Core>,
+    id: String,
+) -> Result<PodcastDto, String> {
+    catalog(core, move |s| s.podcast(&id)).await
+}
+
+#[tauri::command]
+pub async fn podcast_more(
+    core: State<'_, Core>,
+    show: String,
+    next: String,
+) -> Result<EpisodesDto, String> {
+    catalog(core, move |s| s.podcast_more(&show, &next)).await
+}
+
+#[tauri::command]
 pub async fn account_library(core: State<'_, Core>) -> Result<AccountLibrary, String> {
     catalog(core, Services::account_library).await
 }
@@ -193,6 +210,19 @@ pub fn toggle_like(
     track: TrackDto,
 ) -> Result<bool, String> {
     core.get()?.desk.toggle_like(&track)
+}
+
+#[tauri::command]
+pub fn podcasts(core: State<'_, Core>) -> Result<Vec<Tile>, String> {
+    Ok(core.get()?.desk.podcasts())
+}
+
+#[tauri::command]
+pub fn toggle_podcast(
+    core: State<'_, Core>,
+    show: Show,
+) -> Result<bool, String> {
+    core.get()?.desk.toggle_podcast(show)
 }
 
 #[tauri::command]

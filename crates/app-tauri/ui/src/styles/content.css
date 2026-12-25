@@ -232,13 +232,65 @@ form {
   border-radius: 10px;
   /* Long lists: rows out of sight are neither laid out nor painted. */
   content-visibility: auto;
-  contain-intrinsic-height: auto 60px;
+  contain-intrinsic-height: auto 58px;
 }
 .tracks .track[data-dragged] {
   position: relative;
   z-index: 1;
   content-visibility: visible;
   background: var(--raised);
+  box-shadow: 0 6px 20px #0006;
+  /* Under the finger at once: a row that glides would trail behind it. */
+  transition: none;
+  will-change: translate;
+}
+/* The list has its new order: its rows are already in their place. */
+.tracks[data-settling] .track {
+  transition: none;
+}
+/* A row swept aside, with what it does written beside it. */
+.tracks:has(> [data-swipe]) {
+  overflow-x: clip;
+}
+.track[data-swipe] {
+  position: relative;
+  content-visibility: visible;
+  will-change: translate;
+}
+.track[data-swipe]::before {
+  content: attr(data-label);
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  /* The words stay in what shows of it, on two lines if need be. */
+  padding-inline: calc(100% - 78px) 10px;
+  background: var(--fill);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: right;
+  white-space: normal;
+}
+.track[data-swipe="left"]::before {
+  right: auto;
+  left: 100%;
+  justify-content: flex-start;
+  padding-inline: 10px calc(100% - 78px);
+  text-align: left;
+}
+.track[data-swipe][data-ready]::before {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.track[data-swipe="left"][data-ready]::before {
+  background: var(--bad);
+  color: var(--surface);
 }
 @media (hover: hover) {
   .track:hover {

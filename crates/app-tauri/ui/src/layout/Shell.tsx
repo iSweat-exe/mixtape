@@ -1,3 +1,5 @@
+import { useBack } from "../hooks/useBack";
+import { useLongPress } from "../hooks/useLongPress";
 import { ChoiceBanner } from "../dialogs/ChoiceBanner";
 import { Dialogs } from "../dialogs/Dialogs";
 import { useScrollMemory } from "../hooks/useScrollMemory";
@@ -31,6 +33,8 @@ export function Shell({ name }: { name: string }) {
   // Switching tabs stays on the same page; another artist or playlist is another one.
   const page = "id" in route ? `${route.page}:${route.id}` : route.page;
   const scroller = useScrollMemory(page);
+  useBack();
+  useLongPress();
   useShortcuts({
     search: () => go({ page: "search" }),
     toggle: () => run(() => api.player.toggle()),

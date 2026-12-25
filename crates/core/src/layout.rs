@@ -27,6 +27,7 @@ pub mod names {
     pub const THEMES: &str = "themes";
     pub const SETTINGS: &str = "settings.toml";
     pub const LIKED: &str = "liked.json";
+    pub const PODCASTS: &str = "podcasts.json";
     pub const AVATAR: &str = "avatar.jpg";
     pub const RESUME: &str = "resume.json";
     pub const HISTORY: &str = "history.json";
@@ -192,6 +193,10 @@ pub fn liked_file() -> Option<PathBuf> {
     config_dir().map(|d| d.join(names::LIKED))
 }
 
+pub fn podcasts_file() -> Option<PathBuf> {
+    config_dir().map(|d| d.join(names::PODCASTS))
+}
+
 pub fn avatar_file() -> Option<PathBuf> {
     config_dir().map(|d| d.join(names::AVATAR))
 }
@@ -294,6 +299,7 @@ mod tests {
             themes_dir(),
             settings_file(),
             liked_file(),
+            podcasts_file(),
             avatar_file(),
             resume_file(),
             history_file(),

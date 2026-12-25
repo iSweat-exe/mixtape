@@ -38,8 +38,7 @@ export function Volume() {
         aria-label={t("volume")}
         aria-valuetext={`${Math.round(volume * 100)} %`}
         onChange={(event) => set(Number(event.target.value))}
-        onPointerUp={draft.release}
-        onKeyUp={draft.release}
+        onCommit={draft.release}
         bubble={over ? { part: volume, text: `${Math.round(volume * 100)} %` } : null}
       />
     </div>

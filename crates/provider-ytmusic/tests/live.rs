@@ -237,3 +237,35 @@ fn restricted_stream() {
     let source = YtMusic::new(Some(cookies)).debug_solved_stream("UBS4Gi1y_nc").expect("solved");
     println!("{:?}", decode_ours(source).expect("decodable"));
 }
+
+/// Podcasts: found by name, their episodes read page after page, and played.
+#[test]
+#[ignore]
+fn podcast_search_page_and_stream() {
+    let yt = YtMusic::new(None);
+    let shows = yt.search_podcasts("hugo decrypte").expect("podcasts");
+    let found = yt.search_episodes("hugo decrypte").expect("episodes");
+    println!("{} shows, {} episodes", shows.len(), found.len());
+    assert!(!found.is_empty() && found.iter().all(|e| !e.artists.is_empty()));
+
+    let show = shows.first().expect("at least one show");
+    let page = yt.podcast(&show.id).expect("page");
+    println!("{} — {}: {} episodes", page.title, page.author, page.latest.episodes.len());
+    assert!(page.latest.episodes.iter().all(|e| e.duration_ms.is_some()));
+
+    let next = page.latest.next.as_deref().expect("older episodes");
+    let older = yt.podcast_more(&page.title, next).expect("older episodes");
+    println!("{} older episodes, more after: {}", older.episodes.len(), older.next.is_some());
+    let first = page.latest.episodes.first().expect("an episode");
+    assert!(!older.episodes.is_empty());
+    assert!(older.episodes.iter().all(|e| e.video_id != first.video_id));
+
+    let AudioSource::Http { url, headers } = yt.stream(&first.video_id).expect("stream") else {
+        panic!("an episode is a file");
+    };
+    let info = mixtape_audio::probe(&mixtape_audio::SourceSpec::Http { url, headers })
+        .expect("decodable stream");
+    println!("{} [{:?}]: {info:?}", first.title, first.duration_ms);
+    let after = yt.radio(&first.video_id).expect("what follows an episode");
+    println!("followed by {:?}", after.iter().take(4).map(|s| &s.title).collect::<Vec<_>>());
+}

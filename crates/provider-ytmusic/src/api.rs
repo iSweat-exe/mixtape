@@ -33,6 +33,10 @@ const ORIGIN: &str = "https://music.youtube.com";
 
 /// Search filters (the website's `params` parameter).
 pub const FILTER_SONGS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// "Podcasts" search filter: the shows.
+pub const FILTER_PODCASTS: &str = "EgWKAQJQAWoKEAkQChAFEAMQBA%3D%3D";
+/// "Episodes" search filter.
+pub const FILTER_EPISODES: &str = "EgWKAQJIAWoKEAkQChAFEAMQBA%3D%3D";
 /// "Artists" search filter.
 pub const FILTER_ARTISTS: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
 

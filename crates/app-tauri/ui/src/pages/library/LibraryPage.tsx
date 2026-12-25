@@ -7,12 +7,14 @@ import { CollectionsTab } from "./CollectionsTab";
 import { HistoryTab } from "./HistoryTab";
 import { LikedTab } from "./LikedTab";
 import { PlaylistsTab } from "./PlaylistsTab";
+import { PodcastsTab } from "./PodcastsTab";
 
 const LABELS = {
   playlists: "playlists",
   liked: "likedSongs",
   albums: "albums",
   artists: "artists",
+  podcasts: "podcasts",
   history: "history",
 } as const;
 
@@ -21,6 +23,7 @@ const CONTENT: Record<LibraryTab, () => React.ReactNode> = {
   liked: () => <LikedTab />,
   albums: () => <CollectionsTab kind="album" />,
   artists: () => <CollectionsTab kind="artist" />,
+  podcasts: () => <PodcastsTab />,
   history: () => <HistoryTab />,
 };
 

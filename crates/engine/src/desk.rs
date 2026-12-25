@@ -8,11 +8,13 @@ use mixtape_core::TrackRef;
 use mixtape_share::{DnsChoice, RelayChoice, Track};
 use mixtape_userdata::history::{History, Listen, Period, listen_threshold_ms};
 use mixtape_userdata::likes::Likes;
+use mixtape_userdata::podcasts::{Podcasts, Show};
 use mixtape_userdata::resume::{self, Resume};
 use mixtape_userdata::settings::{NetworkSettings, Settings};
 use serde::Serialize;
 
-use crate::{Controller, Tastes, TrackDto};
+use crate::browse::show_tile;
+use crate::{Controller, Tastes, Tile, TrackDto};
 
 /// When nothing was found to follow the last track, it is looked for again after this time.
 const RADIO_RETRY: Duration = Duration::from_secs(20);
@@ -54,6 +56,7 @@ struct Listening {
 
 struct State {
     likes: Likes,
+    podcasts: Podcasts,
     history: History,
     settings: Settings,
     listening: Option<Listening>,
@@ -130,6 +133,7 @@ impl Desk {
     pub fn load() -> Self {
         Self(Mutex::new(State {
             likes: Likes::load(),
+            podcasts: Podcasts::load(),
             history: History::load(),
             settings: Settings::load(),
             listening: None,
@@ -157,6 +161,7 @@ impl Desk {
         let mut state = self.state();
         let done = change();
         state.likes = Likes::load();
+        state.podcasts = Podcasts::load();
         state.history = History::load();
         state.settings = Settings::load();
         done
@@ -185,6 +190,19 @@ impl Desk {
     ) -> Result<bool, String> {
         let track = track.to_ref().ok_or("unknown service")?;
         self.state().likes.toggle(track)
+    }
+
+    /// Followed podcasts, the last followed first.
+    pub fn podcasts(&self) -> Vec<Tile> {
+        self.state().podcasts.shows().iter().map(show_tile).collect()
+    }
+
+    /// Follows a podcast or stops following it; returns the new state.
+    pub fn toggle_podcast(
+        &self,
+        show: Show,
+    ) -> Result<bool, String> {
+        self.state().podcasts.toggle(show)
     }
 
     pub fn history(
@@ -380,6 +398,7 @@ mod tests {
     fn more_is_asked_at_once_then_again_until_something_follows() {
         let mut state = State {
             likes: Likes::default(),
+            podcasts: Podcasts::default(),
             history: History::default(),
             settings: Settings::default(),
             listening: None,
