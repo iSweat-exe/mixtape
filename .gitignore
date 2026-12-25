@@ -3,7 +3,6 @@
 .DS_Store
 /.key
 /dist
-/crates/app-web/www/pkg
 
 # Local Cargo settings (sccache wrapper)
 /.cargo/

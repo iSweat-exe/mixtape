@@ -1,6 +1,6 @@
-//! Generates the update feed from GitHub releases.
+//! `feed`: generates the update feed from GitHub releases.
 //!
-//! CI runs `gh api repos/<repo>/releases --paginate`, then `mixtape-pack feed`: the feed is
+//! CI runs `gh api repos/<repo>/releases --paginate`, then `cargo run -p xtask -- feed`: the feed is
 //! rebuilt entirely at each publication, with no state to keep. The format is that of
 //! [`mixtape_core::feed`].
 //!
@@ -13,10 +13,33 @@
 //! - each channel keeps the newest of its releases.
 
 use std::collections::BTreeMap;
+use std::process::ExitCode;
 
 use mixtape_core::feed::{Asset, Entry, Feed, SCHEMA};
 use mixtape_core::version::{Channel, Version};
 use serde::Deserialize;
+
+/// Value of a `--name value` option (the last one wins).
+fn option<'a>(
+    args: &'a [String],
+    name: &str,
+) -> Option<&'a str> {
+    args.windows(2).rev().find(|w| w[0] == name).map(|w| w[1].as_str())
+}
+
+pub fn run_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let required = |name: &str| option(args, name).ok_or(format!("option {name} missing"));
+    let (releases, out) = (required("--releases")?, required("--out")?);
+    let json = std::fs::read_to_string(releases).map_err(|e| format!("{releases}: {e}"))?;
+    let feed = build_feed(&parse_releases(&json).map_err(|e| format!("{releases}: {e}"))?);
+    let text = serde_json::to_string_pretty(&feed).map_err(|e| e.to_string())?;
+    // `--legacy`: a copy for clients from before channels, which read the same head fields.
+    for path in std::iter::once(out).chain(option(args, "--legacy")) {
+        std::fs::write(path, &text).map_err(|e| format!("{path}: {e}"))?;
+    }
+    println!("feed written: {out} ({} channels)", feed.channels.len());
+    Ok(ExitCode::SUCCESS)
+}
 
 /// Maximum length of the notes copied into the feed.
 const MAX_NOTES: usize = 1500;
@@ -151,8 +174,41 @@ pub fn build_feed(releases: &[GhRelease]) -> Feed {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_command_writes_the_feed_and_its_copy() {
+        let dir = std::env::temp_dir().join(format!("mixtape-feed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let digest = "a".repeat(64);
+        std::fs::write(
+            path("releases.json"),
+            format!(
+                r#"[{{"tag_name":"v9.9.9","assets":[{{"name":"Mixtape_9.9.9_x64-setup.exe","size":1,
+                "browser_download_url":"https://x/y.exe","digest":"sha256:{digest}"}}]}}]"#
+            ),
+        )
+        .unwrap();
+        let args: Vec<String> = [
+            "--releases",
+            &path("releases.json"),
+            "--out",
+            &path("update.json"),
+            "--legacy",
+            &path("latest.json"),
+        ]
+        .map(str::to_owned)
+        .into();
+        assert_eq!(run_cmd(&args).unwrap(), ExitCode::SUCCESS);
+        let written = std::fs::read(path("update.json")).unwrap();
+        assert_eq!(serde_json::from_slice::<Feed>(&written).unwrap().version, "9.9.9");
+        assert_eq!(written, std::fs::read(path("latest.json")).unwrap());
+        assert!(run_cmd(&args[..2]).is_err(), "--out is required");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const HEX_B: &str = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";

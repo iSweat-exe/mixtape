@@ -1,9 +1,8 @@
 //! The app's identity and file locations: **the single source of truth**, shared by the
-//! app, its services and the installer.
+//! app and its services.
 //!
-//! Neither the app nor the installer writes `"mixtape"` or builds a path itself: changing
-//! a folder is done here, once, and uninstalling ([`user_data_entries`]) finds exactly
-//! what the app writes.
+//! Nothing else writes `"mixtape"` or builds a path itself: changing a folder is done here,
+//! once.
 
 use std::path::PathBuf;
 use std::sync::{OnceLock, RwLock};
@@ -11,8 +10,6 @@ use std::sync::{OnceLock, RwLock};
 pub const APP_NAME: &str = "Mixtape";
 /// Name of the app's folders, under the system data folders.
 pub const APP_DIR: &str = "mixtape";
-/// App executable (must stay the `[[bin]]` of the `app` crate).
-pub const APP_EXE: &str = if cfg!(windows) { "mixtape.exe" } else { "mixtape" };
 /// Scheme of the links opened by the system (`mixtape://join/…`).
 pub const URL_SCHEME: &str = "mixtape";
 /// Service name in the system keyring (streaming service tokens) of the default profile.
@@ -24,7 +21,6 @@ pub const DEFAULT_PROFILE: &str = "default";
 
 /// File and sub-folder names, grouped together so a duplicate stands out.
 pub mod names {
-    pub const THEMES: &str = "themes";
     pub const SETTINGS: &str = "settings.toml";
     pub const LIKED: &str = "liked.json";
     pub const PODCASTS: &str = "podcasts.json";
@@ -112,7 +108,7 @@ fn app_dir(system: Option<PathBuf>) -> Option<PathBuf> {
 }
 
 /// Settings shared by every profile of this device (`%APPDATA%\mixtape`): the list of
-/// profiles, the user themes.
+/// profiles.
 pub fn root_config_dir() -> Option<PathBuf> {
     app_dir(dirs::config_dir())
 }
@@ -173,16 +169,6 @@ pub fn cache_dir() -> Option<PathBuf> {
 /// The user's home folder (where cloud drives usually mount their folder).
 pub fn home_dir() -> Option<PathBuf> {
     dirs::home_dir()
-}
-
-/// Folder proposed by the installer: per user, so no administrator rights are needed.
-pub fn default_install_dir() -> Option<PathBuf> {
-    local_data_dir()
-}
-
-/// User themes are shared by every profile.
-pub fn themes_dir() -> Option<PathBuf> {
-    root_config_dir().map(|d| d.join(names::THEMES))
 }
 
 pub fn settings_file() -> Option<PathBuf> {
@@ -250,35 +236,6 @@ pub fn tools_dir() -> Option<PathBuf> {
     local_data_dir().map(|d| d.join(names::TOOLS))
 }
 
-/// Everything the app writes outside its install folder, for uninstalling with "don't
-/// keep my data".
-///
-/// The settings and data folders are entirely ours. The local and cache folders may be
-/// the install folder itself (the default on Windows), so only their known entries are
-/// named.
-pub fn user_data_entries() -> Vec<PathBuf> {
-    // The roots hold every profile (the default one directly, the others in `profiles/`).
-    let mut entries: Vec<PathBuf> =
-        [root_config_dir(), root_data_dir()].into_iter().flatten().collect();
-    entries.extend(
-        [
-            artwork_dir(),
-            artwork_index_file(),
-            avatars_dir(),
-            lyrics_cache_dir(),
-            covers_dir(),
-            youtube_clients_file(),
-            logs_dir(),
-            tools_dir(),
-        ]
-        .into_iter()
-        .flatten(),
-    );
-    entries.sort();
-    entries.dedup();
-    entries
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -296,7 +253,6 @@ mod tests {
             data_dir(),
             local_data_dir(),
             cache_dir(),
-            themes_dir(),
             settings_file(),
             liked_file(),
             podcasts_file(),
@@ -324,34 +280,6 @@ mod tests {
     }
 
     #[test]
-    fn user_data_entries_cover_what_the_app_writes() {
-        let entries = user_data_entries();
-        for expected in [settings_file(), playlists_dir(), artwork_dir(), logs_dir(), tools_dir()]
-            .into_iter()
-            .flatten()
-        {
-            assert!(
-                entries.iter().any(|e| expected.starts_with(e)),
-                "{} is not removed on uninstall",
-                expected.display()
-            );
-        }
-    }
-
-    /// The executable announced here is the one Cargo builds for `app-desktop`.
-    #[test]
-    fn app_exe_matches_the_app_binary() {
-        let manifest = include_str!("../../app-desktop/Cargo.toml");
-        let bin = manifest
-            .lines()
-            .skip_while(|l| l.trim() != "[[bin]]")
-            .find_map(|l| l.trim().strip_prefix("name = "))
-            .map(|n| n.trim_matches('"'));
-        assert_eq!(bin, Some(APP_DIR));
-        assert_eq!(APP_EXE.trim_end_matches(".exe"), APP_DIR);
-    }
-
-    #[test]
     fn profile_ids_cannot_escape_their_folder() {
         for bad in ["", "..", "a/b", "a\\b", "a.b", "\u{e9}", &"x".repeat(65)] {
             assert!(!is_valid_profile_id(bad), "{bad:?} accepted");
@@ -369,8 +297,5 @@ mod tests {
         let other = config_dir_of("kid").unwrap();
         assert!(other.starts_with(root_config_dir().unwrap().join(names::PROFILES)));
         assert_eq!(keyring_service_of("kid"), "mixtape.kid");
-        // Every profile is covered by the folders removed on uninstall.
-        let entries = user_data_entries();
-        assert!(entries.iter().any(|e| other.starts_with(e)));
     }
 }

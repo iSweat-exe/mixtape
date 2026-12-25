@@ -17,9 +17,6 @@ use crate::{cargo, root_command};
 /// a lower or equal level. A `mixtape-*` package missing from here is a violation.
 const LAYERS: &[(&str, u8)] = &[
     ("core", 0),
-    ("i18n", 0),
-    ("theme", 0),
-    ("motion", 0),
     ("platform", 1),
     ("audio", 2),
     ("lyrics", 2),
@@ -33,34 +30,27 @@ const LAYERS: &[(&str, u8)] = &[
     ("provider-applemusic", 3),
     ("provider-deezer", 3),
     ("provider-tidal", 3),
-    ("ui", 4),
     ("engine", 4),
-    ("app", 5),
     ("desktop", 5),
-    ("app-desktop", 6),
-    ("app-web", 6),
     ("app-tauri", 6),
-    ("installer", 6),
 ];
 
-/// Rule 2: crates at level <= 2 and `ui` must stay buildable for wasm.
+/// Rule 2: crates at level <= 2 must stay buildable for wasm.
 const PORTABLE_MAX_LEVEL: u8 = 2;
-const PORTABLE_EXTRA: &str = "ui";
 /// Forbidden native dependencies, direct and unconditional (no `target`).
 const PORTABLE_FORBIDDEN: &[&str] = &["tokio", "iroh", "ureq", "cpal", "keyring", "mio"];
 
 /// Rule 3: entry points, which no crate may depend on (normal and build dependencies).
-const ENTRY_POINTS: &[&str] = &["app-desktop", "app-web", "app-tauri", "installer"];
+const ENTRY_POINTS: &[&str] = &["app-tauri"];
 
-/// Rule 4: forbidden external dependencies, direct and unconditional, for `app`.
-/// Known exception (seam of phase B): `app` still depends on `desktop`, `p2p` and
-/// `provider-*`. These internal links are tolerated and not checked here.
+/// Rule 4: forbidden external dependencies, direct and unconditional, for `app-tauri`,
+/// which reaches the network, the vault and the sound through the crates below it.
 const APP_FORBIDDEN: &[&str] = &["iroh", "ureq", "keyring", "cpal"];
 
 const R1: &str = "rule 1 (dependency direction)";
 const R2: &str = "rule 2 (wasm-portable crate: no unconditional native dependency)";
 const R3: &str = "rule 3 (no crate depends on an entry point)";
-const R4: &str = "rule 4 (app: no direct dependency on iroh, ureq, keyring, cpal)";
+const R4: &str = "rule 4 (app-tauri: no direct dependency on iroh, ureq, keyring, cpal)";
 
 pub fn run() -> Result<ExitCode, String> {
     let meta = metadata()?;
@@ -174,7 +164,7 @@ fn level_of(short_name: &str) -> Option<u8> {
 }
 
 fn is_portable(short_name: &str) -> bool {
-    level_of(short_name).is_some_and(|l| l <= PORTABLE_MAX_LEVEL) || short_name == PORTABLE_EXTRA
+    level_of(short_name).is_some_and(|l| l <= PORTABLE_MAX_LEVEL)
 }
 
 fn check(nodes: &[Node]) -> Vec<Violation> {
@@ -237,13 +227,14 @@ fn check(nodes: &[Node]) -> Vec<Violation> {
                 });
             }
 
-            // Rule 4: `app` does not directly pull in the transport's native dependencies.
-            if me == "app" && dep.unconditioned && APP_FORBIDDEN.contains(&dep.name.as_str()) {
+            // Rule 4: `app-tauri` does not directly pull in the transport's native dependencies.
+            if me == "app-tauri" && dep.unconditioned && APP_FORBIDDEN.contains(&dep.name.as_str())
+            {
                 out.push(Violation {
                     krate: node.name.clone(),
                     dep: Some(dep.name.clone()),
                     rule: R4,
-                    detail: "direct dependency forbidden in `app`".into(),
+                    detail: "direct dependency forbidden in `app-tauri`".into(),
                 });
             }
         }
@@ -269,21 +260,21 @@ mod tests {
             // Rule 1: L2 depends on L4.
             Node {
                 name: "mixtape-audio".into(),
-                deps: vec![dep("mixtape-ui", true, true)],
+                deps: vec![dep("mixtape-engine", true, true)],
             },
             // Rule 2: wasm-portable crate with an unconditional native dependency.
             Node {
-                name: "mixtape-ui".into(),
+                name: "mixtape-userdata".into(),
                 deps: vec![dep("tokio", false, true)],
             },
             // Rule 3: dependency on an entry point.
             Node {
                 name: "mixtape-core".into(),
-                deps: vec![dep("mixtape-installer", true, false)],
+                deps: vec![dep("mixtape-app-tauri", true, false)],
             },
-            // Rule 4: `app` directly pulls in iroh.
+            // Rule 4: `app-tauri` directly pulls in iroh.
             Node {
-                name: "mixtape-app".into(),
+                name: "mixtape-app-tauri".into(),
                 deps: vec![dep("iroh", false, true)],
             },
             // Unclassified.
@@ -302,11 +293,11 @@ mod tests {
     fn ignores_conditional_dependencies_and_real_links() {
         let nodes = vec![
             Node {
-                name: "mixtape-ui".into(),
+                name: "mixtape-userdata".into(),
                 deps: vec![dep("ureq", false, false), dep("mixtape-core", true, true)],
             },
             Node {
-                name: "mixtape-app".into(),
+                name: "mixtape-app-tauri".into(),
                 deps: vec![dep("mixtape-desktop", true, true), dep("mixtape-p2p", true, true)],
             },
         ];

@@ -1,13 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/app-desktop",
     "crates/media-controls",
-    "crates/installer",
-    "crates/ui",
-    "crates/motion",
-    "crates/theme",
-    "crates/i18n",
     "crates/core",
     "crates/audio",
     "crates/share",
@@ -15,7 +9,6 @@ members = [
     "crates/lyrics",
     "crates/userdata",
     "crates/desktop",
-    "crates/app",
     "crates/provider",
     "crates/provider-spotify",
     "crates/provider-ytmusic",
@@ -24,12 +17,11 @@ members = [
     "crates/provider-deezer",
     "crates/provider-tidal",
     "crates/platform",
-    "crates/app-web",
     "crates/engine",
     "crates/app-tauri",
     "xtask",
 ]
-default-members = ["crates/app-desktop"]
+default-members = ["crates/app-tauri"]
 
 [workspace.package]
 version = "1.1.0"
@@ -40,47 +32,27 @@ rust-version = "1.100.1"
 # Internal crates
 mixtape-core = { path = "crates/core" }
 mixtape-platform = { path = "crates/platform" }
-mixtape-theme = { path = "crates/theme" }
-mixtape-i18n = { path = "crates/i18n" }
-mixtape-ui = { path = "crates/ui" }
-mixtape-motion = { path = "crates/motion" }
 mixtape-audio = { path = "crates/audio" }
 mixtape-share = { path = "crates/share" }
 mixtape-p2p = { path = "crates/p2p" }
 mixtape-lyrics = { path = "crates/lyrics" }
 mixtape-userdata = { path = "crates/userdata" }
 mixtape-desktop = { path = "crates/desktop" }
-mixtape-app = { path = "crates/app" }
 mixtape-engine = { path = "crates/engine" }
 mixtape-provider = { path = "crates/provider" }
 mixtape-provider-spotify = { path = "crates/provider-spotify" }
-mixtape-provider-ytmusic = { path = "crates/provider-ytmusic" }
 mixtape-provider-soundcloud = { path = "crates/provider-soundcloud" }
-# Planned services (stubs, see docs/providers-futurs.md)
-mixtape-provider-applemusic = { path = "crates/provider-applemusic" }
 mixtape-provider-deezer = { path = "crates/provider-deezer" }
-mixtape-provider-tidal = { path = "crates/provider-tidal" }
 
 # External
 async-trait = "0.1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
-notify-debouncer-mini = "0.8"
-fluent-bundle = "0.16"
-fluent-syntax = "0.12"
-fluent-langneg = "0.13"
-fluent-pseudo = "0.3"
-unic-langid = { version = "0.9", features = ["macros"] }
-sys-locale = "0.3"
 tempfile = "3"
 futures = "0.3"
 dirs = "7"
-# Same version as GPUI: we pass it image::Frame values (RenderImage).
 image = { version = "0.25", default-features = false }
-# GPUI: we start from gpui-kit, which pins a consistent set of gpui-pre-* and
-# gpui-base crates. Exact version: an update is planned work.
-# Without `component`: the app draws its own components (in-house design system).
 # Audio
 symphonia = { version = "0.6", features = ["all"] }
 cpal = "0.18"
@@ -89,26 +61,10 @@ rubato = "5"
 ureq = "3"
 serde_json = "1"
 keyring = "4"
-# Logging: console in dev, file in release. `log` (GPUI) and `tracing` (iroh) go through it.
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter", "tracing-log"] }
-gpui-kit = { version = "=0.11.0", default-features = false, features = ["x11"] }
-# Installer: payload (zip), signature, disk space, Windows registry.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ed25519-dalek = "3"
 sha2 = "0.10"
-fs4 = "1"
-winreg = "0.56"
-
-# Web: `gpui-pre-web` enables a feature by default (`wasm_thread`) that requires Rust
-# nightly (via `gpui-pre-platform`, which propagates it). The local copies disable it.
-# `gpui-pre-platform` is also used for desktop: only the default feature changes, and
-# `multithreaded` only concerns wasm.
-[patch.crates-io]
-gpui-pre-web = { path = "third_party/gpui-pre-web" }
-gpui-pre-platform = { path = "third_party/gpui-pre-platform" }
-# The vsync thread ignores windows that are already destroyed (see the "Mixtape" comment).
-gpui-pre-windows = { path = "third_party/gpui-pre-windows" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

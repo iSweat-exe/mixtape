@@ -1,8 +1,8 @@
 //! Profile pictures: mine (picked in the settings, sent to friends with the presence) and
 //! those of friends (received, cached so they can be shown even offline).
 //!
-//! Each picture is written to a file named after its digest: GPUI keeps images in memory
-//! by path, so a new picture must change path.
+//! Each picture is written to a file named after its digest: an interface may keep images
+//! in memory by path, so a new picture must change path.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

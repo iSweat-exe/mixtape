@@ -12,7 +12,6 @@ workspace = true
 [dependencies]
 mixtape-core.workspace = true
 mixtape-platform.workspace = true
-mixtape-theme.workspace = true
 mixtape-audio.workspace = true
 mixtape-share.workspace = true
 serde.workspace = true

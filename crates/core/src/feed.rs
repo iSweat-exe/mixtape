@@ -1,5 +1,5 @@
 //! Update feed: the JSON that CI generates on every release and the app reads. Defined
-//! here so the reader (app), the generator (`mixtape-pack feed`) and the tests speak the
+//! here so the reader (app), the generator (`cargo run -p xtask -- feed`) and the tests speak the
 //! same format.
 //!
 //! ```json

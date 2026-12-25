@@ -5,7 +5,7 @@
 # - Android, iOS: an APK and an unsigned IPA (mobile.yml), in the same release, plus the
 #   SideStore source on the fixed `mobile-source` release.
 # - The `update.json` update feed is regenerated on each release from the
-#   GitHub releases (`mixtape-pack feed`) and uploaded to the fixed `updates`
+#   GitHub releases (`cargo run -p xtask -- feed`) and uploaded to the fixed `updates`
 #   release, whose address never changes.
 #
 # Repository secrets, for the phones: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
@@ -140,7 +140,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Release tool
-        run: cargo build --release -p mixtape-installer --bin mixtape-pack
+        run: cargo build --locked -p xtask
       - uses: actions/download-artifact@v4
         with:
           path: phones
@@ -168,7 +168,7 @@ jobs:
         shell: bash
         run: |
           gh api "repos/$GH_REPO/releases" --paginate > releases.json
-          target/release/mixtape-pack.exe feed --releases releases.json --out update.json \
+          target/debug/xtask.exe feed --releases releases.json --out update.json \
             --legacy latest.json
           cat update.json
           # Fixed release that hosts the feed; never "latest" so it does not hide a real stable.
