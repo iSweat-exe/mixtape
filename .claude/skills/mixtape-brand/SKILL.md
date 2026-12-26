@@ -85,7 +85,7 @@ Interface icons go through `crates/app-tauri/ui/src/ui/Icon.tsx`, which paints t
 
 Do not inline an SVG in a component, and do not add an icon library. `ui-icons/white` is for pages that cannot recolour a file, such as Markdown.
 
-The logo goes through `crates/app-tauri/ui/src/components/Brand.tsx`: `Brand` for the cassette with the name, `Mark` for a large cassette. Its colour is `--brand` in `tokens.css`.
+The logo goes through `crates/app-tauri/ui/src/components/Brand.tsx`: `Brand` for the cassette with the name, `Mark` for a large cassette. Both take the colour of the text (`--text`): in the application the logo has one colour, never lime, so that it does not clash with an accent taken from a cover.
 
 The accent of the Bobine themes is Tape Lime. Aurora has its own, and a cover can replace any of them, so never write a colour in a component:
 

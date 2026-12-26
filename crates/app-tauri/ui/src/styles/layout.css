@@ -405,10 +405,13 @@ main > * {
   border-radius: 50%;
   background: currentColor;
 }
-.transport .play,
-.transport .play:hover:not(:disabled) {
+.transport .play {
   width: 40px;
   height: 40px;
+}
+/* Colours only: the large player has its own size, which hovering must not change. */
+.transport .play,
+.transport .play:hover:not(:disabled) {
   background: var(--accent);
   color: var(--on-accent);
 }

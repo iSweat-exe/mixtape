@@ -128,16 +128,16 @@ ol {
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-/* The logo is lime on dark and black on light, whatever the accent. */
+/* The logo takes the colour of the text: one colour, whatever the accent. */
 .mark,
 .wordmark {
   display: block;
   flex: none;
+  background: var(--text);
   mask: var(--icon) center / contain no-repeat;
 }
 .mark {
   aspect-ratio: 377 / 308;
-  background: var(--brand);
 }
 .mark.small {
   width: 38px;
@@ -146,7 +146,6 @@ ol {
 .wordmark {
   height: 28px;
   aspect-ratio: 795 / 261;
-  background: var(--text);
 }
 /* One line, cut with an ellipsis: titles, names and pseudonyms can be any length. */
 .ell {

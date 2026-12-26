@@ -105,3 +105,20 @@ test("one click on the timeline is enough to move", async ({ app }) => {
   // The position actually played is shown again soon after.
   await expect(slider).toHaveValue("41000");
 });
+
+test("the play button keeps its size under the pointer", async ({ app }) => {
+  const size = async (within: string) => {
+    const play = app.locator(`${within} .transport .play`);
+    await app.mouse.move(0, 0);
+    const before = await play.evaluate((button) => getComputedStyle(button).width);
+    await play.hover();
+    return [before, await play.evaluate((button) => getComputedStyle(button).width)];
+  };
+  expect(await size(".player-bar")).toEqual(["40px", "40px"]);
+  await app
+    .locator(".player-bar")
+    .getByRole("button", { name: "Lyrics", exact: true })
+    .first()
+    .click();
+  expect(await size(".full-left")).toEqual(["58px", "58px"]);
+});
