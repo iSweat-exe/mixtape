@@ -255,9 +255,12 @@ impl Playlists {
         self.service().node().leave_listening();
     }
 
-    /// The link to send, for the host.
+    /// The link to send, for the host. Blocking.
     pub fn listen_link(&self) -> Result<String, String> {
-        self.service().node().listen_link(LINK_TTL).map_err(|e| e.to_string())
+        let service = self.service();
+        let link = service.node().listen_link(LINK_TTL).map_err(|e| e.to_string())?;
+        let scheme = mixtape_share::listen::LISTEN_SCHEME;
+        Ok(service.block_on(service.node().shorten(scheme, link, LINK_TTL)))
     }
 
     pub fn listen_set_shared(

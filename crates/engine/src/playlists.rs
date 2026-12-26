@@ -515,14 +515,16 @@ impl Playlists {
         self.0.node().move_track(&parse_id(id)?, from, to).map_err(err)
     }
 
-    /// A link to join, valid seven days, for one person.
+    /// A link to join, valid seven days, for one person. Blocking.
     pub fn invite(
         &self,
         id: &str,
         role: &str,
     ) -> Result<String, String> {
         let role = parse_role(role).ok_or("unknown role")?;
-        self.0.node().invite(&parse_id(id)?, role, INVITE_TTL, true).map_err(err)
+        let node = self.0.node();
+        let link = node.invite(&parse_id(id)?, role, INVITE_TTL, true).map_err(err)?;
+        Ok(self.0.block_on(node.shorten(mixtape_share::invite::SCHEME, link, INVITE_TTL)))
     }
 
     /// Joins from a link. Blocking.

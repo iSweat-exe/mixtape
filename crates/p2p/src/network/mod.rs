@@ -3,6 +3,7 @@
 
 mod activity_feed;
 pub(crate) mod config;
+mod directory;
 pub mod node;
 mod own_devices;
 mod presence;

@@ -154,6 +154,7 @@ function install() {
       { track: tracks[1], by: "Lea", user: "b", playlistId: "road", playlist: "Road trip", at: 1 },
     ],
     playlist_offers: [],
+    invite: "mixtape://join/k7f3m9qxw2hd8rtn",
     peers: [{ user: "b", rttMs: 24, relay: false }],
     playlist_activity: [],
     diagnostics: [

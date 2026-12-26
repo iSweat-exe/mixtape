@@ -22,6 +22,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 data-encoding = "2"
 blake3 = "1"
+# Short links: the invitation is encrypted before it is left in the directory.
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
 getrandom = "0.3"
 
 # Browser: `getrandom` has no default randomness source on wasm. Three versions

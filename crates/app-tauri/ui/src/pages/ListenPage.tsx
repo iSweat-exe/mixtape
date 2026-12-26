@@ -6,6 +6,7 @@ import type { ListenSession, ListenState } from "../api/types";
 import { Latency, usePeers } from "../components/Latency";
 import { PersonAvatar } from "../components/PersonAvatar";
 import { Timeline } from "../layout/Timeline";
+import { copyWhenReady } from "../lib/clipboard";
 import { useListening } from "../state/listening";
 import { useNavigation } from "../state/navigation";
 import { useCurrentTrack, useServices } from "../state/services";
@@ -146,9 +147,9 @@ function Session({ session }: { session: ListenSession }) {
             icon="link"
             onClick={() =>
               run(async () => {
-                const made = await api.listen.link();
-                setLink(made);
-                await navigator.clipboard?.writeText(made);
+                const made = api.listen.link();
+                void made.then(setLink, () => {});
+                await copyWhenReady(made);
               })
             }
           >

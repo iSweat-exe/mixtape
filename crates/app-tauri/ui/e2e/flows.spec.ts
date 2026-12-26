@@ -133,3 +133,14 @@ test("the members of a playlist show the photo they sent", async ({ app }) => {
   await expect(member("You").locator(".avatar")).toHaveText("S");
   await expect(app.locator(".track .author img")).toHaveCount(2);
 });
+
+test("an invitation is made and copied in one click", async ({ app }) => {
+  await app.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await app.locator(".sidebar").getByRole("button", { name: "Friends", exact: true }).click();
+  const add = app.locator("main .add-friend");
+  await add.getByRole("button", { name: "Copy the invitation link" }).click();
+  await expect(add.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect
+    .poll(() => app.evaluate(() => navigator.clipboard.readText()))
+    .toBe("mixtape://join/k7f3m9qxw2hd8rtn");
+});

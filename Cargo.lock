@@ -3985,7 +3985,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-app-tauri"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "mixtape-audio",
  "mixtape-core",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-audio"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "cpal",
  "js-sys",
@@ -4021,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-core"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "dirs",
  "serde",
@@ -4030,7 +4030,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-desktop"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "global-hotkey",
  "image",
@@ -4049,7 +4049,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-engine"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "data-encoding",
  "futures",
@@ -4072,7 +4072,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-lyrics"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "mixtape-core",
  "mixtape-platform",
@@ -4087,12 +4087,13 @@ dependencies = [
 
 [[package]]
 name = "mixtape-p2p"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "blake3",
  "bytes",
  "data-encoding",
  "iroh",
+ "iroh-dns",
  "iroh-gossip",
  "loro",
  "mixtape-core",
@@ -4107,7 +4108,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-platform"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "android-native-keyring-store",
  "apple-native-keyring-store",
@@ -4127,7 +4128,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -4140,7 +4141,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-applemusic"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -4150,7 +4151,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-deezer"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -4163,7 +4164,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-soundcloud"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "mixtape-audio",
@@ -4176,7 +4177,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-spotify"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -4197,7 +4198,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-tidal"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "futures",
@@ -4207,7 +4208,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-provider-ytmusic"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "async-trait",
  "ed25519-dalek",
@@ -4230,8 +4231,9 @@ dependencies = [
 
 [[package]]
 name = "mixtape-share"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
+ "aes-gcm",
  "blake3",
  "data-encoding",
  "getrandom 0.2.17",
@@ -4249,7 +4251,7 @@ dependencies = [
 
 [[package]]
 name = "mixtape-userdata"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "data-encoding",
  "image",
@@ -7528,7 +7530,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-media-controls"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "plist",
  "serde",
@@ -9367,7 +9369,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.1.1-rc.1"
+version = "1.1.1"
 dependencies = [
  "mixtape-core",
  "serde",
