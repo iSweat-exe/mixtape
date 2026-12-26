@@ -1,77 +1,12 @@
-//! Local audio files added by the user, pending the streaming services.
+//! Local audio files added by the user.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-use mixtape_audio::TrackInfo;
-use mixtape_theme::Color;
 
 /// Extensions read by the engine (symphonia). Opus is not decoded yet.
 const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "mp4", "aac", "aif", "aiff", "caf", "mka",
     "webm",
 ];
-
-/// Placeholder cover colors, taken from the mockup.
-const COVER_COLORS: &[u32] =
-    &[0xF0A23B, 0xE77B6B, 0x8FB8A8, 0xB9A6E0, 0xE8C25A, 0x9DB7D9, 0xC9A27E];
-
-#[derive(Debug, Clone)]
-pub struct LocalTrack {
-    pub path: PathBuf,
-    pub title: String,
-    pub artist: String,
-    pub album: Option<String>,
-    pub duration_ms: u64,
-    pub monogram: String,
-    pub color: Color,
-}
-
-impl LocalTrack {
-    pub fn new(
-        path: PathBuf,
-        info: TrackInfo,
-        unknown_artist: &str,
-    ) -> Self {
-        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let title = info.title.filter(|t| !t.trim().is_empty()).unwrap_or(stem);
-        let artist = info
-            .artist
-            .filter(|a| !a.trim().is_empty())
-            .unwrap_or_else(|| unknown_artist.to_owned());
-        let (monogram, color) = placeholder(&title, &path.to_string_lossy());
-        Self {
-            path,
-            title,
-            artist,
-            album: info.album.filter(|a| !a.trim().is_empty()),
-            duration_ms: info.duration.unwrap_or(Duration::ZERO).as_millis() as u64,
-            monogram,
-            color,
-        }
-    }
-}
-
-/// Placeholder cover: title monogram and a stable color derived from `seed`.
-pub fn placeholder(
-    title: &str,
-    seed: &str,
-) -> (String, Color) {
-    let hash = seed.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b)));
-    let rgb = COVER_COLORS[(hash % COVER_COLORS.len() as u64) as usize];
-    (monogram(title), Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
-}
-
-/// The first two initials of the title ("Glass Light" → "GL").
-pub fn monogram(title: &str) -> String {
-    let letters: String = title
-        .split_whitespace()
-        .filter_map(|w| w.chars().find(|c| c.is_alphanumeric()))
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    if letters.is_empty() { "♪".to_owned() } else { letters }
-}
 
 pub fn is_audio_file(path: &Path) -> bool {
     path.extension()
@@ -117,14 +52,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn monograms() {
-        assert_eq!(monogram("Glass Light"), "GL");
-        assert_eq!(monogram("ressac"), "R");
-        assert_eq!(monogram("  "), "♪");
-        assert_eq!(monogram("(live) 04"), "L0");
-    }
-
-    #[test]
     fn walks_folders_in_order_within_depth() {
         let dir = tempfile::tempdir().unwrap();
         let mut deep = dir.path().to_path_buf();
@@ -150,17 +77,5 @@ mod tests {
         assert!(is_audio_file(Path::new("x.flac")));
         assert!(!is_audio_file(Path::new("pochette.jpg")));
         assert!(!is_audio_file(Path::new("sans-extension")));
-    }
-
-    #[test]
-    fn title_falls_back_to_file_name() {
-        let t = LocalTrack::new(
-            PathBuf::from("C:/Musique/Ma chanson.mp3"),
-            TrackInfo::default(),
-            "Unknown",
-        );
-        assert_eq!(t.title, "Ma chanson");
-        assert_eq!(t.artist, "Unknown");
-        assert_eq!(t.duration_ms, 0);
     }
 }

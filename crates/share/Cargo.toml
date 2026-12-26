@@ -27,7 +27,7 @@ getrandom = "0.3"
 # Browser: `getrandom` has no default randomness source on wasm. Three versions
 # are in the graph (0.2 via `rand` 0.8, 0.3 here, 0.4 via `iroh-base`); each
 # enables its `crypto.getRandomValues` backend. Versions 0.3 and 0.4 also need
-# `--cfg getrandom_backend="wasm_js"` in RUSTFLAGS (see crates/app-web/README.md).
+# `--cfg getrandom_backend="wasm_js"` in RUSTFLAGS (see .github/workflows/ci.yml).
 [target.'cfg(target_family = "wasm")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
 getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }

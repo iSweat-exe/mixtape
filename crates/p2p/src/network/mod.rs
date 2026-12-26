@@ -4,5 +4,8 @@
 mod activity_feed;
 pub(crate) mod config;
 pub mod node;
+mod own_devices;
 mod presence;
 pub(crate) mod service;
+
+pub use own_devices::OwnDeviceStatus;

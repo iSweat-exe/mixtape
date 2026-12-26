@@ -321,3 +321,16 @@ async fn removals_reordering_and_titles_reach_the_others() {
     ines.shutdown().await;
     bob.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_new_name_is_used_by_the_next_playlists() {
+    let node = Node::spawn(Identity::generate(), None, NetworkConfig::local_only(), None)
+        .await
+        .expect("node startup");
+    let owner = |id: &PlaylistId| node.playlist(id).unwrap().members[0].pseudo.clone();
+    let before = node.create_playlist("Before").unwrap();
+    node.set_pseudo(Some("Sacha".into()));
+    let after = node.create_playlist("After").unwrap();
+    assert_eq!(owner(&before), None, "signed without a name");
+    assert_eq!(owner(&after).as_deref(), Some("Sacha"));
+}

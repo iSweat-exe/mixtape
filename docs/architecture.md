@@ -1,18 +1,18 @@
-# P2P architecture, audio providers, themes and i18n
+# P2P architecture, audio providers, interface and languages
 
-Nov 27, 2026 · @iSweat
+Nov 27, 2026, updated Dec 25, 2026 · @iSweat
 
-The application is a Rust desktop player that plays YouTube Music, SoundCloud and Spotify in one place, and shares collaborative playlists between friends without any server to host. This document explains the technical choices and their reasons.
+The application is a player for computers and phones, written in Rust with a web interface, that plays YouTube Music, SoundCloud and Spotify in one place, and shares collaborative playlists between friends without any server to host. This document explains the technical choices and their reasons.
 
-**Validated on 27 November 2026 by Claude Opus 5.5 (effort high).** The document was reviewed and corrected; the corrected errors and the points still open are listed in the "Validation" section at the end of the document.
+**Validated on 27 November 2026 by Claude Opus 5.5 (effort high).** The document was reviewed and corrected; the corrected errors and the points still open are listed in the "Validation" section at the end of the document. Sections 5 and 6 were rewritten on 25 December 2026, when the Tauri interface replaced the GPUI one.
 
 ## 1. Vision and constraints
 
 | Constraint | Decision |
 | --- | --- |
 | Language | Rust, open source |
-| Interface | GPUI (no Tauri, no Electron, no webview for the player) |
-| Design | In-house design system, modern, with customizable themes |
+| Interface | Tauri 2 and React, the same on computers, Android and iOS |
+| Design | In-house design system with three themes |
 | Languages | French (fr-FR) and English (en) from v1, extensible |
 | Network | Serverless: no backend of ours, no hosting cost. We initially rely on iroh's public relays and DNS directory, run by n0, and replaceable by our own |
 | APIs | No paid API; we favor free access, even unofficial |
@@ -151,6 +151,18 @@ Without a server, two devices can only exchange if they are online at the same t
 
 This is a second feature, later in the roadmap: a "listen together" session where a host drives playback and guests follow. The ytm-rs principle applies: we only carry the playback state (current track, position, pause) and each person plays the audio with their own account. Here, the channel is an `iroh-gossip` topic rather than a Cloudflare Worker, and the rights system (who can pause, skip, add) relies on the same capabilities as the invitations.
 
+### One person's own devices
+
+Pairing (Settings, Profile, "Add a device") gives a phone the user key of the computer, so both are the same person for everyone. From then on the two keep likes, followed podcasts, episode positions, listening history and most settings alike, over their own protocol (`mixtape/self/1`).
+
+- **Who may connect**: QUIC proves the device key; the device then shows its certificate, which must be signed by the user key the other side also holds. Nothing is sent before both sides have checked. A friend's device is refused.
+- **What is exchanged**: a set of keyed items, each with the time of its last change (`mixtape_share::personal`). The digests of 256 groups are compared first, so two devices that agree exchange a few kilobytes.
+- **Which change wins**: the latest, by the clock of the device that made it. A deletion is an item without a value, so a device that was away does not bring a removed like back.
+- **A list that cannot be read is not a deletion**: only an action of the person removes something on the other devices.
+- **What never leaves a device**: accounts, keys and secrets, sound output, network and backup settings, local files. Settings are sent from a list of allowed ones (`is_shared` in `crates/engine/src/desk/own.rs`), so a new one stays local until someone decides otherwise.
+
+A playlist is not part of this: it has its own document and members.
+
 ## 4. Collaborative playlists
 
 **Each playlist is a [Loro](https://github.com/loro-dev/loro) document (CRDT): everyone can edit it, even offline, and the copies merge without conflict.** This avoids any arbitrating server and any "last writer wins" that would overwrite a friend's work.
@@ -196,147 +208,48 @@ A friend may not have Spotify Premium, or may not have a SoundCloud account. A t
 - **Track no longer available on the service**: it stays in the list, marked as unavailable, with a fallback proposal.
 - **History growth**: we periodically compact the documents into snapshots.
 
-## 5. GPUI interface and custom themes
+## 5. Interface
 
-**The interface is in GPUI, with an in-house design system built on semantic tokens; a theme is a simple TOML file that the user can write, share and hot-reload.**
+**The interface is a React application in the system's webview, run by Tauri 2. Everything else stays in Rust.** The first interface was written with GPUI, the framework of the Zed editor. It was replaced because it does not run on phones, and removed in version 1.1.1.
 
-### GPUI and its building blocks
+- **Border**: `crates/app-tauri/src` holds the Tauri commands, which pass to `crates/engine`. The engine knows nothing of the interface, and is tested without it.
+- **State**: Rust is the source of truth. The player sends its state as an event, and the interface shows it. `ui/src/api/api.ts` lists all that a screen may ask for; only `tauri.ts` knows about Tauri, so tests give the screens a pretend application.
+- **Styles**: plain CSS. Components read variables that describe a role (`--surface`, `--accent`, `--muted`), never a color.
+- **Themes**: Bobine dark, Bobine light and Aurora, in `ui/src/styles/tokens.css`. The accent may come from the current cover, with a check of its contrast. Themes written by users, which the GPUI interface read from TOML files, no longer exist.
+- **Phones**: the same screens, laid out again by `ui/src/styles/narrow.css`. End to end tests open every screen at six window sizes.
 
-GPUI is the UI framework of the Zed editor, in Rust, rendered on the GPU. We use the gpui-pre crates published on crates.io, snapshots of Zed's GPUI, rather than a git dependency. GPUI is still before 1.0 and successive versions often bring breaking changes. **We therefore lock a precise version in `Cargo.lock` and isolate the use of GPUI in a `ui` crate**, so that updates are localized work.
+## 6. Languages: English and French
 
-The crates of the `gpui-pre-*` family move together: we pin them all to the same exact version (`=`), never with a floating version. Three local copies in `third_party/`, wired through `[patch.crates-io]`, replace `gpui-pre-web`, `gpui-pre-platform` and `gpui-pre-windows` (see `third_party/README.md`).
+Texts are in `ui/src/i18n/en.json` (the reference) and `fr-FR.json`.
 
-```toml
-[dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "wayland", "x11"] }
-```
+- **Choice**: the language of the system, or the one picked in the settings. It changes without a restart.
+- **Completeness**: a test checks that both files have the same keys. The type checker refuses a key that does not exist.
+- **Dates and durations**: written by the browser's `Intl`, in the language of the interface.
+- **French typography**: non-breaking spaces and French quotes are written in the file.
+- **Texts coming from services**: titles and artists stay in their original language.
 
-- **Version**: as of 27 November 2026, `gpui-kit` 0.11.0 pins the core to `=0.3.14`. We check the latest available version at the start of the project, then freeze it.
-- **Compatibility (important)**: `gpui-base` and `gpui-component` themselves depend on an exact version of `gpui-pre`. If our pin differs from theirs, Cargo compiles two GPUIs whose types do not match, and the project no longer builds. We therefore start from `gpui-kit`, which provides GPUI, `gpui-base` and, optionally, `gpui-component` on a consistent set of versions; failing that, we pin exactly the version of `gpui-pre` required by the chosen version of `gpui-base`.
-- **Aliases**: the `gpui-pre-*` crates keep their original library names (for example `gpui_platform` for `gpui-pre-platform`), so the code written as `use gpui::*;`. The `package =` alias above is optional; we keep it so that the dependency name matches the name used in the code.
-- **Platforms**: on macOS, `font-kit` is needed to draw glyphs; on Linux and FreeBSD, at least `wayland` or `x11` is required; on Windows, no option is required.
-- **Rust**: GPUI requires the latest stable compiler.
-
-To avoid rebuilding everything, we rely on the [gpui-component](https://github.com/longbridge/gpui-component) ecosystem (more than 60 components). Its `gpui-base` crate fits our case exactly: it provides the behavior, state and difficult interactions (focus, keyboard, lists, popovers) without imposing a style, so that the application owns its own design. We use `gpui-base` for behavior, and our own layer for rendering.
-
-### Design system layers
-
-1. **Tokens** (`tokens`): colors, spacing, radii, shadows, typography, animation durations. No component uses a hardcoded value.
-2. **Theme** (`theme`): a set of values for these tokens, loaded from a file, exposed as a GPUI global state.
-3. **Components** (`ui`): buttons, playback slider, track list, playlist card, friend avatar... written by reading only the current theme.
-4. **Screens** (`app`): library, search, queue, shared playlists, settings.
-
-### Semantic tokens
-
-Tokens describe a role, not a color: `surface`, `surface_raised`, `text_primary`, `text_secondary`, `accent`, `on_accent`, `border`, `focus_ring`, `success`, `warning`, `danger`, `now_playing`. A component asks for `accent`, never "blue", which lets a theme restyle everything without touching the code.
-
-### Theme format
-
-```toml
-[meta]
-id = "aurora"
-name = "Aurora"
-kind = "dark"            # dark | light
-extends = "default-dark" # optional: inherits undefined tokens
-schema = 1
-
-[colors]
-surface        = "#0E1016"
-surface_raised = "#161923"
-text_primary   = "#ECEEF4"
-text_secondary = "#9AA0B4"
-accent         = "#7C5CFF"
-on_accent      = "#FFFFFF"
-
-[shape]
-radius_sm = 6
-radius_md = 12
-radius_lg = 20
-
-[type]
-font_ui = "Inter"
-font_mono = "JetBrains Mono"
-
-[motion]
-fast_ms = 120
-base_ms = 200
-```
-
-### Behavior
-
-- **User folder**: themes are read from the app's configuration folder (`themes/*.toml`), in addition to the themes shipped with the app.
-- **Inheritance**: `extends` lets you write a ten-line theme that only changes the accent.
-- **Validation**: an invalid file does not break the app; the error is shown in the settings and the previous theme is kept. A warning flags insufficient text/background contrast (WCAG AA target, 4.5:1).
-- **Hot reload**: a file watcher reloads the theme and redraws the interface immediately, which makes creating themes pleasant.
-- **Light / dark**: the "follow the system" option automatically chooses the light or dark theme designated by the user.
-- **Dynamic accent (optional)**: the accent can be derived from the current cover art, with a contrast safeguard.
-- **Sharing themes**: since a theme is a small file, it can travel over the same iroh channel as the playlists (later phase), with confirmation before installation. A theme only contains values, never executable code.
-
-## 6. Internationalization: fr-FR and en
-
-**We use [Project Fluent](https://github.com/projectfluent/fluent-rs): one `.ftl` file per language, managed by a small `i18n` crate that isolates the chosen library.** Fluent is designed for languages that have plurals, genders and agreements, which plain key/value tables handle poorly.
-
-### Why Fluent rather than key/value
-
-In French, "0 piste" and "1 piste" are singular, "2 pistes" plural; in English, 0 is plural. Fluent defines these rules within the translation itself, so translators can adapt them without touching the code, and we never assemble sentences by concatenation. The Rust ecosystem offers fluent-rs (low-level building blocks, including `fluent-bundle`, `fluent-fallback` and a pseudo-localization tool) and more convenient wrappers such as [`fluent-i18n`](https://docs.rs/fluent-i18n/) or `i18n-embed`. We plug one of these wrappers behind our own `t!` macro. Recent wrappers are still young: **to be validated at startup by a small prototype** (loading, fallback, live language change).
-
-### File organization
-
-```
-locales/
- ├─ en/main.ftl      # reference language (source of the keys)
- └─ fr-FR/main.ftl
-```
-
-```fluent
-# locales/en/main.ftl
-playlist-tracks = { $count ->
-    [one] { $count } track
-   *[other] { $count } tracks
-}
-share-invite = { $friend } invited you to "{ $playlist }"
-
-# locales/fr-FR/main.ftl
-playlist-tracks = { $count ->
-    [one] { $count } piste
-   *[other] { $count } pistes
-}
-share-invite = { $friend } vous a invité à « { $playlist } »
-```
-
-### Operating rules
-
-- **Detection**: the system language is read at startup (`sys-locale` crate), then negotiated against the available languages. A setting lets the user force it.
-- **Fallback chain**: `fr-FR` then `fr` then `en`. A key missing in French is displayed in English, never as a raw key.
-- **Live switching**: the current language is a GPUI global state; changing it redraws the whole interface without a restart.
-- **No hardcoded text** in components. Every visible string goes through `t!("key")`. A CI check rejects literals in the `ui` crate.
-- **French typography**: non-breaking spaces before `: ; ! ?` and « » quotes, written in the `.ftl` files (see the example above).
-- **Dates, numbers, durations**: formatted according to the language (e.g. "3 min 24 s" or "3:24"; "1 234,5" versus "1,234.5"), via ICU4X (`icu`) if the needs exceed what Fluent does on its own.
-- **Quality**: a test checks that all keys of `en` exist in `fr-FR` and that the variables match. A pseudo-localization mode (lengthened, accented texts) reveals layout overflows.
-- **Adding a language**: copy the `en` folder, translate, declare the language. Contributors do not need to know how to program.
-- **Text coming from services**: titles and artists come from Spotify, YouTube or SoundCloud and stay in their original language; we do not translate them.
+The code, its comments and this documentation are in English (`cargo run -p xtask -- check-english`).
 
 ## 7. Profiles and backups
 
 Several people can share one device. A **profile** is a folder of user data plus its own entries in the system vault:
 
-- **Folders**: `mixtape_core::layout` resolves every path against the *active profile* (`set_active_profile`, called once at launch). The default profile keeps the folders the app has always used, so nothing is moved on update; the others live in `profiles/<id>/` under the settings and data roots. Caches, logs, tools and user themes are shared.
+- **Folders**: `mixtape_core::layout` resolves every path against the *active profile* (`set_active_profile`, called once at launch). The default profile keeps the folders the app has always used, so nothing is moved on update; the others live in `profiles/<id>/` under the settings and data roots. Caches, logs and tools are shared.
 - **Vault**: the keyring service is `mixtape` for the default profile and `mixtape.<id>` for the others (`layout::keyring_service`), so each profile has its own music accounts and its own sharing identity (iroh keys), hence its own shared playlists.
 - **Registry**: `profiles.json` (`mixtape_userdata::profiles`) lists the profiles. Identifiers are checked on every read, because they become folder names.
-- **Switching** restarts the app (`mixtape --choose-profile`): settings, history, accounts and the sharing node are all read once at launch, and swapping them under a running window would be fragile. The picker (`mixtape-app::profile_picker`) runs before the application and only touches the registry.
+- **Switching** restarts the app: settings, history, accounts and the sharing node are all read once at launch, and swapping them under a running window would be fragile. The picker is shown before anything of a profile is read, and only touches the registry.
 
 A **backup** (`mixtape_userdata::backup`) is one JSON file (`.mixtape-profile`) with the settings, likes, history, resume point and picture of a profile. It never holds credentials (SoundCloud and Last.fm keys are removed from the settings, vault entries are not read) nor shared playlists, which are bound to the sharing identity. Reading is all or nothing: every file is checked, unknown file names are refused, and sizes are capped. Importing never overwrites the profile in use: it fills the default profile if it is still empty, otherwise it adds a new one.
 
 **Cloud backup** (`mixtape_userdata::cloud`) writes that file to `<folder>/Mixtape/<name>-<sync id>.mixtape-profile` in a folder the user picks, usually one kept in sync by the Google Drive, OneDrive, Dropbox or iCloud client (`detect` suggests them). Mixtape never talks to a cloud API: no account, no key, and it works with any service. The profile's `sync id` follows the profile across devices (an imported profile keeps it), so each profile owns one file; the backup is rewritten at launch, every five minutes when the content changed (the resume point is ignored) and on quit.
 
-## 7. Project structure, risks and roadmap
+## 8. Project structure, risks and roadmap
 
 ### Cargo workspace
 
 The list of crates, their layers (L0 to L6), what compiles to wasm and the dependency rules are in [docs/crates.md](crates.md). This document does not give a copy of them.
 
-The planned services (Apple Music, Deezer, Tidal) are **Cargo features** of `mixtape-app` (`applemusic`, `deezer`, `tidal`), passed through by `mixtape-app-desktop`.
+Apple Music and Tidal have a crate that answers "not available yet". Deezer has search only. See [docs/providers-futurs.md](providers-futurs.md).
 
 ### Risks and mitigations
 
@@ -347,7 +260,8 @@ The planned services (Apple Music, Deezer, Tidal) are **Cargo features** of `mix
 | Spotify protocol changes | Medium | Follow librespot, pin the version, state that Premium is required |
 | DMCA takedown of the repository for circumventing a technical measure: librespot decrypts Spotify streams, and YouTube extraction decrypts the signatures of stream URLs (the argument invoked against youtube-dl in 2020) | High | Do not embed copied extraction code; document the architecture; plan a mirror; keep these modules optional; have a lawyer decide the question before any distribution |
 | GPL-3.0 license of ytm-rs | Medium | Do not copy its code, unless the decision is to adopt GPL-3.0 for the whole project |
-| GPUI unstable before 1.0 | Medium | Locked version, use isolated in `ui`, planned updates |
+| The webview differs from one system to another | Medium | Plain CSS, end to end tests at several sizes, checks on real devices before a release |
+| The clock of a device is wrong | Low | A change always gets a later time than what it replaces; only two changes made apart may be put in the wrong order |
 | Offline peers; n0's public relays and directory limited in bandwidth and without guarantee | Low to medium | Complete local copy, merge on reconnection, optional "always-on peer"; configurable relay and DNS addresses, self-hosting possible |
 | Malicious editor on a playlist | Low | Trust model between friends, history, key revocation |
 
@@ -361,7 +275,7 @@ We first deliver a usable player on its own, then add the providers from simples
 
 ## Validation
 
-Review and validation on 27 November 2026 by Claude Opus 5.5 (effort high). Thirteen misconceptions were corrected in the text.
+Review and validation on 27 November 2026 by Claude Opus 5.5 (effort high). Thirteen misconceptions were corrected in the text; the one about GPUI is no longer listed.
 
 | Section | Misconception | Correction |
 | --- | --- | --- |
@@ -376,10 +290,9 @@ Review and validation on 27 November 2026 by Claude Opus 5.5 (effort high). Thir
 | 2 | librespot logs in with the user's Client ID | librespot has its own login flow; the Client ID is only used for the Web API |
 | 2 | The SoundCloud API is usable as is | It requires a client secret, impossible to embed in an open source app |
 | 2 | The import "bypasses" Spotify Premium | It only copies metadata; listening happens on YouTube Music |
-| 5 | Pinning `gpui-pre` independently of `gpui-base` | Two GPUI versions do not compile together; start from `gpui-kit` or align the versions |
 | 7 | "No DRM circumvention" | False: librespot and YouTube extraction decrypt streams or signatures; risk rated High |
 
-Points still open, to be settled by prototype or by a lawyer: availability and delay of the Spotify export for a free account; exact Loro rule for a concurrent deletion of a move; choice of the Fluent wrapper; legal status of the librespot and YouTube modules.
+Points still open, to be settled by prototype or by a lawyer: availability and delay of the Spotify export for a free account; exact Loro rule for a concurrent deletion of a move; legal status of the librespot and YouTube modules.
 
 ## Sources
 
@@ -389,10 +302,8 @@ Points still open, to be settled by prototype or by a lawyer: availability and d
 - [SoundCloud for Developers: getting an API key](https://developers.soundcloud.com/docs/api)
 - [iroh](https://github.com/n0-computer/iroh) and [iroh documentation on docs.rs](https://docs.rs/crate/iroh/latest)
 - [Loro (CRDT)](https://github.com/loro-dev/loro) and [documentation on docs.rs](https://docs.rs/loro)
-- [gpui-component](https://github.com/longbridge/gpui-component) and [gpui-base on docs.rs](https://docs.rs/crate/gpui-base/0.6.0)
-- [fluent-rs (Project Fluent)](https://github.com/projectfluent/fluent-rs) and [fluent-i18n](https://docs.rs/fluent-i18n/)
+- [Tauri 2](https://tauri.app/)
 
-* [gpui-pre on docs.rs](https://docs.rs/gpui-pre/) and [gpui-kit on docs.rs](https://docs.rs/gpui-kit/): the `gpui-pre-*` crate family, versions and platform options
 
 - [Spotify: understanding your data](https://support.spotify.com/in-en/article/understanding-my-data/): contents of the playlist and library export
 - [ytmusicapi](https://ytmusicapi.readthedocs.io/en/stable/usage.html) and [ytmusicapi\_rs](https://docs.rs/crate/ytmusicapi_rs/latest/source/README.md): creating YouTube Music playlists and authentication

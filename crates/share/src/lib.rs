@@ -15,6 +15,7 @@
 //! - [`activity`]: activity feed rebuilt from signed messages;
 //! - [`listen`]: synchronized listening, guest rights, messages;
 //! - [`social`]: friends, presence and the listen log;
+//! - [`personal`]: what the devices of one person keep alike;
 //! - [`config`]: relay and DNS directory addresses;
 //! - [`store`]: full local copy.
 //!
@@ -32,6 +33,7 @@ mod playlists;
 mod storage;
 
 pub mod config;
+pub mod personal;
 pub mod social;
 
 pub use access::{acl, invite, link};

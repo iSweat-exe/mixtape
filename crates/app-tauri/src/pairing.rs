@@ -82,7 +82,9 @@ pub async fn pairing_start(core: State<'_, Core>) -> Result<PairingCode, String>
     let running = core.get()?.clone();
     blocking(move || {
         let config = running.desk.settings().network.config();
-        let offer = Offer::start(&config, pairing_bundle()?).map_err(|e| e.to_string())?;
+        // Sharing may be off: the phone then finds this computer through the playlists.
+        let card = running.playlists().ok().and_then(|p| p.address_card());
+        let offer = Offer::start(&config, pairing_bundle(card)?).map_err(|e| e.to_string())?;
         let link = offer.link().to_owned();
         let image = picture(&link)?;
         discard(lock(&running.pairing).replace(offer));
@@ -131,7 +133,7 @@ pub async fn pairing_receive(
             let _ = app.emit(CODE_EVENT, code);
         })
         .map_err(|e| e.to_string())?;
-        running.desk.rewrite(|| apply_pairing(&bytes))?;
+        running.desk.pair(|| apply_pairing(&bytes))?;
         let settings = running.desk.settings();
         running.session.act(|c| {
             c.configure(settings.audio.clone());

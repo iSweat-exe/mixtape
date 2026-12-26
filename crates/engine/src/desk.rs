@@ -4,10 +4,12 @@
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use mixtape_core::TrackRef;
+use mixtape_core::{TrackRef, now_ms};
 use mixtape_share::{DnsChoice, RelayChoice, Track};
+use mixtape_userdata::episodes::{self, Episodes};
 use mixtape_userdata::history::{History, Listen, Period, listen_threshold_ms};
 use mixtape_userdata::likes::Likes;
+use mixtape_userdata::own_devices::OwnDevices;
 use mixtape_userdata::podcasts::{Podcasts, Show};
 use mixtape_userdata::resume::{self, Resume};
 use mixtape_userdata::settings::{NetworkSettings, Settings};
@@ -16,8 +18,12 @@ use serde::Serialize;
 use crate::browse::show_tile;
 use crate::{Controller, Tastes, Tile, TrackDto};
 
+mod own;
+
 /// When nothing was found to follow the last track, it is looked for again after this time.
 const RADIO_RETRY: Duration = Duration::from_secs(20);
+/// Ticks between two writes of the position: about five seconds at four ticks per second.
+const SAVE_TICKS: u32 = 20;
 /// Tracks heard or proposed lately, which are not proposed again.
 const LATELY: usize = 60;
 /// How many favorites are given to find what comes next.
@@ -54,11 +60,38 @@ struct Listening {
     counted: bool,
 }
 
+/// The episode being heard, whose position is written from time to time.
+struct Heard {
+    track: TrackRef,
+    /// Ticks since the file was written.
+    ticks: u32,
+    unsaved: bool,
+}
+
+/// Where an episode was left, for the interface.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeDto {
+    /// Service and id: `ytmusic:dQw4`.
+    pub key: String,
+    pub position_ms: u64,
+    pub duration_ms: Option<u64>,
+    pub done: bool,
+}
+
 struct State {
     likes: Likes,
     podcasts: Podcasts,
+    episodes: Episodes,
+    heard: Option<Heard>,
     history: History,
     settings: Settings,
+    /// What the person's other devices are told.
+    own: OwnDevices,
+    /// Changed here, and not sent yet.
+    to_send: bool,
+    /// Changed by another device, and not shown yet.
+    received: bool,
     listening: Option<Listening>,
     /// The track something must follow, and when that was last asked.
     radio_seed: Option<(TrackRef, Instant)>,
@@ -131,17 +164,24 @@ impl Default for Desk {
 impl Desk {
     /// Reads the files of the active profile.
     pub fn load() -> Self {
-        Self(Mutex::new(State {
+        let mut state = State {
             likes: Likes::load(),
             podcasts: Podcasts::load(),
+            episodes: Episodes::load(),
+            heard: None,
             history: History::load(),
             settings: Settings::load(),
+            own: OwnDevices::load(),
+            to_send: false,
+            received: false,
             listening: None,
             radio_seed: None,
             proposed: Vec::new(),
             saved: None,
             ticks: 0,
-        }))
+        };
+        state.observe();
+        Self(Mutex::new(state))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -152,18 +192,19 @@ impl Desk {
         self.state().settings.clone()
     }
 
-    /// Runs `change`, which rewrites the files of the profile, then reads them again. Nothing
-    /// of the profile is saved meanwhile.
-    pub fn rewrite<T>(
+    /// Runs `change`, which takes in the profile of another device, then reads the files
+    /// again. Nothing of the profile is saved meanwhile.
+    pub fn pair<T>(
         &self,
         change: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         let mut state = self.state();
         let done = change();
-        state.likes = Likes::load();
-        state.podcasts = Podcasts::load();
-        state.history = History::load();
-        state.settings = Settings::load();
+        state.reload();
+        if done.is_ok() {
+            state.own.start_over(now_secs());
+        }
+        state.observe();
         done
     }
 
@@ -176,7 +217,8 @@ impl Desk {
         let mut next = state.settings.clone();
         change(&mut next);
         next.save()?;
-        state.settings = next.clone();
+        let before = std::mem::replace(&mut state.settings, next.clone());
+        state.changed_settings(&before);
         Ok(next)
     }
 
@@ -189,7 +231,10 @@ impl Desk {
         track: &TrackDto,
     ) -> Result<bool, String> {
         let track = track.to_ref().ok_or("unknown service")?;
-        self.state().likes.toggle(track)
+        let mut state = self.state();
+        let liked = state.likes.toggle(track.clone())?;
+        state.changed_like(&track, liked);
+        Ok(liked)
     }
 
     /// Followed podcasts, the last followed first.
@@ -202,7 +247,39 @@ impl Desk {
         &self,
         show: Show,
     ) -> Result<bool, String> {
-        self.state().podcasts.toggle(show)
+        let mut state = self.state();
+        let followed = state.podcasts.toggle(show.clone())?;
+        state.changed_podcast(&show, followed);
+        Ok(followed)
+    }
+
+    /// These tracks are podcast episodes: they will be resumed where they are left.
+    pub fn saw_episodes(
+        &self,
+        tracks: &[TrackDto],
+    ) {
+        let tracks: Vec<TrackRef> = tracks.iter().filter_map(TrackDto::to_ref).collect();
+        // Not written: they are seen again the next time the page opens.
+        let _ = self.state().episodes.saw(&tracks);
+    }
+
+    /// Where each episode was left.
+    pub fn episodes(&self) -> Vec<EpisodeDto> {
+        let state = self.state();
+        let dto = |(key, p): (&String, &episodes::Point)| EpisodeDto {
+            key: key.clone(),
+            position_ms: p.position_ms,
+            duration_ms: p.duration_ms,
+            done: p.done,
+        };
+        state.episodes.points().iter().map(dto).collect()
+    }
+
+    pub fn resume_point(
+        &self,
+        track: &TrackRef,
+    ) -> Option<Duration> {
+        self.state().episodes.resume_point(track)
     }
 
     pub fn history(
@@ -235,7 +312,10 @@ impl Desk {
     }
 
     pub fn clear_history(&self) -> Result<(), String> {
-        self.state().history.clear()
+        let mut state = self.state();
+        state.history.clear()?;
+        state.cleared_history();
+        Ok(())
     }
 
     /// Restores the last session into the controller.
@@ -245,7 +325,11 @@ impl Desk {
     ) {
         controller.configure(self.state().settings.audio.clone());
         let last = resume::load();
-        controller.restore(last.track.map(|t| t.0), last.position_ms, last.volume);
+        let track = last.track.map(|t| t.0);
+        // An episode has its own position, which may come from another device.
+        let point = track.as_ref().and_then(|t| self.resume_point(t));
+        let position_ms = point.map_or(last.position_ms, |at| at.as_millis() as u64);
+        controller.restore(track, position_ms, last.volume);
     }
 
     /// To call at every tick: counts listens and saves the resume position.
@@ -259,9 +343,9 @@ impl Desk {
         let position_ms = controller.position().as_millis() as u64;
         let mut noticed = Follow::default();
         state.count(track.as_ref(), playing, position_ms, Instant::now(), &mut noticed);
-        // About every five seconds at four ticks per second.
+        state.follow_episode(track.as_ref(), playing, position_ms, controller.duration_ms());
         state.ticks += 1;
-        if state.ticks >= 20 {
+        if state.ticks >= SAVE_TICKS {
             state.ticks = 0;
             let now = Resume {
                 volume: controller.volume(),
@@ -313,6 +397,16 @@ impl Desk {
 }
 
 impl State {
+    /// Reads the lists of the profile again.
+    fn reload(&mut self) {
+        self.likes = Likes::load();
+        self.podcasts = Podcasts::load();
+        self.episodes = Episodes::load();
+        self.heard = None;
+        self.history = History::load();
+        self.settings = Settings::load();
+    }
+
     /// `last` is the current track when nothing follows it. Asked at once, then again from
     /// time to time as long as nothing was found.
     fn wants_more(
@@ -331,6 +425,43 @@ impl State {
         }
         self.radio_seed = Some((last.clone(), now));
         Some(last.clone())
+    }
+
+    /// Keeps the position of an episode: written about every five seconds, then when it is
+    /// paused or left.
+    fn follow_episode(
+        &mut self,
+        track: Option<&TrackRef>,
+        playing: bool,
+        position_ms: u64,
+        duration_ms: Option<u64>,
+    ) {
+        let same = match (&self.heard, track) {
+            (Some(h), Some(t)) => h.track.same_track(t),
+            _ => false,
+        };
+        if !same {
+            self.to_send |= self.heard.as_ref().is_some_and(|h| h.unsaved);
+            self.write_episodes();
+            self.heard = track.map(|t| Heard { track: t.clone(), ticks: 0, unsaved: false });
+        }
+        let Some(heard) = &mut self.heard else { return };
+        if playing {
+            heard.unsaved |= self.episodes.heard(&heard.track, position_ms, duration_ms, now_ms());
+            heard.ticks += 1;
+        }
+        if !playing || heard.ticks >= SAVE_TICKS {
+            // Paused: it may go on elsewhere.
+            self.to_send |= !playing && heard.unsaved;
+            self.write_episodes();
+        }
+    }
+
+    fn write_episodes(&mut self) {
+        let Some(heard) = self.heard.as_mut().filter(|h| h.unsaved) else { return };
+        heard.ticks = 0;
+        // A full disk must not stop the sound: it is tried again five seconds later.
+        heard.unsaved = self.episodes.save().is_err();
     }
 
     fn count(
@@ -382,31 +513,61 @@ impl State {
         );
         if self.settings.system.history {
             // A full disk must not stop the music.
-            let _ = self.history.record(listen.clone());
+            self.to_send |= self.history.record(listen.clone()).is_ok();
         }
         noticed.listened = Some(listen);
     }
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use mixtape_core::ProviderId;
 
     use super::*;
 
-    #[test]
-    fn more_is_asked_at_once_then_again_until_something_follows() {
-        let mut state = State {
+    pub(super) fn state() -> State {
+        State {
             likes: Likes::default(),
             podcasts: Podcasts::default(),
+            episodes: Episodes::default(),
+            heard: None,
             history: History::default(),
             settings: Settings::default(),
+            own: OwnDevices::default(),
+            to_send: false,
+            received: false,
             listening: None,
             radio_seed: None,
             proposed: Vec::new(),
             saved: None,
             ticks: 0,
-        };
+        }
+    }
+
+    #[test]
+    fn the_position_of_an_episode_outlives_a_change_of_track() {
+        let mut state = state();
+        let (episode, song) =
+            (TrackRef::new(ProviderId::YtMusic, "e"), TrackRef::new(ProviderId::YtMusic, "s"));
+        state.episodes.saw([&episode]).unwrap();
+        let hour = Some(3_600_000);
+        state.follow_episode(Some(&episode), true, 900_000, hour);
+        state.follow_episode(Some(&song), true, 60_000, Some(200_000));
+        assert_eq!(state.episodes.resume_point(&episode), Some(Duration::from_secs(900)));
+        assert_eq!(state.episodes.resume_point(&song), None);
+        // Taken up again: the output says zero until it has moved there.
+        state.follow_episode(Some(&episode), true, 0, hour);
+        assert_eq!(state.episodes.resume_point(&episode), Some(Duration::from_secs(900)));
+        state.follow_episode(Some(&episode), true, 901_000, hour);
+        assert!(state.heard.as_ref().unwrap().unsaved);
+        state.follow_episode(Some(&episode), false, 901_000, hour);
+        assert!(!state.heard.as_ref().unwrap().unsaved, "a pause is written at once");
+    }
+
+    #[test]
+    fn more_is_asked_at_once_then_again_until_something_follows() {
+        let mut state = state();
         let (a, b) =
             (TrackRef::new(ProviderId::YtMusic, "a"), TrackRef::new(ProviderId::YtMusic, "b"));
         let start = Instant::now();

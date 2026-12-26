@@ -288,3 +288,50 @@ test("a phone takes the profile of a computer from its pasted code", async () =>
   fireEvent.click(within(question).getByRole("button", { name: "Continue", hidden: true }));
   await waitFor(() => expect(fake.calls).toContainEqual(["pairingReceive", "mixtape://pair/abc"]));
 });
+
+test("an episode shows where it was left, and music shows nothing", async () => {
+  const at = { positionMs: 600_000, durationMs: 1_800_000, done: false };
+  const fake = fakeApi({
+    state: { queue: [track("half"), track("song"), track("over")], current: 1 },
+    episodes: [
+      { ...at, key: "ytmusic:half" },
+      { ...at, key: "ytmusic:over", done: true },
+    ],
+  });
+  fake.api.library.likes = () => Promise.resolve([track("half"), track("song"), track("over")]);
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Library");
+  fireEvent.click(await screen.findByRole("button", { name: "Liked songs" }));
+  await screen.findAllByText("Title half");
+  const row = (title: string) =>
+    screen.getAllByRole("listitem").find((item) => item.textContent.includes(title));
+  await waitFor(() => expect(row("Title half")?.textContent).toContain("20 min left"));
+  expect(row("Title over")?.textContent).toContain("Played");
+  expect(row("Title song")?.textContent).not.toContain("·");
+});
+
+test("likes that come from another device are shown at once", async () => {
+  const fake = fakeApi();
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Library");
+  fireEvent.click(await screen.findByRole("button", { name: "Liked songs" }));
+  expect(screen.queryByText("Title from-phone")).toBeNull();
+  fake.api.library.likes = () => Promise.resolve([track("from-phone")]);
+  act(() => fake.receive());
+  await screen.findAllByText("Title from-phone");
+});
+
+test("the profile page lists my devices and syncs them on request", async () => {
+  const syncedAt = Date.now() - 5 * 60_000;
+  const fake = fakeApi({ devices: [{ id: "d", system: "android", syncedAt }] });
+  await open(fake);
+  await screen.findByRole("heading", { level: 1 });
+  goTo("Settings");
+  fireEvent.click((await screen.findAllByRole("button", { name: "Profile" }))[0] as HTMLElement);
+  await screen.findByText("Android");
+  expect(screen.getByText("Synced 5 minutes ago")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
+  await waitFor(() => expect(fake.calls).toContainEqual(["syncDevices"]));
+});

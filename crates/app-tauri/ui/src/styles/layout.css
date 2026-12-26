@@ -150,11 +150,8 @@
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  padding: 0 10px;
+  gap: 4px;
+  padding: 0 6px;
 }
 .nav-links {
   display: flex;
@@ -185,7 +182,7 @@
   font-weight: 600;
 }
 .nav-item[aria-current] .icon {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .nav-item .icon {
   width: 20px;
@@ -197,7 +194,7 @@
   height: 8px;
   margin-left: auto;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-ink);
   flex: none;
 }
 .shared {
@@ -304,7 +301,7 @@
   font-size: 12px;
 }
 .sidebar footer .icon-button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ------------------------------------------------------------ the page */
@@ -395,7 +392,7 @@ main > * {
   color: var(--muted);
 }
 .transport .secondary[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 /* What is on is also marked by a dot: colour alone does not say it. */
 .transport .secondary[aria-pressed="true"]::after {
@@ -408,10 +405,13 @@ main > * {
   border-radius: 50%;
   background: currentColor;
 }
-.transport .play,
-.transport .play:hover:not(:disabled) {
+.transport .play {
   width: 40px;
   height: 40px;
+}
+/* Colours only: the large player has its own size, which hovering must not change. */
+.transport .play,
+.transport .play:hover:not(:disabled) {
   background: var(--accent);
   color: var(--on-accent);
 }

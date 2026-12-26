@@ -43,7 +43,7 @@ jobs:
       - name: Point Tauri at the NDK
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - run: cargo tauri android init --ci
-      - run: cargo tauri icon icons/icon.png
+      - run: cargo tauri icon icons/source.json
       - run: cargo tauri android build --apk --target aarch64 --ci
       # Android refuses to install an unsigned package. Without your own key, each build is
       # signed with a new one, and installing it means removing the previous one (and its
@@ -103,7 +103,7 @@ jobs:
           perl -pi -e 's/^(\s*)- sdk: WebKit\.framework$/$&\n$1- sdk: libresolv.tbd/' gen/apple/project.yml
           grep -q "libresolv.tbd" gen/apple/project.yml
           cd gen/apple && xcodegen generate
-      - run: cargo tauri icon icons/icon.png
+      - run: cargo tauri icon icons/source.json
       # Sideloading tools (AltStore, SideStore, Sideloadly) sign it with your Apple ID.
       - run: cargo tauri ios build --ci --target aarch64 --no-sign
       - uses: actions/upload-artifact@v4

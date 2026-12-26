@@ -29,11 +29,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libssl-dev libdbus-1-dev pkg-config
-      - name: YouTube Music (search, album, artist, decodable stream)
-        run: >
-          cargo test -p mixtape-provider-ytmusic --test live
-          search_album_artist_stream artist_photos_are_found_by_name direct_streams
-          -- --ignored --nocapture
+      - name: YouTube Music (search, album, artist, podcast, decodable stream)
+        # Several names only work after `--`: before it, cargo takes one and refuses the rest.
+        # A name that matches no test is not an error for cargo, hence the count.
+        run: |
+          set -o pipefail
+          cargo test -p mixtape-provider-ytmusic --test live -- --ignored --nocapture --exact \
+            search_album_artist_stream artist_photos_are_found_by_name direct_streams \
+            podcast_search_page_and_stream | tee tests.log
+          grep -q '^running 4 tests' tests.log
       # The way in of phones when the direct addresses fail. Bun stands for their web view.
       - uses: oven-sh/setup-bun@v2
         if: always()
@@ -41,14 +45,22 @@ jobs:
           bun-version: 1.5.0
       - name: YouTube (addresses read by its own player)
         if: always()
-        run: >
-          cargo test -p mixtape-provider-ytmusic --test live solved_streams
-          -- --ignored --nocapture
+        run: |
+          set -o pipefail
+          cargo test -p mixtape-provider-ytmusic --test live -- --ignored --nocapture --exact \
+            solved_streams | tee tests.log
+          grep -q '^running 1 test' tests.log
       - name: SoundCloud (search, decodable stream)
+        if: always()
         env:
-          # Optional: a SoundCloud web client id. Without it this step checks nothing.
+          # A SoundCloud web client id. Without it nothing is checked: the run says so.
           MIXTAPE_SC_CLIENT_ID: ${{ secrets.MIXTAPE_SC_CLIENT_ID }}
-        run: cargo test -p mixtape-provider-soundcloud --test live -- --ignored --nocapture
+        run: |
+          if [ -z "$MIXTAPE_SC_CLIENT_ID" ]; then
+            echo "::warning::SoundCloud is not checked: set the secret MIXTAPE_SC_CLIENT_ID"
+            exit 0
+          fi
+          cargo test -p mixtape-provider-soundcloud --test live -- --ignored --nocapture
       - name: Report the failure
         if: failure() && github.event_name == 'schedule'
         env:

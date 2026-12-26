@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Peer, Playlist } from "../api/types";
 import { AddFriend } from "../components/AddFriend";
 import { Latency, usePeers } from "../components/Latency";
+import { PersonAvatar } from "../components/PersonAvatar";
 import { PlaylistOffers } from "../components/PlaylistOffers";
 import { useAsync } from "../hooks/useAsync";
 import { useMemberships } from "../hooks/useMemberships";
@@ -12,7 +13,6 @@ import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { Button, IconButton } from "../ui/Button";
 import { Pills } from "../ui/choices";
-import { Avatar } from "../ui/Cover";
 import { Card, EmptyState, Loaded, PageHeader } from "../ui/layout";
 import { Menu } from "../ui/Menu";
 
@@ -139,7 +139,7 @@ function FriendRow({
     });
   return (
     <li className="person-row friend">
-      <Avatar name={friend.name} online={online} size="l" />
+      <PersonAvatar person={friend} online={online} size="l" />
       <span className="names">
         <span>{friend.name}</span>
         <small>{friend.shared.map((playlist) => playlist.title).join(", ")}</small>

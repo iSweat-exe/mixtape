@@ -1,7 +1,8 @@
 //! Pairing a phone with a computer: what the computer sends and how the phone takes it in.
 //!
 //! The bundle holds the profile (settings, likes, history, photo), the person's sharing key,
-//! which makes both devices the same person, and the shared playlists. Streaming accounts
+//! which makes both devices the same person, the shared playlists, and where to reach the
+//! computer: from then on both keep their profile alike (see `mixtape_p2p`, own devices). Streaming accounts
 //! and keys are not in it: each device signs in on its own.
 
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use mixtape_core::layout;
 pub use mixtape_p2p::pairing::{Offer, OfferStatus, receive};
+use mixtape_share::Store;
 use mixtape_share::keys::{Identity, KeyStore, OsKeyStore};
 use mixtape_userdata::backup::{Archive, Dirs};
 use mixtape_userdata::profiles::Profiles;
@@ -25,6 +27,9 @@ struct Bundle {
     user: [u8; 32],
     /// The files of the shared playlists, by name.
     playlists: BTreeMap<String, String>,
+    /// Where to reach the computer from now on (see `Node::address_card`).
+    #[serde(default)]
+    device: Option<String>,
 }
 
 /// Where the active profile keeps what a bundle carries.
@@ -72,6 +77,7 @@ fn pack(
     keys: &dyn KeyStore,
     name: &str,
     sync_id: &str,
+    device: Option<String>,
 ) -> Result<Vec<u8>, String> {
     let identity = Identity::load_or_create(keys).map_err(|e| e.to_string())?;
     let archive = Archive::capture(&places.dirs, name, sync_id);
@@ -80,6 +86,7 @@ fn pack(
         profile: String::from_utf8(archive.to_bytes()).map_err(|e| e.to_string())?,
         user: identity.user_secret().to_bytes(),
         playlists: playlist_files(&places.playlists),
+        device,
     };
     serde_json::to_vec(&bundle).map_err(|e| e.to_string())
 }
@@ -110,11 +117,18 @@ fn unpack(
             mixtape_core::atomic_write(&path, text.as_bytes()).map_err(|e| e.to_string())?;
         }
     }
+    if let Some(card) = &bundle.device
+        && let Ok(store) = Store::open(&places.playlists)
+    {
+        // Without it, the computer is still found through the shared playlists.
+        let _ = store.add_own_device(card);
+    }
     Ok((archive.name, archive.sync_id))
 }
 
-/// Everything to hand to a phone, from the active profile. Blocking.
-pub fn pairing_bundle() -> Result<Vec<u8>, String> {
+/// Everything to hand to a phone, from the active profile; `device` is the address card of
+/// this computer. Blocking.
+pub fn pairing_bundle(device: Option<String>) -> Result<Vec<u8>, String> {
     let profiles = Profiles::load();
     let profile = profiles.get(&layout::active_profile()).ok_or("unknown profile")?;
     pack(
@@ -122,11 +136,12 @@ pub fn pairing_bundle() -> Result<Vec<u8>, String> {
         &OsKeyStore,
         profile.name.as_deref().unwrap_or_default(),
         &profile.sync_id,
+        device,
     )
 }
 
 /// Takes what the computer sent into the active profile. The files of the profile are
-/// rewritten, so nothing must save them meanwhile (see [`crate::Desk::rewrite`]).
+/// rewritten, so nothing must save them meanwhile (see [`crate::Desk::pair`]).
 pub fn apply_pairing(bytes: &[u8]) -> Result<(), String> {
     let (name, sync_id) = unpack(&Places::active()?, &OsKeyStore, bytes)?;
     let mut profiles = Profiles::load();
@@ -170,7 +185,7 @@ mod tests {
         let (mine, theirs) = (MemoryKeyStore::default(), MemoryKeyStore::default());
         let before = Identity::load_or_create(&theirs).unwrap();
 
-        let bytes = pack(&computer, &mine, "Sam", "").unwrap();
+        let bytes = pack(&computer, &mine, "Sam", "", None).unwrap();
         let (name, _) = unpack(&phone, &theirs, &bytes).unwrap();
 
         let computer_is = Identity::load_or_create(&mine).unwrap();
@@ -189,9 +204,10 @@ mod tests {
         let (computer, phone) = (places(&root, "computer"), places(&root, "phone"));
         let keys = MemoryKeyStore::default();
         let before = Identity::load_or_create(&keys).unwrap();
-        let mut bundle: Bundle =
-            serde_json::from_slice(&pack(&computer, &MemoryKeyStore::default(), "", "").unwrap())
-                .unwrap();
+        let mut bundle: Bundle = serde_json::from_slice(
+            &pack(&computer, &MemoryKeyStore::default(), "", "", None).unwrap(),
+        )
+        .unwrap();
         bundle.playlists.insert("../evil.json".into(), "{}".into());
         let bytes = serde_json::to_vec(&bundle).unwrap();
         assert!(unpack(&phone, &keys, &bytes).is_err());

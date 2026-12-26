@@ -1,16 +1,17 @@
 //! What runs once a profile is chosen. A profile's data is read once: switching profile
 //! starts the application again, as in the desktop one.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mixtape_audio::Player;
 use mixtape_engine::{
     Ask, Controller, Desk, Follow, Importer, Listener, Output, Playlists, RADIO_BATCH,
     RadioRequest, Services, Session, Watcher,
 };
+use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -22,6 +23,8 @@ use crate::listen::ListenState;
 const STATE_EVENT: &str = "state";
 /// Event telling that playlists or peers changed.
 const PLAYLISTS_EVENT: &str = "playlists";
+/// Event telling that likes, podcasts, history or settings came from another device.
+const LIBRARY_EVENT: &str = "library";
 /// Event carrying something worth a notification.
 const NOTICE_EVENT: &str = "notice";
 /// Event carrying the listening session, its invitations and the friends.
@@ -31,6 +34,10 @@ const LISTEN_NOTICE_EVENT: &str = "listen-notice";
 /// Event telling that Last.fm no longer accepts the account.
 const LASTFM_LOST_EVENT: &str = "lastfm-lost";
 const TICK: Duration = Duration::from_millis(250);
+/// Time between two exchanges with the person's other devices, when nothing changes here.
+const EXCHANGE_EVERY: Duration = Duration::from_secs(60);
+/// Several changes in a row (likes, a slider) leave in one exchange.
+const EXCHANGE_SOON: Duration = Duration::from_secs(3);
 /// Ticks between two automatic backups: five minutes.
 const BACKUP_EVERY: u32 = 4 * 60 * 5;
 
@@ -105,18 +112,31 @@ impl Core {
     }
 }
 
+/// The name friends see: the one of the network settings, otherwise the profile's.
+fn shown_name(network: &NetworkSettings) -> Option<String> {
+    network
+        .pseudo()
+        .or_else(|| Profiles::load().chosen_name(&mixtape_core::layout::active_profile()))
+}
+
 fn share(
     slot: &Mutex<Sharing>,
     network: &NetworkSettings,
+    desk: Arc<Desk>,
 ) {
     let next = match Playlists::start(network) {
         Ok(p) => {
             p.set_avatar(mixtape_userdata::avatars::load_mine());
+            p.follow_own_devices(desk);
             Sharing::Ready(Arc::new(p))
         }
         Err(e) => Sharing::Failed(e),
     };
-    *slot.lock().unwrap_or_else(|e| e.into_inner()) = next;
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+    // Read once the node can be reached: a profile renamed before that did not reach it.
+    if let Sharing::Ready(playlists) = next {
+        playlists.set_name(shown_name(network));
+    }
     notify_playlists();
 }
 
@@ -144,14 +164,17 @@ fn start(
             let _ = handle.emit(STATE_EVENT, state);
         },
     );
+    let known = desk.clone();
     session.act(|c| {
+        c.resume_from(Arc::new(move |track| known.resume_point(track)));
         desk.resume(c);
         None
     });
 
     let sharing = Arc::new(Mutex::new(Sharing::Starting));
     let slot = sharing.clone();
-    thread::spawn(move || share(&slot, &settings.network));
+    let shared = desk.clone();
+    thread::spawn(move || share(&slot, &settings.network, shared));
 
     let lastfm = Arc::new(Lastfm::default());
     lastfm.apply(&desk.settings());
@@ -173,13 +196,46 @@ fn start(
     running
 }
 
+/// When to exchange with the person's other devices.
+#[derive(Default)]
+struct Exchanges {
+    /// The first one is made as soon as sharing is ready.
+    due: Option<Instant>,
+    running: Arc<AtomicBool>,
+}
+
+impl Exchanges {
+    fn is_due(
+        &mut self,
+        changed: bool,
+        now: Instant,
+    ) -> bool {
+        let due = *self.due.get_or_insert(now);
+        if due <= now {
+            self.due = Some(now + if changed { EXCHANGE_SOON } else { EXCHANGE_EVERY });
+            return true;
+        }
+        if changed {
+            self.due = Some(due.min(now + EXCHANGE_SOON));
+        }
+        false
+    }
+}
+
 impl Running {
     /// Stops sharing, then starts it again with the saved network settings.
     pub fn restart_sharing(&self) {
         // The old node is dropped before the new one takes its identity.
         *self.sharing.lock().unwrap_or_else(|e| e.into_inner()) = Sharing::Starting;
         notify_playlists();
-        share(&self.sharing, &self.desk.settings().network);
+        share(&self.sharing, &self.desk.settings().network, self.desk.clone());
+    }
+
+    /// Gives friends the current name, without stopping what is shared.
+    pub fn publish_name(&self) {
+        if let Ok(playlists) = self.playlists() {
+            playlists.set_name(shown_name(&self.desk.settings().network));
+        }
     }
 
     fn run(&self) {
@@ -190,6 +246,7 @@ impl Running {
         let mut controls = crate::media::Controls::default();
         let mut listening = ListenState::default();
         let mut guest = false;
+        let mut exchanges = Exchanges::default();
         loop {
             thread::sleep(TICK);
             let mut noticed = Follow::default();
@@ -232,6 +289,9 @@ impl Running {
                 let running = self.clone();
                 thread::spawn(move || running.group_radio(&p, wanted));
             }
+            if ticks.is_multiple_of(4) {
+                self.own_devices(&mut exchanges);
+            }
             if ticks.is_multiple_of(4) && self.lastfm.session_lost() {
                 self.lastfm.forget();
                 let _ = self.desk.update_settings(|s| s.lastfm.enabled = false);
@@ -269,6 +329,34 @@ impl Running {
                 }
                 self.watch(&p, &mut watcher);
             }
+        }
+    }
+
+    /// Shows what another device sent, and exchanges with them when it is time.
+    fn own_devices(
+        &self,
+        exchanges: &mut Exchanges,
+    ) {
+        if self.desk.take_received() {
+            let audio = self.desk.settings().audio;
+            self.session.act(|c| {
+                c.configure(audio);
+                None
+            });
+            emit(LIBRARY_EVENT, ());
+        }
+        // Meanwhile, what changes here waits for the next exchange.
+        if exchanges.running.load(Ordering::SeqCst) {
+            return;
+        }
+        let Sharing::Ready(playlists) = read(&self.sharing) else { return };
+        if exchanges.is_due(self.desk.take_to_send(), Instant::now()) {
+            exchanges.running.store(true, Ordering::SeqCst);
+            let running = exchanges.running.clone();
+            thread::spawn(move || {
+                playlists.sync_own_devices(false);
+                running.store(false, Ordering::SeqCst);
+            });
         }
     }
 
@@ -366,5 +454,23 @@ fn emit<T: Serialize + Clone>(
     if let Some(app) = APP.get() {
         // Fails only when the window is closing.
         let _ = app.emit(event, payload);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_is_sent_soon_and_the_rest_every_minute() {
+        let mut exchanges = Exchanges::default();
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        assert!(exchanges.is_due(false, at(0)), "at once when sharing starts");
+        assert!(!exchanges.is_due(true, at(10)));
+        assert!(!exchanges.is_due(true, at(12)), "more changes do not push it back");
+        assert!(exchanges.is_due(false, at(13)));
+        assert!(!exchanges.is_due(false, at(70)));
+        assert!(exchanges.is_due(false, at(73)));
     }
 }

@@ -1,5 +1,5 @@
-//! The node with its own tokio runtime, for an application that has none (GPUI has its own
-//! executor). Async calls go through [`Service::block_on`], to be made from a background
+//! The node with its own tokio runtime, for an application that has none (the engine runs
+//! on plain threads). Async calls go through [`Service::block_on`], to be made from a background
 //! thread.
 
 use std::future::Future;

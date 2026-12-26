@@ -30,7 +30,7 @@ impl Node {
         title: &str,
     ) -> Result<PlaylistId> {
         let (pl, _, _) =
-            SharedPlaylist::create(self.inner.identity.clone(), title, self.inner.pseudo.clone())?;
+            SharedPlaylist::create(self.inner.identity.clone(), title, self.inner.pseudo())?;
         let id = *pl.id();
         let entry = Entry { pl, hints: Vec::new() };
         self.inner.save(&entry);

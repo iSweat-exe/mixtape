@@ -1,58 +1,55 @@
 # Dependency licenses (inventory for legal review)
 
-Generated from `cargo metadata` on 28 November 2026. This inventory prepares the review; it does not replace it.
+Generated from `cargo metadata` on 25 December 2026. This inventory prepares the review; it does not replace it.
 
-1133 third-party crates, all platforms combined.
+853 third-party crates, all platforms combined.
 
 ## Breakdown
 
 | License | Crates |
 | --- | --- |
-| MIT OR Apache-2.0 | 492 |
-| MIT | 277 |
-| Apache-2.0 OR MIT | 90 |
-| MIT/Apache-2.0 | 47 |
-| Apache-2.0 | 45 |
-| Zlib OR Apache-2.0 OR MIT | 31 |
-| MPL-2.0 | 23 |
-| Unicode-3.0 | 22 |
-| Unlicense OR MIT | 11 |
-| BSD-3-Clause | 11 |
-| Apache-2.0/MIT | 10 |
-| MIT OR Apache-2.0 OR Zlib | 7 |
+| MIT OR Apache-2.0 | 387 |
+| MIT | 203 |
+| Apache-2.0 OR MIT | 80 |
+| MIT/Apache-2.0 | 30 |
+| Zlib OR Apache-2.0 OR MIT | 27 |
+| MPL-2.0 | 21 |
+| Unicode-3.0 | 18 |
+| Apache-2.0 | 7 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 7 |
-| BSD-2-Clause | 5 |
-| ISC | 5 |
-| Unlicense | 3 |
+| BSD-3-Clause | 6 |
+| Apache-2.0/MIT | 6 |
+| MIT OR Apache-2.0 OR Zlib | 6 |
+| Unlicense OR MIT | 5 |
+| Unlicense | 4 |
 | Zlib | 3 |
 | Apache-2.0 OR ISC OR MIT | 3 |
-| CC0-1.0 OR MIT-0 OR Apache-2.0 | 2 |
+| ISC | 3 |
 | MIT / Apache-2.0 | 2 |
+| CC0-1.0 OR MIT-0 OR Apache-2.0 | 2 |
 | MPL-2.0+ | 2 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
 | BSD-3-Clause OR Apache-2.0 | 2 |
-| CC0-1.0 | 2 |
 | BSD-3-Clause OR MIT OR Apache-2.0 | 2 |
 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 2 |
 | Unlicense/MIT | 2 |
-| (MIT OR Apache-2.0) AND Unicode-3.0 | 2 |
 | CDLA-Permissive-2.0 | 2 |
 | BSD-2-Clause OR Apache-2.0 OR MIT | 2 |
 | 0BSD OR MIT OR Apache-2.0 | 1 |
 | 0BSD OR Apache-2.0 | 1 |
 | CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception | 1 |
+| BSD-3-Clause AND MIT | 1 |
+| BSD-3-Clause/MIT | 1 |
 | Apache-2.0 AND MIT | 1 |
-| (Apache-2.0 OR MIT) AND BSD-3-Clause | 1 |
 | MIT OR Apache-2.0 OR BSD-1-Clause | 1 |
 | Apache-2.0 / MIT | 1 |
-| CC0-1.0 OR Apache-2.0 | 1 |
-| (MIT OR Apache-2.0) AND NCSA | 1 |
 | BSD-2-Clause OR MIT OR Apache-2.0 | 1 |
 | LGPL-3.0-or-later OR MPL-2.0 | 1 |
 | Apache-2.0 AND ISC | 1 |
 | Apache-2.0 OR BSL-1.0 | 1 |
-| Apache-2.0 OR GPL-2.0-only | 1 |
+| BSD-2-Clause | 1 |
 | Apache-2.0 WITH LLVM-exception | 1 |
+| (MIT OR Apache-2.0) AND Unicode-3.0 | 1 |
 | Zlib OR MIT OR Apache-2.0 | 1 |
 | BSL-1.0 | 1 |
 
@@ -62,11 +59,9 @@ Reciprocal licenses (GPL, LGPL, MPL, etc.) or undeclared:
 
 | Crate | Version | License |
 | --- | --- | --- |
-| cbindgen | 0.28.0 | MPL-2.0 |
 | cssparser | 0.38.0 | MPL-2.0 |
 | cssparser-macros | 0.7.1 | MPL-2.0 |
 | dtoa-short | 0.3.5 | MPL-2.0 |
-| dwrote | 0.11.5 | MPL-2.0 |
 | imbl | 7.0.2 | MPL-2.0+ |
 | imbl-sized-chunks | 0.2.0 | MPL-2.0+ |
 | option-ext | 0.2.0 | MPL-2.0 |
@@ -74,7 +69,6 @@ Reciprocal licenses (GPL, LGPL, MPL, etc.) or undeclared:
 | r-efi | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
 | selectors | 0.41.0 | MPL-2.0 |
-| self_cell | 1.3.0 | Apache-2.0 OR GPL-2.0-only |
 | symphonia | 0.6.1 | MPL-2.0 |
 | symphonia-bundle-flac | 0.6.1 | MPL-2.0 |
 | symphonia-bundle-mp3 | 0.6.1 | MPL-2.0 |
@@ -94,7 +88,7 @@ Reciprocal licenses (GPL, LGPL, MPL, etc.) or undeclared:
 
 ## Review points (milestone 11, to be done by a qualified person)
 
-- [ ] License of the project itself (none is declared in `Cargo.toml`).
+- [x] License of the project itself: GPL-3.0 (`LICENSE`).
 - [ ] Compatibility of the licenses above with the chosen license and binary distribution.
 - [ ] Terms of service of Spotify (librespot), YouTube (stream extraction) and SoundCloud (web `client_id`).
 - [ ] DMCA takedown risk for librespot and YouTube extraction.

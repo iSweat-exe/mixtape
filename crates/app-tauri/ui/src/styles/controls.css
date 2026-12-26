@@ -76,7 +76,7 @@ button:disabled {
   }
 }
 .icon-button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 /* A round button that stands on its own, filled. */
 .icon-button.round {
@@ -148,7 +148,7 @@ input[type="file"] {
   border-radius: 9px;
   background: linear-gradient(
     to right,
-    var(--accent) var(--fill),
+    var(--accent-ink) var(--fill),
     color-mix(in srgb, var(--text) 20%, transparent) var(--fill)
   );
 }
@@ -276,6 +276,7 @@ input[role="switch"]:checked {
   background: var(--accent);
 }
 input[role="switch"]:checked::after {
+  background: var(--on-accent);
   translate: 18px;
 }
 
@@ -462,7 +463,7 @@ input[role="switch"]:checked::after {
   background: var(--fill);
 }
 .menu button[aria-current] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .menu button[data-separated] {
   position: relative;
@@ -552,7 +553,7 @@ input[role="switch"]:checked::after {
   color: var(--muted);
 }
 .search-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
 }
 .search-box input {
   min-height: 40px;
@@ -609,11 +610,11 @@ input[role="switch"]:checked::after {
   cursor: pointer;
 }
 .file-pick:focus-within {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 :root {
-  accent-color: var(--accent);
+  accent-color: var(--accent-ink);
 }
 progress {
   appearance: none;
@@ -628,7 +629,7 @@ progress::-webkit-progress-bar {
   background: var(--fill);
 }
 progress::-webkit-progress-value {
-  background: var(--accent);
+  background: var(--accent-ink);
 }
 .setting-row input[type="radio"] {
   margin-left: auto;

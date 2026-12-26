@@ -79,10 +79,13 @@ pub struct ListenDto {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListenInviteDto {
     pub session: String,
     pub title: String,
     pub host: String,
+    /// The key of the host.
+    pub host_user: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -238,6 +241,7 @@ impl Playlists {
             .map(|i| ListenInviteDto {
                 session: i.session.to_string(),
                 title: i.title,
+                host_user: i.host_user.to_string(),
                 host: i.host_pseudo.unwrap_or_else(|| short(&i.host_user)),
             })
             .collect()
@@ -532,7 +536,7 @@ impl Listener {
                 start
             };
             if start {
-                player.act(|c| c.play_list(vec![wanted], 0));
+                player.act(|c| c.play_shared(wanted));
             }
             node.report_listen_status(ListenStatus::Buffering, None, None, false);
             return;

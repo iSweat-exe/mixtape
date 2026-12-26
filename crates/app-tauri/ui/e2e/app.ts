@@ -110,6 +110,9 @@ function install() {
     },
     search: { tracks, albums: [1, 2, 3].map(tile), artists: [], podcasts: [show], episodes },
     podcasts: [show],
+    episodes: [{ key: "ytmusic:7", positionMs: 600_000, durationMs: 1_800_000, done: false }],
+    own_devices: [{ id: "d1", system: "android", syncedAt: Date.now() - 120_000 }],
+    sync_own_devices: 1,
     podcast: { title: "The Show", author: "Ana", image: null, tracks: episodes, next: "older" },
     podcast_more: { tracks: [track(9, "Episode 1")], next: null },
     toggle_podcast: true,
@@ -137,14 +140,18 @@ function install() {
       cover: null,
       visibility: "private",
       tracks,
-      addedBy: tracks.map((_, i) => ({ name: i % 2 ? "Lea" : "Sam", me: i % 2 === 0 })),
+      addedBy: tracks.map((_, i) => ({
+        user: i % 2 ? "b" : "a",
+        name: i % 2 ? "Lea" : "Sam",
+        me: i % 2 === 0,
+      })),
       members: [
         { user: "a", name: "Sam", role: "owner", me: true, online: true },
         { user: "b", name: "Lea", role: "editor", me: false, online: false },
       ],
     },
     recent_additions: [
-      { track: tracks[1], by: "Lea", playlistId: "road", playlist: "Road trip", at: 1 },
+      { track: tracks[1], by: "Lea", user: "b", playlistId: "road", playlist: "Road trip", at: 1 },
     ],
     playlist_offers: [],
     peers: [{ user: "b", rttMs: 24, relay: false }],
@@ -158,12 +165,15 @@ function install() {
     equalizer_presets: [{ id: "flat", gains_db: Array(10).fill(0), preamp_db: 0 }],
     cloud_folders: [{ service: "OneDrive", path: "C:/Users/sam/OneDrive" }],
     about: {
-      version: "1.1.0",
+      version: "1.1.1",
       channel: "rc",
       platform: "windows-x86_64",
       folders: [["settings", "C:/Users/sam/AppData/Roaming/mixtape/settings.toml"]],
     },
     photo: null,
+    member_photos: {
+      b: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='teal'/%3E%3C/svg%3E",
+    },
     background_file: null,
     lyrics: {
       source: "Sample",
@@ -218,6 +228,7 @@ function install() {
       },
       transformCallback: () => 1,
       unregisterCallback: () => {},
+      convertFileSrc: (path: string) => path,
       invoke: (command: string, args: Record<string, unknown> = {}) => {
         window.__CALLS__.push([command, args]);
         // What the next visit reads is what was just saved.

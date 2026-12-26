@@ -128,9 +128,24 @@ ol {
   background: currentColor;
   mask: var(--icon) center / contain no-repeat;
 }
-.mark {
-  color: var(--accent);
+/* The logo takes the colour of the text: one colour, whatever the accent. */
+.mark,
+.wordmark {
+  display: block;
   flex: none;
+  background: var(--text);
+  mask: var(--icon) center / contain no-repeat;
+}
+.mark {
+  aspect-ratio: 377 / 308;
+}
+.mark.small {
+  width: 38px;
+  aspect-ratio: 1;
+}
+.wordmark {
+  height: 28px;
+  aspect-ratio: 795 / 261;
 }
 /* One line, cut with an ellipsis: titles, names and pseudonyms can be any length. */
 .ell {
@@ -141,7 +156,7 @@ ol {
   white-space: nowrap;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 [data-reduce-motion="true"] *,

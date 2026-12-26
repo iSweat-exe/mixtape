@@ -2,14 +2,18 @@
 //! application (same identity, same copy on disk).
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use data_encoding::BASE64;
-use mixtape_p2p::Service;
+use mixtape_p2p::{OwnDeviceStatus, Service};
 use mixtape_share::PublicKey;
+use mixtape_share::personal::Personal;
 use mixtape_share::{
     ActivityKind, LinkKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility,
 };
+use mixtape_userdata::avatars;
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 
@@ -60,6 +64,7 @@ pub struct PlaylistDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorDto {
+    pub user: String,
     pub name: String,
     pub me: bool,
 }
@@ -95,12 +100,25 @@ fn nearest(links: impl Iterator<Item = (String, LinkKind, Option<u32>)>) -> Vec<
     found.into_values().collect()
 }
 
+/// Another device of the same person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnDeviceDto {
+    pub id: String,
+    /// `windows`, `macos`, `linux`, `android`, `ios`; empty before the first exchange.
+    pub system: String,
+    /// Last exchange, in milliseconds since the Unix epoch.
+    pub synced_at: Option<u64>,
+}
+
 /// A track someone else added to one of the shared playlists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdditionDto {
     pub track: TrackDto,
     pub by: String,
+    /// The key of that person.
+    pub user: String,
     pub playlist_id: String,
     pub playlist: String,
     /// Milliseconds since the Unix epoch.
@@ -191,6 +209,31 @@ impl Playlists {
         self.0.node().set_avatar(avatar);
     }
 
+    /// The pictures of the people met here, by user. Those of friends who are away are the
+    /// last ones they sent.
+    pub fn photos(&self) -> Vec<(String, PathBuf)> {
+        let node = self.0.node();
+        avatars::set_my_key(&node.identity().user());
+        for friend in node.friends() {
+            // Neither: nothing was announced since the launch.
+            if friend.avatar.is_some() || friend.app_version.is_some() {
+                avatars::update_friend(&friend.user, friend.avatar.as_deref());
+            }
+        }
+        avatars::known()
+            .into_iter()
+            .map(|(user, path)| (user.to_string(), path))
+            .collect()
+    }
+
+    /// The name friends see from now on.
+    pub fn set_name(
+        &self,
+        name: Option<String>,
+    ) {
+        self.0.node().set_pseudo(name);
+    }
+
     /// Starts the node. Blocking.
     pub fn start(settings: &NetworkSettings) -> Result<Self, String> {
         let service = Service::start(settings.config(), settings.pseudo()).map_err(err)?;
@@ -198,6 +241,37 @@ impl Playlists {
             service.block_on(service.node().set_online(false));
         }
         Ok(Self(service))
+    }
+
+    /// Keeps this data alike on the person's devices, from now on.
+    pub fn follow_own_devices(
+        &self,
+        data: Arc<dyn Personal>,
+    ) {
+        self.0.node().follow_own_devices(data);
+    }
+
+    /// Exchanges with the person's other devices; returns how many were reached. `force` also
+    /// tries those that did not answer lately. Blocking.
+    pub fn sync_own_devices(
+        &self,
+        force: bool,
+    ) -> usize {
+        self.0.block_on(self.0.node().sync_own_devices(force))
+    }
+
+    pub fn own_devices(&self) -> Vec<OwnDeviceDto> {
+        let dto = |d: OwnDeviceStatus| OwnDeviceDto {
+            id: d.device.to_string(),
+            system: d.system,
+            synced_at: d.synced_at_ms,
+        };
+        self.0.node().own_devices().into_iter().map(dto).collect()
+    }
+
+    /// Where this device is reached, for the one being paired.
+    pub fn address_card(&self) -> Option<String> {
+        self.0.node().address_card().ok()
     }
 
     pub fn list(&self) -> Vec<PlaylistSummaryDto> {
@@ -223,6 +297,7 @@ impl Playlists {
                             .added_by_pseudo
                             .clone()
                             .unwrap_or_else(|| author.to_string().chars().take(8).collect()),
+                        user: author.to_string(),
                         playlist_id: p.id.to_string(),
                         playlist: p.title.clone(),
                         at: entry.added_at_ms,
@@ -278,7 +353,7 @@ impl Playlists {
                         .added_by_pseudo
                         .clone()
                         .unwrap_or_else(|| author.to_string().chars().take(8).collect());
-                    Some(AuthorDto { name, me: author == me })
+                    Some(AuthorDto { user: author.to_string(), name, me: author == me })
                 })
                 .collect(),
             members,
@@ -361,7 +436,7 @@ impl Playlists {
         let cover = match picture {
             Some(text) => {
                 let bytes = BASE64.decode(text.as_bytes()).map_err(err)?;
-                Some(mixtape_userdata::avatars::square_jpeg(&bytes)?)
+                Some(avatars::square_jpeg(&bytes)?)
             }
             None => None,
         };

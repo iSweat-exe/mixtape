@@ -27,6 +27,24 @@ export interface Snapshot {
   choices: { track: Track; score: number }[];
 }
 
+/** Where a podcast episode was left. */
+export interface Episode {
+  /** Service and id, as `trackKey` gives them. */
+  key: string;
+  positionMs: number;
+  durationMs: number | null;
+  done: boolean;
+}
+
+/** Another device of the same person. */
+export interface OwnDevice {
+  id: string;
+  /** `windows`, `android`…; empty before the first exchange. */
+  system: string;
+  /** Milliseconds since the Unix epoch. */
+  syncedAt: number | null;
+}
+
 export interface Tile {
   id: string;
   kind: "album" | "artist" | "podcast";
@@ -299,6 +317,13 @@ export interface Member {
   online: boolean;
 }
 
+/** Who added a track. */
+export interface Author {
+  user: string;
+  name: string;
+  me: boolean;
+}
+
 export interface Playlist {
   id: string;
   title: string;
@@ -309,7 +334,7 @@ export interface Playlist {
   visibility: Visibility;
   tracks: Track[];
   /** Who added each track, in the order of `tracks`. */
-  addedBy: ({ name: string; me: boolean } | null)[];
+  addedBy: (Author | null)[];
   members: Member[];
 }
 
@@ -364,6 +389,8 @@ export interface Change {
 export interface Addition {
   track: Track;
   by: string;
+  /** The key of that person. */
+  user: string;
   playlistId: string;
   playlist: string;
   /** Milliseconds. */
@@ -465,7 +492,7 @@ export interface ListenSession {
 
 export interface ListenState {
   session: ListenSession | null;
-  invites: { session: string; title: string; host: string }[];
+  invites: { session: string; title: string; host: string; hostUser: string }[];
   friends: { user: string; name: string; online: boolean }[];
   /** The host refills the queue from everyone's tastes. */
   groupRadio: boolean;

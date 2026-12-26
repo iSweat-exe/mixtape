@@ -1,6 +1,6 @@
 //! Mixtape's domain model, independent of the UI, the network and services.
 //!
-//! This crate only holds our own types: no GPUI, Loro or iroh type enters it, so those
+//! This crate only holds our own types: no Loro or iroh type enters it, so those
 //! choices stay reversible.
 
 pub mod feed;

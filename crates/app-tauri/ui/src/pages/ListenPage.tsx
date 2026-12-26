@@ -4,12 +4,13 @@ import { useState } from "react";
 
 import type { ListenSession, ListenState } from "../api/types";
 import { Latency, usePeers } from "../components/Latency";
+import { PersonAvatar } from "../components/PersonAvatar";
 import { Timeline } from "../layout/Timeline";
 import { useListening } from "../state/listening";
 import { useNavigation } from "../state/navigation";
 import { useCurrentTrack, useServices } from "../state/services";
 import { Button } from "../ui/Button";
-import { Avatar, Cover } from "../ui/Cover";
+import { Cover } from "../ui/Cover";
 import { Toggle } from "../ui/fields";
 import { Card, PageHeader } from "../ui/layout";
 
@@ -36,7 +37,7 @@ function Start({ state }: { state: ListenState }) {
       <PageHeader title={t("listenTogether")} subtitle={t("listenNote")} back={back} />
       {state.invites.map((pending) => (
         <div className="card invite-card" key={pending.session}>
-          <Avatar name={pending.host} size="l" />
+          <PersonAvatar person={{ user: pending.hostUser, name: pending.host }} size="l" />
           <span className="names">
             <strong>{pending.title}</strong>
             <span className="muted">{t("listenInvitedBy", { name: pending.host })}</span>
@@ -74,7 +75,7 @@ function Start({ state }: { state: ListenState }) {
           )}
           {found.map((friend) => (
             <div className="person-row" key={friend.user}>
-              <Avatar name={friend.name} online />
+              <PersonAvatar person={friend} online />
               <span className="names">
                 <span>{friend.name}</span>
               </span>
@@ -190,7 +191,7 @@ function Session({ session }: { session: ListenSession }) {
           <Card title={t("listenPeople")}>
             {session.participants.map((person) => (
               <div className="person-row participant" key={person.user}>
-                <Avatar name={person.name} />
+                <PersonAvatar person={person} />
                 <span className="names">
                   <span>{person.me ? t("listenMe", { name: person.name }) : person.name}</span>
                   <small>

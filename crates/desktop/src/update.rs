@@ -1,8 +1,8 @@
 //! Updates: check, background download, install.
 //!
 //! The feed is a JSON file that CI generates at each GitHub release (see
-//! `.github/workflows/release.yml` and `mixtape-pack feed`). Its format, shared with the
-//! generator and the installer, is described in [`mixtape_core::feed`]: one entry per
+//! `.github/workflows/release.yml` and `cargo run -p xtask -- feed`). Its format, shared with the
+//! generator, is described in [`mixtape_core::feed`]: one entry per
 //! release channel (`stable`, `rc`, `beta`, `alpha`, `dev`).
 //!
 //! An installation follows the channel of its own version (`0.6.0-beta.2` follows `beta`,

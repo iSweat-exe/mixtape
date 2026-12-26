@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Period, Ranked } from "../../api/types";
 import { TrackList } from "../../components/TrackList";
 import { useAsync } from "../../hooks/useAsync";
+import { useLibrary } from "../../state/library";
 import { useServices } from "../../state/services";
 import { Button } from "../../ui/Button";
 import { Pills } from "../../ui/choices";
@@ -11,10 +12,12 @@ import { useConfirm } from "../../ui/Confirm";
 
 export function HistoryTab() {
   const { api, t, run } = useServices();
+  const { received } = useLibrary();
   const confirm = useConfirm();
   const [period, setPeriod] = useState<Period>("month");
   const history = useAsync(`history:${period}`, () => api.library.history(period), {
     fresh: true,
+    revision: received,
     keepPrevious: true,
   });
   return (

@@ -1,10 +1,6 @@
 # Mixtape, Tauri interface
 
-The application released as Mixtape: an interface in React, for desktop, Android and iOS. It
-replaces the GPUI one.
-
-Do not run both applications at the same time: they share the profile's files and the
-identity used for shared playlists.
+The application released as Mixtape: an interface in React, for desktop, Android and iOS.
 
 ## Run on desktop
 
@@ -39,6 +35,7 @@ formats and tests. Only the end to end tests add one tool, Playwright.
 - `ui/src/state/`: shared state (playback, likes, playlists, settings, navigation).
 - `ui/src/ui/`: generic controls. `ui/src/components/`: track lists and cards.
 - `ui/src/layout/`, `ui/src/pages/`, `ui/src/dialogs/`: the screens.
+- `icons/`: the application icons, made from `assets/brand` (see the `mixtape-brand` skill).
 - `ui/src/styles/`: themes first (`tokens.css`), phones last (`narrow.css`).
 - Texts: `ui/src/i18n/`, inside the interface so the development server rereads them.
 
@@ -78,6 +75,12 @@ likes, history, photo), the shared playlists and the sharing identity. Streaming
 and keys stay on each device. The code works once, for five minutes. The protocol is in
 `crates/p2p/src/pairing.rs`.
 
+Pairing also gives the phone the address of the computer. From then on, each device keeps the
+profile of the other alike: `crates/p2p/src/network/own_devices.rs` for the exchange,
+`crates/share/src/personal.rs` for the merge, `crates/engine/src/desk/own.rs` for what is
+sent. The application starts an exchange every minute, and three seconds after a change. A
+new setting stays on its device until it is added to `is_shared`, in the last of these files.
+
 ## Computers and phones
 
 Only computers play Spotify itself (librespot does not build for phones, which keep the
@@ -91,6 +94,6 @@ that one is out.
 Set the version in `Cargo.toml` and `crates/app-tauri/tauri.conf.json`, run `cargo check` to
 update `Cargo.lock`, commit, then push the tag `vX.Y.Z`. One release gets the computer
 packages (NSIS, DMG, AppImage, deb), the APK and the IPA, and the SideStore source is
-updated. The executable is named `mixtape` there, as the earlier GPUI installations have it,
-so that their update replaces them. Installed applications announce it at their next launch. On iOS, add this source once in SideStore:
+updated. The executable is named `mixtape` there, as in the versions before
+1.1.0, so that their update replaces them. Installed applications announce it at their next launch. On iOS, add this source once in SideStore:
 `https://github.com/iSweat-exe/mixtape/releases/download/mobile-source/sidestore.json`.

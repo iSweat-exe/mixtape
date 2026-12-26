@@ -1,14 +1,38 @@
 # Mixtape · roadmap by milestones
 
-Nov 27, 2026 · @iSweat
+Nov 27, 2026, updated Dec 25, 2026 · @iSweat
 
-## Overview
+## Where the project stands
 
-The project moves forward by milestones: each one ends with a build, tests and a check on screen, then I wait for your approval before the next. Milestones 0 to 10 are done; 11 is partly done (see its checkboxes and the audit of 28 November).
+The application is the Tauri one (`crates/app-tauri`), for Windows, macOS, Linux, Android and iOS. Milestones 0 to 11 below built the player, the services and the sharing with a first interface written in GPUI. That interface was replaced in version 1.1.0 and removed in 1.1.1. The crates below it (audio, services, sharing) are the ones in use today.
 
-&#91;embedded content: roadmap · 12 milestones, 4 completed\]
+### Milestone 12 · One interface for computers and phones (version 1.1.0)
 
-Milestones read from left to right, then row by row. The foundations are done; next come the player, the three services, the import, then sharing between friends.
+- [x] Tauri 2 and React interface over a shared engine (`crates/engine`)
+- [x] Android APK and unsigned iOS IPA, playback in the background
+- [x] Pairing a phone with a computer by QR code
+- [x] Packages for Windows, macOS and Linux, with updates that install themselves
+- [x] YouTube streams without `yt-dlp`, podcasts
+
+### Milestone 13 · Own devices (version 1.1.1)
+
+- [x] Every podcast episode starts again where it was left
+- [x] Paired devices keep likes, podcasts, history and settings alike
+- [x] GPUI interface, its installer and the browser prototype removed
+- [x] End to end tests of the interface in CI; Android and iOS checks are required
+- [x] Weekly check of YouTube repaired: it was running no test
+- [ ] Weekly check of SoundCloud: needs the secret `MIXTAPE_SC_CLIENT_ID`
+- [ ] Synchronization between a real computer and a real phone checked by hand
+
+### Ideas for later, not decided
+
+- Playlists created after pairing appear on the person's other devices
+- Notifications on phones while Mixtape is closed
+- Signed packages for Windows and macOS
+
+# History
+
+What follows is kept as it was written, and describes the GPUI interface.
 
 ## Completed milestones (0 to 3)
 
@@ -157,9 +181,9 @@ Goal: an installable version.
 - [x] Command palette (Ctrl K), keyboard shortcuts, context menus
 - [x] First-launch home screen (3 steps), What's new, update states
 - [x] Mini player and menu bar: mini player (Ctrl M, always-on-top window) and notification-area icon with a quick menu (3 December, see below)
-- [ ] Title bar verified on macOS and Linux
+- [ ] Title bar verified on macOS and Linux (dropped with GPUI)
 - [x] CI: tests, clippy, rejection of hardcoded text in the ui crate
-- [ ] Windows, macOS and Linux packages: `cargo-packager` configuration (NSIS, DMG, AppImage, deb), icon, `mixtape://` scheme and release workflow written; no package built or installed yet
+- [x] (done in milestone 12, with Tauri) Windows, macOS and Linux packages: `cargo-packager` configuration (NSIS, DMG, AppImage, deb), icon, `mixtape://` scheme and release workflow written; no package built or installed yet
 - [ ] Legal review of the terms of service and licenses before public distribution (license inventory ready: `docs/legal/licences-tierces.md`)
 
 Done when: the app installs and updates on all three systems.
@@ -212,7 +236,7 @@ Two decisions block public distribution; the other points are known debts, plann
 
 **Decisions to make**
 
-- [ ] Project license: MIT/Apache, or GPL-3.0 to be able to reuse code from ytm-rs. None is declared in `Cargo.toml` for now.
+- [x] Project license: GPL-3.0 (`LICENSE`).
 - [ ] Review by a lawyer before any distribution: service terms of use, and DMCA takedown risk for librespot and YouTube extraction.
 
 **Known debts**

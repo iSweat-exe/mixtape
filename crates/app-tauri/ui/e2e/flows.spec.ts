@@ -70,6 +70,9 @@ test("a podcast is found, followed and gives its older episodes", async ({ app }
   await expect(app.getByRole("button", { name: "Show more" })).toHaveCount(0);
   expect(await asked(app, "podcast_more")).toEqual([{ show: "The Show", next: "older" }]);
 
+  // It was left ten minutes in.
+  await expect(app.locator(".track").filter({ hasText: "20 min left" })).toHaveCount(1);
+
   // The sample one is followed already.
   await app.getByRole("button", { name: "Following" }).click();
   expect(await asked(app, "toggle_podcast")).toEqual([
@@ -101,4 +104,32 @@ test("one click on the timeline is enough to move", async ({ app }) => {
   expect((await asked(app, "seek")).slice(1)).toEqual([{ ms: 20_000 }]);
   // The position actually played is shown again soon after.
   await expect(slider).toHaveValue("41000");
+});
+
+test("the play button keeps its size under the pointer", async ({ app }) => {
+  const size = async (within: string) => {
+    const play = app.locator(`${within} .transport .play`);
+    await app.mouse.move(0, 0);
+    const before = await play.evaluate((button) => getComputedStyle(button).width);
+    await play.hover();
+    return [before, await play.evaluate((button) => getComputedStyle(button).width)];
+  };
+  expect(await size(".player-bar")).toEqual(["40px", "40px"]);
+  await app
+    .locator(".player-bar")
+    .getByRole("button", { name: "Lyrics", exact: true })
+    .first()
+    .click();
+  expect(await size(".full-left")).toEqual(["58px", "58px"]);
+});
+
+test("the members of a playlist show the photo they sent", async ({ app }) => {
+  await app.locator(".sidebar").getByRole("button", { name: "Road trip" }).click();
+  const member = (name: string) => app.locator(".person-row").filter({ hasText: name });
+  const photo = member("Lea").locator(".avatar img");
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  // No photo: the initial. The lines of the tracks follow the same rule.
+  await expect(member("You").locator(".avatar")).toHaveText("S");
+  await expect(app.locator(".track .author img")).toHaveCount(2);
 });

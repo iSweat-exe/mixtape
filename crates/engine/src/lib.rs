@@ -34,12 +34,15 @@ pub use browse::{
     AccountLibrary, EpisodesDto, LikedTrack, LyricLine, LyricsDto, Page, PodcastDto, SearchPage,
     Shelf, Shelves, Tile, lyrics,
 };
-pub use controller::{Controller, Job};
-pub use desk::{Desk, Entry, Follow, HistoryPage, RADIO_BATCH, Ranked, network_from_input};
+pub use controller::{Controller, Job, ResumePoints};
+pub use desk::{
+    Desk, Entry, EpisodeDto, Follow, HistoryPage, RADIO_BATCH, Ranked, network_from_input,
+};
 pub use group_radio::RadioRequest;
 pub use import::{ImportDto, ImportNames, ImportSearch, Importer};
 pub use listening::{Ask, FriendDto, ListenDto, ListenInviteDto, ListenNotice, Listener};
 pub use m3u::parse_m3u;
+pub use mixtape_provider_ytmusic::parse::is_podcast;
 pub use mixtape_provider_ytmusic::{ScriptRunner, set_script_runner};
 pub use mixtape_userdata::history::Listen;
 pub use mixtape_userdata::podcasts::Show;
@@ -48,8 +51,8 @@ pub use notices::{Connection, Feed, Notice, Watcher};
 pub use output::Output;
 pub use pairing::{Offer, OfferStatus, apply_pairing, pairing_bundle, receive as receive_pairing};
 pub use playlists::{
-    AdditionDto, AuthorDto, MemberDto, OfferDto, PeerDto, PlaylistDto, PlaylistSummaryDto,
-    Playlists,
+    AdditionDto, AuthorDto, MemberDto, OfferDto, OwnDeviceDto, PeerDto, PlaylistDto,
+    PlaylistSummaryDto, Playlists,
 };
 pub use services::{Catalog, Resolved, Services};
 pub use session::Session;

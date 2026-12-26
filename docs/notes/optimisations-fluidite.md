@@ -1,5 +1,8 @@
 # Smoothness optimizations (to do)
 
+> [!NOTE]
+> Historical. This was written about the GPUI interface, removed in version 1.1.1: most of the files it names are gone. It is kept for the record.
+
 Survey of 2026-11-28. Principle to keep in mind: `AppShell` is a single GPUI
 view; every `cx.notify()`, every scroll and every animation frame rebuilds
 **the whole** displayed page. The cost of a render is therefore paid on every

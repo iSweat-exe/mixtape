@@ -1,7 +1,7 @@
 // The one way tracks are listed, with the same menu everywhere.
 import { useLayoutEffect, useRef, useState } from "react";
 
-import type { Track } from "../api/types";
+import type { Author, Episode, Track } from "../api/types";
 import { startDrag } from "../lib/drag";
 import { duration } from "../lib/format";
 import { useContextMenu } from "../hooks/useContextMenu";
@@ -12,9 +12,10 @@ import { rowKeys, trackKey } from "../lib/tracks";
 import { useLibrary } from "../state/library";
 import { useCurrentTrack, usePlayer, useServices } from "../state/services";
 import { IconButton } from "../ui/Button";
-import { Avatar, Cover } from "../ui/Cover";
+import { Cover } from "../ui/Cover";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { Grip } from "./Grip";
+import { PersonAvatar } from "./PersonAvatar";
 
 interface Props {
   tracks: Track[];
@@ -25,7 +26,7 @@ interface Props {
   /** The playlist these tracks are in. */
   within?: string;
   /** Who added each track, shown on its line. */
-  author?: (index: number) => { name: string; me: boolean } | null | undefined;
+  author?: (index: number) => Author | null | undefined;
   /** The list can be reordered: a phone shows a handle on each line. */
   onReorder?: (from: number, to: number) => void;
   /** Takes a track away: on a phone, a swipe to the left. */
@@ -104,7 +105,7 @@ function TrackRow({
   onPlay: () => void;
   extra?: MenuItem[];
   within?: string;
-  author?: { name: string; me: boolean } | null;
+  author?: Author | null;
   order?: { index: number; count: number; onMove: (from: number, to: number) => void };
 }) {
   const { t } = useServices();
@@ -113,6 +114,12 @@ function TrackRow({
   const { menu, onContextMenu } = useContextMenu();
   const playing = current !== null && trackKey(current) === trackKey(track);
   const drop = useDropOnPlaylist(track);
+  const episode = useLibrary().episodes.get(trackKey(track));
+  const left = ({ done, positionMs, durationMs }: Episode) => {
+    if (done) return t("episodePlayed");
+    if (durationMs === null) return t("episodeAt", { time: duration(positionMs) });
+    return t("episodeLeft", { minutes: Math.ceil((durationMs - positionMs) / 60_000) });
+  };
   return (
     <li className="track" aria-current={playing || undefined} onContextMenu={onContextMenu}>
       <button
@@ -130,13 +137,14 @@ function TrackRow({
           <span className="muted">
             {track.artist}
             {/* A phone has no room for their picture: their name follows the artist's. */}
+            {episode && <> · {left(episode)}</>}
             {author && <span className="narrow-by"> · {author.me ? t("you") : author.name}</span>}
           </span>
         </span>
       </button>
       {author && (
         <span className="author" title={t("addedBy", { name: author.name })}>
-          <Avatar name={author.name} size="s" />
+          <PersonAvatar person={author} size="s" />
         </span>
       )}
       <span className="muted time">{duration(track.durationMs)}</span>

@@ -1,0 +1,7 @@
+<svg width="256" height="256" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+    <title>Download</title>
+    <path fill="#121110" stroke="none" d="M 64 0 L 192 0 C 227.34622 0 256 28.653776 256 64 L 256 192 C 256 227.34622 227.34622 256 192 256 L 64 256 C 28.653776 256 0 227.34622 0 192 L 0 64 C 0 28.653776 28.653776 0 64 0 Z"/>
+    <g transform="matrix(5.83333 0 0 5.83333 58 58)">
+        <path fill="none" stroke="#c9ec4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M 12 3.5 L 12 14 M 7 9.5 L 12 14.5 L 17 9.5 M 3.5 15.5 L 3.5 16 C 3.5 18.485281 5.5147185 20.5 8 20.5 L 16 20.5 C 18.485281 20.5 20.5 18.485281 20.5 16 L 20.5 15.5"/>
+    </g>
+</svg>

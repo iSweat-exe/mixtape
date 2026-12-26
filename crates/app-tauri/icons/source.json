@@ -1,0 +1,6 @@
+{
+  "default": "../../../assets/brand/app-icons/mixtape-app-icon.svg",
+  "bg_color": "#121110",
+  "android_fg": "android-foreground.svg",
+  "android_monochrome": "android-foreground.svg"
+}

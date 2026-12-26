@@ -1,27 +1,24 @@
-// The application's mark and name.
-export function Mark({ width = 30 }: { width?: number }) {
-  return (
-    <svg
-      className="mark"
-      width={width}
-      height={Math.round((width * 222) / 334)}
-      viewBox="89 145 334 222"
-      aria-hidden="true"
-    >
-      <path
-        fill="currentColor"
-        fillRule="evenodd"
-        d="M145 145h222a56 56 0 0 1 56 56v110a56 56 0 0 1-56 56H145a56 56 0 0 1-56-56V201a56 56 0 0 1 56-56zM186 201h140a48.5 48.5 0 0 1 0 97H186a48.5 48.5 0 0 1 0-97zM228 249.5a28 28 0 1 1-56 0 28 28 0 0 1 56 0zM340 249.5a28 28 0 1 1-56 0 28 28 0 0 1 56 0z"
-      />
-    </svg>
-  );
+// The application's logo, from the brand kit (`assets/brand/logo`). The colours are in base.css.
+import type { CSSProperties } from "react";
+
+import symbolSmall from "../../../../../assets/brand/logo/symbol/mixtape-symbol-small.svg";
+import wordmark from "../../../../../assets/brand/logo/wordmark/mixtape-wordmark-black.svg";
+import symbol from "../../../../../assets/brand/logo/symbol/mixtape-symbol-black.svg";
+
+const shape = (file: string, style?: CSSProperties) =>
+  ({ ...style, "--icon": `url("${file}")` }) as CSSProperties;
+
+/** The cassette alone. Decorative: the name of the application is always near it. */
+export function Mark({ width = 72 }: { width?: number }) {
+  return <span className="mark" aria-hidden="true" style={shape(symbol, { width })} />;
 }
 
+/** The cassette and the name, for small places: the cassette is the one drawn for them. */
 export function Brand() {
   return (
-    <div className="logo">
-      <Mark />
-      mixtape
+    <div className="logo" role="img" aria-label="Mixtape">
+      <span className="mark small" style={shape(symbolSmall)} />
+      <span className="wordmark" style={shape(wordmark)} />
     </div>
   );
 }

@@ -44,7 +44,7 @@ function covered(page: Page, insets: Insets): Promise<string[]> {
         left = Math.max(left, box.left);
         // The page passes behind the status bar and the home indicator, under a fade: what is
         // there can be scrolled clear.
-        if (at.tagName === "MAIN") {
+        if (at.matches("main, .phone-scroll")) {
           top = Math.max(top, inset.top);
           bottom = Math.min(bottom, window.innerHeight - inset.bottom);
         }
@@ -93,3 +93,34 @@ for (const phone of PHONES) {
     }
   });
 }
+
+test("the lyrics under the player pass behind the home indicator", async ({ app: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await cover(page, PHONES[0].insets);
+  await page
+    .locator(".player-bar")
+    .getByRole("button", { name: "Open the player" })
+    .first()
+    .click();
+  const card = page.locator(".lyrics-preview");
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(600);
+  const edges = () =>
+    page.evaluate(() => {
+      const bottom = (of: string) => document.querySelector(of)!.getBoundingClientRect().bottom;
+      return {
+        scroller: bottom(".phone-scroll"),
+        controls: bottom(".phone-more"),
+        card: bottom(".lyrics-preview"),
+      };
+    });
+  // Not cut above the indicator, and the controls stay clear of it.
+  const before = await edges();
+  expect(before.scroller).toBe(844);
+  expect(before.controls).toBeLessThan(844 - 34);
+  await page.locator(".phone-scroll").evaluate((scroller) => {
+    scroller.scrollTop = scroller.scrollHeight;
+  });
+  // The end of the card can be read above it.
+  expect((await edges()).card).toBeLessThanOrEqual(844 - 34);
+});
