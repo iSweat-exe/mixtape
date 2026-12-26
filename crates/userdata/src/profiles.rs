@@ -277,6 +277,16 @@ impl Profiles {
         self.save()
     }
 
+    /// The name given to a profile. `None` if it was never named: the name of the system
+    /// account, shown in its place on this device, is not for others to see.
+    pub fn chosen_name(
+        &self,
+        id: &str,
+    ) -> Option<String> {
+        let profile = self.stored.profiles.iter().find(|p| p.id == id)?;
+        profile.name.clone().filter(|name| !name.is_empty())
+    }
+
     pub fn rename(
         &mut self,
         id: &str,
@@ -346,6 +356,16 @@ mod tests {
         assert!(!profiles.needs_picker(), "a single profile starts directly");
         assert_eq!(profiles.list()[0].display_name("Me"), "Me");
         assert!(!profiles.list()[0].sync_id.is_empty());
+    }
+
+    #[test]
+    fn only_a_chosen_name_is_given_to_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut profiles = Profiles::load_from(file(&dir));
+        assert_eq!(profiles.chosen_name(DEFAULT_PROFILE), None);
+        profiles.rename(DEFAULT_PROFILE, " Ana ").unwrap();
+        assert_eq!(profiles.chosen_name(DEFAULT_PROFILE).as_deref(), Some("Ana"));
+        assert_eq!(profiles.chosen_name("unknown"), None);
     }
 
     #[test]

@@ -51,7 +51,7 @@ function Content({ tab, name }: { tab: SettingsTab; name: string }) {
     case "profile":
       return <Profile name={name} />;
     case "network":
-      return <Network />;
+      return <Network profile={name} />;
     case "notifications":
       return <Notifications />;
     case "discord":

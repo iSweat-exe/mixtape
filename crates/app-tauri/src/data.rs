@@ -97,9 +97,16 @@ pub fn add_profile(name: String) -> Result<Vec<ProfileDto>, String> {
 }
 
 #[tauri::command]
-pub fn rename_profile(name: String) -> Result<(), String> {
+pub fn rename_profile(
+    core: State<'_, Core>,
+    name: String,
+) -> Result<(), String> {
     let mut profiles = Profiles::load();
     profiles.rename(&layout::active_profile(), &name).map_err(|e| e.to_string())?;
+    // No profile open yet: the name is read when it opens.
+    if let Ok(running) = core.get() {
+        running.publish_name();
+    }
     Ok(())
 }
 

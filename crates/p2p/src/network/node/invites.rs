@@ -50,7 +50,7 @@ impl Inner {
         Ok(Invite {
             playlist: *id,
             title: view.title,
-            inviter: self.pseudo.clone(),
+            inviter: self.pseudo(),
             track_count: view.tracks.len() as u32,
             host: self.endpoint.addr(),
             capability,

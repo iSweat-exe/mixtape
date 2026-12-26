@@ -11,6 +11,7 @@ use mixtape_engine::{
     Ask, Controller, Desk, Follow, Importer, Listener, Output, Playlists, RADIO_BATCH,
     RadioRequest, Services, Session, Watcher,
 };
+use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
@@ -111,6 +112,13 @@ impl Core {
     }
 }
 
+/// The name friends see: the one of the network settings, otherwise the profile's.
+fn shown_name(network: &NetworkSettings) -> Option<String> {
+    network
+        .pseudo()
+        .or_else(|| Profiles::load().chosen_name(&mixtape_core::layout::active_profile()))
+}
+
 fn share(
     slot: &Mutex<Sharing>,
     network: &NetworkSettings,
@@ -124,7 +132,11 @@ fn share(
         }
         Err(e) => Sharing::Failed(e),
     };
-    *slot.lock().unwrap_or_else(|e| e.into_inner()) = next;
+    *slot.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+    // Read once the node can be reached: a profile renamed before that did not reach it.
+    if let Sharing::Ready(playlists) = next {
+        playlists.set_name(shown_name(network));
+    }
     notify_playlists();
 }
 
@@ -217,6 +229,13 @@ impl Running {
         *self.sharing.lock().unwrap_or_else(|e| e.into_inner()) = Sharing::Starting;
         notify_playlists();
         share(&self.sharing, &self.desk.settings().network, self.desk.clone());
+    }
+
+    /// Gives friends the current name, without stopping what is shared.
+    pub fn publish_name(&self) {
+        if let Ok(playlists) = self.playlists() {
+            playlists.set_name(shown_name(&self.desk.settings().network));
+        }
     }
 
     fn run(&self) {

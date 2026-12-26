@@ -204,6 +204,14 @@ impl Playlists {
         self.0.node().set_avatar(avatar);
     }
 
+    /// The name friends see from now on.
+    pub fn set_name(
+        &self,
+        name: Option<String>,
+    ) {
+        self.0.node().set_pseudo(name);
+    }
+
     /// Starts the node. Blocking.
     pub fn start(settings: &NetworkSettings) -> Result<Self, String> {
         let service = Service::start(settings.config(), settings.pseudo()).map_err(err)?;

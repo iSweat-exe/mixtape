@@ -35,6 +35,16 @@ impl Node {
         self.update_presence(|p| p.avatar = avatar);
     }
 
+    /// Name shown to friends from now on. The playlists already created or joined keep the one
+    /// they were signed with.
+    pub fn set_pseudo(
+        &self,
+        pseudo: Option<String>,
+    ) {
+        self.inner.set_pseudo(pseudo);
+        self.update_presence(|_| {});
+    }
+
     /// Updates my presence and sends it to connected friends if it changed.
     fn update_presence(
         &self,
@@ -43,7 +53,7 @@ impl Node {
         let presence = {
             let mut mine = self.inner.my_presence.lock().unwrap_or_else(|e| e.into_inner());
             let mut next = mine.clone();
-            next.pseudo = self.inner.pseudo.clone();
+            next.pseudo = self.inner.pseudo();
             change(&mut next);
             if *mine == next {
                 return;

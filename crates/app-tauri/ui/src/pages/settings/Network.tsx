@@ -9,11 +9,11 @@ import { TextField, Toggle } from "../../ui/fields";
 import { Icon } from "../../ui/Icon";
 import { Card, Loaded } from "../../ui/layout";
 
-export function Network() {
+export function Network({ profile }: { profile: string }) {
   return (
     <>
       <Diagnostic />
-      <Sharing />
+      <Sharing profile={profile} />
     </>
   );
 }
@@ -65,7 +65,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Sharing() {
+function Sharing({ profile }: { profile: string }) {
   const { api, t, run } = useServices();
   const { settings, update, reload } = useSettings();
   const { relay, dns, pseudo, offline } = settings.network;
@@ -108,6 +108,7 @@ function Sharing() {
       <TextField
         label={t("memberName")}
         value={name}
+        placeholder={profile}
         onChange={(event) => setName(event.target.value)}
       />
       <Button

@@ -114,7 +114,7 @@ pub struct NetworkSettings {
     pub relay: mixtape_share::RelayChoice,
     /// DNS directory: `dns.iroh.link` by default, or self-hosted.
     pub dns: mixtape_share::DnsChoice,
-    /// Display name shown to members of shared playlists.
+    /// Name shown to friends. Empty: the name of the profile.
     pub pseudo: String,
     /// "Work offline": no connection to peers.
     pub offline: bool,

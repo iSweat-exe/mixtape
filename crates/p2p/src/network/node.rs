@@ -244,7 +244,8 @@ pub(crate) struct State {
 
 pub(crate) struct Inner {
     pub(crate) identity: Identity,
-    pub(crate) pseudo: Option<String>,
+    /// Name shown to friends. It can change while the node runs.
+    pseudo: Mutex<Option<String>>,
     config: NetworkConfig,
     pub(crate) endpoint: Endpoint,
     pub(super) store: Option<Store>,
@@ -256,6 +257,19 @@ pub(crate) struct Inner {
     memory: MemoryLookup,
     pub(crate) my_presence: Mutex<Presence>,
     pub(super) own: Own,
+}
+
+impl Inner {
+    pub(crate) fn pseudo(&self) -> Option<String> {
+        self.pseudo.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(super) fn set_pseudo(
+        &self,
+        pseudo: Option<String>,
+    ) {
+        *self.pseudo.lock().unwrap_or_else(|e| e.into_inner()) = pseudo;
+    }
 }
 
 impl std::fmt::Debug for Inner {
@@ -325,7 +339,7 @@ impl Node {
         });
         let inner = Arc::new(Inner {
             identity,
-            pseudo,
+            pseudo: Mutex::new(pseudo),
             config,
             endpoint: endpoint.clone(),
             store,
@@ -387,7 +401,7 @@ impl Node {
         let join = SharedPlaylist::join_entry(
             &self.inner.identity,
             invite.capability.clone(),
-            self.inner.pseudo.clone(),
+            self.inner.pseudo(),
         );
         let inserted = {
             let mut st = self.inner.lock();

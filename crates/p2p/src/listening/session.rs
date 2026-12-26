@@ -289,7 +289,7 @@ impl Node {
         Ok(ListenInvite {
             session: l.id,
             host_user: self.inner.identity.user(),
-            host_pseudo: self.inner.pseudo.clone(),
+            host_pseudo: self.inner.pseudo(),
             host: self.inner.endpoint.addr(),
             title: l.title.clone(),
             playlist: l.playlist,
@@ -601,7 +601,7 @@ impl Inner {
         // The service is unknown until the app reports what is actually playing: the
         // first connected service is not what this device listens through.
         Seen {
-            pseudo: self.pseudo.clone(),
+            pseudo: self.pseudo(),
             provider: None,
             status: ListenStatus::Paused,
             offset_ms: None,
