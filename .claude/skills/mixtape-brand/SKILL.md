@@ -117,6 +117,7 @@ An image that changes with the reader's theme:
 
 - Write in `alt` what the image says. Leave it empty for a decorative one.
 - One hero per page. Section icons are 28 px wide, buttons 44 px high.
+- An icon before a title changes its anchor: `## <img …> Install` is reached with `#-install`, not `#install`.
 - A button that leads nowhere is worse than none. There is no Discord or website link yet, so `discord.svg` and `website.svg` wait.
 - Check that a card is true before you use it. `cards/friends.svg` says friends see what each other listens to, which the application does not do outside a listening session.
 - Shields.io badges: `labelColor=121110&color=C9EC4B`.

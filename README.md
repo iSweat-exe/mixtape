@@ -25,15 +25,15 @@
 </p>
 
 <p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#first-steps">First steps</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#services">Services</a> ·
-  <a href="#phones-and-your-other-devices">Phones</a> ·
-  <a href="#shortcuts">Shortcuts</a> ·
-  <a href="#your-data">Your data</a> ·
-  <a href="#troubleshooting">Troubleshooting</a> ·
-  <a href="#build-it-yourself">Build it yourself</a>
+  <a href="#-install">Install</a> ·
+  <a href="#-first-steps">First steps</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#-services">Services</a> ·
+  <a href="#-phones-and-your-other-devices">Phones</a> ·
+  <a href="#-shortcuts">Shortcuts</a> ·
+  <a href="#-your-data">Your data</a> ·
+  <a href="#-troubleshooting">Troubleshooting</a> ·
+  <a href="#-build-it-yourself">Build it yourself</a>
 </p>
 
 <p align="center">
