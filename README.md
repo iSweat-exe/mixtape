@@ -117,12 +117,16 @@ Windows is the reference platform. macOS and Linux are less tested.
 
 <table>
   <tr>
-    <td width="50%"><img src="assets/readme/search.png" alt="Search results from several services in one list" /></td>
-    <td width="50%"><img src="assets/readme/settings-light.png" alt="Settings, Appearance tab, Bobine light theme" /></td>
+    <td width="50%"><img src="assets/readme/playlist.webp" alt="A shared playlist: its track, its members and what happened in it"></td>
+    <td width="50%"><img src="assets/readme/search.webp" alt="One search with results from YouTube Music and Deezer"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/readme/podcast.png" alt="A podcast: one episode shows how many minutes are left" /></td>
-    <td width="50%"><img src="assets/readme/phones.png" alt="Mixtape on a phone: the home page, a playlist and the player" /></td>
+    <td width="50%"><img src="assets/readme/lyrics.webp" alt="The large player, with the lyrics following the song"></td>
+    <td width="50%"><img src="assets/readme/phones.png" alt="Mixtape at the size of a phone: home, a playlist, a search and the player"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/readme/podcast.png" alt="A podcast: one episode shows how many minutes are left"></td>
+    <td width="50%"><img src="assets/readme/settings-light.png" alt="Settings, Appearance tab, Bobine light theme"></td>
   </tr>
 </table>
 
