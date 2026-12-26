@@ -17,6 +17,7 @@ The application is the Tauri one (`crates/app-tauri`), for Windows, macOS, Linux
 ### Milestone 13 · Own devices (version 1.1.1)
 
 - [x] Every podcast episode starts again where it was left
+- [x] Short invitation links
 - [x] Paired devices keep likes, podcasts, history and settings alike
 - [x] GPUI interface, its installer and the browser prototype removed
 - [x] End to end tests of the interface in CI; Android and iOS checks are required
