@@ -126,10 +126,12 @@ impl State {
         }
         // Both lists start with the latest. What was there before anything was remembered gets
         // the first moments of time: any later change on another device wins.
+        // What is found later is dated just before now, never now: a like made in the same
+        // millisecond is still the latest.
         let (count, now) = (new.len() as u64, now_ms());
         for (i, (key, value)) in new.into_iter().enumerate() {
             let rank = count - i as u64;
-            let at = if first { rank } else { now.saturating_sub(count) + rank };
+            let at = if first { rank } else { now.saturating_sub(count + 1) + rank };
             self.own.items_mut().change(key, value, at);
         }
         self.write_own();
