@@ -11,6 +11,7 @@
 - `docs/roadmap/milestones.md`: project milestones
 - `docs/notes/optimisations-fluidite.md`: smoothness of the GPUI interface, removed in 1.1.1 (historical)
 - `docs/audit-code-reduction.md`: Rust code size audit, from before the GPUI interface was removed (historical, 2026-12-03)
+- `assets/brand/README.md`: every logo, icon and banner of the brand; `.claude/skills/mixtape-brand/SKILL.md` says how to use them
 - `crates/app-tauri/README.md`: running, testing and publishing the application, phones, pairing
 
 ---

@@ -56,11 +56,14 @@
   --ok: #8fd0a0;
   --middling: #e8c170;
   --bad: #f49484;
+  /* Tape Lime (assets/brand/colors): the logo, not the accent. */
+  --brand: #c9ec4b;
   --radius: 16px;
   --gap: 16px;
 }
 /* The same three states, dark enough for a light surface. */
 :root[data-theme="bobine-light"] {
+  --brand: #121110;
   --shade: var(--surface);
   --ok: #1f7a45;
   --middling: #8a5a00;

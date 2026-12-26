@@ -150,11 +150,8 @@
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  padding: 0 10px;
+  gap: 4px;
+  padding: 0 6px;
 }
 .nav-links {
   display: flex;

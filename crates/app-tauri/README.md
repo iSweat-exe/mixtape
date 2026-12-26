@@ -35,6 +35,7 @@ formats and tests. Only the end to end tests add one tool, Playwright.
 - `ui/src/state/`: shared state (playback, likes, playlists, settings, navigation).
 - `ui/src/ui/`: generic controls. `ui/src/components/`: track lists and cards.
 - `ui/src/layout/`, `ui/src/pages/`, `ui/src/dialogs/`: the screens.
+- `icons/`: the application icons, made from `assets/brand` (see the `mixtape-brand` skill).
 - `ui/src/styles/`: themes first (`tokens.css`), phones last (`narrow.css`).
 - Texts: `ui/src/i18n/`, inside the interface so the development server rereads them.
 

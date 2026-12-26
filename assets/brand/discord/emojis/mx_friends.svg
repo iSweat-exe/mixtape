@@ -1,0 +1,9 @@
+<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+    <title>friends-fill</title>
+    <path fill="#c9ec4b" stroke="none" d="M 19 0 L 45 0 C 55.493412 0 64 8.50659 64 19 L 64 45 C 64 55.493412 55.493412 64 45 64 L 19 64 C 8.50659 64 0 55.493412 0 45 L 0 19 C -0 8.50659 8.50659 0 19 0 Z"/>
+    <g transform="matrix(1.75 0 0 1.75 11 11)">
+        <path fill="#121110" stroke="#121110" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M 12.2 7.7 C 12.2 9.467311 10.767311 10.9 9 10.9 C 7.2326884 10.9 5.8 9.467311 5.8 7.7 C 5.8 5.9326887 7.2326884 4.5 9 4.5 C 10.767311 4.5 12.2 5.9326887 12.2 7.7 Z"/>
+        <path fill="#121110" stroke="#121110" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M 2.8 20.5 C 2.8 17.075834 5.5758348 14.3 9 14.3 C 12.424165 14.3 15.2 17.075834 15.2 20.5 Z"/>
+        <path fill="none" stroke="#121110" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M 15.5 4.7 C 16.673094 5.237579 17.425228 6.4095974 17.425228 7.7 C 17.425228 8.990402 16.673094 10.162421 15.5 10.7 M 18 14.7 C 20.03653 15.777718 21.30744 17.8959 21.3 20.2"/>
+    </g>
+</svg>

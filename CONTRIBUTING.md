@@ -32,7 +32,7 @@ bun install --cwd ui
 
 ## Skills for coding agents
 
-`.claude/skills` holds two skills taken from [Metrolist](https://github.com/MetrolistGroup/Metrolist/tree/main/skills): `ponytail` for code, `unslop` for texts.
+`.claude/skills` holds two skills taken from [Metrolist](https://github.com/MetrolistGroup/Metrolist/tree/main/skills): `ponytail` for code, `unslop` for texts. A third one, `mixtape-brand`, says how to use the logo, colours and icons of `assets/brand`. Read it before changing anything people see.
 
 ## Documentation
 
