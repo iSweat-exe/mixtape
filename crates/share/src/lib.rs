@@ -12,6 +12,7 @@
 //! - [`update`]: Loro update wrapped in a signed message;
 //! - [`playlist`]: the shared document, rebuilt from accepted messages only;
 //! - [`invite`]: `mixtape://join/…` invitation link;
+//! - [`code`]: the short form of these links;
 //! - [`activity`]: activity feed rebuilt from signed messages;
 //! - [`listen`]: synchronized listening, guest rights, messages;
 //! - [`social`]: friends, presence and the listen log;
@@ -36,7 +37,7 @@ pub mod config;
 pub mod personal;
 pub mod social;
 
-pub use access::{acl, invite, link};
+pub use access::{acl, code, invite, link};
 pub use crypto::{codec, keys};
 pub use listening::{listen, view};
 pub use playlists::{activity, playlist, update};

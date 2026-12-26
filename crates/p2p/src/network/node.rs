@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
 use super::config::NetworkConfigExt;
+use super::directory::Directory;
 use super::own_devices::{self, Own};
 use crate::acl::{AclBody, AclEntry, PlaylistId, Role};
 use crate::config::{NetworkConfig, RelayChoice};
@@ -247,6 +248,8 @@ pub(crate) struct Inner {
     /// Name shown to friends. It can change while the node runs.
     pseudo: Mutex<Option<String>>,
     config: NetworkConfig,
+    /// Where short links are kept.
+    pub(super) directory: Mutex<Option<Directory>>,
     pub(crate) endpoint: Endpoint,
     pub(super) store: Option<Store>,
     state: Mutex<State>,
@@ -340,6 +343,7 @@ impl Node {
         let inner = Arc::new(Inner {
             identity,
             pseudo: Mutex::new(pseudo),
+            directory: Mutex::new(Directory::of(&config)),
             config,
             endpoint: endpoint.clone(),
             store,
@@ -390,7 +394,7 @@ impl Node {
         &self,
         link: &str,
     ) -> Result<PlaylistId> {
-        let invite = Invite::parse(link)?;
+        let invite = Invite::parse(&self.full_link(crate::invite::SCHEME, link).await?)?;
         if invite.is_expired(now_ms()) {
             return Err(Error::InviteExpired);
         }

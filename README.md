@@ -199,6 +199,7 @@ These leave your device:
 - requests to the music services you use and to lyrics providers
 - a check on GitHub for updates, and for the list of clients YouTube accepts
 - shared playlists and listening sessions, encrypted, to the other members
+- your invitations, encrypted, to the public directory of [iroh](https://www.iroh.computer), so that links stay short. Only someone who has the link can read them
 - what your own devices tell each other
 - what you play, to Last.fm and Discord, only if you turn them on
 

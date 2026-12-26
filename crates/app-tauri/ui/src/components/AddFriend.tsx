@@ -2,6 +2,7 @@
 import { useState } from "react";
 
 import { useMemberships } from "../hooks/useMemberships";
+import { copyWhenReady } from "../lib/clipboard";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { Button } from "../ui/Button";
@@ -34,9 +35,9 @@ export function AddFriend({ onDone }: { onDone?: () => void }) {
             icon={made ? "check" : "link"}
             onClick={() =>
               run(async () => {
-                const invitation = await api.playlists.invite(playlist.id, "editor");
-                setMade(invitation);
-                await navigator.clipboard?.writeText(invitation);
+                const invitation = api.playlists.invite(playlist.id, "editor");
+                void invitation.then(setMade, () => {});
+                await copyWhenReady(invitation);
               })
             }
           >

@@ -343,7 +343,8 @@ impl Node {
         &self,
         link: &str,
     ) -> Result<()> {
-        self.join_listening(ListenInvite::parse(link)?).await
+        let link = self.full_link(crate::listen::LISTEN_SCHEME, link).await?;
+        self.join_listening(ListenInvite::parse(&link)?).await
     }
 
     /// Joins a session: checks the capability, then enters the topic through the host's

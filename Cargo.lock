@@ -4093,6 +4093,7 @@ dependencies = [
  "bytes",
  "data-encoding",
  "iroh",
+ "iroh-dns",
  "iroh-gossip",
  "loro",
  "mixtape-core",
@@ -4232,6 +4233,7 @@ dependencies = [
 name = "mixtape-share"
 version = "1.1.1-rc.1"
 dependencies = [
+ "aes-gcm",
  "blake3",
  "data-encoding",
  "getrandom 0.2.17",
