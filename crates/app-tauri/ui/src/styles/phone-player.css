@@ -44,6 +44,10 @@
 .phone-scroll {
   flex: 1;
   min-height: 0;
+  /* Down to the edge of the screen, behind the home indicator: the card would be cut above it.
+     The padding keeps the controls clear of it, and the end of the card once scrolled. */
+  margin-bottom: calc(-1 * var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
   overflow-y: auto;
   scrollbar-width: none;
   container-type: size;
