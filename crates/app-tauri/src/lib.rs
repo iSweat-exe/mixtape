@@ -171,6 +171,7 @@ pub fn run() -> Result<(), Error> {
             profile::backup_now,
             profile::background_file,
             profile::photo,
+            profile::member_photos,
             profile::set_photo,
             profile::remove_photo,
             profile::open_source,

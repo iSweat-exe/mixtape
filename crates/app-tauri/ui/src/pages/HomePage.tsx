@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import type { Addition, PlaylistSummary, Shelf as ShelfData, Track } from "../api/types";
+import { PeopleStack, PersonAvatar } from "../components/PersonAvatar";
 import { PlaylistOffers } from "../components/PlaylistOffers";
 import { ServiceBadge } from "../components/ServiceBadge";
 import { PageCards, TrackCard, TrackCards } from "../components/Tiles";
@@ -14,7 +15,7 @@ import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { useSettings } from "../state/settings";
 import { Button, IconButton } from "../ui/Button";
-import { Avatar, AvatarStack, Cover } from "../ui/Cover";
+import { Cover } from "../ui/Cover";
 import { Icon } from "../ui/Icon";
 import { Loaded, Section } from "../ui/layout";
 import { Shelf } from "../ui/Shelf";
@@ -61,7 +62,7 @@ function FriendsOnline() {
   const online = useListening().friends.filter((friend) => friend.online);
   return (
     <button type="button" className="online muted" onClick={() => go({ page: "friends" })}>
-      <AvatarStack names={online.map((friend) => friend.name)} size="l" />
+      <PeopleStack people={online} size="l" />
       {t("friendsOnline", { count: online.length })}
     </button>
   );
@@ -193,7 +194,7 @@ function Additions({ list }: { list: Addition[] }) {
         <Added
           key={`${trackKey(addition.track)}:${index}`}
           track={addition.track}
-          by={addition.by}
+          by={{ user: addition.user, name: addition.by }}
           onPlay={() => play(index)}
         />
       ))}
@@ -201,14 +202,22 @@ function Additions({ list }: { list: Addition[] }) {
   );
 }
 
-function Added({ track, by, onPlay }: { track: Track; by: string; onPlay: () => void }) {
+function Added({
+  track,
+  by,
+  onPlay,
+}: {
+  track: Track;
+  by: { user: string; name: string };
+  onPlay: () => void;
+}) {
   const { t } = useServices();
   return (
-    <div className="tile-badge" title={t("addedBy", { name: by })}>
+    <div className="tile-badge" title={t("addedBy", { name: by.name })}>
       <TrackCard track={track} onPlay={onPlay} />
-      <Avatar name={by} />
+      <PersonAvatar person={by} />
       {/* On a phone the name takes the place of the artist and of the picture. */}
-      <small className="muted ell narrow-by">{t("byName", { name: by })}</small>
+      <small className="muted ell narrow-by">{t("byName", { name: by.name })}</small>
     </div>
   );
 }

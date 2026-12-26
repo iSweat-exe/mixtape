@@ -29,6 +29,8 @@ interface Library {
   /** Changes each time another device of this person sends something. */
   received: number;
   playlists: PlaylistList;
+  /** The photos of the members and friends, by user. */
+  photos: Record<string, string>;
   /** Changes each time a playlist or a peer does. */
   revision: number;
   account: Async<AccountLibrary>;
@@ -42,7 +44,7 @@ const STARTING: PlaylistList = { state: "starting", items: [] };
 const NO_SPOTIFY: SpotifyLibrary = { playlists: [], liked: [] };
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
-  const { api, run } = useServices();
+  const { api, run, photoRevision } = useServices();
   const [revision, setRevision] = useState(0);
   const [received, setReceived] = useState(0);
   const episodes = useEpisodes(received);
@@ -51,6 +53,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     revision: received,
   });
   const playlists = useAsync("playlists", () => api.playlists.list(), { revision });
+  const photos = useAsync("member-photos", () => api.profile.memberPhotos(), {
+    // Both only go up: the sum changes with either.
+    revision: revision + photoRevision,
+  });
   const account = useAsync("account", () => api.catalog.accountLibrary());
   const spotify = useAsync("spotify", () => api.spotify.status());
   const spotifyLibrary = useAsync("spotify-library", () => api.spotify.library());
@@ -75,6 +81,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     episodes,
     received,
     playlists: playlists.data ?? STARTING,
+    photos: photos.data ?? {},
     revision,
     account: { ...account, data: account.data ?? NOTHING },
     spotify,

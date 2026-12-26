@@ -1,6 +1,7 @@
 //! Settings › Profile and the profile screen: export, import, backup to a synchronized
 //! folder, photo, and the files the interface displays.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use mixtape_core::layout;
@@ -139,6 +140,25 @@ fn publish_photo(
 pub fn photo(app: AppHandle) -> Result<Option<String>, String> {
     let _ = avatars::load_mine();
     shown(&app, avatars::mine())
+}
+
+/// The photos of the members and friends, by user.
+#[tauri::command]
+pub async fn member_photos(
+    app: AppHandle,
+    core: State<'_, Core>,
+) -> Result<HashMap<String, String>, String> {
+    let playlists = core.get()?.playlists()?;
+    blocking(move || {
+        let mut found = HashMap::new();
+        for (user, path) in playlists.photos() {
+            if let Some(path) = shown(&app, Some(path))? {
+                found.insert(user, path);
+            }
+        }
+        Ok(found)
+    })
+    .await
 }
 
 /// Takes a picture as the profile photo, cropped to a square, and sends it to friends.

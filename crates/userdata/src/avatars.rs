@@ -57,9 +57,13 @@ fn load_cached() -> HashMap<[u8; 32], PathBuf> {
     out
 }
 
-/// A user's picture, if one is known.
-pub fn path_of(user: &PublicKey) -> Option<PathBuf> {
-    registry(|r| r.get(user.as_bytes()).cloned())
+/// The pictures known, mine included, each with the key of its owner.
+pub fn known() -> Vec<(PublicKey, PathBuf)> {
+    registry(|r| {
+        r.iter()
+            .filter_map(|(key, path)| Some((PublicKey::from_bytes(key).ok()?, path.clone())))
+            .collect()
+    })
 }
 
 /// My picture, for display (sidebar, settings).
@@ -164,13 +168,16 @@ pub fn set_my_key(me: &PublicKey) {
     });
 }
 
-/// Picture received from a friend. Without an announced picture, the last known one stays:
-/// an offline friend announces nothing. An unreadable image is ignored.
+/// What a friend announced: their picture, or none if they removed it. Only for friends who
+/// announced something: the last picture of the others stays. An unreadable image is ignored.
 pub fn update_friend(
     user: &PublicKey,
     bytes: Option<&[u8]>,
 ) {
     let Some(bytes) = bytes else {
+        if let Some(path) = registry(|r| r.remove(user.as_bytes())) {
+            let _ = std::fs::remove_file(path);
+        }
         return;
     };
     let current = registry(|r| r.get(user.as_bytes()).cloned());
@@ -178,14 +185,23 @@ pub fn update_friend(
     if current.is_some_and(|p| p.to_string_lossy().ends_with(&name)) {
         return;
     }
-    let readable =
-        image::load_from_memory(bytes).is_ok_and(|img| img.width() <= 1024 && img.height() <= 1024);
-    if !readable {
+    if !is_small_picture(bytes) {
         return;
     }
     if let Some(path) = write_cached(&user.to_z32(), bytes) {
         registry(|r| r.insert(*user.as_bytes(), path));
     }
+}
+
+/// Whether these bytes, which come from someone else, are a picture worth showing. Its size is
+/// read before it is decoded: a small file can announce a huge picture.
+fn is_small_picture(bytes: &[u8]) -> bool {
+    let size = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_dimensions().ok());
+    size.is_some_and(|(width, height)| width <= 1024 && height <= 1024)
+        && image::load_from_memory(bytes).is_ok()
 }
 
 #[cfg(test)]

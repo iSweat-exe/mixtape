@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Member, Peer, Playlist, Role, Visibility } from "../api/types";
 import { Latency, usePeers } from "../components/Latency";
+import { PeopleStack, PersonAvatar } from "../components/PersonAvatar";
 import { PlayButtons } from "../components/PlayButtons";
 import { PlaylistActivity } from "../components/PlaylistActivity";
 import { TrackList } from "../components/TrackList";
@@ -12,7 +13,7 @@ import { useLibrary } from "../state/library";
 import { useNavigation } from "../state/navigation";
 import { useServices } from "../state/services";
 import { Button, IconButton } from "../ui/Button";
-import { Avatar, AvatarStack, Cover } from "../ui/Cover";
+import { Cover } from "../ui/Cover";
 import { Select, TextField } from "../ui/fields";
 import { base64Of } from "../lib/files";
 import { EmptyState, Loaded, Section } from "../ui/layout";
@@ -125,7 +126,7 @@ function Hero({ playlist, onEdit }: { playlist: Playlist; onEdit: () => void }) 
           <h1>{playlist.title}</h1>
           {playlist.description && <p className="muted">{playlist.description}</p>}
           <div className="byline">
-            <AvatarStack names={members.map((member) => member.name)} />
+            <PeopleStack people={members} />
             <span className="muted">
               {t("trackCount", { count: tracks.length })}
               {minutes > 0 && ` · ${t("durationMinutes", { count: minutes })}`}
@@ -179,7 +180,7 @@ function MemberRow({
   const role: Exclude<Role, ""> = member.role || "reader";
   return (
     <div className="person-row">
-      <Avatar name={member.name} online={member.online} />
+      <PersonAvatar person={member} online={member.online} />
       <span className="names">
         <span>{member.me ? t("activityYou") : member.name}</span>
         <small>{t(`role_${role}`)}</small>

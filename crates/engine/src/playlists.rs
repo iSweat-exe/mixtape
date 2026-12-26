@@ -2,6 +2,7 @@
 //! application (same identity, same copy on disk).
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,6 +13,7 @@ use mixtape_share::personal::Personal;
 use mixtape_share::{
     ActivityKind, LinkKind, PlaylistId, PlaylistSettings, PlaylistView, Role, Visibility,
 };
+use mixtape_userdata::avatars;
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
 
@@ -62,6 +64,7 @@ pub struct PlaylistDto {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorDto {
+    pub user: String,
     pub name: String,
     pub me: bool,
 }
@@ -114,6 +117,8 @@ pub struct OwnDeviceDto {
 pub struct AdditionDto {
     pub track: TrackDto,
     pub by: String,
+    /// The key of that person.
+    pub user: String,
     pub playlist_id: String,
     pub playlist: String,
     /// Milliseconds since the Unix epoch.
@@ -204,6 +209,23 @@ impl Playlists {
         self.0.node().set_avatar(avatar);
     }
 
+    /// The pictures of the people met here, by user. Those of friends who are away are the
+    /// last ones they sent.
+    pub fn photos(&self) -> Vec<(String, PathBuf)> {
+        let node = self.0.node();
+        avatars::set_my_key(&node.identity().user());
+        for friend in node.friends() {
+            // Neither: nothing was announced since the launch.
+            if friend.avatar.is_some() || friend.app_version.is_some() {
+                avatars::update_friend(&friend.user, friend.avatar.as_deref());
+            }
+        }
+        avatars::known()
+            .into_iter()
+            .map(|(user, path)| (user.to_string(), path))
+            .collect()
+    }
+
     /// The name friends see from now on.
     pub fn set_name(
         &self,
@@ -275,6 +297,7 @@ impl Playlists {
                             .added_by_pseudo
                             .clone()
                             .unwrap_or_else(|| author.to_string().chars().take(8).collect()),
+                        user: author.to_string(),
                         playlist_id: p.id.to_string(),
                         playlist: p.title.clone(),
                         at: entry.added_at_ms,
@@ -330,7 +353,7 @@ impl Playlists {
                         .added_by_pseudo
                         .clone()
                         .unwrap_or_else(|| author.to_string().chars().take(8).collect());
-                    Some(AuthorDto { name, me: author == me })
+                    Some(AuthorDto { user: author.to_string(), name, me: author == me })
                 })
                 .collect(),
             members,
@@ -413,7 +436,7 @@ impl Playlists {
         let cover = match picture {
             Some(text) => {
                 let bytes = BASE64.decode(text.as_bytes()).map_err(err)?;
-                Some(mixtape_userdata::avatars::square_jpeg(&bytes)?)
+                Some(avatars::square_jpeg(&bytes)?)
             }
             None => None,
         };

@@ -133,6 +133,10 @@ export const tauriApi: Api = {
     background: async (video) => address(await invoke("background_file", { video })),
     chooseBackground: (video) => (video ? pick("Video", VIDEOS) : pick("Image", PICTURES)),
     photo: async () => address(await invoke("photo")),
+    memberPhotos: async () => {
+      const paths = Object.entries(await invoke<Record<string, string>>("member_photos"));
+      return Object.fromEntries(paths.map(([user, path]) => [user, convertFileSrc(path)]));
+    },
     choosePhoto: async () => {
       const path = await pick("Image", PICTURES);
       // The file keeps its name from one photo to the next: the query defeats the cache.

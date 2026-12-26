@@ -122,3 +122,14 @@ test("the play button keeps its size under the pointer", async ({ app }) => {
     .click();
   expect(await size(".full-left")).toEqual(["58px", "58px"]);
 });
+
+test("the members of a playlist show the photo they sent", async ({ app }) => {
+  await app.locator(".sidebar").getByRole("button", { name: "Road trip" }).click();
+  const member = (name: string) => app.locator(".person-row").filter({ hasText: name });
+  const photo = member("Lea").locator(".avatar img");
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  // No photo: the initial. The lines of the tracks follow the same rule.
+  await expect(member("You").locator(".avatar")).toHaveText("S");
+  await expect(app.locator(".track .author img")).toHaveCount(2);
+});

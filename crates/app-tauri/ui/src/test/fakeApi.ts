@@ -213,6 +213,7 @@ export function fakeApi(
       background: () => Promise.resolve(null),
       chooseBackground: record("chooseBackground", null),
       photo: () => Promise.resolve(null),
+      memberPhotos: () => Promise.resolve({}),
       choosePhoto: record("choosePhoto", null),
       removePhoto: nothing("removePhoto"),
       openSource: nothing("openSource"),

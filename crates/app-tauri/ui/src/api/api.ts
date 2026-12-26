@@ -108,6 +108,8 @@ export interface Api {
     background(video: boolean): Promise<string | null>;
     chooseBackground(video: boolean): Promise<string | null>;
     photo(): Promise<string | null>;
+    /** The photos of the members and friends, by user. */
+    memberPhotos(): Promise<Record<string, string>>;
     /** Asks for a picture; null when cancelled. */
     choosePhoto(): Promise<string | null>;
     removePhoto(): Promise<void>;

@@ -82,13 +82,19 @@ export function Avatar({
 /** How many faces a stack shows before counting the others. */
 const FACES = 3;
 
-export function AvatarStack({ names, size = "s" }: { names: string[]; size?: "s" | "l" }) {
-  if (names.length === 0) return null;
-  const more = names.length - FACES;
+interface Face {
+  user: string;
+  name: string;
+  image?: string | undefined;
+}
+
+export function AvatarStack({ people, size = "s" }: { people: Face[]; size?: "s" | "l" }) {
+  if (people.length === 0) return null;
+  const more = people.length - FACES;
   return (
     <span className="stack" aria-hidden="true">
-      {names.slice(0, FACES).map((name, index) => (
-        <Avatar key={`${name}:${index}`} name={name} size={size} />
+      {people.slice(0, FACES).map(({ user, name, image }) => (
+        <Avatar key={user} name={name} image={image ?? null} size={size} />
       ))}
       {more > 0 && (
         <span className="avatar count" data-size={size}>
