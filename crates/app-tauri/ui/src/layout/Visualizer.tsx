@@ -53,9 +53,9 @@ export function Visualizer({ blur, still }: { blur: number; still: boolean }) {
 function draw(canvas: HTMLCanvasElement | null, levels: number[]) {
   const context = canvas?.getContext("2d");
   if (!context) return;
-  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent-ink").trim();
   context.clearRect(0, 0, WIDTH, HEIGHT);
-  context.fillStyle = accent || "#f0a43a";
+  context.fillStyle = accent || "#c9ec4b";
   const slot = WIDTH / Math.max(levels.length, 1);
   levels.forEach((level, i) => {
     const height = Math.min(Math.max(level, 0), 1) * HEIGHT * 0.85;

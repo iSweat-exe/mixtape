@@ -182,7 +182,7 @@
   font-weight: 600;
 }
 .nav-item[aria-current] .icon {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .nav-item .icon {
   width: 20px;
@@ -194,7 +194,7 @@
   height: 8px;
   margin-left: auto;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-ink);
   flex: none;
 }
 .shared {
@@ -301,7 +301,7 @@
   font-size: 12px;
 }
 .sidebar footer .icon-button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ------------------------------------------------------------ the page */
@@ -392,7 +392,7 @@ main > * {
   color: var(--muted);
 }
 .transport .secondary[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 /* What is on is also marked by a dot: colour alone does not say it. */
 .transport .secondary[aria-pressed="true"]::after {

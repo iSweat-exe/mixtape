@@ -59,7 +59,7 @@ div.phone-only {
 .pairing.confirm > .icon {
   width: 44px;
   height: 44px;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .spinner {
   display: inline-flex;

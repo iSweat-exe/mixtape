@@ -5,8 +5,8 @@
   --base-raised: #1b1a18;
   --text: #f1ece4;
   --muted: #c9c0b4;
-  --theme-accent: #f0a23b;
-  --theme-on-accent: #1a1206;
+  --theme-accent: #c9ec4b;
+  --theme-on-accent: #121110;
   --base-border: #2e2b27;
   color-scheme: dark;
 }
@@ -15,8 +15,8 @@
   --base-raised: #ffffff;
   --text: #1d1a16;
   --muted: #6b645a;
-  --theme-accent: #f0a23b;
-  --theme-on-accent: #1a1206;
+  --theme-accent: #c9ec4b;
+  --theme-on-accent: #121110;
   --base-border: #e3ddd1;
   color-scheme: light;
 }
@@ -35,6 +35,8 @@
 [data-theme] {
   --accent: var(--theme-accent);
   --on-accent: var(--theme-on-accent);
+  /* The accent as text, icon or line, where --accent only fills. */
+  --accent-ink: var(--accent);
   --tint: 0%;
   --surface: color-mix(in srgb, var(--accent) var(--tint), var(--base-surface));
   --raised: color-mix(in srgb, var(--accent) var(--tint), var(--base-raised));
@@ -56,10 +58,14 @@
   --ok: #8fd0a0;
   --middling: #e8c170;
   --bad: #f49484;
-  /* Tape Lime (assets/brand/colors): the logo, not the accent. */
+  /* Tape Lime (assets/brand/colors): the logo, even when a cover gives the accent. */
   --brand: #c9ec4b;
   --radius: 16px;
   --gap: 16px;
+}
+/* Lime cannot be read on a light surface: Lime Ink takes its place. */
+:root[data-theme="bobine-light"]:not([data-tinted]) {
+  --accent-ink: #4f6100;
 }
 /* The same three states, dark enough for a light surface. */
 :root[data-theme="bobine-light"] {

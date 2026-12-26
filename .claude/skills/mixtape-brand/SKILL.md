@@ -85,7 +85,12 @@ Interface icons go through `crates/app-tauri/ui/src/ui/Icon.tsx`, which paints t
 
 Do not inline an SVG in a component, and do not add an icon library. `ui-icons/white` is for pages that cannot recolour a file, such as Markdown.
 
-The logo goes through `crates/app-tauri/ui/src/components/Brand.tsx`: `Brand` for the cassette with the name, `Mark` for a large cassette. Its colour is `--brand` in `tokens.css`. The accents of the themes are separate from the brand colours. Do not change them because of this guide.
+The logo goes through `crates/app-tauri/ui/src/components/Brand.tsx`: `Brand` for the cassette with the name, `Mark` for a large cassette. Its colour is `--brand` in `tokens.css`.
+
+The accent of the Bobine themes is Tape Lime. Aurora has its own, and a cover can replace any of them, so never write a colour in a component:
+
+- `--accent` fills: a main button, a switch. What is on it takes `--on-accent`.
+- `--accent-ink` is for text, icons, borders and sliders. It is Lime Ink in the light theme, where lime cannot be read.
 
 Icons of music services are in `assets/icons`. They belong to the services and are not part of the brand.
 

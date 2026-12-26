@@ -154,7 +154,7 @@
   height: 24px;
 }
 :is(.phone-deck, .phone-controls) .transport [aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 :is(.phone-deck, .phone-controls) .transport [aria-pressed="true"]::after {
   content: "";
