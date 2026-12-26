@@ -121,7 +121,8 @@ An image that changes with the reader's theme:
 ```
 
 - Write in `alt` what the image says. Leave it empty for a decorative one.
-- One hero per page. Section icons are 28 px wide, buttons 44 px high.
+- One hero per page. Buttons are 44 px high.
+- Section icons go in `##` titles with `width="32" align="top"`. This centres them on the text. `align="center"` puts them 8 px too low on GitHub.
 - An icon before a title changes its anchor: `## <img …> Install` is reached with `#-install`, not `#install`.
 - A button that leads nowhere is worse than none. There is no Discord or website link yet, so `discord.svg` and `website.svg` wait.
 - Check that a card is true before you use it. `cards/friends.svg` says friends see what each other listens to, which the application does not do outside a listening session.

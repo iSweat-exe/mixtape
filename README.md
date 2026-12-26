@@ -51,7 +51,7 @@ Your music is spread across several services, and your friends do not pay for th
   <img src="assets/brand/github/cards/queue.svg" alt="Queue. Line up what plays next and reorder it any time." width="32%">
 </p>
 
-## <img src="assets/brand/github/section-icons/import.svg" alt="" width="28" align="center"> Install
+## <img src="assets/brand/github/section-icons/import.svg" alt="" width="32" align="top"> Install
 
 Get the file for your system from the [latest release](https://github.com/iSweat-exe/mixtape/releases/latest).
 
@@ -74,7 +74,7 @@ On Windows, macOS and the Linux AppImage, Mixtape downloads new versions and off
 
 Windows is the reference platform. macOS and Linux are less tested.
 
-## <img src="assets/brand/github/section-icons/play.svg" alt="" width="28" align="center"> First steps
+## <img src="assets/brand/github/section-icons/play.svg" alt="" width="32" align="top"> First steps
 
 1. Pick a name. It is what your friends see.
 2. Connect your services in **Settings > Accounts**. You only need the ones you use. SoundCloud and Deezer are off until you enable them.
@@ -82,7 +82,7 @@ Windows is the reference platform. macOS and Linux are less tested.
 4. Bring your Spotify playlists with **Library > Playlists > Import from Spotify**. It takes a link, or the files of your Spotify data export.
 5. Create a playlist, press **Invite** and send the link. Your friend pastes it in **Join with a link**.
 
-## <img src="assets/brand/github/section-icons/music.svg" alt="" width="28" align="center"> Features
+## <img src="assets/brand/github/section-icons/music.svg" alt="" width="32" align="top"> Features
 
 ### Listen
 
@@ -126,7 +126,7 @@ Windows is the reference platform. macOS and Linux are less tested.
   </tr>
 </table>
 
-## <img src="assets/brand/github/section-icons/link.svg" alt="" width="28" align="center"> Services
+## <img src="assets/brand/github/section-icons/link.svg" alt="" width="32" align="top"> Services
 
 | Service | What you need | What it does |
 |---|---|---|
@@ -142,7 +142,7 @@ When a service cannot play a track itself, Mixtape plays it from YouTube Music. 
 
 These integrations are not official, and a service may break them at any time. Mixtape does not bypass subscriptions. Apple Music and Tidal only exist as drafts.
 
-## <img src="assets/brand/github/section-icons/globe.svg" alt="" width="28" align="center"> Phones and your other devices
+## <img src="assets/brand/github/section-icons/globe.svg" alt="" width="32" align="top"> Phones and your other devices
 
 ### Pair a phone
 
@@ -167,7 +167,7 @@ A phone paired before version 1.1.1 is found through a playlist both devices hol
 - It only shows notifications while Mixtape is running.
 - It has no profile switching, local files, file import and export, cloud backup, Discord or mini player.
 
-## <img src="assets/brand/github/section-icons/settings-fill.svg" alt="" width="28" align="center"> Shortcuts
+## <img src="assets/brand/github/section-icons/settings-fill.svg" alt="" width="32" align="top"> Shortcuts
 
 | Keys | Action |
 |---|---|
@@ -182,7 +182,7 @@ With global shortcuts on, these work from any application:
 | `Ctrl` + `Alt` + `Space` | Play or pause |
 | `Ctrl` + `Alt` + `Right` or `Left` | Next or previous track |
 
-## <img src="assets/brand/github/section-icons/info.svg" alt="" width="28" align="center"> Your data
+## <img src="assets/brand/github/section-icons/info.svg" alt="" width="32" align="top"> Your data
 
 Mixtape has no server of its own and no account. Your library, history and playlists stay on your devices.
 
@@ -204,7 +204,7 @@ These leave your device:
 
 Devices connect directly, or through a relay when they cannot. You can set your own relays in **Settings > Network**.
 
-## <img src="assets/brand/github/section-icons/warning.svg" alt="" width="28" align="center"> Troubleshooting
+## <img src="assets/brand/github/section-icons/warning.svg" alt="" width="32" align="top"> Troubleshooting
 
 | Problem | What to try |
 |---|---|
@@ -225,7 +225,7 @@ Still stuck? Open an issue with your system, the version shown in **Settings > A
   <a href="https://github.com/iSweat-exe/mixtape/issues/new"><img src="assets/brand/github/buttons/idea.svg" alt="Suggest an idea" height="44"></a>
 </p>
 
-## <img src="assets/brand/github/section-icons/layers.svg" alt="" width="28" align="center"> Build it yourself
+## <img src="assets/brand/github/section-icons/layers.svg" alt="" width="32" align="top"> Build it yourself
 
 Mixtape is written in Rust, with an interface in React and [Tauri 2](https://tauri.app/). There is no web version. You need [Rust](https://rustup.rs/) 1.100.1 or newer, [Bun](https://bun.sh) 1.5 or newer and Git.
 
@@ -260,7 +260,7 @@ bun install --cwd ui
 
 </details>
 
-## <img src="assets/brand/github/section-icons/heart-fill.svg" alt="" width="28" align="center"> License
+## <img src="assets/brand/github/section-icons/heart-fill.svg" alt="" width="32" align="top"> License
 
 Mixtape is under the [GPL-3.0](LICENSE). Its dependencies and their licenses are listed in [`docs/legal/licences-tierces.md`](docs/legal/licences-tierces.md). To use the logo or the icons, read the [brand guide](.claude/skills/mixtape-brand/SKILL.md).
 
