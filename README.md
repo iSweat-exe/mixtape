@@ -124,10 +124,6 @@ Windows is the reference platform. macOS and Linux are less tested.
     <td width="50%"><img src="assets/readme/lyrics.webp" alt="The large player, with the lyrics following the song"></td>
     <td width="50%"><img src="assets/readme/phones.png" alt="Mixtape at the size of a phone: home, a playlist, a search and the player"></td>
   </tr>
-  <tr>
-    <td width="50%"><img src="assets/readme/podcast.png" alt="A podcast: one episode shows how many minutes are left"></td>
-    <td width="50%"><img src="assets/readme/settings-light.png" alt="Settings, Appearance tab, Bobine light theme"></td>
-  </tr>
 </table>
 
 ## <img src="assets/brand/github/section-icons/link.svg" alt="" width="32" align="top"> Services
