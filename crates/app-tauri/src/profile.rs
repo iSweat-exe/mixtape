@@ -7,12 +7,15 @@ use std::path::PathBuf;
 use mixtape_core::layout;
 use mixtape_userdata::backup::{self, Archive};
 use mixtape_userdata::profiles::{Profile, Profiles};
+use mixtape_userdata::settings::AppearanceSettings;
 use mixtape_userdata::{avatars, cloud};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{Manager, State};
 
+use crate::AppHandle;
 use crate::core::{Core, Running};
 use crate::data::{ProfileDto, blocking, profile_list};
+use crate::dropped::has_extension;
 
 fn active() -> Result<Profile, String> {
     Profiles::load()
@@ -116,6 +119,23 @@ fn shown(
     Ok(Some(path.display().to_string()))
 }
 
+/// What the interface offers to choose (`PICTURES` and `VIDEOS` of `ui/src/api/tauri.ts`).
+const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+const VIDEOS: [&str; 2] = ["mp4", "webm"];
+
+/// The settings are a file anything may have written: only a picture or a video is shown.
+fn background_of(
+    appearance: AppearanceSettings,
+    video: bool,
+) -> Option<PathBuf> {
+    let (path, wanted) = if video {
+        (appearance.video_path, &VIDEOS[..])
+    } else {
+        (appearance.image_path, &PICTURES[..])
+    };
+    path.filter(|p| has_extension(p, wanted))
+}
+
 /// The chosen background picture or video.
 #[tauri::command]
 pub fn background_file(
@@ -124,7 +144,7 @@ pub fn background_file(
     video: bool,
 ) -> Result<Option<String>, String> {
     let appearance = core.get()?.desk.settings().appearance;
-    shown(&app, if video { appearance.video_path } else { appearance.image_path })
+    shown(&app, background_of(appearance, video))
 }
 
 fn publish_photo(
@@ -179,7 +199,7 @@ pub fn remove_photo(core: State<'_, Core>) {
     publish_photo(&core, None);
 }
 
-const SOURCE: &str = "https://github.com/iSweat-exe/mixtape-rs";
+const SOURCE: &str = "https://github.com/iSweat-exe/mixtape";
 
 /// Opens the project's page in the browser.
 #[tauri::command]

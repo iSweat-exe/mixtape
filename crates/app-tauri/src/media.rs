@@ -16,7 +16,7 @@ impl Controls {
     #[cfg(mobile)]
     pub fn follow(
         &mut self,
-        app: &tauri::AppHandle,
+        app: &crate::AppHandle,
         state: &Snapshot,
     ) {
         let Some(change) = self.changed(state, Instant::now()) else {
@@ -68,7 +68,7 @@ fn now_playing(state: &Snapshot) -> Option<NowPlaying> {
 
 #[cfg(mobile)]
 pub fn obey(
-    app: &tauri::AppHandle,
+    app: &crate::AppHandle,
     command: tauri_plugin_media_controls::Command,
 ) {
     use mixtape_engine::Ask;

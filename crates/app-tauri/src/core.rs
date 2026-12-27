@@ -14,8 +14,9 @@ use mixtape_engine::{
 use mixtape_userdata::profiles::Profiles;
 use mixtape_userdata::settings::NetworkSettings;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::Emitter;
 
+use crate::AppHandle;
 use crate::lastfm::Lastfm;
 use crate::listen::ListenState;
 

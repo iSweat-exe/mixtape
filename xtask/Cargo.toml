@@ -13,3 +13,8 @@ workspace = true
 mixtape-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Makes the key that signs the updates.
+getrandom = "0.4"
+
+[dev-dependencies]
+tempfile.workspace = true

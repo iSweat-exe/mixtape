@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
-use serde::{Deserialize, Serialize};
+use mixtape_core::signed::{PublicKey, SecretKey};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 const EMBEDDED: &str = include_str!("../clients.json");
@@ -23,7 +23,7 @@ pub(crate) const PUBLISHED: &str =
 /// What this version understands. A list written otherwise carries another number.
 const FORMAT: u32 = 1;
 /// Signed along with the list, so that a signature made for something else is worth nothing.
-const PURPOSE: &[u8] = b"mixtape youtube clients\0";
+const PURPOSE: &str = "mixtape youtube clients";
 const MAX_SIZE: u64 = 64 * 1024;
 
 /// An application of YouTube's, as it introduces itself in a `player` request.
@@ -90,63 +90,25 @@ impl ClientList {
     }
 }
 
-/// The published file: the list as text, exactly as it was signed.
-#[derive(Serialize, Deserialize)]
-struct Signed {
-    list: String,
-    signature: String,
-}
-
-fn message(list: &str) -> Vec<u8> {
-    [PURPOSE, list.as_bytes()].concat()
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn from_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    let text = text.trim();
-    if text.len() != N * 2 || !text.is_ascii() {
-        return None;
-    }
-    let mut out = [0; N];
-    for (i, byte) in out.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(text.get(i * 2..i * 2 + 2)?, 16).ok()?;
-    }
-    Some(out)
-}
-
 fn verified(
     file: &str,
-    key: &VerifyingKey,
+    key: &PublicKey,
 ) -> Result<ClientList, String> {
-    let signed: Signed = serde_json::from_str(file).map_err(|e| e.to_string())?;
-    let signature = from_hex(&signed.signature).ok_or("the signature is not one")?;
-    key.verify_strict(&message(&signed.list), &Signature::from_bytes(&signature))
-        .map_err(|_| "the signature is not ours".to_owned())?;
-    ClientList::parse(&signed.list)
-}
-
-/// The secret key: 32 bytes in hexadecimal.
-fn signing_key(seed: &str) -> Result<SigningKey, String> {
-    from_hex(seed)
-        .map(|seed| SigningKey::from_bytes(&seed))
-        .ok_or_else(|| "the key must be 32 bytes in hexadecimal (64 characters)".into())
+    ClientList::parse(&key.open(PURPOSE, file)?)
 }
 
 /// The content of `clients.pub` that goes with a secret key.
 #[doc(hidden)]
 pub fn public_key(seed: &str) -> Result<String, String> {
-    Ok(hex(&signing_key(seed)?.verifying_key().to_bytes()))
+    Ok(SecretKey::parse(seed)?.public().to_string())
 }
 
 /// The file to publish for the list built into this version. Refused when the application
 /// would not accept it.
 #[doc(hidden)]
 pub fn signed_list(seed: &str) -> Result<String, String> {
-    let key = signing_key(seed)?;
-    if from_hex(PUBLIC_KEY) != Some(key.verifying_key().to_bytes()) {
+    let key = SecretKey::parse(seed)?;
+    if PublicKey::parse(PUBLIC_KEY) != Some(key.public()) {
         return Err("clients.pub does not hold the public key of this secret key".into());
     }
     sign(EMBEDDED, &key)
@@ -154,11 +116,10 @@ pub fn signed_list(seed: &str) -> Result<String, String> {
 
 fn sign(
     list: &str,
-    key: &SigningKey,
+    key: &SecretKey,
 ) -> Result<String, String> {
     ClientList::parse(list)?;
-    let signature = hex(&key.sign(&message(list)).to_bytes());
-    serde_json::to_string(&Signed { list: list.to_owned(), signature }).map_err(|e| e.to_string())
+    key.sign(PURPOSE, list)
 }
 
 #[derive(Debug)]
@@ -172,7 +133,7 @@ struct Current {
 #[derive(Debug)]
 pub(crate) struct ClientSource {
     /// Without a key or an address, the built-in list is the only one.
-    remote: Option<(String, VerifyingKey)>,
+    remote: Option<(String, PublicKey)>,
     cache: Option<PathBuf>,
     current: Mutex<Current>,
 }
@@ -180,13 +141,12 @@ pub(crate) struct ClientSource {
 impl ClientSource {
     /// `published`: the address of the signed list, or `None` to do without.
     pub fn new(published: Option<&str>) -> Self {
-        let key = from_hex(PUBLIC_KEY).and_then(|key| VerifyingKey::from_bytes(&key).ok());
         let cache = mixtape_core::layout::youtube_clients_file();
-        Self::with(published.map(str::to_owned).zip(key), cache)
+        Self::with(published.map(str::to_owned).zip(PublicKey::parse(PUBLIC_KEY)), cache)
     }
 
     fn with(
-        remote: Option<(String, VerifyingKey)>,
+        remote: Option<(String, PublicKey)>,
         cache: Option<PathBuf>,
     ) -> Self {
         let mut list = ClientList::embedded();
@@ -267,12 +227,12 @@ fn download(url: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    fn key(seed: u8) -> SigningKey {
-        SigningKey::from_bytes(&[seed; 32])
+    fn key(seed: u8) -> SecretKey {
+        SecretKey::parse(&format!("{seed:02x}").repeat(32)).unwrap()
     }
 
     fn source(cache: Option<PathBuf>) -> ClientSource {
-        ClientSource::with(Some(("http://unused".into(), key(7).verifying_key())), cache)
+        ClientSource::with(Some(("http://unused".into(), key(7).public())), cache)
     }
 
     /// The built-in list, with another serial and first client.
@@ -293,7 +253,7 @@ mod tests {
         keys.dedup();
         assert_eq!(keys, ["visionos-0.1", "ios-producer"]);
         assert!(list.ciphered.is_some());
-        assert!(PUBLIC_KEY.trim().is_empty() || from_hex::<32>(PUBLIC_KEY).is_some());
+        assert!(PUBLIC_KEY.trim().is_empty() || PublicKey::parse(PUBLIC_KEY).is_some());
     }
 
     #[test]
@@ -320,11 +280,9 @@ mod tests {
         let source = source(None);
         assert!(!source.accept(&sign(&list(u64::MAX, "9.9"), &key(8)).unwrap()));
         assert!(!source.accept("not a list"));
-        // Signed by us, but without the purpose of the list.
-        let bare = list(u64::MAX, "9.9");
-        let signature = hex(&key(7).sign(bare.as_bytes()).to_bytes());
-        let file = serde_json::to_string(&Signed { list: bare, signature }).unwrap();
-        assert!(!source.accept(&file));
+        // Signed by us, but as something else.
+        let other = key(7).sign("mixtape update feed", &list(u64::MAX, "9.9")).unwrap();
+        assert!(!source.accept(&other));
         assert_eq!(source.list().clients[0].version, "0.1");
     }
 

@@ -2,8 +2,8 @@
 //!
 //! The television client serves tracks the others refuse, but hides each address behind two
 //! puzzles (`signature` and `n`) whose answers are computed by the player of the website.
-//! That player is downloaded, and the scripts of yt-dlp (`js/`, from
-//! <https://github.com/yt-dlp/ejs>) take the two computations out of it. They need a
+//! That player is downloaded, and the scripts of yt-dlp (`js/`, or a newer release of them:
+//! see `scripts`) take the two computations out of it. They need a
 //! JavaScript engine, which the application lends through [`ScriptRunner`]: phones run them
 //! in a web view of their own, cut off from the network. Without one, this does nothing.
 
@@ -16,18 +16,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::api::Endpoints;
-
-/// The body of a function whose argument `input` holds the question, and which returns the
-/// answer, both as JSON texts.
-const SCRIPT: &str = concat!(
-    // Missing from the web views of older phones.
-    "if (typeof globalThis.structuredClone !== 'function') ",
-    "globalThis.structuredClone = function (x) { return JSON.parse(JSON.stringify(x)); };\n",
-    include_str!("../js/yt.solver.lib.min.js"),
-    "\nfunction require(name) { return (lib.lib || lib)[name]; }\n",
-    include_str!("../js/yt.solver.core.min.js"),
-    "\nreturn JSON.stringify((jsc.default || jsc)(JSON.parse(input)));\n",
-);
+use crate::scripts::{RETRY, ScriptSource, Scripts};
 
 const PLAYER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// YouTube changes its player about every day; the previous ones go on working for a while.
@@ -62,8 +51,9 @@ pub(crate) fn runner() -> Option<Arc<dyn ScriptRunner>> {
 enum Code {
     /// As downloaded: the first question takes a second or more.
     Whole(String),
-    /// Cut down by the solver to what it needs: a few hundredths.
-    Prepared(String),
+    /// Cut down by the solver to what it needs: a few hundredths. Only the scripts of the
+    /// same release (`by`) can read it.
+    Prepared { code: String, by: String },
 }
 
 /// The player of the website, and the date YouTube knows it by.
@@ -76,9 +66,10 @@ struct Player {
 }
 
 /// Solves the puzzles, and keeps the player from one track to the next.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Solver {
     player: Mutex<Option<Player>>,
+    scripts: Arc<ScriptSource>,
 }
 
 /// An address and its two puzzles, as found in `signatureCipher`.
@@ -92,16 +83,28 @@ struct Puzzle {
 }
 
 impl Solver {
+    pub fn new(scripts: Arc<ScriptSource>) -> Self {
+        Self { player: Mutex::default(), scripts }
+    }
+
+    pub fn scripts(&self) -> &Arc<ScriptSource> {
+        &self.scripts
+    }
+
+    /// `tag`: the release of the scripts that will read the player.
     fn with_player<T>(
         &self,
         endpoints: &Endpoints,
         path: &str,
+        tag: &str,
         use_it: impl FnOnce(&mut Player) -> Result<T>,
     ) -> Result<T> {
         // Held while the solver works: two tracks asked for at once prepare one player.
         let mut slot = self.player.lock().unwrap_or_else(PoisonError::into_inner);
         let mut player = match slot.take() {
-            Some(p) if p.path == path && p.fetched.elapsed() < PLAYER_AGE => p,
+            Some(p) if p.path == path && p.fetched.elapsed() < PLAYER_AGE && p.code.is_for(tag) => {
+                p
+            }
             _ => Player::fetch(endpoints, path)?,
         };
         let result = use_it(&mut player);
@@ -115,10 +118,12 @@ impl Solver {
         endpoints: &Endpoints,
         path: &str,
     ) -> Result<u64> {
-        self.with_player(endpoints, path, |player| Ok(player.timestamp))
+        let tag = &self.scripts.current().tag;
+        self.with_player(endpoints, path, tag, |player| Ok(player.timestamp))
     }
 
-    /// The readable address of a `signatureCipher`.
+    /// The readable address of a `signatureCipher`. When the scripts cannot read it, a newer
+    /// release of them is looked for, then the built-in ones are tried.
     pub fn address(
         &self,
         endpoints: &Endpoints,
@@ -127,13 +132,48 @@ impl Solver {
         runner: &dyn ScriptRunner,
     ) -> Result<String> {
         let puzzle = Puzzle::parse(cipher).ok_or_else(|| failed("unreadable address"))?;
-        self.with_player(endpoints, path, |player| player.solve(&puzzle, runner))
+        let read = |scripts: &Scripts| {
+            self.with_player(endpoints, path, &scripts.tag, |player| {
+                player.solve(&puzzle, scripts, runner)
+            })
             .map(|(signature, n)| puzzle.solved(&signature, n.as_deref()))
+        };
+        let first = match read(&self.scripts.current()) {
+            // Without the network, other scripts would do no better.
+            Err(e) if !matches!(e, Error::Network(_)) => e,
+            done => return done,
+        };
+        if self.scripts.refresh(RETRY)
+            && let Ok(address) = read(&self.scripts.current())
+        {
+            return Ok(address);
+        }
+        if let Some(built_in) = self.scripts.fallback()
+            && let Ok(address) = read(&built_in)
+        {
+            self.scripts.go_back(built_in);
+            return Ok(address);
+        }
+        Err(first)
     }
 
-    /// Forgets the player: its answers no longer work.
-    pub fn forget(&self) {
+    /// The answers were not accepted: the next track starts from a new player, and from newer
+    /// scripts if there are any. Blocking.
+    pub fn distrust(&self) {
         *self.player.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.scripts.refresh(RETRY);
+    }
+}
+
+impl Code {
+    fn is_for(
+        &self,
+        tag: &str,
+    ) -> bool {
+        match self {
+            Self::Whole(_) => true,
+            Self::Prepared { by, .. } => by == tag,
+        }
     }
 }
 
@@ -170,6 +210,7 @@ impl Player {
     fn solve(
         &mut self,
         puzzle: &Puzzle,
+        scripts: &Scripts,
         runner: &dyn ScriptRunner,
     ) -> Result<(String, Option<String>)> {
         let mut requests = vec![json!({ "type": "sig", "challenges": [puzzle.signature] })];
@@ -180,18 +221,22 @@ impl Player {
             Code::Whole(code) => json!({
                 "type": "player", "player": code, "requests": requests, "output_preprocessed": true,
             }),
-            Code::Prepared(code) => json!({
+            Code::Prepared { code, .. } => json!({
                 "type": "preprocessed", "preprocessed_player": code, "requests": requests,
             }),
         };
-        let output = runner.run(SCRIPT, &input.to_string()).map_err(|e| failed(first_line(&e)))?;
+        let output = runner
+            .run(&scripts.body, &input.to_string())
+            .map_err(|e| failed(first_line(&e)))?;
         let mut output: Value =
             serde_json::from_str(&output).map_err(|_| failed("the answer is not one"))?;
-        if let Some(Value::String(code)) = output.get_mut("preprocessed_player").map(Value::take) {
-            self.code = Code::Prepared(code);
-        }
+        let prepared = output.get_mut("preprocessed_player").map(Value::take);
         let signature = answer(&output, 0, &puzzle.signature)?;
         let n = puzzle.n.as_ref().map(|n| answer(&output, 1, n)).transpose()?;
+        // Only once it gave answers: otherwise other scripts need the whole player.
+        if let Some(Value::String(code)) = prepared {
+            self.code = Code::Prepared { code, by: scripts.tag.clone() };
+        }
         Ok((signature, n))
     }
 }
@@ -275,7 +320,82 @@ impl Puzzle {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering;
+
     use super::*;
+    use crate::scripts::SolverReleases;
+    use crate::scripts::tests::serve;
+
+    fn built_in() -> Arc<Scripts> {
+        ScriptSource::built_in_only().current()
+    }
+
+    /// Fails with every release but one.
+    #[derive(Debug)]
+    struct OnlyWith(&'static str);
+
+    impl ScriptRunner for OnlyWith {
+        fn run(
+            &self,
+            script: &str,
+            input: &str,
+        ) -> std::result::Result<String, String> {
+            let input: Value = serde_json::from_str(input).unwrap();
+            // Only the new scripts have prepared a player when the built-in ones are asked.
+            assert!(input["type"] == "player" || script.contains(NEW), "prepared by others");
+            if !script.contains(self.0) {
+                return Err("cannot read this player".into());
+            }
+            Pretend::default().run("jsc return JSON.stringify", &input.to_string())
+        }
+    }
+
+    const NEW: &str = "var jsc = 'new';";
+    /// Found in the built-in scripts, not in the new ones.
+    const OLD: &str = "SPDX-License-Identifier";
+
+    #[test]
+    fn a_player_the_scripts_cannot_read_calls_for_newer_ones() {
+        let sha256 = |text: &str| {
+            use sha2::Digest;
+            format!("sha256:{}", mixtape_core::signed::hex(&sha2::Sha256::digest(text)))
+        };
+        let latest = json!({ "tag_name": "99.0.0", "assets": [
+            { "name": "yt.solver.lib.min.js", "digest": sha256("var lib;") },
+            { "name": "yt.solver.core.min.js", "digest": sha256(NEW) },
+        ]});
+        let server = serve(vec![
+            ("/iframe_api".into(), b"/s/player/0123abcd/".to_vec()),
+            ("/s/player/0123abcd/base.js".into(), b"{sts:20802}".to_vec()),
+            ("/latest".into(), latest.to_string().into_bytes()),
+            ("/99.0.0/yt.solver.lib.min.js".into(), b"var lib;".to_vec()),
+            ("/99.0.0/yt.solver.core.min.js".into(), NEW.into()),
+        ]);
+        let endpoints = Endpoints { player: server.address.clone(), ..Endpoints::default() };
+        let releases = SolverReleases {
+            latest: format!("{}/latest", server.address),
+            downloads: server.address.clone(),
+        };
+        let solver = Solver::new(Arc::new(ScriptSource::with(Some(releases), None)));
+        let ask = |runner| solver.address(&endpoints, "base.js", CIPHER, &runner);
+        assert!(ask(OnlyWith(NEW)).unwrap().contains("sig=DC%3DBA"));
+        assert_eq!(solver.scripts().current().tag, "99.0.0");
+        // The player is downloaded once: the first scripts left it whole.
+        assert_eq!(server.asked.load(Ordering::SeqCst), 5);
+
+        // What one release prepared is not given to another.
+        assert!(ask(OnlyWith(OLD)).unwrap().contains("sig=DC%3DBA"));
+        assert_eq!(solver.scripts().current().tag, built_in().tag, "back to the built-in ones");
+
+        // Nothing works: the first failure is told, and GitHub is not asked each time.
+        solver.distrust();
+        let before = server.asked.load(Ordering::SeqCst);
+        for _ in 0..3 {
+            let error = ask(OnlyWith("nothing has this")).unwrap_err().to_string();
+            assert!(error.ends_with("cannot read this player"), "{error}");
+        }
+        assert_eq!(server.asked.load(Ordering::SeqCst), before + 2, "only the player");
+    }
 
     const CIPHER: &str =
         "s=AB%3D%3DCD&sp=sig&url=https%3A%2F%2Fx.test%2Fv%3Fa%3D1%252C2%26n%3Dqwerty%26clen%3D9";
@@ -335,7 +455,7 @@ mod tests {
         let mut player = player();
         let puzzle = Puzzle::parse(CIPHER).unwrap();
         for _ in 0..2 {
-            let (signature, n) = player.solve(&puzzle, &runner).unwrap();
+            let (signature, n) = player.solve(&puzzle, &built_in(), &runner).unwrap();
             assert_eq!((signature.as_str(), n.as_deref()), ("DC=BA", Some("solved")));
         }
         assert_eq!(*runner.asked.lock().unwrap(), ["player", "preprocessed"]);
@@ -351,7 +471,7 @@ mod tests {
             ("oops", "the answer is not one"),
         ] {
             let runner = Pretend { output: Some(output), ..Pretend::default() };
-            let error = player().solve(&puzzle, &runner).unwrap_err().to_string();
+            let error = player().solve(&puzzle, &built_in(), &runner).unwrap_err().to_string();
             assert!(error.ends_with(&format!(": {expected}")), "{error}");
         }
     }

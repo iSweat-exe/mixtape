@@ -8,8 +8,9 @@ use mixtape_engine::{Offer, OfferStatus, apply_pairing, pairing_bundle, receive_
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{Emitter, State};
 
+use crate::AppHandle;
 use crate::core::Core;
 use crate::data::blocking;
 

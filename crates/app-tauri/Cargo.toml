@@ -47,7 +47,18 @@ tauri-plugin-barcode-scanner = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 mixtape-engine = { workspace = true, features = ["spotify-playback"] }
 mixtape-provider-spotify = { path = "../provider-spotify" }
+# The browser profile of the sign-in window.
+tempfile.workspace = true
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
+
+[dev-dependencies]
+# Secrets kept in memory, and a window without a screen, for the tests.
+mixtape-platform.workspace = true
+mixtape-share.workspace = true
+# Its addresses can be changed: the tests answer in the place of YouTube Music.
+mixtape-provider-ytmusic = { path = "../provider-ytmusic", default-features = false }
+serde_json.workspace = true
+tauri = { version = "2", features = ["test"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

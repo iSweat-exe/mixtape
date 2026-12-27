@@ -1,6 +1,8 @@
 //! The mini player: a small window kept above the others, which drives the same player.
 
-use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::{AppHandle, WebviewWindow};
 
 /// Label of the window; the interface draws the mini player in the window of this name.
 pub const LABEL: &str = "mini";

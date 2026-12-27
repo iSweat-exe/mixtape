@@ -25,8 +25,8 @@ ureq.workspace = true
 # Verification of the downloaded yt-dlp binary.
 sha2 = "0.10"
 sha1_smol = "1"
-# Signature of the published list of clients.
-ed25519-dalek.workspace = true
+# The session handed to yt-dlp, in a file only this user can read.
+tempfile.workspace = true
 url = "2"
 # The JavaScript runtime comes as an archive.
 zip.workspace = true

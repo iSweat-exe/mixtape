@@ -40,6 +40,9 @@ pub mod names {
     pub const COVERS: &str = "covers";
     pub const LOGS: &str = "logs";
     pub const YOUTUBE_CLIENTS: &str = "youtube-clients.json";
+    pub const YOUTUBE_SOLVER: &str = "youtube-solver";
+    /// Downloaded installers of the application.
+    pub const UPDATES: &str = "updates";
     /// External tools downloaded on demand (yt-dlp).
     pub const TOOLS: &str = "bin";
     /// Sub-folder holding the profiles other than the default one.
@@ -240,6 +243,17 @@ pub fn youtube_clients_file() -> Option<PathBuf> {
     cache_dir().map(|d| d.join(names::YOUTUBE_CLIENTS))
 }
 
+/// The scripts that read YouTube's player, when newer than the built-in ones (see
+/// `mixtape-provider-ytmusic`).
+pub fn youtube_solver_dir() -> Option<PathBuf> {
+    cache_dir().map(|d| d.join(names::YOUTUBE_SOLVER))
+}
+
+/// Downloaded installers: in the person's own folder, where nobody else can put a file.
+pub fn updates_dir() -> Option<PathBuf> {
+    cache_dir().map(|d| d.join(names::UPDATES))
+}
+
 pub fn logs_dir() -> Option<PathBuf> {
     local_data_dir().map(|d| d.join(names::LOGS))
 }
@@ -281,6 +295,8 @@ mod tests {
             lyrics_cache_dir(),
             covers_dir(),
             youtube_clients_file(),
+            youtube_solver_dir(),
+            updates_dir(),
             logs_dir(),
             tools_dir(),
         ];

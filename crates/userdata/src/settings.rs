@@ -519,23 +519,47 @@ pub fn load_chunked(prefix: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// Saves a long secret (or clears it with `None`).
+/// Saves a long secret (or clears it with `None`). When the vault refuses, the secret saved
+/// before is put back.
 pub fn store_chunked(
     prefix: &str,
     value: Option<&str>,
 ) -> Result<(), String> {
-    for i in 0..MAX_CHUNKS {
-        secrets().delete(&chunk_name(prefix, i)).map_err(|e| e.to_string())?;
-    }
-    let Some(value) = value.filter(|v| !v.is_empty()) else {
-        return Ok(());
-    };
-    let parts = split_chunks(value);
+    store_chunked_in(secrets(), prefix, value)
+}
+
+fn store_chunked_in(
+    vault: &dyn SecretStore,
+    prefix: &str,
+    value: Option<&str>,
+) -> Result<(), String> {
+    let parts = split_chunks(value.unwrap_or_default());
     if parts.len() > MAX_CHUNKS {
         return Err("secret too large for the vault".into());
     }
+    let mut before = Vec::with_capacity(parts.len());
     for (i, part) in parts.iter().enumerate() {
-        secrets().set(&chunk_name(prefix, i), part).map_err(|e| e.to_string())?;
+        let name = chunk_name(prefix, i);
+        // An entry that cannot be read could not be put back: nothing is written over it.
+        let written = vault.get(&name).and_then(|old| {
+            before.push(old);
+            vault.set(&name, part)
+        });
+        if let Err(e) = written {
+            for (i, old) in before.iter().enumerate() {
+                let name = chunk_name(prefix, i);
+                // Best effort: the first error is the one to tell.
+                let _ = match old {
+                    Some(old) => vault.set(&name, old),
+                    None => vault.delete(&name),
+                };
+            }
+            return Err(e.to_string());
+        }
+    }
+    // Only now: what is left of a longer secret.
+    for i in parts.len()..MAX_CHUNKS {
+        vault.delete(&chunk_name(prefix, i)).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -547,7 +571,70 @@ fn split_chunks(value: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use mixtape_platform::{Error, MemorySecrets, Result};
+
     use super::*;
+
+    /// A vault that refuses to write one entry.
+    struct Refusing(MemorySecrets, &'static str);
+
+    impl SecretStore for Refusing {
+        fn get(
+            &self,
+            name: &str,
+        ) -> Result<Option<String>> {
+            self.0.get(name)
+        }
+
+        fn set(
+            &self,
+            name: &str,
+            secret: &str,
+        ) -> Result<()> {
+            if name == self.1 {
+                return Err(Error::Unavailable("locked".into()));
+            }
+            self.0.set(name, secret)
+        }
+
+        fn delete(
+            &self,
+            name: &str,
+        ) -> Result<()> {
+            self.0.delete(name)
+        }
+    }
+
+    fn chunks(vault: &dyn SecretStore) -> Vec<String> {
+        (0..MAX_CHUNKS)
+            .filter_map(|i| vault.get(&chunk_name("k", i)).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_shorter_secret_leaves_nothing_of_the_longer_one() {
+        let vault = MemorySecrets::default();
+        store_chunked_in(&vault, "k", Some(&"a".repeat(CHUNK * 3))).unwrap();
+        assert_eq!(chunks(&vault).len(), 3);
+        store_chunked_in(&vault, "k", Some("short")).unwrap();
+        assert_eq!(chunks(&vault), ["short"]);
+        let huge = "a".repeat(CHUNK * MAX_CHUNKS + 1);
+        assert!(store_chunked_in(&vault, "k", Some(&huge)).is_err());
+        assert_eq!(chunks(&vault), ["short"], "refused before anything is touched");
+        store_chunked_in(&vault, "k", None).unwrap();
+        assert!(chunks(&vault).is_empty());
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_former_secret() {
+        let old = [("k-0", "old 0"), ("k-1", "old 1")];
+        let vault = Refusing(MemorySecrets::default(), "k-1");
+        for (name, part) in old {
+            vault.0.set(name, part).unwrap();
+        }
+        assert!(store_chunked_in(&vault, "k", Some(&"n".repeat(CHUNK * 2))).is_err());
+        assert_eq!(chunks(&vault), ["old 0", "old 1"]);
+    }
 
     #[test]
     fn toml_round_trip_without_secret() {

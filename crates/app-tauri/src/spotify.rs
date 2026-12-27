@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mixtape_engine::{Page, Services, SpotifyLibrary, SpotifyStatus};
 use mixtape_userdata::settings::{SpotifyMode, SpotifySettings};
-use tauri::{AppHandle, State};
+use tauri::State;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::AppHandle;
 use crate::core::{Core, Running};
 use crate::data::blocking;
 

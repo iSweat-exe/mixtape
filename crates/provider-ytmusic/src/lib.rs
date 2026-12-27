@@ -9,7 +9,7 @@
 //!   it is installed (optional external fallback, on computers only).
 //!
 //! YouTube changes its protections regularly: everything touching the response format is
-//! isolated in `parse`, `clients`, `stream` and `solver`.
+//! isolated in `parse`, `clients`, `stream`, `solver` and `scripts`.
 
 mod api;
 mod clients;
@@ -17,6 +17,7 @@ mod clients;
 pub mod login;
 mod model;
 pub mod parse;
+mod scripts;
 mod solver;
 mod stream;
 pub mod ytdlp;
@@ -39,6 +40,7 @@ pub use model::{
     AlbumPage, AlbumRef, AlbumSummary, ArtistPage, ArtistRef, ArtistSummary, Episodes, HomeItem,
     HomePage, HomeShelf, Library, PlaylistSummary, PodcastPage, ReleaseKind, SearchResults, Song,
 };
+pub use scripts::SolverReleases;
 pub use solver::{ScriptRunner, set_script_runner};
 pub use stream::{pick_format, yt_dlp_available};
 
@@ -70,6 +72,7 @@ impl YtMusic {
         cookies: Option<Cookies>,
         endpoints: Endpoints,
     ) -> Self {
+        let scripts = Arc::new(scripts::ScriptSource::new(endpoints.solver.clone()));
         Self {
             clients: Arc::new(clients::ClientSource::new(endpoints.clients.as_deref())),
             endpoints,
@@ -77,7 +80,7 @@ impl YtMusic {
             visitor: Mutex::new(None),
             seen: Mutex::new(HashMap::new()),
             health: stream::ClientHealth::default(),
-            solver: solver::Solver::default(),
+            solver: solver::Solver::new(scripts),
         }
     }
 
@@ -360,8 +363,15 @@ impl YtMusic {
             return Err(Error::NotFound(video_id.to_owned()));
         }
         let clients = self.clients.clone();
+        // Of no use where nothing can run them.
+        let scripts = solver::runner().map(|_| self.solver.scripts().clone());
         // On the side: the track does not wait for it.
-        std::thread::spawn(move || clients.refresh(CLIENTS_AGE));
+        std::thread::spawn(move || {
+            clients.refresh(CLIENTS_AGE);
+            if let Some(scripts) = scripts {
+                scripts.refresh(scripts::AGE);
+            }
+        });
         let visitor = self.ensure_visitor();
         self.request(video_id, visitor.as_deref())
             .open(&self.clients, &self.health, &self.solver)

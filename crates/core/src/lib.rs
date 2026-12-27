@@ -7,6 +7,7 @@ pub mod feed;
 pub mod layout;
 pub mod player;
 pub mod queue;
+pub mod signed;
 pub mod track;
 pub mod version;
 

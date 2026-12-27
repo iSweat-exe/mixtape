@@ -1,6 +1,6 @@
 # Mixtape · roadmap by milestones
 
-Nov 27, 2026, updated Dec 25, 2026 · @iSweat
+Nov 27, 2026, updated Dec 27, 2026 · @iSweat
 
 ## Where the project stands
 
@@ -24,6 +24,16 @@ The application is the Tauri one (`crates/app-tauri`), for Windows, macOS, Linux
 - [x] Weekly check of YouTube repaired: it was running no test
 - [ ] Weekly check of SoundCloud: needs the secret `MIXTAPE_SC_CLIENT_ID`
 - [ ] Synchronization between a real computer and a real phone checked by hand
+
+### Milestone 14 · Safer updates (version 1.1.2)
+
+- [x] Update feed signed with a key kept outside of GitHub
+- [x] YouTube scripts and `yt-dlp` that update themselves
+- [x] Settings of a restored backup cannot name files to open or to run
+- [x] Secrets survive a write that fails; pictures only come from public servers
+- [x] GitHub Actions pinned to a commit, dependencies checked for vulnerabilities
+- [x] Commands of the application tested, with a minimum coverage in CI
+- [ ] Key of the update feed created by the owner, before the tag
 
 ### Ideas for later, not decided
 

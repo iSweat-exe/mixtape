@@ -13,10 +13,11 @@ use mixtape_desktop::system::{Command, NowPlaying, PlaybackState};
 use mixtape_engine::{Ask, Snapshot};
 use mixtape_userdata::settings::SystemSettings;
 use serde::{Deserialize, Serialize};
+use tauri::Manager;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
 
+use crate::AppHandle;
 use crate::core::Core;
 
 const TRAY: &str = "main";
@@ -94,6 +95,18 @@ fn window_handle(_app: &AppHandle) -> Option<*mut std::ffi::c_void> {
     None
 }
 
+/// What an entry of the tray menu asks for, by its identifier.
+fn tray_command(id: &str) -> Option<Command> {
+    Some(match id {
+        "show" => Command::Show,
+        "play" => Command::PlayPause,
+        "next" => Command::Next,
+        "previous" => Command::Previous,
+        "quit" => Command::Quit,
+        _ => return None,
+    })
+}
+
 fn tray(
     app: &AppHandle,
     labels: &TrayLabels,
@@ -125,15 +138,9 @@ fn tray(
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
-            let command = match event.id().as_ref() {
-                "show" => Command::Show,
-                "play" => Command::PlayPause,
-                "next" => Command::Next,
-                "previous" => Command::Previous,
-                "quit" => Command::Quit,
-                _ => return,
-            };
-            obey(app, command);
+            if let Some(command) = tray_command(event.id().as_ref()) {
+                obey(app, command);
+            }
         })
         .on_tray_icon_event(|icon, event| {
             if let TrayIconEvent::Click {
@@ -248,4 +255,77 @@ pub fn follow(
             obey(&handle, command);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use mixtape_engine::TrackDto;
+
+    use super::*;
+    use crate::tests::bench;
+
+    fn state(playing: bool) -> Snapshot {
+        Snapshot {
+            queue: vec![TrackDto {
+                provider: "ytmusic".into(),
+                id: "a".into(),
+                title: "A".into(),
+                artist: "B".into(),
+                duration_ms: None,
+                artwork_url: Some("http://example.org/a.png".into()),
+                isrc: None,
+            }],
+            current: Some(0),
+            loading: false,
+            playing,
+            position_ms: 1_000,
+            duration_ms: Some(60_000),
+            volume: 1.0,
+            shuffle: false,
+            repeat: "off",
+            via: None,
+            error: None,
+            choices: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_system_is_told_what_plays() {
+        let position = Some(Duration::from_secs(1));
+        let (shown, playback) = now_playing(&state(true));
+        assert_eq!((shown.title.as_str(), shown.artist.as_str()), ("A", "B"));
+        assert_eq!(shown.cover_url, None, "only over a secure connection");
+        assert_eq!(playback, PlaybackState::Playing(position));
+        assert_eq!(now_playing(&state(false)).1, PlaybackState::Paused(position));
+        let nothing = Snapshot { current: None, ..state(true) };
+        assert_eq!(now_playing(&nothing).1, PlaybackState::Stopped);
+    }
+
+    #[test]
+    fn each_entry_of_the_tray_menu_does_something() {
+        let ids = ["show", "play", "next", "previous", "quit"];
+        assert!(ids.iter().all(|id| tray_command(id).is_some()));
+        assert_eq!(tray_command("separator"), None);
+    }
+
+    #[test]
+    fn what_the_system_asks_for_reaches_the_player() {
+        let bench = bench();
+        let app = tauri::Manager::app_handle(&bench.window);
+        let commands = [
+            Command::Show,
+            Command::PlayPause,
+            Command::Play,
+            Command::Next,
+            Command::Previous,
+            Command::Stop,
+            Command::Pause,
+        ];
+        for command in commands {
+            obey(app, command);
+        }
+        ACTIVE.store(true, Ordering::Relaxed);
+        follow(app, state(true));
+        ACTIVE.store(false, Ordering::Relaxed);
+    }
 }

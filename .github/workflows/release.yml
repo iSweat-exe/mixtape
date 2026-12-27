@@ -6,7 +6,9 @@
 #   SideStore source on the fixed `mobile-source` release.
 # - The `update.json` update feed is regenerated on each release from the
 #   GitHub releases (`cargo run -p xtask -- feed`) and uploaded to the fixed `updates`
-#   release, whose address never changes.
+#   release, whose address never changes. Applications from 1.1.2 on only believe the signed
+#   copy, `update.signed.json`. It is made by hand after the release, with a key GitHub
+#   never sees: see "Publishing a version" in crates/app-tauri/README.md.
 #
 # Repository secrets, for the phones: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD
 # and ANDROID_KEY_ALIAS.
@@ -22,7 +24,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # The app checks this feed (see crates/desktop/src/update.rs).
-  MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.json
+  MIXTAPE_UPDATE_FEED: https://github.com/${{ github.repository }}/releases/download/updates/update.signed.json
   # Discord application ID (Rich Presence), compiled into the app.
   # Repository secret MIXTAPE_DISCORD_APP_ID; if absent, Rich Presence stays inactive.
   MIXTAPE_DISCORD_APP_ID: ${{ secrets.MIXTAPE_DISCORD_APP_ID }}
@@ -36,7 +38,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: v
         shell: bash
         run: |
@@ -53,6 +55,11 @@ jobs:
           # The phone applications carry the version of this file.
           if ! grep -q "\"version\": \"$tag\"" crates/app-tauri/tauri.conf.json; then
             echo "::error::tag ($tag) does not match the version of tauri.conf.json"
+            exit 1
+          fi
+          # Without it, the applications of this release could not check their updates.
+          if ! grep -qE '^[0-9a-f]{64}$' crates/desktop/update.pub; then
+            echo "::error::crates/desktop/update.pub holds no key: cargo run -p xtask -- update-key <file>"
             exit 1
           fi
           echo "version=$tag" >> "$GITHUB_OUTPUT"
@@ -77,12 +84,12 @@ jobs:
             bundles: appimage,deb
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -111,7 +118,7 @@ jobs:
               cp "$(built deb)" "$out/Mixtape_${version}_amd64.deb"
               ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: package-${{ matrix.platform }}
           path: ${{ runner.temp }}/packages/*
@@ -130,17 +137,17 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           pattern: package-*
           merge-multiple: true
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Release tool
         run: cargo build --locked -p xtask
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: phones
           pattern: Mixtape-*
@@ -175,6 +182,7 @@ jobs:
             gh release create updates --title "Update feed" --latest=false --prerelease \
               --notes "Files generated automatically on each release. Do not edit."
           gh release upload updates update.json latest.json --clobber
+          echo "::notice::Sign the feed: installed applications see this release only then."
           # Clients from before the channels: they read releases/latest/download/latest.json.
           if [ "${{ needs.check.outputs.prerelease }}" = "false" ]; then
             gh release upload "$GITHUB_REF_NAME" latest.json --clobber

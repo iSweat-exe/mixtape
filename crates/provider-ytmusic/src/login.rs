@@ -20,10 +20,10 @@ pub const OUTPUT_PREFIX: &str = "MIXTAPE-COOKIES ";
 /// Opens the sign-in window and waits for the end (sign-in or closing).
 /// To be called on the main thread, in a dedicated process.
 pub fn run_login_window(title: &str) -> Option<Cookies> {
-    let profile = std::env::temp_dir().join(format!("mixtape-login-{}", std::process::id()));
-    let result = run(title, &profile);
-    let _ = std::fs::remove_dir_all(&profile);
-    result
+    // A folder of its own, that other users can neither read nor prepare. Deleted when
+    // dropped.
+    let profile = tempfile::Builder::new().prefix("mixtape-login-").tempdir().ok()?;
+    run(title, profile.path())
 }
 
 fn run(

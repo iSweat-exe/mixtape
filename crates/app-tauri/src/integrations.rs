@@ -3,8 +3,9 @@
 use mixtape_engine::TrackDto;
 use mixtape_userdata::settings::DiscordSettings;
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
+
+use crate::AppHandle;
 
 /// Not on the main thread: a phone waits there for the answer to its permission question.
 #[tauri::command]

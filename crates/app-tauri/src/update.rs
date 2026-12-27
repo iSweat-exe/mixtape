@@ -3,9 +3,9 @@
 //! feed, only say that a newer version was published and open its page.
 
 use serde::Serialize;
-use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::AppHandle;
 use crate::data::blocking;
 
 const PROJECT: &str = "https://github.com/iSweat-exe/mixtape/";
@@ -105,4 +105,16 @@ pub fn open_release(
         return Err("not a page of the project".into());
     }
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::desktop;
+
+    #[test]
+    fn a_feed_that_cannot_be_read_offers_nothing() {
+        // Nobody listens on this port.
+        assert!(desktop::latest("http://127.0.0.1:1/update.signed.json").is_err());
+        assert_eq!(desktop::downloaded(), None);
+    }
 }

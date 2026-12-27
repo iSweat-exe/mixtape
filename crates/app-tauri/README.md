@@ -97,3 +97,32 @@ packages (NSIS, DMG, AppImage, deb), the APK and the IPA, and the SideStore sour
 updated. The executable is named `mixtape` there, as in the versions before
 1.1.0, so that their update replaces them. Installed applications announce it at their next launch. On iOS, add this source once in SideStore:
 `https://github.com/iSweat-exe/mixtape/releases/download/mobile-source/sidestore.json`.
+
+### Signing the updates
+
+From 1.1.2 on, an application only believes an update feed signed with the key whose public
+half is `crates/desktop/update.pub`. GitHub never has the secret half, so that somebody who
+takes over the repository or its Actions still cannot send an update to those who already have
+Mixtape.
+
+Once, before the first release (the workflow refuses a tag while `update.pub` is empty):
+
+```sh
+cargo run -p xtask -- update-key ../mixtape-update.key   # outside of the repository
+git add crates/desktop/update.pub
+```
+
+Keep a copy of that file somewhere safe: without it, the applications already installed cannot
+be updated any more, and their users have to download the next version by hand.
+
+After each release, on your computer, once its packages are online:
+
+```sh
+gh release download updates --pattern update.json --clobber
+# Read it: the version, the addresses and the SHA-256 must be those of the packages.
+cargo run -p xtask -- sign-feed --key ../mixtape-update.key --feed update.json --out update.signed.json
+gh release upload updates update.signed.json --clobber
+```
+
+Until then, installed applications keep to the version they have. Those up to 1.1.1 read
+`update.json`, which the workflow publishes by itself.
