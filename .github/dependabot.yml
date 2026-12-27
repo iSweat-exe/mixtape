@@ -1,0 +1,27 @@
+# Keeps the pinned actions and the dependencies up to date, a few grouped pull requests a week.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Major versions come one by one: they usually need changes in the code.
+      cargo:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: bun
+    directory: /crates/app-tauri/ui
+    schedule:
+      interval: weekly
+    groups:
+      interface:
+        patterns: ["*"]
+        update-types: [minor, patch]
