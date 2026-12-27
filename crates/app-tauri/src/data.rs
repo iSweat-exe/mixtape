@@ -15,8 +15,9 @@ use mixtape_userdata::settings::{
     self, NetworkSettings, Settings, SoundCloudMode, SoundCloudSettings,
 };
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::State;
 
+use crate::AppHandle;
 use crate::core::{Core, Running, Sharing, open_output};
 
 /// Command-line option asking "Who is listening today?".

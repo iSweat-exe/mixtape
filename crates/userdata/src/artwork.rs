@@ -348,27 +348,125 @@ pub fn download(
     Err(NO_BLOCKING_HTTP.into())
 }
 
-/// Bytes of an online image (blocking), size bounded.
+/// The addresses of covers come from peers: they must not make this device talk to the
+/// machines of its own network.
 #[cfg(not(target_family = "wasm"))]
-pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
-    if !url.starts_with("https://") {
-        return Err("insecure address".into());
+mod guard {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    use std::time::Duration;
+
+    use ureq::config::Config;
+    use ureq::http::Uri;
+    use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+    use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+
+    /// Refuses names that lead to this device or its network. Asked again at each
+    /// redirection, and the connection is made to the very addresses checked here.
+    #[derive(Debug, Default)]
+    pub struct PublicOnly(DefaultResolver);
+
+    impl Resolver for PublicOnly {
+        fn resolve(
+            &self,
+            uri: &Uri,
+            config: &Config,
+            timeout: NextTimeout,
+        ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+            let found = self.0.resolve(uri, config, timeout)?;
+            // The proxy of the person is often on their own network.
+            let proxy = config.proxy().is_some_and(|p| uri.host() == Some(p.host()));
+            if proxy || found.iter().all(|a| is_public(a.ip())) {
+                Ok(found)
+            } else {
+                Err(ureq::Error::HostNotFound)
+            }
+        }
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .build()
-        .into();
+
+    pub fn is_public(ip: IpAddr) -> bool {
+        match ip {
+            IpAddr::V4(ip) => is_public_v4(ip),
+            IpAddr::V6(ip) => match embedded_v4(ip) {
+                Some(ip) => is_public_v4(ip),
+                None => {
+                    let head = ip.segments()[0];
+                    !(ip.is_loopback()
+                        || ip.is_unspecified()
+                        || ip.is_multicast()
+                        // Unique local (fc00::/7), link-local (fe80::/10), and the former
+                        // site-local (fec0::/10).
+                        || head & 0xfe00 == 0xfc00
+                        || head & 0xffc0 == 0xfe80
+                        || head & 0xffc0 == 0xfec0)
+                }
+            },
+        }
+    }
+
+    /// The IPv4 address inside a mapped (`::ffff:a.b.c.d`), NAT64 (`64:ff9b::a.b.c.d`) or
+    /// 6to4 (`2002:abcd::`) one.
+    fn embedded_v4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+        let s = ip.segments();
+        let of = |high: u16, low: u16| Ipv4Addr::from((u32::from(high) << 16) | u32::from(low));
+        match s {
+            [0, 0, 0, 0, 0, 0xffff, high, low] | [0x64, 0xff9b, 0, 0, 0, 0, high, low] => {
+                Some(of(high, low))
+            }
+            [0x2002, high, low, ..] => Some(of(high, low)),
+            _ => None,
+        }
+    }
+
+    fn is_public_v4(ip: Ipv4Addr) -> bool {
+        let [a, b, ..] = ip.octets();
+        !(ip.is_private()
+            || ip.is_loopback()
+            || ip.is_link_local()
+            || ip.is_multicast()
+            || ip.is_broadcast()
+            || a == 0
+            // Shared by the customers of a provider (100.64.0.0/10), also used by VPNs.
+            || (a == 100 && (64..128).contains(&b)))
+    }
+
+    /// Follows redirections, but only to `https://` and never to a private address.
+    pub fn agent(timeout: Duration) -> ureq::Agent {
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(timeout))
+            .https_only(true)
+            .build();
+        ureq::Agent::with_parts(config, DefaultConnector::default(), PublicOnly::default())
+    }
+}
+
+/// Downloads an image (blocking), refused beyond [`MAX_BYTES`].
+#[cfg(not(target_family = "wasm"))]
+fn fetch(
+    agent: &ureq::Agent,
+    url: &str,
+) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     agent
         .get(url)
+        .header("User-Agent", "mixtape/0.1")
+        .header("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8")
         .call()
         .map_err(|e| e.to_string())?
         .into_body()
         .into_reader()
-        .take(MAX_BYTES)
+        .take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("cover too large".into());
+    }
     Ok(bytes)
+}
+
+/// Bytes of an online image (blocking), size bounded.
+#[cfg(not(target_family = "wasm"))]
+pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    fetch(&guard::agent(Duration::from_secs(15)), url)
 }
 
 /// Downloads a cover to `path` (blocking). Writes a temporary file first, so that a
@@ -378,31 +476,8 @@ pub fn download(
     url: &str,
     path: &PathBuf,
 ) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("insecure address".into());
-    }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into();
-    let response = agent
-        .get(url)
-        .header("User-Agent", "mixtape/0.1")
-        .header("Accept", "image/jpeg,image/png,image/webp,image/*;q=0.8")
-        .call()
-        .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    response
-        .into_body()
-        .into_reader()
-        .take(MAX_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    // Never a truncated image or an error page in the cache: it would stay there forever
-    // in place of the cover.
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err("cover too large".into());
-    }
+    let bytes = fetch(&guard::agent(Duration::from_secs(20)), url)?;
+    // Never an error page in the cache: it would stay there forever in place of the cover.
     if !is_image(&bytes) {
         return Err("response is not an image".into());
     }
@@ -481,6 +556,95 @@ fn prune(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_public_addresses_are_reached() {
+        for private in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.5.4",
+            "192.168.1.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.64.0.1",
+            "255.255.255.255",
+            "224.0.0.1",
+            "::1",
+            "::",
+            "fe80::1",
+            "fd00::1",
+            "fec0::1",
+            "ff02::1",
+            "::ffff:192.168.1.1",
+            "64:ff9b::a00:1",
+            "2002:7f00:1::",
+        ] {
+            assert!(!guard::is_public(private.parse().unwrap()), "{private}");
+        }
+        for public in ["142.250.75.238", "100.128.0.1", "2a00:1450:4007:80e::200e"] {
+            assert!(guard::is_public(public.parse().unwrap()), "{public}");
+        }
+    }
+
+    #[test]
+    fn insecure_and_local_addresses_are_refused() {
+        // A server that would answer, if it were asked.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let port = server.local_addr().unwrap().port();
+        for url in [
+            format!("http://127.0.0.1:{port}/a.jpg"),
+            format!("https://127.0.0.1:{port}/a.jpg"),
+            format!("https://localhost:{port}/a.jpg"),
+        ] {
+            assert!(fetch_bytes(&url).is_err(), "{url}");
+        }
+        assert!(server.accept().is_err(), "nobody connected");
+    }
+
+    #[test]
+    fn a_redirection_to_a_private_address_is_not_followed() {
+        use std::io::Write;
+        // The first hop is allowed in clear and on this device, for want of a
+        // certificate.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        let answering = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://192.168.1.1/\r\nContent-Length: 0\r\n\r\n",
+            );
+        });
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(5)))
+            .build();
+        // Only the target of the redirection goes through the guard.
+        #[derive(Debug, Default)]
+        struct AfterTheFirst(guard::PublicOnly, ureq::unversioned::resolver::DefaultResolver);
+        impl ureq::unversioned::resolver::Resolver for AfterTheFirst {
+            fn resolve(
+                &self,
+                uri: &ureq::http::Uri,
+                config: &ureq::config::Config,
+                timeout: ureq::unversioned::transport::NextTimeout,
+            ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+                if uri.host() == Some("127.0.0.1") {
+                    self.1.resolve(uri, config, timeout)
+                } else {
+                    self.0.resolve(uri, config, timeout)
+                }
+            }
+        }
+        let agent = ureq::Agent::with_parts(
+            config,
+            ureq::unversioned::transport::DefaultConnector::default(),
+            AfterTheFirst::default(),
+        );
+        let error = agent.get(format!("http://127.0.0.1:{port}/")).call().unwrap_err();
+        assert!(matches!(error, ureq::Error::HostNotFound), "{error}");
+        answering.join().unwrap();
+    }
 
     #[test]
     fn failed_artwork_is_retried_after_a_delay() {

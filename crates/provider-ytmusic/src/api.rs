@@ -5,6 +5,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use mixtape_provider::{Error, Result};
 use serde_json::{Value, json};
 
+use crate::scripts::SolverReleases;
+
 /// API addresses (overridable for tests).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoints {
@@ -14,6 +16,9 @@ pub struct Endpoints {
     pub player: String,
     /// The signed list of clients (see `clients`), or `None` to use the built-in one.
     pub clients: Option<String>,
+    /// The releases of the scripts that read YouTube's player (see `scripts`), or `None` to
+    /// use the built-in ones.
+    pub solver: Option<SolverReleases>,
 }
 
 impl Default for Endpoints {
@@ -22,6 +27,7 @@ impl Default for Endpoints {
             music: "https://music.youtube.com".into(),
             player: "https://www.youtube.com".into(),
             clients: Some(crate::clients::PUBLISHED.into()),
+            solver: Some(SolverReleases::default()),
         }
     }
 }

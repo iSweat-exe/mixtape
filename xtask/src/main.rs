@@ -9,6 +9,7 @@
 mod english;
 mod feed;
 mod layers;
+mod sign;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -22,6 +23,10 @@ Commands:
   feed --releases <releases.json> --out <update.json> [--legacy <latest.json>]
                            Writes the update feed from the response of
                            `gh api repos/<repo>/releases --paginate`.
+  update-key <file>        Writes crates/desktop/update.pub from the secret key in <file>,
+                           made if it does not exist. Keep it outside of the repository.
+  sign-feed --key <file> --feed <update.json> --out <update.signed.json>
+                           Signs the update feed: applications only believe the signed one.
   check-layers             Checks the dependency layers between crates.
                            Exit code 1 if there are violations.
   check-english            Checks that tracked text files contain no accented letters
@@ -38,6 +43,8 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         Some("feed") => feed::run_cmd(&args[1..]),
+        Some("update-key") => sign::key_cmd(&args[1..]),
+        Some("sign-feed") => sign::feed_cmd(&args[1..]),
         Some("check-layers") => layers::run(),
         Some("check-english") => english::run(),
         Some("analyze") => {

@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use mixtape_engine::{Services, save_youtube_session};
-use tauri::{AppHandle, State};
+use tauri::State;
 
+use crate::AppHandle;
 use crate::core::{Core, Running};
 use crate::data::blocking;
 
@@ -47,8 +48,8 @@ pub async fn youtube_cookies(
 
 #[cfg(mobile)]
 mod window {
+    use crate::AppHandle;
     use mixtape_engine::{YOUTUBE_MUSIC_URL, YOUTUBE_SIGN_IN_URL};
-    use tauri::AppHandle;
 
     /// Phones have one window: the plugin lays a web view over it.
     pub fn cookies(
@@ -65,7 +66,9 @@ mod window {
     use std::time::Duration;
 
     use mixtape_engine::{YOUTUBE_MUSIC_URL, YOUTUBE_SIGN_IN_URL, is_youtube_session};
-    use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+
+    use crate::{AppHandle, WebviewWindow};
 
     const LABEL: &str = "google-sign-in";
     const POLL: Duration = Duration::from_millis(500);
@@ -80,18 +83,22 @@ mod window {
         }
         let start = Url::parse(YOUTUBE_SIGN_IN_URL).map_err(|e| e.to_string())?;
         // A browser profile of its own, removed afterwards: only the keystore remembers.
-        let profile = std::env::temp_dir().join(format!("mixtape-login-{}", std::process::id()));
+        // Other users of the computer can neither read it nor prepare it.
+        let profile = tempfile::Builder::new()
+            .prefix("mixtape-login-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
         let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(start))
             .title(title)
             .inner_size(480.0, 720.0)
-            .data_directory(profile.clone())
+            .data_directory(profile.path().to_path_buf())
             .build()
             .map_err(|e| e.to_string())?;
         let found = wait(app, &window);
         // Already gone when the user closed it.
         let _ = window.destroy();
         // Best effort: the web view may still hold a few files.
-        let _ = std::fs::remove_dir_all(profile);
+        let _ = profile.close();
         found
     }
 

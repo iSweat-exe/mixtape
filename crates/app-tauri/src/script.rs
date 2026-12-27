@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use tauri::AppHandle;
+use crate::AppHandle;
 
 pub struct Page(pub AppHandle);
 

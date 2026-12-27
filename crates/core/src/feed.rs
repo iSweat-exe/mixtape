@@ -15,12 +15,18 @@
 //! channel takes, among the entries of the channels it receives ([`Channel::accepts`]),
 //! the most recent one newer than its version. The top-level fields repeat the latest
 //! stable: a client from before channels keeps working.
+//!
+//! It is published twice: as it is (`update.json`, for clients up to 1.1.1) and signed
+//! (`update.signed.json`, the only one newer clients believe).
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use crate::version::{Channel, Version};
+
+/// What the signature of the feed is for (see [`crate::signed`]).
+pub const PURPOSE: &str = "mixtape update feed";
 
 /// Version of the feed format.
 pub const SCHEMA: u32 = 2;

@@ -20,7 +20,7 @@ pub struct Dropped {
     imported: bool,
 }
 
-fn has_extension(
+pub fn has_extension(
     path: &Path,
     wanted: &[&str],
 ) -> bool {

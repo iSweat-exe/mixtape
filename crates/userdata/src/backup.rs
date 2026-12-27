@@ -19,7 +19,7 @@ use mixtape_core::layout::{self, names};
 use serde::{Deserialize, Serialize};
 
 use crate::profiles::{Profile, Profiles, clean_name};
-use crate::settings::{Settings, SoundCloudMode};
+use crate::settings::{BackgroundChoice, Settings, SoundCloudMode};
 
 /// Extension of backup files.
 pub const EXTENSION: &str = "mixtape-profile";
@@ -135,8 +135,9 @@ pub struct Archive {
 }
 
 /// Settings without anything that opens an account: the SoundCloud and Last.fm keys are
-/// dropped (their services come back switched off) and so is the backup folder, which only
-/// makes sense on the device it was chosen on.
+/// dropped (their services come back switched off). So is what only makes sense on the device
+/// it was chosen on: the backup folder, and the files shown as background, which a hostile
+/// backup could point at any file of the person. Applied when saving and when reading.
 fn sanitize_settings(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut settings: Settings = toml::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
     settings.soundcloud.client_id.clear();
@@ -146,6 +147,13 @@ fn sanitize_settings(bytes: &[u8]) -> Option<Vec<u8>> {
     settings.lastfm.enabled = false;
     settings.backup = Default::default();
     settings.app.pending_installer = None;
+    settings.appearance.image_path = None;
+    settings.appearance.video_path = None;
+    // Without its file, this background would be an empty one.
+    settings.appearance.background = settings
+        .appearance
+        .background
+        .filter(|b| !matches!(b, BackgroundChoice::Image | BackgroundChoice::Video));
     toml::to_string_pretty(&settings).ok().map(String::into_bytes)
 }
 
@@ -283,6 +291,13 @@ impl Archive {
                 return Err(Error::TooLarge);
             }
             check_file(&key, &decoded).map_err(|e| Error::Invalid(format!("{key}: {e}")))?;
+            // The file may not come from `capture`: nothing it says about this device counts.
+            let decoded = if key == names::SETTINGS {
+                sanitize_settings(&decoded)
+                    .ok_or_else(|| Error::Invalid(format!("{key}: unreadable")))?
+            } else {
+                decoded
+            };
             files.insert(key, decoded);
         }
         Ok(Self {
@@ -608,6 +623,38 @@ mod tests {
         assert_eq!(parsed.backup, Default::default());
         // The rest of the settings is kept.
         assert_eq!(parsed.audio.crossfade_secs, 9.0);
+    }
+
+    #[test]
+    fn a_crafted_backup_cannot_point_at_the_files_of_this_device() {
+        let mut settings = Settings::default();
+        settings.appearance.image_path = Some(PathBuf::from("/home/me/.ssh/id_ed25519"));
+        settings.appearance.video_path = Some(PathBuf::from("/home/me/private.mp4"));
+        settings.appearance.background = Some(BackgroundChoice::Image);
+        settings.appearance.blur = 3.0;
+        settings.app.pending_installer = Some("/tmp/evil".into());
+        settings.backup.folder = Some(PathBuf::from("/home/me"));
+        // Not made by `capture`, which would already have cleaned it.
+        let crafted = Archive {
+            name: "x".into(),
+            sync_id: "s".into(),
+            exported_at: 1,
+            files: BTreeMap::from([(
+                names::SETTINGS.to_owned(),
+                toml::to_string_pretty(&settings).unwrap().into_bytes(),
+            )]),
+        };
+        let root = tempfile::tempdir().unwrap();
+        let to = dirs(&root, "victim");
+        Archive::from_bytes(&crafted.to_bytes()).unwrap().restore(&to).unwrap();
+        let text = std::fs::read_to_string(to.config.join(names::SETTINGS)).unwrap();
+        let read: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(read.appearance.image_path, None);
+        assert_eq!(read.appearance.video_path, None);
+        assert_eq!(read.appearance.background, None);
+        assert_eq!(read.app.pending_installer, None);
+        assert_eq!(read.backup.folder, None);
+        assert!((read.appearance.blur - 3.0).abs() < f32::EPSILON, "the rest is kept");
     }
 
     #[test]

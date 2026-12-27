@@ -42,5 +42,11 @@ replaced the same way, with a new version of the application.
 compare their SHA3-512 with `yt_dlp/extractor/youtube/jsc/_builtin/vendor/_info.py` in yt-dlp.
 The television client of `clients.json` follows `tv_downgraded` in yt-dlp's `_base.py`.
 
+They are only the starting point: once a day, the application asks GitHub for the latest
+release of yt-dlp/ejs, checks the SHA-256 GitHub gives for each file and keeps it in its cache
+(`src/scripts.rs`). When a player cannot be read, it looks for a newer release at once, then
+goes back to the files of `js/`. On computers, the copy of `yt-dlp` that Mixtape installed
+updates itself the same way (`src/ytdlp.rs`); one installed by the person is left alone.
+
 `restricted_stream` in `tests/live.rs` checks a track reserved for adults, with the session
 of an adult account in `MIXTAPE_YT_COOKIE`.

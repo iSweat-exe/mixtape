@@ -25,11 +25,24 @@ mod script;
 mod spotify;
 #[cfg(desktop)]
 mod system;
+#[cfg(test)]
+mod tests;
 mod update;
 
 use tauri::Manager;
 
 pub use tauri::Error;
+
+/// What draws the windows. The tests put Tauri's pretend one in its place, and call the same
+/// commands without a screen.
+#[cfg(not(test))]
+type Runtime = tauri::Wry;
+#[cfg(test)]
+type Runtime = tauri::test::MockRuntime;
+
+type AppHandle = tauri::AppHandle<Runtime>;
+#[cfg(desktop)]
+type WebviewWindow = tauri::WebviewWindow<Runtime>;
 
 #[cfg(desktop)]
 pub use mixtape_provider_spotify::{
@@ -43,9 +56,30 @@ fn mobile_start() {
     let _ = run();
 }
 
-#[allow(clippy::too_many_lines, reason = "the list of the commands")]
 pub fn run() -> Result<(), Error> {
-    tauri::Builder::default()
+    application(tauri::Builder::new()).run(tauri::generate_context!())
+}
+
+/// Before the interface sends its first command.
+#[cfg_attr(desktop, allow(clippy::unnecessary_wraps, reason = "phones can fail"))]
+fn set_up(app: &AppHandle) -> Result<(), Error> {
+    #[cfg(mobile)]
+    {
+        app.plugin(tauri_plugin_barcode_scanner::init())?;
+        mixtape_core::layout::set_base_dir(app.path().app_data_dir()?);
+        // Before any profile is opened: playback may start with it.
+        mixtape_engine::set_script_runner(std::sync::Arc::new(script::Page(app.clone())));
+    }
+    // Set once: there is one application in a process.
+    let _ = core::APP.set(app.clone());
+    app.manage(core::Core::default());
+    Ok(())
+}
+
+/// Plugins and commands of the application.
+#[allow(clippy::too_many_lines, reason = "the list of the commands")]
+fn application(builder: tauri::Builder<Runtime>) -> tauri::Builder<Runtime> {
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -65,20 +99,7 @@ pub fn run() -> Result<(), Error> {
             #[cfg(mobile)]
             let _ = (window, event);
         })
-        .setup(|app| {
-            #[cfg(mobile)]
-            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
-            #[cfg(mobile)]
-            mixtape_core::layout::set_base_dir(app.path().app_data_dir()?);
-            // Before any profile is opened: playback may start with it.
-            #[cfg(mobile)]
-            mixtape_engine::set_script_runner(std::sync::Arc::new(script::Page(
-                app.handle().clone(),
-            )));
-            let _ = core::APP.set(app.handle().clone());
-            app.manage(core::Core::default());
-            Ok(())
-        })
+        .setup(|app| Ok(set_up(app.handle())?))
         .invoke_handler(tauri::generate_handler![
             data::boot,
             data::open_profile,
@@ -218,5 +239,4 @@ pub fn run() -> Result<(), Error> {
             #[cfg(desktop)]
             mini::show_main,
         ])
-        .run(tauri::generate_context!())
 }

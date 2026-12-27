@@ -381,8 +381,7 @@ impl Request<'_> {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        // The player is perhaps too old: the next track starts from a new one.
-        solver.forget();
+        solver.distrust();
         Err(Obstacle::NoAudio)
     }
 
@@ -437,7 +436,19 @@ impl Request<'_> {
         obstacle: Obstacle,
     ) -> Result<AudioSource> {
         let signed_in = self.cookies.is_some();
-        match yt_dlp(self.video_id, self.cookies) {
+        let answer = match yt_dlp(self.video_id, self.cookies, false) {
+            // Nothing against the track itself: YouTube perhaps changed, and a newer yt-dlp
+            // or newer scripts know how.
+            Err(YtDlp::Failed(e))
+                if Obstacle::from_reason(&e).is_none() && crate::ytdlp::may_renew() =>
+            {
+                crate::ytdlp::renew();
+                // The first failure is told: an old yt-dlp refuses the option itself.
+                yt_dlp(self.video_id, self.cookies, true).map_err(|_| YtDlp::Failed(e))
+            }
+            answer => answer,
+        };
+        match answer {
             Ok(source) => Ok(source),
             // It would not play it either without an account.
             Err(YtDlp::Missing) if obstacle == Obstacle::Age && !signed_in => {
@@ -625,38 +636,31 @@ fn netscape_cookies(cookies: &Cookies) -> String {
     out
 }
 
-/// Temporary cookie file, deleted when it goes out of scope.
-struct CookieFile(std::path::PathBuf);
-
-impl CookieFile {
-    fn write(cookies: &Cookies) -> Option<Self> {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let path =
-            std::env::temp_dir().join(format!("mixtape-ytdlp-{}-{nonce}.txt", std::process::id()));
-        std::fs::write(&path, netscape_cookies(cookies)).ok()?;
-        Some(Self(path))
-    }
-}
-
-impl Drop for CookieFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
+/// Temporary cookie file, deleted when it goes out of scope. It opens the person's account:
+/// `tempfile` gives it a name nobody can guess and, on Unix, a mode that keeps others out.
+fn cookie_file(cookies: &Cookies) -> Option<tempfile::TempPath> {
+    let mut file = tempfile::Builder::new()
+        .prefix("mixtape-ytdlp-")
+        .suffix(".txt")
+        .tempfile()
+        .ok()?;
+    std::io::Write::write_all(&mut file, netscape_cookies(cookies).as_bytes()).ok()?;
+    // Closed: yt-dlp writes to it when it ends.
+    Some(file.into_temp_path())
 }
 
 fn yt_dlp(
     video_id: &str,
     cookies: Option<&Cookies>,
+    newest_scripts: bool,
 ) -> std::result::Result<AudioSource, YtDlp> {
     // ID passed alone after `--`: never interpreted as an option.
     let url = format!("https://music.youtube.com/watch?v={video_id}");
     let mut cmd = command();
     // Kept until yt-dlp ends, then deleted.
-    let cookie_file = cookies.and_then(CookieFile::write);
-    if let Some(f) = &cookie_file {
-        cmd.arg("--cookies").arg(&f.0);
+    let cookie_file = cookies.and_then(cookie_file);
+    if let Some(path) = &cookie_file {
+        cmd.arg("--cookies").arg(path);
     }
     // YouTube hides its formats behind JavaScript puzzles. yt-dlp only looks for Deno by
     // itself: the copy installed by the application is pointed out, and Node is allowed.
@@ -664,6 +668,10 @@ fn yt_dlp(
         let mut runtime = std::ffi::OsString::from("deno:");
         runtime.push(deno);
         cmd.arg("--js-runtimes").arg(runtime);
+    }
+    if newest_scripts {
+        // Its own scripts, from their latest release, when they are newer than its copy.
+        cmd.args(["--remote-components", "ejs:github"]);
     }
     cmd.args([
         "--js-runtimes",
@@ -722,6 +730,22 @@ mod tests {
         // The value keeps its "="; pieces without a name are ignored.
         assert!(lines[2].ends_with("\t__Secure-3PSID\tx=y"));
         assert_eq!(lines.len(), 3);
+    }
+
+    #[test]
+    fn the_cookie_file_is_private_and_goes_away() {
+        let cookies = Cookies("SAPISID=abc".into());
+        let (one, two) = (cookie_file(&cookies).unwrap(), cookie_file(&cookies).unwrap());
+        assert_ne!(one.to_path_buf(), two.to_path_buf());
+        assert!(std::fs::read_to_string(&one).unwrap().contains("SAPISID\tabc"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&one).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let path = one.to_path_buf();
+        drop(one);
+        assert!(!path.exists());
     }
 
     #[test]

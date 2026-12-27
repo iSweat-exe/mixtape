@@ -19,6 +19,17 @@ bun run --cwd crates/app-tauri/ui verify # interface: types, lint, format, tests
 bun run --cwd crates/app-tauri/ui e2e    # interface: end to end, in a browser
 ```
 
+CI also measures how much of the application's commands the tests run, and fails below 80% of the lines. It looks for known vulnerabilities in the dependencies too. To do the same here:
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov cargo-audit --locked
+cargo llvm-cov -p mixtape-app-tauri --fail-under-lines 80
+cargo audit                              # CI ignores three, with the reasons in audit.yml
+```
+
+The tests of `crates/app-tauri/src/tests` call each command by its name, on a window that is not drawn, with files and secrets of their own. A new command needs a call there.
+
 Run the application, from `crates/app-tauri`:
 
 ```sh

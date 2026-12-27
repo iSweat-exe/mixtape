@@ -20,7 +20,7 @@ use mixtape_core::version::{Channel, Version};
 use serde::Deserialize;
 
 /// Value of a `--name value` option (the last one wins).
-fn option<'a>(
+pub fn option<'a>(
     args: &'a [String],
     name: &str,
 ) -> Option<&'a str> {

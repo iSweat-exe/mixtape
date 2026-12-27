@@ -5,12 +5,14 @@
 //! project's published releases, verified (SHA-256, with the `SHA2-256SUMS` file published
 //! alongside), then stored in the application's data folder, without administrator rights
 //! and without touching the system. [`crate::stream`] looks for this copy first, then the
-//! `PATH`.
+//! `PATH`. When this copy no longer finds a track, a newer one is looked for; a `yt-dlp` the
+//! user installed is left alone.
 
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -18,6 +20,8 @@ use sha2::{Digest, Sha256};
 const RELEASES: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
 /// Deno runs the JavaScript puzzles of YouTube for yt-dlp.
 const RUNTIME_RELEASES: &str = "https://github.com/denoland/deno/releases/latest/download";
+/// Time between two searches for a newer `yt-dlp` when tracks do not play.
+const RENEW_EVERY: Duration = Duration::from_secs(3600);
 /// Oldest Node that yt-dlp accepts.
 const OLDEST_NODE: u32 = 22;
 
@@ -85,14 +89,61 @@ fn agent() -> ureq::Agent {
 pub fn install(progress: &Progress) -> Result<PathBuf, String> {
     let asset = asset_name().ok_or("no yt-dlp binary published for this machine")?;
     let target = local_path().ok_or("data folder not found")?;
+    install_from(RELEASES, asset, &target, progress)?;
+    Ok(target)
+}
+
+/// `false` when `target` already is the published file.
+fn install_from(
+    releases: &str,
+    asset: &str,
+    target: &Path,
+    progress: &Progress,
+) -> Result<bool, String> {
     let agent = agent();
     // Expected hash, before downloading anything.
-    let sums = text(&agent, &format!("{RELEASES}/SHA2-256SUMS"))?;
+    let sums = text(&agent, &format!("{releases}/SHA2-256SUMS"))?;
     let expected = expected_hash(&sums, asset).ok_or("yt-dlp hash not found")?;
-    let partial = download(&agent, &format!("{RELEASES}/{asset}"), &target, &expected, progress)?;
+    if hash_of(target).is_some_and(|hash| hash == expected) {
+        return Ok(false);
+    }
+    let partial = download(&agent, &format!("{releases}/{asset}"), target, &expected, progress)?;
     make_executable(&partial)?;
-    std::fs::rename(&partial, &target).map_err(|e| e.to_string())?;
-    Ok(target)
+    std::fs::rename(&partial, target).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+fn hash_of(path: &Path) -> Option<String> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher).ok()?;
+    Some(mixtape_core::signed::hex(&hasher.finalize()))
+}
+
+/// Whether it is time to look for a newer `yt-dlp`: `true` once in a while only, so that a
+/// series of tracks that do not play does not download it each time.
+pub(crate) fn may_renew() -> bool {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    is_due(&mut LAST.lock().unwrap_or_else(PoisonError::into_inner), Instant::now())
+}
+
+fn is_due(
+    last: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    let due = last.is_none_or(|at| now.duration_since(at) >= RENEW_EVERY);
+    if due {
+        *last = Some(now);
+    }
+    due
+}
+
+/// Brings the copy installed by the application up to date. Blocking.
+pub(crate) fn renew() {
+    if local_path().is_some_and(|p| p.is_file()) {
+        // Without the network, or while another track uses it: the copy stays as it is.
+        let _ = install(&Progress::default());
+    }
 }
 
 /// Name of the Deno archive published for this machine, if there is one.
@@ -262,8 +313,7 @@ fn download(
         let _ = std::fs::remove_file(&partial);
         return Err(e);
     }
-    let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if digest != expected {
+    if mixtape_core::signed::hex(&hasher.finalize()) != expected {
         let _ = std::fs::remove_file(&partial);
         return Err("SHA-256 hash mismatch: file refused".into());
     }
@@ -299,6 +349,41 @@ mod tests {
         );
         assert_eq!(expected_hash(&sums, "yt-dlp_macos"), None, "hash too short");
         assert_eq!(expected_hash(&sums, "absent"), None);
+    }
+
+    #[test]
+    fn the_copy_is_only_replaced_by_the_published_file() {
+        let published = b"new yt-dlp";
+        let sums = |hash: &str| format!("{hash}  yt-dlp.exe\n").into_bytes();
+        let hash = mixtape_core::signed::hex(&Sha256::digest(published));
+        let server = crate::scripts::tests::serve(vec![
+            ("/good/SHA2-256SUMS".into(), sums(&hash)),
+            ("/good/yt-dlp.exe".into(), published.to_vec()),
+            ("/bad/SHA2-256SUMS".into(), sums(&"0".repeat(64))),
+            ("/bad/yt-dlp.exe".into(), published.to_vec()),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("yt-dlp.exe");
+        std::fs::write(&target, "old yt-dlp").unwrap();
+        let install = |from: &str| {
+            let releases = format!("{}/{from}", server.address);
+            install_from(&releases, "yt-dlp.exe", &target, &Progress::default())
+        };
+        assert!(install("bad").is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old yt-dlp");
+        assert_eq!(install("good"), Ok(true));
+        assert_eq!(std::fs::read(&target).unwrap(), published);
+        let asked = server.asked.load(Ordering::SeqCst);
+        assert_eq!(install("good"), Ok(false), "already up to date");
+        assert_eq!(server.asked.load(Ordering::SeqCst), asked + 1, "only the hashes");
+    }
+
+    #[test]
+    fn a_newer_version_is_looked_for_once_in_a_while() {
+        let (mut last, start) = (None, Instant::now());
+        assert!(is_due(&mut last, start));
+        assert!(!is_due(&mut last, start + RENEW_EVERY / 2));
+        assert!(is_due(&mut last, start + RENEW_EVERY));
     }
 
     #[test]
